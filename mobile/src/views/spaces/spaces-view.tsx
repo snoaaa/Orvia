@@ -4,9 +4,9 @@ import { useI18n } from "@/i18n";
 import type { Space } from "@/models/space";
 import {
   useDrawer,
-  usePdfImportViewModel,
+  useDocumentImportViewModel,
   useSpacesViewModel,
-  type PdfImportState,
+  type ImportState,
   type SpacesErrorKind,
 } from "@/view-models";
 import { Stack } from "expo-router";
@@ -25,9 +25,9 @@ import {
 
 const IS_WEB = Platform.OS === "web";
 
-type PdfImport = ReturnType<typeof usePdfImportViewModel>;
+type DocumentImport = ReturnType<typeof useDocumentImportViewModel>;
 
-function ImportStatus({ pdf, state }: { pdf: PdfImport; state: PdfImportState }) {
+function ImportStatus({ imports, state }: { imports: DocumentImport; state: ImportState }) {
   const { translations, format } = useI18n();
   const t = translations.spaces;
 
@@ -51,7 +51,7 @@ function ImportStatus({ pdf, state }: { pdf: PdfImport; state: PdfImportState })
           <View className="h-full bg-foreground" style={{ width: `${state.percent}%` }} />
         </View>
         <Pressable
-          onPress={pdf.cancel}
+          onPress={imports.cancel}
           accessibilityRole="button"
           className="self-start py-1 active:opacity-60"
         >
@@ -68,7 +68,7 @@ function ImportStatus({ pdf, state }: { pdf: PdfImport; state: PdfImportState })
   } else {
     tone = "text-destructive";
     const messages = {
-      notPdf: t.importErrorNotPdf,
+      invalidType: t.importErrorNotPdf,
       tooLarge: t.importErrorTooLarge,
       network: t.importErrorNetwork,
       unauthenticated: t.importErrorUnauthenticated,
@@ -84,9 +84,9 @@ function ImportStatus({ pdf, state }: { pdf: PdfImport; state: PdfImportState })
     <View className="gap-1">
       <Text className={`text-[13px] ${tone}`}>{message}</Text>
       <View className="flex-row gap-4">
-        {pdf.canRetry ? (
+        {imports.canRetry ? (
           <Pressable
-            onPress={() => void pdf.retry()}
+            onPress={() => void imports.retry()}
             accessibilityRole="button"
             className="py-1 active:opacity-60"
           >
@@ -94,7 +94,7 @@ function ImportStatus({ pdf, state }: { pdf: PdfImport; state: PdfImportState })
           </Pressable>
         ) : null}
         <Pressable
-          onPress={pdf.dismiss}
+          onPress={imports.dismiss}
           accessibilityRole="button"
           className="py-1 active:opacity-60"
         >
@@ -105,10 +105,10 @@ function ImportStatus({ pdf, state }: { pdf: PdfImport; state: PdfImportState })
   );
 }
 
-function SpaceRow({ item, pdf }: { item: Space; pdf: PdfImport }) {
+function SpaceRow({ item, imports }: { item: Space; imports: DocumentImport }) {
   const { translations, format } = useI18n();
   const t = translations.spaces;
-  const rowState = pdf.state.status !== "idle" && pdf.state.spaceId === item.id ? pdf.state : null;
+  const rowState = imports.state.status !== "idle" && imports.state.spaceId === item.id ? imports.state : null;
 
   return (
     <View className="px-5 py-4 gap-1 border-b border-border/40">
@@ -125,10 +125,10 @@ function SpaceRow({ item, pdf }: { item: Space; pdf: PdfImport }) {
           {item.description}
         </Text>
       ) : null}
-      <PermissionGate when={pdf.canImport}>
+      <PermissionGate when={imports.canImport}>
         <Pressable
-          onPress={() => void pdf.importInto(item)}
-          disabled={pdf.isBusy}
+          onPress={() => void imports.importPdf(item)}
+          disabled={imports.isBusy}
           accessibilityRole="button"
           accessibilityLabel={format(t.importPdfLabel, { name: item.name })}
           className="mt-2 flex-row items-center gap-1.5 self-start rounded-lg bg-secondary px-3 py-2 active:opacity-60 disabled:opacity-40"
@@ -139,7 +139,7 @@ function SpaceRow({ item, pdf }: { item: Space; pdf: PdfImport }) {
       </PermissionGate>
       {rowState ? (
         <View className="mt-1">
-          <ImportStatus pdf={pdf} state={rowState} />
+          <ImportStatus imports={imports} state={rowState} />
         </View>
       ) : null}
     </View>
@@ -181,7 +181,7 @@ function StateMessage({
 
 export function SpacesView() {
   const vm = useSpacesViewModel();
-  const pdf = usePdfImportViewModel();
+  const imports = useDocumentImportViewModel();
   const { translations, format } = useI18n();
   const t = translations.spaces;
 
@@ -266,8 +266,8 @@ export function SpacesView() {
       <FlatList
         data={vm.spaces}
         keyExtractor={(item) => item.id}
-        extraData={pdf.state}
-        renderItem={({ item }) => <SpaceRow item={item} pdf={pdf} />}
+        extraData={imports.state}
+        renderItem={({ item }) => <SpaceRow item={item} imports={imports} />}
         ListHeaderComponent={searchBox}
         ListEmptyComponent={empty}
         keyboardShouldPersistTaps="handled"

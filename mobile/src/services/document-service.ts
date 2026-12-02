@@ -1,21 +1,21 @@
 import type {
-  PickedPdf,
+  PickedFile,
   UploadedDocument,
-  UploadPdfMetadata,
+  UploadMetadata,
 } from "@/models/document";
 import { apiClient, type UploadProgress } from "./api";
 
-function buildUploadForm(pdf: PickedPdf, metadata: UploadPdfMetadata): FormData {
+function buildUploadForm(file: PickedFile, metadata: UploadMetadata): FormData {
   const form = new FormData();
-  if (pdf.file) {
+  if (file.file) {
     // Web: send the browser File itself.
-    form.append("file", pdf.file, pdf.name);
+    form.append("file", file.file, file.name);
   } else {
     // React Native: FormData reads the file from its uri.
     form.append("file", {
-      uri: pdf.uri,
-      name: pdf.name,
-      type: pdf.mimeType,
+      uri: file.uri,
+      name: file.name,
+      type: file.mimeType,
     } as unknown as Blob);
   }
   if (metadata.title) form.append("title", metadata.title);
@@ -31,16 +31,16 @@ export const documentService = {
    */
   async uploadPdf(
     spaceId: string,
-    pdf: PickedPdf,
+    file: PickedFile,
     options: {
-      metadata?: UploadPdfMetadata;
+      metadata?: UploadMetadata;
       onProgress?: (progress: UploadProgress) => void;
       signal?: AbortSignal;
     } = {},
   ): Promise<UploadedDocument> {
     return apiClient.upload<UploadedDocument>(
       `/documents/spaces/${encodeURIComponent(spaceId)}/upload`,
-      buildUploadForm(pdf, options.metadata ?? {}),
+      buildUploadForm(file, options.metadata ?? {}),
       { onProgress: options.onProgress, signal: options.signal },
     );
   },

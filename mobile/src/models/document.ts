@@ -28,8 +28,8 @@ export interface DocumentItem {
   updatedAt?: string;
 }
 
-/** A PDF chosen by the user, before it is sent to the API. */
-export interface PickedPdf {
+/** A file (PDF or photo) chosen by the user, before it is sent to the API. */
+export interface PickedFile {
   uri: string;
   name: string;
   mimeType: string;
@@ -38,11 +38,11 @@ export interface PickedPdf {
   file?: Blob;
 }
 
-/** Largest file accepted by `POST /documents/spaces/:spaceId/upload`. */
-export const MAX_PDF_UPLOAD_BYTES = 50 * 1024 * 1024;
+/** Largest file accepted by the PDF and image upload endpoints. */
+export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-/** Optional metadata accepted by the upload endpoint. */
-export interface UploadPdfMetadata {
+/** Optional metadata accepted by the upload endpoints. */
+export interface UploadMetadata {
   title?: string;
   author?: string;
   tags?: string[];
