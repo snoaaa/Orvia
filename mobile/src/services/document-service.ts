@@ -1,4 +1,6 @@
 import type {
+  ListDocumentsParams,
+  PaginatedDocuments,
   PickedFile,
   UploadedDocument,
   UploadMetadata,
@@ -44,6 +46,23 @@ function uploadTo(
 }
 
 export const documentService = {
+  /**
+   * Lists documents (`GET /documents`, `documents:read`), newest first, optionally
+   * of one space. Visibility is decided by the API: document managers get every
+   * status (with `statusError`), other readers only `available` documents. The
+   * app never filters by status itself.
+   */
+  async listDocuments(
+    params: ListDocumentsParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedDocuments> {
+    const query = new URLSearchParams();
+    if (params.spaceId) query.set("spaceId", params.spaceId);
+    if (params.page) query.set("page", String(params.page));
+    if (params.limit) query.set("limit", String(params.limit));
+    const qs = query.toString();
+    return apiClient.get<PaginatedDocuments>(`/documents${qs ? `?${qs}` : ""}`, { signal });
+  },
   /**
    * Uploads one PDF into a space (`POST /documents/spaces/:spaceId/upload`,
    * `documents:manage`). Errors 400/403/409/413 carry the API message.
