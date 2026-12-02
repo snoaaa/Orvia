@@ -64,6 +64,8 @@ export const en: AppTranslations = {
     errorGeneric: "Something went wrong while loading your spaces.",
     importPdf: "Import PDF",
     importPdfLabel: "Import a PDF into {{name}}",
+    openSpaceLabel: "Open the documents of {{name}}",
+    viewDocuments: "View documents",
     takePhoto: "Take a photo",
     takePhotoLabel: "Take a photo to import into {{name}}",
     chooseFromGallery: "Choose from gallery",

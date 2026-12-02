@@ -9,10 +9,11 @@ import {
   type ImportState,
   type SpacesErrorKind,
 } from "@/view-models";
-import { Stack } from "expo-router";
+import { Stack, useRouter, type Href } from "expo-router";
 import {
   AlertCircle,
   Camera,
+  ChevronRight,
   FolderOpen,
   ImageIcon,
   Menu,
@@ -36,8 +37,27 @@ const IS_WEB = Platform.OS === "web";
 
 type DocumentImport = ReturnType<typeof useDocumentImportViewModel>;
 
-function ImportStatus({ imports, state }: { imports: DocumentImport; state: ImportState }) {
+/** Opens the documents of a space (where a new import shows up as pending). */
+function useOpenSpace() {
+  const router = useRouter();
+  // Built as a string so it also compiles before the typed-routes file is regenerated.
+  return (space: Space) =>
+    router.push(
+      `/spaces/${encodeURIComponent(space.id)}?name=${encodeURIComponent(space.name)}` as Href,
+    );
+}
+
+function ImportStatus({
+  imports,
+  state,
+  space,
+}: {
+  imports: DocumentImport;
+  state: ImportState;
+  space: Space;
+}) {
   const { translations, format } = useI18n();
+  const openSpace = useOpenSpace();
   const t = translations.spaces;
 
   if (state.status === "idle") return null;
@@ -94,6 +114,15 @@ function ImportStatus({ imports, state }: { imports: DocumentImport; state: Impo
     <View className="gap-1">
       <Text className={`text-[13px] ${tone}`}>{message}</Text>
       <View className="flex-row gap-4">
+        {state.status === "success" ? (
+          <Pressable
+            onPress={() => openSpace(space)}
+            accessibilityRole="link"
+            className="py-1 active:opacity-60"
+          >
+            <Text className="text-[13px] font-medium text-foreground">{t.viewDocuments}</Text>
+          </Pressable>
+        ) : null}
         {imports.canRetry ? (
           <Pressable
             onPress={() => void imports.retry()}
@@ -145,23 +174,33 @@ function ImportButton({
 function SpaceRow({ item, imports }: { item: Space; imports: DocumentImport }) {
   const { translations, format } = useI18n();
   const t = translations.spaces;
+  const openSpace = useOpenSpace();
   const rowState = imports.state.status !== "idle" && imports.state.spaceId === item.id ? imports.state : null;
 
   return (
     <View className="px-5 py-4 gap-1 border-b border-border/40">
-      <View className="flex-row items-center justify-between gap-3">
-        <Text numberOfLines={1} className="flex-1 text-[17px] font-medium text-foreground">
-          {item.name}
-        </Text>
-        {item.language ? (
-          <Text className="text-[12px] uppercase text-muted-foreground">{item.language}</Text>
+      {/* The name/description open the documents; the import buttons below are separate. */}
+      <Pressable
+        onPress={() => openSpace(item)}
+        accessibilityRole="button"
+        accessibilityLabel={format(t.openSpaceLabel, { name: item.name })}
+        className="gap-1 active:opacity-60"
+      >
+        <View className="flex-row items-center justify-between gap-3">
+          <Text numberOfLines={1} className="flex-1 text-[17px] font-medium text-foreground">
+            {item.name}
+          </Text>
+          {item.language ? (
+            <Text className="text-[12px] uppercase text-muted-foreground">{item.language}</Text>
+          ) : null}
+          <Icon icon={ChevronRight} className="w-4 h-4 text-muted-foreground" />
+        </View>
+        {item.description ? (
+          <Text numberOfLines={2} className="text-[14px] text-muted-foreground">
+            {item.description}
+          </Text>
         ) : null}
-      </View>
-      {item.description ? (
-        <Text numberOfLines={2} className="text-[14px] text-muted-foreground">
-          {item.description}
-        </Text>
-      ) : null}
+      </Pressable>
       <PermissionGate when={imports.canImport}>
         <View className="mt-2 flex-row flex-wrap gap-2">
           <ImportButton
@@ -189,7 +228,7 @@ function SpaceRow({ item, imports }: { item: Space; imports: DocumentImport }) {
       </PermissionGate>
       {rowState ? (
         <View className="mt-1">
-          <ImportStatus imports={imports} state={rowState} />
+          <ImportStatus imports={imports} state={rowState} space={item} />
         </View>
       ) : null}
     </View>

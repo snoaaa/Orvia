@@ -62,6 +62,8 @@ export const fr = {
     errorGeneric: "Une erreur est survenue lors du chargement de vos espaces.",
     importPdf: "Importer un PDF",
     importPdfLabel: "Importer un PDF dans {{name}}",
+    openSpaceLabel: "Ouvrir les documents de {{name}}",
+    viewDocuments: "Voir les documents",
     takePhoto: "Prendre une photo",
     takePhotoLabel: "Prendre une photo à importer dans {{name}}",
     chooseFromGallery: "Choisir dans la galerie",
