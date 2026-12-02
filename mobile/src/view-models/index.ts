@@ -10,6 +10,7 @@ export * from "./use-drawer-view-model";
 export * from "./use-import-controller";
 export * from "./use-model-picker-view-model";
 export * from "./use-pdf-import-view-model";
+export * from "./use-photo-import-view-model";
 export * from "./use-profile-view-model";
 export * from "./use-settings-view-model";
 export * from "./use-spaces-view-model";

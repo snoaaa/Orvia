@@ -68,6 +68,8 @@ export const fr = {
     importCancel: "Annuler",
     importDismiss: "Fermer",
     importErrorNotPdf: "Seuls les fichiers PDF peuvent être importés.",
+    importErrorNotImage: "Seules les photos JPEG, PNG ou HEIC peuvent être importées.",
+    importErrorCameraDenied: "L'accès à la caméra a été refusé. Autorisez-le dans les réglages de l'appareil pour prendre une photo.",
     importErrorTooLarge: "Ce fichier dépasse 50 Mo.",
     importErrorNetwork: "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
     importErrorUnauthenticated: "Vous n'êtes pas connecté.",

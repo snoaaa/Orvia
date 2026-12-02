@@ -68,7 +68,8 @@ function ImportStatus({ imports, state }: { imports: DocumentImport; state: Impo
   } else {
     tone = "text-destructive";
     const messages = {
-      invalidType: t.importErrorNotPdf,
+      invalidType: state.expected === "image" ? t.importErrorNotImage : t.importErrorNotPdf,
+      cameraDenied: t.importErrorCameraDenied,
       tooLarge: t.importErrorTooLarge,
       network: t.importErrorNetwork,
       unauthenticated: t.importErrorUnauthenticated,

@@ -10,6 +10,7 @@ export type ImportFileKind = "pdf" | "image";
 
 export type ImportErrorKind =
   | "invalidType"
+  | "cameraDenied"
   | "tooLarge"
   | "network"
   | "unauthenticated"

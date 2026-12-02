@@ -70,6 +70,8 @@ export const en: AppTranslations = {
     importCancel: "Cancel",
     importDismiss: "Dismiss",
     importErrorNotPdf: "Only PDF files can be imported.",
+    importErrorNotImage: "Only JPEG, PNG or HEIC photos can be imported.",
+    importErrorCameraDenied: "Camera access was denied. Allow it in your device settings to take a photo.",
     importErrorTooLarge: "This file is larger than 50 MB.",
     importErrorNetwork: "Could not reach the server. Check your connection and try again.",
     importErrorUnauthenticated: "You are not signed in.",
