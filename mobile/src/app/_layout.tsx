@@ -117,6 +117,14 @@ function StackLayout() {
       />
 
       <Stack.Screen
+        name="spaces/[spaceId]"
+        options={{
+          title: translations.documents.title,
+          headerLargeTitleShadowVisible: false,
+        }}
+      />
+
+      <Stack.Screen
         name="attachments"
         options={{
           title: translations.nav.attachments,

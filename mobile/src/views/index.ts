@@ -6,3 +6,4 @@ export * from "./settings/capabilities-view";
 export * from "./settings/profile-view";
 export * from "./settings/settings-view";
 export * from "./spaces/spaces-view";
+export * from "./space-documents/space-documents-view";
