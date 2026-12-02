@@ -99,5 +99,17 @@ On `/spaces`, users with `documents:manage` see an **Import PDF** button on each
 - **Picker:** `expo-document-picker` (`application/pdf`, one file). Works on native and on Expo web.
 - **Checks before sending:** the file must be a PDF and at most 50 MB.
 - **Upload:** `documentService.uploadPdf` → `apiClient.upload` → `POST /documents/spaces/:spaceId/upload` (multipart field `file`). Progress comes from `XMLHttpRequest` (`fetch` has no upload progress); it works the same on native and web. The upload has its own 10-minute timeout, can be cancelled, and can be retried after an error.
-- **MVVM:** `use-pdf-import-view-model.ts` (permission, picking, validation, state); the view only renders the state.
+- **MVVM:** `use-pdf-import-view-model.ts` (picking and validation) on top of the shared `use-import-controller.ts` (permission, upload state); the view only renders the state.
 - **Not done yet:** receiving a PDF from another app's share menu (Android share target). It needs a development build and is tracked in a follow-up issue.
+
+## Import a photo (#137, §4.1, §9)
+
+On `/spaces`, next to **Import PDF**, users with `documents:manage` also see **Take a photo** and **Choose from gallery** on each space. Everyone else never sees any of the three. The API still enforces permission and school scope, and its message (400/403/409/413) is shown as is.
+
+- **Pickers:** `expo-image-picker` (`launchCameraAsync`, `launchImageLibraryAsync`), one image, no editing, `quality: 1` (full detail for OCR).
+- **Permissions:** the camera permission is requested before opening the camera; if refused, an error explains how to allow it and nothing is sent. The gallery uses the system picker. iOS permission messages are set in `app.json` (`expo-image-picker` plugin, English) with a French version in `assets/locales/fr.json`; they only apply in a native build.
+- **HEIC / file name / type:** on iOS the picker is asked for the compatible representation (JPEG). The name and type sent are always consistent: JPEG → `.jpg` + `image/jpeg`, PNG → `.png` + `image/png`, HEIC/HEIF (if one still comes back) → `.heic` + `image/heic`, which the API accepts. A photo without a name is called `photo-<timestamp>.jpg`. Logic in `src/utils/image-file.ts`.
+- **Checks before sending:** JPEG, PNG or HEIC only, at most 50 MB.
+- **Upload:** `documentService.uploadImage` → `apiClient.upload` → `POST /documents/spaces/:spaceId/upload-image` (multipart field `file`), with progress, cancel and retry as for PDFs. The API queues OCR (version `pending`); there is no processing pipeline yet.
+- **Web:** both actions open the browser file dialog (`image/*`). On a phone browser "Take a photo" opens the camera; on desktop it is just a file picker. The browser `File` is uploaded as is.
+- **MVVM:** `use-import-controller.ts` (permission, one import at a time, progress, cancel, retry, errors) is shared by `use-pdf-import-view-model.ts` and `use-photo-import-view-model.ts`; `use-document-import-view-model.ts` combines them for the view. Renamed with #137: `PickedPdf` → `PickedFile`, `PdfImportState` → `ImportState`, `PdfImportErrorKind` → `ImportErrorKind` (`notPdf` → `invalidType`), `MAX_PDF_UPLOAD_BYTES` → `MAX_UPLOAD_BYTES`.
