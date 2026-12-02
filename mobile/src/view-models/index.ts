@@ -13,4 +13,5 @@ export * from "./use-pdf-import-view-model";
 export * from "./use-photo-import-view-model";
 export * from "./use-profile-view-model";
 export * from "./use-settings-view-model";
+export * from "./use-space-documents-view-model";
 export * from "./use-spaces-view-model";
