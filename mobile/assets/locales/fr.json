@@ -1,0 +1,6 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Orvia a besoin de la caméra pour photographier des documents.",
+    "NSPhotoLibraryUsageDescription": "Orvia a besoin d'accéder à vos photos pour importer des documents."
+  }
+}

@@ -6,6 +6,9 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "mobile",
+    "locales": {
+      "fr": "./assets/locales/fr.json"
+    },
     "userInterfaceStyle": "automatic",
     "ios": {
       "infoPlist": {
@@ -49,7 +52,15 @@
       "expo-system-ui",
       "expo-status-bar",
       "expo-sqlite",
-      "expo-localization"
+      "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Orvia needs access to your photos to import documents.",
+          "cameraPermission": "Orvia needs the camera to photograph documents.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
