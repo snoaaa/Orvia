@@ -1,3 +1,4 @@
+/** Processing status of a document version (spec §3.1). */
 export type DocumentProcessingState =
   | "pending"
   | "ocr"
@@ -6,14 +7,24 @@ export type DocumentProcessingState =
   | "available"
   | "error";
 
+/** Statuses after which a version no longer changes by itself. */
+export function isFinalProcessingState(status: DocumentProcessingState): boolean {
+  return status === "available" || status === "error";
+}
+
+/**
+ * Current version of a document as returned by `GET /documents`. `statusError`
+ * is only sent to document managers; readers only ever get `available` versions.
+ */
 export interface DocumentVersionSummary {
   id: string;
-  versionNumber: number;
+  versionNo: number;
   mimeType: string;
-  fileSizeBytes?: number;
+  pageCount?: number;
   status: DocumentProcessingState;
-  errorReason?: string | null;
-  createdAt: string;
+  statusError?: string | null;
+  statusChangedAt?: string;
+  createdAt?: string;
 }
 
 export interface DocumentItem {
@@ -21,11 +32,28 @@ export interface DocumentItem {
   spaceId: string;
   title: string;
   author?: string | null;
-  tags?: string[];
+  /** Comma-separated tags, as sent by the API. */
+  tags?: string;
   currentVersion?: DocumentVersionSummary | null;
   isOffline?: boolean;
   localUri?: string | null;
+  createdAt?: string;
   updatedAt?: string;
+}
+
+/** Paginated list envelope returned by `GET /documents`. */
+export interface PaginatedDocuments {
+  data: DocumentItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ListDocumentsParams {
+  spaceId?: string;
+  page?: number;
+  limit?: number;
 }
 
 /** A file (PDF or photo) chosen by the user, before it is sent to the API. */
