@@ -10,7 +10,16 @@ import {
   type SpacesErrorKind,
 } from "@/view-models";
 import { Stack } from "expo-router";
-import { AlertCircle, FolderOpen, Menu, RefreshCw, Search, Upload } from "lucide-react-native";
+import {
+  AlertCircle,
+  Camera,
+  FolderOpen,
+  ImageIcon,
+  Menu,
+  RefreshCw,
+  Search,
+  Upload,
+} from "lucide-react-native";
 import { useMemo, type ReactElement } from "react";
 import {
   ActivityIndicator,
@@ -106,6 +115,33 @@ function ImportStatus({ imports, state }: { imports: DocumentImport; state: Impo
   );
 }
 
+function ImportButton({
+  icon,
+  label,
+  accessibilityLabel,
+  disabled,
+  onPress,
+}: {
+  icon: typeof Upload;
+  label: string;
+  accessibilityLabel: string;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      className="flex-row items-center gap-1.5 rounded-lg bg-secondary px-3 py-2 active:opacity-60 disabled:opacity-40"
+    >
+      <Icon icon={icon} className="w-4 h-4 text-foreground" />
+      <Text className="text-[14px] text-foreground">{label}</Text>
+    </Pressable>
+  );
+}
+
 function SpaceRow({ item, imports }: { item: Space; imports: DocumentImport }) {
   const { translations, format } = useI18n();
   const t = translations.spaces;
@@ -127,16 +163,29 @@ function SpaceRow({ item, imports }: { item: Space; imports: DocumentImport }) {
         </Text>
       ) : null}
       <PermissionGate when={imports.canImport}>
-        <Pressable
-          onPress={() => void imports.importPdf(item)}
-          disabled={imports.isBusy}
-          accessibilityRole="button"
-          accessibilityLabel={format(t.importPdfLabel, { name: item.name })}
-          className="mt-2 flex-row items-center gap-1.5 self-start rounded-lg bg-secondary px-3 py-2 active:opacity-60 disabled:opacity-40"
-        >
-          <Icon icon={Upload} className="w-4 h-4 text-foreground" />
-          <Text className="text-[14px] text-foreground">{t.importPdf}</Text>
-        </Pressable>
+        <View className="mt-2 flex-row flex-wrap gap-2">
+          <ImportButton
+            icon={Upload}
+            label={t.importPdf}
+            accessibilityLabel={format(t.importPdfLabel, { name: item.name })}
+            disabled={imports.isBusy}
+            onPress={() => void imports.importPdf(item)}
+          />
+          <ImportButton
+            icon={Camera}
+            label={t.takePhoto}
+            accessibilityLabel={format(t.takePhotoLabel, { name: item.name })}
+            disabled={imports.isBusy}
+            onPress={() => void imports.takePhoto(item)}
+          />
+          <ImportButton
+            icon={ImageIcon}
+            label={t.chooseFromGallery}
+            accessibilityLabel={format(t.chooseFromGalleryLabel, { name: item.name })}
+            disabled={imports.isBusy}
+            onPress={() => void imports.pickFromGallery(item)}
+          />
+        </View>
       </PermissionGate>
       {rowState ? (
         <View className="mt-1">
