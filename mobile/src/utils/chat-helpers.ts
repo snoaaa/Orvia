@@ -134,3 +134,57 @@ export function buildAllSpacesFilter(
 export function isTerminalGenerationStatus(status: MessageGenerationStatus): boolean {
   return status === "done" || status === "failed";
 }
+
+const CODE_SEGMENT_RE = /(```[\s\S]*?```|`[^`\n]+`)/g;
+const LEADING_CITATION_RE = /(^|\n)\[([1-9]\d{0,2}(?:[ \t]*,[ \t]*[1-9]\d{0,2})*)\](?!\()[ \t]*/g;
+const PROSE_CITATION_RE = /[ \t]*\[([1-9]\d{0,2}(?:[ \t]*,[ \t]*[1-9]\d{0,2})*)\](?!\()/g;
+
+/**
+ * Removes inline citation markers like `[1]` or `[1, 2]` from assistant prose
+ * while preserving newlines, fenced/inline code blocks, and Markdown links `[label](url)`.
+ */
+export function stripCitationMarkers(text: string): string {
+  if (!text) return "";
+  const segments = text.split(CODE_SEGMENT_RE);
+  return segments
+    .map((segment, index) => {
+      // Odd indices are captured code segments; leave code untouched.
+      if (index % 2 === 1) return segment;
+      return segment
+        .replace(LEADING_CITATION_RE, "$1")
+        .replace(PROSE_CITATION_RE, "")
+        .replace(/ +([,.;:!?])/g, "$1")
+        .replace(/[ \t]{2,}/g, " ")
+        .replace(/^[ \t]+$/gm, "");
+    })
+    .join("")
+    .trim();
+}
+
+/**
+ * Enforces the #142 contract invariant: when `notEnoughEvidence` is true,
+ * no invented citations or `[n]` citation markers may survive in the message.
+ */
+export function normalizeAssistantEvidence<T>(input: {
+  content: string;
+  notEnoughEvidence?: boolean;
+  citations?: T[];
+}): {
+  notEnoughEvidence: boolean;
+  content: string;
+  citations: T[];
+} {
+  const notEnoughEvidence = Boolean(input.notEnoughEvidence);
+  if (!notEnoughEvidence) {
+    return {
+      notEnoughEvidence: false,
+      content: input.content,
+      citations: input.citations ?? [],
+    };
+  }
+  return {
+    notEnoughEvidence: true,
+    content: stripCitationMarkers(input.content),
+    citations: [],
+  };
+}

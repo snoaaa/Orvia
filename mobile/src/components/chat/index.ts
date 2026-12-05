@@ -27,6 +27,7 @@ export {
   GenerationStatusIndicator,
   MessageErrorCard,
 } from "./generation-status";
+export { NotEnoughEvidenceCard } from "./not-enough-evidence";
 export {
   SpaceFilterBar,
   SpaceFilterChip,

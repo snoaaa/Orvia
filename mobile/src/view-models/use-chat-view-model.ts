@@ -16,7 +16,7 @@ import {
   mapChatApiError,
   normalizeQuestionInput,
 } from "@/services";
-import { buildAllSpacesFilter } from "@/utils/chat-helpers";
+import { buildAllSpacesFilter, normalizeAssistantEvidence } from "@/utils/chat-helpers";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
@@ -90,14 +90,19 @@ function mapConversationMessageToChatMessage(
   msg: ConversationMessage,
   spaceName?: string | null,
 ): ChatMessage {
+  const evidence = normalizeAssistantEvidence({
+    content: msg.content,
+    notEnoughEvidence: msg.notEnoughEvidence,
+    citations: msg.citations,
+  });
   return {
     id: msg.id,
     role: msg.role === "user" ? "user" : "assistant",
-    content: msg.content,
+    content: evidence.content,
     status: msg.status,
     spaceName,
-    notEnoughEvidence: msg.notEnoughEvidence,
-    citations: msg.citations,
+    notEnoughEvidence: evidence.notEnoughEvidence,
+    citations: evidence.citations,
     modelUsed: msg.modelUsed,
   };
 }
@@ -280,7 +285,11 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
   );
 
   const runTurn = useCallback(
-    async (rawQuestion: string, existingAssistantId?: string) => {
+    async (
+      rawQuestion: string,
+      existingAssistantId?: string,
+      runOpts?: { overrideSpaceId?: string | null },
+    ) => {
       const question = normalizeQuestionInput(rawQuestion);
       if (!question || isGeneratingRef.current) return;
 
@@ -299,7 +308,10 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
       activeRequestAbortRef.current = controller;
       const epoch = sessionEpochRef.current;
 
-      const activeSpaceId = selectedSpaceId;
+      const activeSpaceId =
+        runOpts && "overrideSpaceId" in runOpts
+          ? (runOpts.overrideSpaceId ?? null)
+          : selectedSpaceId;
       const activeSpaceName =
         spaces.find((s) => s.id === activeSpaceId)?.name ?? null;
       const assistantId = existingAssistantId ?? createLocalMessageId("assistant");
@@ -438,6 +450,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
                   ...completed,
                   id: finalAnswer.id || assistantId,
                   clientKey: m.clientKey ?? assistantId,
+                  retryQuestion: m.retryQuestion ?? question,
                   status: "done",
                 }
               : m,
@@ -501,6 +514,16 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     [messages, runTurn],
   );
 
+  const onSearchAllSpaces = useCallback(
+    (question: string) => {
+      if (isGeneratingRef.current) return;
+      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: null });
+      setError(null);
+      void runTurn(question, undefined, { overrideSpaceId: null });
+    },
+    [cleanInitialSpaceId, runTurn],
+  );
+
   const onDismissError = useCallback(() => {
     setError(null);
   }, []);
@@ -536,6 +559,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     canSend,
     onSend,
     onRetryMessage,
+    onSearchAllSpaces,
     onNewChat: startNewChat,
     streamingStore,
     error,
@@ -660,7 +684,11 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
   );
 
   const runMockTurn = useCallback(
-    async (rawQuestion: string, existingAssistantId?: string) => {
+    async (
+      rawQuestion: string,
+      existingAssistantId?: string,
+      runOpts?: { overrideSpaceId?: string | null; broadenedToAllSpaces?: boolean },
+    ) => {
       const question = normalizeQuestionInput(rawQuestion);
       if (!question || isGeneratingRef.current) return;
 
@@ -674,7 +702,11 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
       const controller = new AbortController();
       activeRequestAbortRef.current = controller;
       const epoch = sessionEpochRef.current;
-      const activeSpace = spaces.find((s) => s.id === selectedSpaceId) ?? null;
+      const effectiveSpaceId =
+        runOpts && "overrideSpaceId" in runOpts
+          ? (runOpts.overrideSpaceId ?? null)
+          : selectedSpaceId;
+      const activeSpace = spaces.find((s) => s.id === effectiveSpaceId) ?? null;
       const assistantId = existingAssistantId ?? createLocalMessageId("mock-assistant");
 
       if (existingAssistantId) {
@@ -739,15 +771,24 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
           throw new Error(translations.chat.errorNetwork);
         }
 
+        const lower = question.toLowerCase();
+        const simulateNoEvidence =
+          lower.startsWith("/no-evidence") && !runOpts?.broadenedToAllSpaces;
+
         setMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, status: "streaming" } : m)),
         );
 
-        const baseMockText = chatService.getMockResponse(mockIndexRef.current);
-        mockIndexRef.current += 1;
-        const mockText = activeSpace
-          ? `> **${activeSpace.name}**\n\n${baseMockText}`
-          : baseMockText;
+        let mockText: string;
+        if (simulateNoEvidence) {
+          mockText = translations.chat.notEnoughEvidenceBody;
+        } else {
+          const baseMockText = chatService.getMockResponse(mockIndexRef.current);
+          mockIndexRef.current += 1;
+          mockText = activeSpace
+            ? `> **${activeSpace.name}**\n\n${baseMockText}`
+            : baseMockText;
+        }
 
         await chatService.streamMockResponse(
           mockText,
@@ -770,11 +811,22 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
           clearTimeout(throttleRef.current);
           throttleRef.current = null;
         }
-        const finalContent = streamingRef.current || mockText;
+        const evidence = normalizeAssistantEvidence({
+          content: streamingRef.current || mockText,
+          notEnoughEvidence: simulateNoEvidence,
+          citations: [],
+        });
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
-              ? { ...m, content: finalContent, status: "done", errorMessage: null }
+              ? {
+                  ...m,
+                  content: evidence.content,
+                  notEnoughEvidence: evidence.notEnoughEvidence,
+                  citations: evidence.citations,
+                  status: "done",
+                  errorMessage: null,
+                }
               : m,
           ),
         );
@@ -807,7 +859,14 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
         }
       }
     },
-    [spaces, selectedSpaceId, streamingStore, translations.chat.errorGeneration, translations.chat.errorNetwork],
+    [
+      spaces,
+      selectedSpaceId,
+      streamingStore,
+      translations.chat.errorGeneration,
+      translations.chat.errorNetwork,
+      translations.chat.notEnoughEvidenceBody,
+    ],
   );
 
   const onSend = useCallback(() => {
@@ -821,6 +880,19 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
       void runMockTurn(target.retryQuestion, messageId);
     },
     [messages, runMockTurn],
+  );
+
+  const onSearchAllSpaces = useCallback(
+    (question: string) => {
+      if (isGeneratingRef.current) return;
+      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: null });
+      setError(null);
+      void runMockTurn(question, undefined, {
+        overrideSpaceId: null,
+        broadenedToAllSpaces: true,
+      });
+    },
+    [cleanInitialSpaceId, runMockTurn],
   );
 
   const refreshMockSpaces = useCallback(() => {
@@ -849,6 +921,7 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
     canSend: true,
     onSend,
     onRetryMessage,
+    onSearchAllSpaces,
     onNewChat: startNewChat,
     streamingStore,
     error,

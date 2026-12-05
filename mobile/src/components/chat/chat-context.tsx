@@ -22,6 +22,7 @@ export type ChatContextValue = {
   canSend?: boolean;
   onSend: () => void;
   onRetryMessage?: (messageId: string) => void;
+  onSearchAllSpaces?: (question: string) => void;
   onNewChat?: () => void;
   streamingStore: StreamingStore;
   error?: Error | null;
