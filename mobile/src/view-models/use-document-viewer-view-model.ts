@@ -11,7 +11,7 @@ import {
   parseCitationZone,
   parsePageNumber,
 } from "@/utils/document-citation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppSession } from "./app-session-context";
 
 const MIN_ZOOM = 0.75;
@@ -34,7 +34,10 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
   const { translations } = useI18n();
 
   const initialPage = parsePageNumber(params.page, params.pageOrImageId);
-  const zone: CitationZone | null = parseCitationZone(params.zone);
+  const zone = useMemo<CitationZone | null>(
+    () => parseCitationZone(params.zone),
+    [params.zone],
+  );
   const excerpt = params.excerpt?.trim() || null;
 
   const markerNumber = params.marker ? parseInt(params.marker, 10) : undefined;
@@ -93,6 +96,7 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
 
     let active = true;
     let activePayload: DocumentViewerPayload | null = null;
+    const controller = new AbortController();
 
     documentService
       .loadDocumentForViewer({
@@ -100,6 +104,7 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
         versionRef: trimmedVersion,
         versionNoHint: parsedVersionNo,
         fallbackTitle: params.title,
+        signal: controller.signal,
       })
       .then((loaded) => {
         if (!active) {
@@ -126,6 +131,7 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
 
     return () => {
       active = false;
+      controller.abort();
       activePayload?.dispose?.();
     };
   }, [
@@ -244,7 +250,6 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
 
   const resetZoom = useCallback(() => {
     setZoomState({ key: targetKey, scale: 1 });
-    setFocusSequence((n) => n + 1);
   }, [targetKey]);
 
   const toggleExcerpt = useCallback(() => {

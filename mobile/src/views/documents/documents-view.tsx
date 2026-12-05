@@ -266,55 +266,58 @@ export function DocumentsView({ spaceId }: { spaceId?: string }) {
       )}
 
       {/* Search & type filters */}
-      <View className="px-4 pt-3 pb-2.5 border-b border-border/50 gap-2.5 bg-background">
-        <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3.5 py-2 border border-border/50">
-          <Icon icon={Search} className="w-4 h-4 text-muted-foreground" />
-          <TextInput
-            value={vm.search}
-            onChangeText={vm.setSearch}
-            placeholder={translations.documents.searchPlaceholder}
-            placeholderTextColor="#8E8E93"
-            returnKeyType="search"
-            className="flex-1 text-[15px] text-foreground py-0.5"
-          />
-          {vm.search.length > 0 && (
-            <Pressable
-              onPress={() => vm.setSearch("")}
-              hitSlop={8}
-              className="p-0.5 rounded-full active:opacity-60"
-            >
-              <Icon icon={X} className="w-4 h-4 text-muted-foreground" />
-            </Pressable>
-          )}
-        </View>
-
-        <View className="flex-row items-center gap-2">
-          {filters.map((filter) => {
-            const active = vm.typeFilter === filter.id;
-            return (
+      {vm.status !== "unauthorized" && vm.status !== "forbidden" && (
+        <View className="px-4 pt-3 pb-2.5 border-b border-border/50 gap-2.5 bg-background">
+          <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3.5 py-2 border border-border/50">
+            <Icon icon={Search} className="w-4 h-4 text-muted-foreground" />
+            <TextInput
+              value={vm.search}
+              onChangeText={vm.setSearch}
+              maxLength={200}
+              placeholder={translations.documents.searchPlaceholder}
+              placeholderTextColor="#8E8E93"
+              returnKeyType="search"
+              className="flex-1 text-[15px] text-foreground py-0.5"
+            />
+            {vm.search.length > 0 && (
               <Pressable
-                key={filter.id}
-                onPress={() => vm.setTypeFilter(filter.id)}
-                className={cn(
-                  "px-3.5 py-1.5 rounded-full border",
-                  active
-                    ? "bg-foreground border-foreground"
-                    : "bg-card border-border active:bg-muted",
-                )}
+                onPress={() => vm.setSearch("")}
+                hitSlop={8}
+                className="p-0.5 rounded-full active:opacity-60"
               >
-                <Text
+                <Icon icon={X} className="w-4 h-4 text-muted-foreground" />
+              </Pressable>
+            )}
+          </View>
+
+          <View className="flex-row items-center gap-2">
+            {filters.map((filter) => {
+              const active = vm.typeFilter === filter.id;
+              return (
+                <Pressable
+                  key={filter.id}
+                  onPress={() => vm.setTypeFilter(filter.id)}
                   className={cn(
-                    "text-[13px] font-medium",
-                    active ? "text-background" : "text-foreground",
+                    "px-3.5 py-1.5 rounded-full border",
+                    active
+                      ? "bg-foreground border-foreground"
+                      : "bg-card border-border active:bg-muted",
                   )}
                 >
-                  {filter.label}
-                </Text>
-              </Pressable>
-            );
-          })}
+                  <Text
+                    className={cn(
+                      "text-[13px] font-medium",
+                      active ? "text-background" : "text-foreground",
+                    )}
+                  >
+                    {filter.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
-      </View>
+      )}
 
       {renderStateBody()}
     </View>

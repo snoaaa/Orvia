@@ -30,6 +30,8 @@ export class DocumentViewerError extends Error {
   }
 }
 
+const MAX_QUERY_LENGTH = 200;
+
 function mapHttpStatusToError(status: number, fallbackMessage: string): DocumentViewerError {
   if (status === 401) {
     notifyUnauthorized(status, fallbackMessage);
@@ -53,7 +55,9 @@ function mapUnknownError(err: unknown): DocumentViewerError {
     return mapHttpStatusToError(err.status, err.message);
   }
   if (err instanceof Error) {
-    const statusMatch = err.message.match(/\b(400|401|403|404)\b/);
+    const statusMatch =
+      err.message.match(/(?:status[:\s]+|HTTP\/\S+\s+)(400|401|403|404)\b/i) ??
+      err.message.match(/\b(400|401|403|404)\b/);
     if (statusMatch) {
       return mapHttpStatusToError(Number(statusMatch[1]), err.message);
     }
@@ -112,7 +116,8 @@ export const documentService = {
     if (query.page && query.page >= 1) searchParams.set("page", String(query.page));
     if (query.limit && query.limit >= 1) searchParams.set("limit", String(query.limit));
     if (query.spaceId?.trim()) searchParams.set("spaceId", query.spaceId.trim());
-    if (query.q?.trim()) searchParams.set("q", query.q.trim());
+    const trimmedQuery = query.q?.trim().slice(0, MAX_QUERY_LENGTH);
+    if (trimmedQuery) searchParams.set("q", trimmedQuery);
     if (query.type) searchParams.set("type", query.type);
     if (query.status) searchParams.set("status", query.status);
 
@@ -140,6 +145,7 @@ export const documentService = {
     versionRef?: string;
     versionNoHint?: number;
     fallbackTitle?: string;
+    signal?: AbortSignal;
   }): Promise<DocumentViewerPayload> {
     const cleanId = options.documentId.trim();
     if (!cleanId) {
@@ -162,6 +168,12 @@ export const documentService = {
       } else {
         throw mapped;
       }
+    }
+
+    if (options.signal?.aborted) {
+      const abortErr = new Error("Aborted");
+      abortErr.name = "AbortError";
+      throw abortErr;
     }
 
     const currentMatches = doesCurrentVersionMatch(doc, trimmedVersion);
@@ -203,12 +215,16 @@ export const documentService = {
         const res = await fetch(streamUrl, {
           headers,
           cache: "no-store",
+          signal: options.signal,
         });
         if (!res.ok) {
           throw mapHttpStatusToError(res.status, `Stream returned ${res.status}`);
         }
         const buffer = await res.arrayBuffer();
         const bytes = new Uint8Array(buffer);
+        if (bytes.length === 0) {
+          throw new DocumentViewerError("unsupported", "Empty document stream");
+        }
         const headerMime = res.headers.get("Content-Type")?.split(";")[0]?.trim() || declaredMime;
         const sniffedMime = detectViewableMimeFromBytes(bytes);
 
@@ -258,6 +274,7 @@ export const documentService = {
           },
         };
       } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") throw err;
         throw mapUnknownError(err);
       }
     }
@@ -270,15 +287,26 @@ export const documentService = {
       const downloaded = await File.downloadFileAsync(streamUrl, tempFile, {
         headers,
         idempotent: true,
+        signal: options.signal,
       });
 
       let headerBytes = new Uint8Array(0);
-      const byteCount = downloaded.size > 0 ? Math.min(1024, downloaded.size) : 1024;
+      const fileSize = downloaded.size ?? 0;
+      const byteCount = fileSize > 0 ? Math.min(1024, fileSize) : 1024;
       const handle = downloaded.open(FileMode.ReadOnly);
       try {
         headerBytes = await handle.readBytes(byteCount);
       } finally {
         handle.close();
+      }
+
+      if (headerBytes.length === 0) {
+        try {
+          if (downloaded.exists) downloaded.delete();
+        } catch {
+          // Ignore cleanup errors on empty files.
+        }
+        throw new DocumentViewerError("unsupported", "Empty document stream");
       }
 
       const sniffedMime = detectViewableMimeFromBytes(headerBytes);
@@ -356,6 +384,7 @@ export const documentService = {
       } catch {
         // Ignore cleanup failures.
       }
+      if (err instanceof Error && err.name === "AbortError") throw err;
       throw mapUnknownError(err);
     }
   },

@@ -30,7 +30,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
 
   const [result, setResult] = useState<DocumentsLoadResult | null>(null);
   const [refreshingKey, setRefreshingKey] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
 
   const blockedByPermissions = isAuthenticated && !canReadDocuments;
   const cleanSpaceId = options.spaceId?.trim() || undefined;
@@ -109,6 +109,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
     refreshingKey !== null &&
     refreshingKey === requestKey &&
     result?.requestKey !== requestKey;
+  const loadingMore = loadingMoreKey === requestKey;
 
   const status: DocumentListStatus = !isSessionReady
     ? "loading"
@@ -143,7 +144,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
     const nextPage = page + 1;
     const snapshotRequestKey = requestKey;
     const snapshotFilterKey = filterKey;
-    setLoadingMore(true);
+    setLoadingMoreKey(snapshotRequestKey);
 
     documentService
       .listDocuments({
@@ -155,7 +156,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
       })
       .then((res) => {
         setResult((prev) => {
-          if (!prev || prev.filterKey !== snapshotFilterKey) {
+          if (!prev || prev.requestKey !== snapshotRequestKey) {
             return prev;
           }
           const seen = new Set(prev.documents.map((d) => d.id));
@@ -180,7 +181,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
         // Keep currently loaded items intact if a pagination append fails.
       })
       .finally(() => {
-        setLoadingMore(false);
+        setLoadingMoreKey((curr) => (curr === snapshotRequestKey ? null : curr));
       });
   }, [
     loadingMore,

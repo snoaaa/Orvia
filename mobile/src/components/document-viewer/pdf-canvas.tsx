@@ -81,9 +81,9 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
   }
   #stage {
     min-height: 100vh;
+    width: max-content;
     min-width: 100%;
     padding: 16px 12px 220px 12px;
-    overflow: auto;
   }
   #page-wrap {
     position: relative;
@@ -179,7 +179,7 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
     if (marker !== null && marker !== undefined) {
       badge.textContent = String(marker);
       badge.style.top = zone.y < 0.04 ? "2px" : "-11px";
-      badge.style.left = zone.y < 0.04 ? "2px" : "-2px";
+      badge.style.left = zone.x < 0.03 ? "2px" : "-2px";
       badge.style.display = "inline-block";
     } else {
       badge.style.display = "none";
@@ -198,6 +198,7 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
   function renderCurrent(shouldFocus) {
     if (!pdfDoc) return;
     var pageNum = Math.max(1, Math.min(activePage, pdfDoc.numPages));
+    activePage = pageNum;
     if (currentRenderTask) {
       try { currentRenderTask.cancel(); } catch (e) {}
       currentRenderTask = null;

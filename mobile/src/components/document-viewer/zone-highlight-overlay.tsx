@@ -59,7 +59,7 @@ export function ZoneHighlightOverlay({
           style={{
             position: "absolute",
             top: zone.y < 0.04 ? 2 : -11,
-            left: zone.y < 0.04 ? 2 : -2,
+            left: zone.x < 0.03 ? 2 : -2,
             backgroundColor: "#D97706",
             borderRadius: 6,
             paddingHorizontal: 5,

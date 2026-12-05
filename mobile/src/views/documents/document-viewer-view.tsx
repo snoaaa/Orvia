@@ -68,6 +68,7 @@ export function DocumentViewerView(props: DocumentViewerParams) {
     if (status !== "ready") return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (
         target &&

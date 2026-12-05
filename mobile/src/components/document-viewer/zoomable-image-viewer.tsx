@@ -238,7 +238,9 @@ export function ZoomableImageViewer({
                   width: fittedWidth || "100%",
                   height: fittedHeight || "100%",
                 }}
-                contentFit="fill"
+                contentFit={
+                  naturalSize.width > 0 && naturalSize.height > 0 ? "fill" : "contain"
+                }
                 onLoad={(event) => {
                   setLoaded(true);
                   if (event.source.width > 0 && event.source.height > 0) {

@@ -9,7 +9,7 @@ export type DocumentProcessingState =
 export interface DocumentVersionSummary {
   id: string;
   documentId?: string;
-  versionNumber: number;
+  versionNumber?: number;
   versionNo?: number;
   mimeType: string;
   fileSizeBytes?: number;

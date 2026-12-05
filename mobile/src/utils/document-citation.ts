@@ -39,8 +39,8 @@ export function parseCitationZone(input: unknown): CitationZone | null {
   return {
     x,
     y,
-    width: Math.min(width, 1 - x),
-    height: Math.min(height, 1 - y),
+    width: x + width <= 1 ? width : Math.max(0, 1 - x),
+    height: y + height <= 1 ? height : Math.max(0, 1 - y),
   };
 }
 
@@ -182,7 +182,10 @@ export function detectViewableMimeFromBytes(bytes: Uint8Array): string | null {
   for (let i = 0; i < sampleLen; i += 1) {
     head += String.fromCharCode(bytes[i]);
   }
-  const cleanHead = head.replace(/^\uFEFF/, "").trimStart().toLowerCase();
+  const cleanHead = head
+    .replace(/^(?:\xEF\xBB\xBF|\uFEFF)+/, "")
+    .trimStart()
+    .toLowerCase();
   if (cleanHead.startsWith("<svg") || (cleanHead.startsWith("<?xml") && cleanHead.includes("<svg"))) {
     return "image/svg+xml";
   }

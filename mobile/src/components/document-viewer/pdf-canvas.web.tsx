@@ -30,6 +30,7 @@ export function PdfCanvas({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoneAnchorRef = useRef<HTMLDivElement | null>(null);
+  const lastScrolledRef = useRef<{ zone: CitationZone; focus: number } | null>(null);
 
   const [pdfState, setPdfState] = useState<{
     bytes: Uint8Array;
@@ -142,12 +143,20 @@ export function PdfCanvas({
 
   useEffect(() => {
     if (!zone || !zoneAnchorRef.current || pageSize.height === 0) return;
+    if (
+      lastScrolledRef.current &&
+      lastScrolledRef.current.zone === zone &&
+      lastScrolledRef.current.focus === focusSequence
+    ) {
+      return;
+    }
+    lastScrolledRef.current = { zone, focus: focusSequence };
     zoneAnchorRef.current.scrollIntoView({
       behavior: "smooth",
       block: "center",
       inline: "center",
     });
-  }, [zone, focusSequence, pageSize.width, pageSize.height]);
+  }, [zone, focusSequence, pageSize.height]);
 
   return (
     <div
@@ -168,36 +177,44 @@ export function PdfCanvas({
       ) : (
         <div
           style={{
-            position: "relative",
-            margin: "0 auto",
-            width: pageSize.width || "auto",
-            height: pageSize.height || "auto",
-            backgroundColor: "#ffffff",
-            borderRadius: 4,
-            boxShadow: "0 2px 14px rgba(0, 0, 0, 0.12)",
+            width: "fit-content",
+            minWidth: "100%",
+            display: "flex",
+            justifyContent: "center",
           }}
         >
-          <canvas ref={canvasRef} style={{ display: "block" }} />
-          {zone && pageSize.width > 0 && pageSize.height > 0 && (
-            <>
-              <div
-                ref={zoneAnchorRef}
-                style={{
-                  position: "absolute",
-                  left: `${zone.x * 100}%`,
-                  top: `${zone.y * 100}%`,
-                  width: `${zone.width * 100}%`,
-                  height: `${zone.height * 100}%`,
-                  pointerEvents: "none",
-                }}
-              />
-              <ZoneHighlightOverlay
-                zone={zone}
-                marker={marker}
-                focusSequence={focusSequence}
-              />
-            </>
-          )}
+          <div
+            style={{
+              position: "relative",
+              width: pageSize.width || "auto",
+              height: pageSize.height || "auto",
+              backgroundColor: "#ffffff",
+              borderRadius: 4,
+              boxShadow: "0 2px 14px rgba(0, 0, 0, 0.12)",
+            }}
+          >
+            <canvas ref={canvasRef} style={{ display: "block" }} />
+            {zone && pageSize.width > 0 && pageSize.height > 0 && (
+              <>
+                <div
+                  ref={zoneAnchorRef}
+                  style={{
+                    position: "absolute",
+                    left: `${zone.x * 100}%`,
+                    top: `${zone.y * 100}%`,
+                    width: `${zone.width * 100}%`,
+                    height: `${zone.height * 100}%`,
+                    pointerEvents: "none",
+                  }}
+                />
+                <ZoneHighlightOverlay
+                  zone={zone}
+                  marker={marker}
+                  focusSequence={focusSequence}
+                />
+              </>
+            )}
+          </div>
         </div>
       )}
     </div>
