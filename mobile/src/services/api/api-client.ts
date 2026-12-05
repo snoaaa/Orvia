@@ -34,6 +34,12 @@ export function registerUnauthorizedHandler(handler: UnauthorizedHandler | null)
   onUnauthorizedCallback = handler;
 }
 
+export function notifyUnauthorized(status: number, message: string): void {
+  if (status === 401 && onUnauthorizedCallback) {
+    onUnauthorizedCallback(status, message);
+  }
+}
+
 const REQUEST_TIMEOUT_MS = 12_000;
 
 export async function apiRequest<T>(

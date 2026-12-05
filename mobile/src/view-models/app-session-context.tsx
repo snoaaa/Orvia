@@ -3,6 +3,7 @@ import { authService, getAccessToken, localStorage, registerUnauthorizedHandler 
 import {
   canImportDocuments,
   canManageDocuments,
+  canReadDocuments,
   canReportAnswers,
   canSaveAnswers,
   canSendMessages,
@@ -24,6 +25,7 @@ interface AppSessionContextValue {
   permissionsCount: number;
   canManageDocuments: boolean;
   canImportDocuments: boolean;
+  canReadDocuments: boolean;
   canSendMessages: boolean;
   canSaveAnswers: boolean;
   canReportAnswers: boolean;
@@ -102,6 +104,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       permissionsCount: getUserPermissions(user).size,
       canManageDocuments: canManageDocuments(user),
       canImportDocuments: canImportDocuments(user),
+      canReadDocuments: canReadDocuments(user),
       canSendMessages: canSendMessages(user),
       canSaveAnswers: canSaveAnswers(user),
       canReportAnswers: canReportAnswers(user),

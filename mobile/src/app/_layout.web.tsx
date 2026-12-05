@@ -2,7 +2,8 @@ import { Sidebar, SidebarToggle } from "@/components/sidebar";
 import "@/global.css";
 import { useI18n } from "@/i18n";
 import { AppProviders } from "@/providers";
-import { Slot } from "expo-router";
+import { Link, Slot } from "expo-router";
+import { Glasses } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
@@ -37,13 +38,23 @@ function WebShell() {
             <SidebarToggle onPress={() => setSidebarOpen(true)} />
           </View>
 
-          {/* Visibility / title area - right side */}
-          <View className="hidden md:flex md:ml-auto md:flex-row md:items-center md:gap-2">
-            <Pressable className="flex h-8 flex-row items-center gap-1.5 rounded-lg bg-foreground px-4 hover:bg-foreground/90">
-              <Text className="text-[13px] font-medium text-background">
-                {translations.nav.launchNow}
-              </Text>
-            </Pressable>
+          <View className="ml-auto flex flex-row items-center gap-2">
+            <Link href="/documents" asChild>
+              <Pressable
+                accessibilityLabel={translations.nav.readerLabel}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <Glasses size={18} strokeWidth={1.75} />
+              </Pressable>
+            </Link>
+            {/* Visibility / title area - right side */}
+            <View className="hidden md:flex md:flex-row md:items-center md:gap-2">
+              <Pressable className="flex h-8 flex-row items-center gap-1.5 rounded-lg bg-foreground px-4 hover:bg-foreground/90">
+                <Text className="text-[13px] font-medium text-background">
+                  {translations.nav.launchNow}
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </View>
 

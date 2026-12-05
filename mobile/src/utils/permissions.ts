@@ -104,6 +104,13 @@ export function canImportDocuments(user: AuthenticatedUser | null | undefined): 
   ]);
 }
 
+export function canReadDocuments(user: AuthenticatedUser | null | undefined): boolean {
+  return hasAnyPermission(user, [
+    PERMISSIONS.DOCUMENTS_READ,
+    PERMISSIONS.DOCUMENTS_MANAGE,
+  ]);
+}
+
 export function canSendMessages(user: AuthenticatedUser | null | undefined): boolean {
   return hasAnyPermission(user, [PERMISSIONS.MESSAGES_SEND, PERMISSIONS.RAG_QUERY]);
 }

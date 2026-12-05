@@ -1,0 +1,325 @@
+import { Icon } from "@/components/icon";
+import { useI18n } from "@/i18n";
+import type { DocumentItem, DocumentTypeFilter } from "@/models/document";
+import { detectDocumentSourceKind } from "@/utils/document-citation";
+import { cn } from "@/utils/tailwind";
+import { useDocumentsViewModel } from "@/view-models";
+import { Stack, useRouter } from "expo-router";
+import type { LucideIcon } from "lucide-react-native";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ChevronRight,
+  File,
+  FileText,
+  FolderOpen,
+  Image as ImageIcon,
+  KeyRound,
+  Lock,
+  Search,
+  X,
+} from "lucide-react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  RefreshControl,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+function DocumentRow({
+  item,
+  onPress,
+}: {
+  item: DocumentItem;
+  onPress: () => void;
+}) {
+  const { translations, format } = useI18n();
+  const ver = item.currentVersion;
+  const sourceKind = detectDocumentSourceKind(ver?.mimeType);
+
+  let rowIcon: LucideIcon = File;
+  let typeLabel = translations.documents.typeOther;
+  if (sourceKind === "pdf") {
+    rowIcon = FileText;
+    typeLabel = translations.documents.typePdf;
+  } else if (sourceKind === "image") {
+    rowIcon = ImageIcon;
+    typeLabel = translations.documents.typeImage;
+  }
+
+  const versionNo = ver?.versionNo ?? ver?.versionNumber;
+  const metaParts: string[] = [typeLabel];
+  if (item.author?.trim()) {
+    metaParts.unshift(item.author.trim());
+  }
+  if (versionNo !== undefined) {
+    metaParts.push(
+      format(translations.documents.versionLabel, { version: versionNo }),
+    );
+  }
+  if (sourceKind === "pdf" && ver?.pageCount && ver.pageCount > 0) {
+    metaParts.push(
+      format(translations.documents.pagesCount, { count: ver.pageCount }),
+    );
+  }
+
+  const showProcessingPill = ver && ver.status !== "available";
+
+  return (
+    <Pressable
+      onPress={onPress}
+      className="flex-row items-center px-5 py-3.5 gap-3.5 active:bg-muted/60 border-b border-border/40"
+    >
+      <View className="w-10 h-10 rounded-xl bg-muted border border-border/60 items-center justify-center shrink-0">
+        <Icon icon={rowIcon} className="w-4.5 h-4.5 text-foreground" />
+      </View>
+
+      <View className="flex-1 min-w-0 gap-0.5">
+        <Text
+          numberOfLines={1}
+          className="text-[16px] font-medium text-foreground"
+        >
+          {item.title}
+        </Text>
+        <View className="flex-row items-center gap-2">
+          <Text
+            numberOfLines={1}
+            className="text-[13px] text-muted-foreground shrink"
+          >
+            {metaParts.join(" · ")}
+          </Text>
+          {showProcessingPill && (
+            <View className="px-1.5 py-0.5 rounded bg-muted border border-border">
+              <Text className="text-[11px] font-medium text-muted-foreground">
+                {ver.status === "error"
+                  ? translations.documents.statusError
+                  : translations.documents.statusProcessing}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      <Icon icon={ChevronRight} className="w-4 h-4 text-muted-foreground shrink-0" />
+    </Pressable>
+  );
+}
+
+export function DocumentsView({ spaceId }: { spaceId?: string }) {
+  const vm = useDocumentsViewModel({ spaceId });
+  const { translations, format } = useI18n();
+  const router = useRouter();
+
+  const filters: { id: DocumentTypeFilter; label: string }[] = [
+    { id: "all", label: translations.documents.filterAll },
+    { id: "pdf", label: translations.documents.filterPdf },
+    { id: "image", label: translations.documents.filterImages },
+  ];
+
+  const handleGoBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+  };
+
+  const openDocument = (item: DocumentItem) => {
+    router.push({
+      pathname: "/documents/[id]",
+      params: {
+        id: item.id,
+        title: item.title,
+      },
+    });
+  };
+
+  const renderStateBody = () => {
+    if (vm.status === "loading") {
+      return (
+        <View className="flex-1 items-center justify-center py-20">
+          <ActivityIndicator size="large" />
+        </View>
+      );
+    }
+
+    if (vm.status !== "ready") {
+      let StateIcon: LucideIcon = AlertCircle;
+      let title = translations.documents.errorTitle;
+      let description = translations.documents.errorDescription;
+      let showRetry = true;
+
+      if (vm.status === "unauthorized") {
+        StateIcon = KeyRound;
+        title = translations.documents.unauthorizedTitle;
+        description = translations.documents.unauthorizedDescription;
+      } else if (vm.status === "forbidden") {
+        StateIcon = Lock;
+        title = translations.documents.forbiddenTitle;
+        description = translations.documents.forbiddenDescription;
+        showRetry = false;
+      }
+
+      return (
+        <View className="flex-1 items-center justify-center px-8">
+          <View className="w-14 h-14 rounded-2xl bg-muted border border-border items-center justify-center mb-4">
+            <Icon icon={StateIcon} className="w-6 h-6 text-foreground" />
+          </View>
+          <Text className="text-[18px] font-semibold text-foreground text-center">
+            {title}
+          </Text>
+          <Text className="text-[14px] text-muted-foreground text-center mt-1.5 leading-relaxed max-w-[300px]">
+            {description}
+          </Text>
+          {showRetry && (
+            <Pressable
+              onPress={vm.retry}
+              className="mt-6 rounded-xl bg-foreground px-5 py-2.5 active:opacity-80"
+            >
+              <Text className="text-[14px] font-medium text-background">
+                {translations.documents.retry}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      );
+    }
+
+    return (
+      <FlatList
+        data={vm.documents}
+        keyExtractor={(item) => item.id}
+        contentContainerClassName="pb-10 flex-grow"
+        refreshControl={
+          <RefreshControl refreshing={vm.refreshing} onRefresh={vm.refresh} />
+        }
+        renderItem={({ item }) => (
+          <DocumentRow item={item} onPress={() => openDocument(item)} />
+        )}
+        ListEmptyComponent={
+          <View className="flex-1 items-center justify-center px-8 py-20">
+            <View className="w-14 h-14 rounded-2xl bg-muted border border-border items-center justify-center mb-4">
+              <Icon
+                icon={vm.search.trim() ? Search : FolderOpen}
+                className="w-6 h-6 text-muted-foreground"
+              />
+            </View>
+            <Text className="text-[17px] font-semibold text-foreground text-center">
+              {vm.search.trim()
+                ? format(translations.documents.emptySearch, {
+                    query: vm.search.trim(),
+                  })
+                : translations.documents.emptyTitle}
+            </Text>
+            {!vm.search.trim() && (
+              <Text className="text-[14px] text-muted-foreground text-center mt-1.5 max-w-[280px]">
+                {translations.documents.emptyDescription}
+              </Text>
+            )}
+          </View>
+        }
+        ListFooterComponent={
+          vm.hasMore ? (
+            <View className="py-4 items-center">
+              <Pressable
+                onPress={vm.loadMore}
+                disabled={vm.loadingMore}
+                className="rounded-xl bg-muted border border-border px-5 py-2.5 active:opacity-75"
+              >
+                <Text className="text-[14px] font-medium text-foreground">
+                  {vm.loadingMore
+                    ? translations.documents.loadingMore
+                    : translations.documents.loadMore}
+                </Text>
+              </Pressable>
+            </View>
+          ) : undefined
+        }
+      />
+    );
+  };
+
+  return (
+    <View className="flex-1 bg-background">
+      {Platform.OS !== "web" ? (
+        <Stack.Screen
+          options={{
+            title: translations.documents.title,
+          }}
+        />
+      ) : (
+        <View className="flex-row items-center gap-3 px-4 py-3 border-b border-border/60 bg-background">
+          <Pressable
+            onPress={handleGoBack}
+            className="w-8 h-8 rounded-lg items-center justify-center hover:bg-accent active:opacity-70"
+          >
+            <Icon icon={ArrowLeft} className="w-4 h-4 text-foreground" />
+          </Pressable>
+          <Text className="text-[17px] font-semibold text-foreground">
+            {translations.documents.title}
+          </Text>
+        </View>
+      )}
+
+      {/* Search & type filters */}
+      {vm.status !== "unauthorized" && vm.status !== "forbidden" && (
+        <View className="px-4 pt-3 pb-2.5 border-b border-border/50 gap-2.5 bg-background">
+          <View className="flex-row items-center gap-2 rounded-xl bg-muted px-3.5 py-2 border border-border/50">
+            <Icon icon={Search} className="w-4 h-4 text-muted-foreground" />
+            <TextInput
+              value={vm.search}
+              onChangeText={vm.setSearch}
+              maxLength={200}
+              placeholder={translations.documents.searchPlaceholder}
+              placeholderTextColor="#8E8E93"
+              returnKeyType="search"
+              className="flex-1 text-[15px] text-foreground py-0.5"
+            />
+            {vm.search.length > 0 && (
+              <Pressable
+                onPress={() => vm.setSearch("")}
+                hitSlop={8}
+                className="p-0.5 rounded-full active:opacity-60"
+              >
+                <Icon icon={X} className="w-4 h-4 text-muted-foreground" />
+              </Pressable>
+            )}
+          </View>
+
+          <View className="flex-row items-center gap-2">
+            {filters.map((filter) => {
+              const active = vm.typeFilter === filter.id;
+              return (
+                <Pressable
+                  key={filter.id}
+                  onPress={() => vm.setTypeFilter(filter.id)}
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-full border",
+                    active
+                      ? "bg-foreground border-foreground"
+                      : "bg-card border-border active:bg-muted",
+                  )}
+                >
+                  <Text
+                    className={cn(
+                      "text-[13px] font-medium",
+                      active ? "text-background" : "text-foreground",
+                    )}
+                  >
+                    {filter.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      )}
+
+      {renderStateBody()}
+    </View>
+  );
+}

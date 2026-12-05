@@ -1,7 +1,7 @@
 import { Icon } from "@/components/icon";
 import { useI18n } from "@/i18n";
 import { useDrawer, useModel } from "@/view-models";
-import { Link, Stack } from "expo-router";
+import { Link, Stack, useRouter } from "expo-router";
 import { ChevronDown, Glasses, Menu } from "lucide-react-native";
 import { Pressable, Text, View } from "react-native";
 
@@ -34,6 +34,7 @@ function HeaderTitleMenu() {
 export function MainHeader() {
   const { openDrawer } = useDrawer();
   const { translations } = useI18n();
+  const router = useRouter();
 
   return (
     <>
@@ -61,12 +62,16 @@ export function MainHeader() {
 
       {process.env.EXPO_OS === "ios" ? (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button icon="eyeglasses" />
+          <Stack.Toolbar.Button
+            icon="eyeglasses"
+            onPress={() => router.push("/documents")}
+          />
         </Stack.Toolbar>
       ) : (
         // TODO: Migrate to unified Toolbar support for Android in SDK 56
         <Stack.Toolbar placement="right" asChild>
           <Pressable
+            onPress={() => router.push("/documents")}
             accessibilityLabel={translations.nav.readerLabel}
             accessibilityRole="button"
             className="p-2 -mr-1 active:opacity-60"

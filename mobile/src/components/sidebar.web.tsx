@@ -83,6 +83,7 @@ export function Sidebar({
 
   const navItems = [
     { href: "/", label: translations.nav.chats },
+    { href: "/documents", label: translations.nav.documents },
     { href: "/settings", label: translations.nav.settings },
   ] as const;
 
@@ -149,10 +150,18 @@ export function Sidebar({
           >
             {/* Nav items */}
             {navItems.map((item) => {
-              const isActive = pathname === item.href;
+              const isActive =
+                item.href === "/"
+                  ? pathname === "/"
+                  : item.href.startsWith("/documents")
+                    ? pathname.startsWith("/documents")
+                    : pathname === item.href;
               return (
                 <Link key={item.href} href={item.href as any} asChild>
                   <Pressable
+                    onPress={() => {
+                      if (isOpen) onToggle();
+                    }}
                     className={`px-4 py-3 mx-2 rounded-[10px] ${
                       isActive
                         ? "bg-accent"

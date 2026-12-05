@@ -92,6 +92,10 @@ export function DrawerContent({
           onPress={() => onNavigate("/chats")}
         />
         <DrawerNavItem
+          label={translations.nav.documents}
+          onPress={() => onOpenModal("/documents")}
+        />
+        <DrawerNavItem
           label={translations.nav.settings}
           onPress={() => {
             if (process.env.EXPO_OS === "android") {

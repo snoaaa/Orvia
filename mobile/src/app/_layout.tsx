@@ -57,7 +57,8 @@ function RootDrawer() {
             router.replace(path, { withAnchor: true });
           }}
           onOpenModal={(path) => {
-            router.navigate(path);
+            closeDrawer();
+            router.push(path);
           }}
         />
       }
@@ -138,6 +139,30 @@ function StackLayout() {
         options={{
           presentation: IS_ANDROID ? undefined : "modal",
           headerShown: false,
+        }}
+      />
+
+      <Stack.Screen
+        name="(documents)/documents"
+        options={{
+          title: translations.nav.documents,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
+        }}
+      />
+
+      <Stack.Screen
+        name="documents/[id]"
+        options={{
+          title: translations.viewer.titleFallback,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
         }}
       />
     </Stack>
