@@ -1,5 +1,5 @@
 import { useI18n } from "@/i18n";
-import { useDrawerViewModel } from "@/view-models";
+import { useDrawer, useDrawerViewModel } from "@/view-models";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
@@ -79,6 +79,7 @@ export function Sidebar({
   const pathname = usePathname();
   const { chats, activeChatId, userDisplayName, userInitials, signOut } =
     useDrawerViewModel();
+  const { triggerNewChat } = useDrawer();
   const { translations } = useI18n();
 
   const navItems = [
@@ -262,7 +263,10 @@ export function Sidebar({
               </SidebarTooltip>
               <SidebarTooltip label={translations.nav.newChat}>
                 <Link href="/" asChild>
-                  <Pressable className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">
+                  <Pressable
+                    onPress={triggerNewChat}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
                     <SquarePen size={18} strokeWidth={1.5} />
                   </Pressable>
                 </Link>
@@ -327,7 +331,10 @@ export function Sidebar({
 
               <View className="flex-1" />
               <Link href="/" asChild>
-                <Pressable className="w-10 h-10 rounded-full bg-foreground hover:bg-foreground/90 active:bg-foreground/80 items-center justify-center flex">
+                <Pressable
+                  onPress={triggerNewChat}
+                  className="w-10 h-10 rounded-full bg-foreground hover:bg-foreground/90 active:bg-foreground/80 items-center justify-center flex"
+                >
                   <View className="text-background">
                     <MessageSquarePlus size={18} strokeWidth={1.5} />
                   </View>

@@ -1,5 +1,11 @@
 import type { AuthenticatedUser } from "@/models/auth";
-import { authService, getAccessToken, localStorage, registerUnauthorizedHandler } from "@/services";
+import {
+  authService,
+  getAccessToken,
+  localStorage,
+  registerUnauthorizedHandler,
+  setAccessToken,
+} from "@/services";
 import {
   canImportDocuments,
   canManageDocuments,
@@ -32,7 +38,7 @@ interface AppSessionContextValue {
   canUseOfflineSync: boolean;
   hasPermission: (code: PermissionCode) => boolean;
   hasAnyPermission: (codes: PermissionCode[]) => boolean;
-  refreshSession: () => Promise<void>;
+  refreshSession: () => Promise<AuthenticatedUser | null>;
   signOut: () => Promise<void>;
 }
 
@@ -52,13 +58,15 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     return null;
   }, []);
 
-  const refreshSession = useCallback(async () => {
+  const refreshSession = useCallback(async (): Promise<AuthenticatedUser | null> => {
     setIsLoading(true);
     try {
       const me = await loadSession();
       setUser(me);
+      return me;
     } catch {
       setUser(null);
+      return null;
     } finally {
       setIsLoading(false);
       setIsReady(true);
@@ -73,6 +81,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     let active = true;
     registerUnauthorizedHandler(() => {
+      setAccessToken(null);
       setUser(null);
     });
     loadSession()

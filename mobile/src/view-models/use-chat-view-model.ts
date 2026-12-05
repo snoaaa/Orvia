@@ -1,167 +1,858 @@
-import { createStreamingStore, type ChatContextValue, type ChatMessage } from "@/components/chat";
+import {
+  createStreamingStore,
+  type ChatContextValue,
+  type ChatMessage,
+  type ChatSpaceFilterState,
+} from "@/components/chat";
 import { isMockAiEnabled } from "@/config/env";
-import { useI18n } from "@/i18n";
-import { chatService } from "@/services";
-import { useChat } from "@ai-sdk/react";
+import { useI18n, type AppTranslations } from "@/i18n";
+import type { ConversationMessage } from "@/models/chat";
+import type { Space } from "@/models/space";
+import {
+  ChatServiceError,
+  chatService,
+  conversationService,
+  loadHapticFeedback,
+  mapChatApiError,
+  normalizeQuestionInput,
+} from "@/services";
+import { buildAllSpacesFilter } from "@/utils/chat-helpers";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { useAppSession } from "./app-session-context";
+import { useDrawer } from "./drawer-context";
 
 const STREAMING_THROTTLE_MS = 32;
 
-function getTextFromParts(parts: { type: string; text?: string }[]): string {
-  return parts
-    .filter((p) => p.type === "text" && p.text)
-    .map((p) => p.text)
-    .join("");
+const MOCK_SPACES: Space[] = [
+  {
+    id: "mock-space-algo",
+    name: "Algorithmique & Structures",
+    language: "fr",
+    privacy: "public",
+  },
+  {
+    id: "mock-space-sys",
+    name: "Systèmes d'Exploitation",
+    language: "fr",
+    privacy: "public",
+  },
+  {
+    id: "mock-space-db",
+    name: "Database Systems",
+    language: "en",
+    privacy: "restricted",
+  },
+];
+
+function triggerHaptic(type: "send" | "success" | "error") {
+  if (Platform.OS === "web") return;
+  void loadHapticFeedback()
+    .then((enabled) => {
+      if (enabled === false) return;
+      if (type === "send") {
+        return Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
+      if (type === "success") {
+        return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+      return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    })
+    .catch(() => {});
+}
+
+function formatChatErrorMessage(
+  err: ChatServiceError,
+  translations: AppTranslations,
+): string {
+  switch (err.code) {
+    case "unauthorized":
+      return translations.chat.errorUnauthorized;
+    case "forbidden":
+      return translations.chat.errorForbidden;
+    case "not_found":
+      return translations.chat.errorNotFound;
+    case "timeout":
+      return translations.chat.errorTimeout;
+    case "network":
+      return translations.chat.errorNetwork;
+    case "validation":
+      return translations.chat.errorValidation;
+    case "generation_failed":
+      return translations.chat.errorGeneration;
+    default:
+      return err.message || translations.chat.errorGeneration;
+  }
+}
+
+function mapConversationMessageToChatMessage(
+  msg: ConversationMessage,
+  spaceName?: string | null,
+): ChatMessage {
+  return {
+    id: msg.id,
+    role: msg.role === "user" ? "user" : "assistant",
+    content: msg.content,
+    status: msg.status,
+    spaceName,
+    notEnoughEvidence: msg.notEnoughEvidence,
+    citations: msg.citations,
+    modelUsed: msg.modelUsed,
+  };
+}
+
+function createLocalMessageId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
 export function useChatPermissionsViewModel() {
   const { isAuthenticated, canImportDocuments, canSendMessages } = useAppSession();
   return {
     isMockMode: isMockAiEnabled(),
-    // Preserve template "+" attachment trigger until #132 authentication is wired.
+    // Preserve template "+" attachment trigger until #132 authentication is active.
     canAccessAttachments: !isAuthenticated || canImportDocuments,
     canSendMessages: !isAuthenticated || canSendMessages,
   };
 }
 
-export function useAiChatViewModel(): ChatContextValue {
-  const [input, setInput] = useState("");
-  const streamingStore = useMemo(() => createStreamingStore(), []);
-  const prevStreamingTextRef = useRef("");
-
-  const { messages: uiMessages, sendMessage, status, error } = useChat();
-  const isStreaming = status === "streaming";
-
-  const messages: ChatMessage[] = useMemo(() => {
-    return uiMessages.map((m) => ({
-      id: m.id,
-      role: m.role as "user" | "assistant",
-      content:
-        isStreaming &&
-        m.role === "assistant" &&
-        m === uiMessages[uiMessages.length - 1]
-          ? ""
-          : getTextFromParts(m.parts as { type: string; text?: string }[]),
-    }));
-  }, [uiMessages, isStreaming]);
-
-  useEffect(() => {
-    if (!isStreaming) {
-      if (prevStreamingTextRef.current) {
-        prevStreamingTextRef.current = "";
-        streamingStore.set("");
-      }
-      return;
-    }
-    const lastMessage = uiMessages[uiMessages.length - 1];
-    if (lastMessage?.role === "assistant") {
-      const text = getTextFromParts(
-        lastMessage.parts as { type: string; text?: string }[],
-      );
-      if (text !== prevStreamingTextRef.current) {
-        prevStreamingTextRef.current = text;
-        streamingStore.set(text);
-      }
-    }
-  }, [uiMessages, isStreaming, streamingStore]);
-
-  const onSend = useCallback(() => {
-    if (!input.trim() || isStreaming) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    sendMessage({ text: input });
-    setInput("");
-  }, [input, isStreaming, sendMessage]);
-
-  return {
-    messages,
-    input,
-    setInput,
-    isGenerating: isStreaming,
-    onSend,
-    streamingStore,
-    error: error ?? null,
-  };
-}
-
-export function useMockChatViewModel(): ChatContextValue {
+export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {}): ChatContextValue {
+  const {
+    user,
+    isAuthenticated,
+    isReady: isSessionReady,
+    canSendMessages,
+    refreshSession,
+  } = useAppSession();
+  const { newChatNonce } = useDrawer();
   const { translations } = useI18n();
+
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+
+  const cleanInitialSpaceId = options.initialSpaceId?.trim() || null;
+  const [selectionOverride, setSelectionOverride] = useState<{
+    forInitial: string | null;
+    value: string | null;
+  } | null>(null);
+  const [spacesReloadNonce, setSpacesReloadNonce] = useState(0);
+
+  const fetchKey =
+    isSessionReady && isAuthenticated ? `auth:${spacesReloadNonce}` : null;
+  const [spacesState, setSpacesState] = useState<{
+    key: string | null;
+    spaces: Space[];
+    error: string | null;
+    isComplete: boolean;
+  }>({ key: null, spaces: [], error: null, isComplete: false });
+
   const streamingStore = useMemo(() => createStreamingStore(), []);
-  const streamingRef = useRef("");
-  const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mockIndexRef = useRef(0);
+  const conversationIdRef = useRef<string | null>(null);
+  const isGeneratingRef = useRef(false);
+  const sessionEpochRef = useRef(0);
+  const activeRequestAbortRef = useRef<AbortController | null>(null);
+  const lastHandledNewChatRef = useRef(newChatNonce);
 
-  const onSend = useCallback(async () => {
-    if (!input.trim() || isGenerating) return;
+  const canSend = !isAuthenticated || canSendMessages;
 
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  const spaces = useMemo(
+    () => (fetchKey ? spacesState.spaces : []),
+    [fetchKey, spacesState.spaces],
+  );
+  const spacesLoading = Boolean(fetchKey && spacesState.key !== fetchKey);
+  const spaceError = fetchKey ? spacesState.error : null;
 
-    const userMessage: ChatMessage = {
-      id: Date.now().toString(),
-      role: "user",
-      content: input.trim(),
-    };
+  const rawSelectedSpaceId =
+    selectionOverride && selectionOverride.forInitial === cleanInitialSpaceId
+      ? selectionOverride.value
+      : cleanInitialSpaceId;
 
-    const assistantMessage: ChatMessage = {
-      id: (Date.now() + 1).toString(),
-      role: "assistant",
-      content: "",
-    };
-
-    setMessages((prev) => [...prev, userMessage, assistantMessage]);
-    setInput("");
-    setIsGenerating(true);
-
-    streamingRef.current = "";
-    streamingStore.set("");
-
-    try {
-      const mockText = chatService.getMockResponse(mockIndexRef.current);
-      mockIndexRef.current++;
-
-      await chatService.streamMockResponse(mockText, (token) => {
-        streamingRef.current += token;
-        if (!throttleRef.current) {
-          throttleRef.current = setTimeout(() => {
-            streamingStore.set(streamingRef.current);
-            throttleRef.current = null;
-          }, STREAMING_THROTTLE_MS);
-        }
-      });
-    } catch {
-      streamingRef.current = translations.chat.errorGeneration;
-    } finally {
-      if (throttleRef.current) {
-        clearTimeout(throttleRef.current);
-        throttleRef.current = null;
-      }
-      const finalContent = streamingRef.current;
-      setMessages((prev) => {
-        const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        if (lastIdx >= 0) {
-          updated[lastIdx] = { ...updated[lastIdx], content: finalContent };
-        }
-        return updated;
-      });
-      streamingRef.current = "";
-      streamingStore.set("");
-      setIsGenerating(false);
-
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const selectedSpaceId = useMemo(() => {
+    if (!rawSelectedSpaceId) return null;
+    if (
+      fetchKey &&
+      spacesState.key === fetchKey &&
+      spacesState.isComplete &&
+      !spacesState.spaces.some((s) => s.id === rawSelectedSpaceId)
+    ) {
+      return null;
     }
-  }, [input, isGenerating, streamingStore, translations.chat.errorGeneration]);
+    return rawSelectedSpaceId;
+  }, [rawSelectedSpaceId, fetchKey, spacesState]);
+
+  // Load authorized spaces whenever session becomes ready or refreshed.
+  useEffect(() => {
+    if (!fetchKey) return;
+
+    const controller = new AbortController();
+    let active = true;
+
+    conversationService
+      .listAuthorizedSpaces({ limit: 100 }, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        setSpacesState({
+          key: fetchKey,
+          spaces: res.data,
+          error: null,
+          isComplete: res.total <= res.data.length,
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        const mapped = mapChatApiError(err);
+        if (mapped.code === "aborted") return;
+        let nextError: string;
+        if (mapped.code === "unauthorized") {
+          nextError = translations.chat.errorUnauthorized;
+        } else if (mapped.code === "forbidden") {
+          nextError = translations.chat.errorForbiddenSpaces;
+        } else {
+          nextError = translations.chat.spacesError;
+        }
+        setSpacesState((prev) => ({
+          key: fetchKey,
+          spaces: prev.spaces,
+          error: nextError,
+          isComplete: false,
+        }));
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    fetchKey,
+    translations.chat.errorUnauthorized,
+    translations.chat.errorForbiddenSpaces,
+    translations.chat.spacesError,
+  ]);
+
+  const startNewChat = useCallback(() => {
+    sessionEpochRef.current += 1;
+    activeRequestAbortRef.current?.abort();
+    activeRequestAbortRef.current = null;
+    conversationIdRef.current = null;
+    isGeneratingRef.current = false;
+    setIsGenerating(false);
+    setMessages([]);
+    setError(null);
+    streamingStore.set("");
+  }, [streamingStore]);
+
+  useEffect(() => {
+    if (newChatNonce !== lastHandledNewChatRef.current) {
+      lastHandledNewChatRef.current = newChatNonce;
+      startNewChat();
+    }
+  }, [newChatNonce, startNewChat]);
+
+  useEffect(() => {
+    return () => {
+      activeRequestAbortRef.current?.abort();
+    };
+  }, []);
+
+  const refreshSpaces = useCallback(() => {
+    if (!isAuthenticated) {
+      void refreshSession().finally(() => {
+        setSpacesReloadNonce((n) => n + 1);
+      });
+      return;
+    }
+    setSpacesReloadNonce((n) => n + 1);
+  }, [isAuthenticated, refreshSession]);
+
+  const selectSpace = useCallback(
+    (spaceId: string | null) => {
+      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: spaceId });
+      setError(null);
+    },
+    [cleanInitialSpaceId],
+  );
+
+  const selectedSpace = useMemo(
+    () => spaces.find((s) => s.id === selectedSpaceId) ?? null,
+    [spaces, selectedSpaceId],
+  );
+
+  const runTurn = useCallback(
+    async (rawQuestion: string, existingAssistantId?: string) => {
+      const question = normalizeQuestionInput(rawQuestion);
+      if (!question || isGeneratingRef.current) return;
+
+      if (isAuthenticated && !canSendMessages) {
+        setError(new Error(translations.chat.permissionBlocked));
+        return;
+      }
+
+      isGeneratingRef.current = true;
+      setIsGenerating(true);
+      setError(null);
+      streamingStore.set("");
+      triggerHaptic("send");
+
+      const controller = new AbortController();
+      activeRequestAbortRef.current = controller;
+      const epoch = sessionEpochRef.current;
+
+      const activeSpaceId = selectedSpaceId;
+      const activeSpaceName =
+        spaces.find((s) => s.id === activeSpaceId)?.name ?? null;
+      const assistantId = existingAssistantId ?? createLocalMessageId("assistant");
+
+      if (existingAssistantId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === existingAssistantId
+              ? {
+                  ...m,
+                  content: "",
+                  status: "pending",
+                  errorMessage: null,
+                  spaceName: activeSpaceName,
+                }
+              : m,
+          ),
+        );
+      } else {
+        const userMessage: ChatMessage = {
+          id: createLocalMessageId("user"),
+          role: "user",
+          content: question,
+          status: "done",
+          spaceName: activeSpaceName,
+        };
+        const assistantPlaceholder: ChatMessage = {
+          id: assistantId,
+          clientKey: assistantId,
+          role: "assistant",
+          content: "",
+          status: "pending",
+          retryQuestion: question,
+          spaceName: activeSpaceName,
+        };
+        setMessages((prev) => [...prev, userMessage, assistantPlaceholder]);
+        setInput("");
+      }
+
+      try {
+        // Refresh session automatically if user is unauthenticated or session was still bootstrapping.
+        let currentUser = user;
+        if (!isAuthenticated || !currentUser) {
+          currentUser = await refreshSession();
+        }
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        if (!currentUser) {
+          throw new ChatServiceError("unauthorized", translations.chat.errorUnauthorized);
+        }
+
+        let availableSpaces = spaces;
+        if (!activeSpaceId && availableSpaces.length === 0) {
+          const loaded = await conversationService.listAuthorizedSpaces(
+            { limit: 100 },
+            controller.signal,
+          );
+          if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+          availableSpaces = loaded.data;
+          setSpacesState({
+            key: fetchKey,
+            spaces: loaded.data,
+            error: null,
+            isComplete: loaded.total <= loaded.data.length,
+          });
+        }
+
+        const targetSpaceId = activeSpaceId ?? availableSpaces[0]?.id;
+        if (!targetSpaceId) {
+          throw new ChatServiceError("validation", translations.chat.errorNoSpaces);
+        }
+
+        const spaceIds = buildAllSpacesFilter(
+          activeSpaceId,
+          availableSpaces.map((s) => s.id),
+        );
+
+        let convId = conversationIdRef.current;
+        if (!convId) {
+          const createdConv = await conversationService.createConversation({
+            userId: currentUser.id,
+            spaceId: targetSpaceId,
+            title: question.slice(0, 80),
+            signal: controller.signal,
+          });
+          if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+          convId = createdConv.id;
+          conversationIdRef.current = convId;
+        }
+
+        const createdMsg = await conversationService.askQuestion(convId, {
+          question,
+          spaceIds,
+          signal: controller.signal,
+        });
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        let finalAnswer: ConversationMessage;
+        if (createdMsg.status === "done") {
+          finalAnswer = createdMsg;
+        } else if (createdMsg.status === "failed") {
+          throw new ChatServiceError("generation_failed", translations.chat.errorGeneration);
+        } else {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === assistantId ? { ...m, status: createdMsg.status } : m,
+            ),
+          );
+
+          finalAnswer = await conversationService.pollMessageUntilDone({
+            conversationId: convId,
+            messageId: createdMsg.id,
+            signal: controller.signal,
+            onStatus: (statusRes) => {
+              if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+              if (statusRes.status === "pending" || statusRes.status === "generating") {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === assistantId && m.status !== statusRes.status
+                      ? { ...m, status: statusRes.status }
+                      : m,
+                  ),
+                );
+              }
+            },
+          });
+        }
+
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        const completed = mapConversationMessageToChatMessage(finalAnswer, activeSpaceName);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...completed,
+                  id: finalAnswer.id || assistantId,
+                  clientKey: m.clientKey ?? assistantId,
+                  status: "done",
+                }
+              : m,
+          ),
+        );
+        triggerHaptic("success");
+      } catch (err) {
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        const mapped = mapChatApiError(err);
+        if (mapped.code === "aborted") return;
+        if (mapped.code === "not_found") {
+          conversationIdRef.current = null;
+        }
+        const message = formatChatErrorMessage(mapped, translations);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? {
+                  ...m,
+                  status: "failed",
+                  errorMessage: message,
+                  retryQuestion: question,
+                }
+              : m,
+          ),
+        );
+        triggerHaptic("error");
+      } finally {
+        if (activeRequestAbortRef.current === controller) {
+          activeRequestAbortRef.current = null;
+        }
+        if (epoch === sessionEpochRef.current) {
+          isGeneratingRef.current = false;
+          setIsGenerating(false);
+        }
+      }
+    },
+    [
+      isAuthenticated,
+      canSendMessages,
+      user,
+      refreshSession,
+      streamingStore,
+      translations,
+      selectedSpaceId,
+      spaces,
+      fetchKey,
+    ],
+  );
+
+  const onSend = useCallback(() => {
+    void runTurn(input);
+  }, [input, runTurn]);
+
+  const onRetryMessage = useCallback(
+    (messageId: string) => {
+      const target = messages.find((m) => m.id === messageId && m.status === "failed");
+      if (!target?.retryQuestion) return;
+      void runTurn(target.retryQuestion, messageId);
+    },
+    [messages, runTurn],
+  );
+
+  const onDismissError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  const spaceFilter = useMemo<ChatSpaceFilterState>(
+    () => ({
+      spaces,
+      selectedSpaceId,
+      selectedSpace,
+      isLoading: spacesLoading,
+      error: spaceError,
+      requiresAuth: !isAuthenticated,
+      selectSpace,
+      refreshSpaces,
+    }),
+    [
+      spaces,
+      selectedSpaceId,
+      selectedSpace,
+      spacesLoading,
+      spaceError,
+      isAuthenticated,
+      selectSpace,
+      refreshSpaces,
+    ],
+  );
 
   return {
     messages,
     input,
     setInput,
     isGenerating,
+    canSend,
     onSend,
+    onRetryMessage,
+    onNewChat: startNewChat,
     streamingStore,
+    error,
+    onDismissError,
+    spaceFilter,
+  };
+}
+
+export const useAiChatViewModel = useOrviaChatViewModel;
+
+export function useMockChatViewModel(options: { initialSpaceId?: string } = {}): ChatContextValue {
+  const { isAuthenticated, isReady: isSessionReady } = useAppSession();
+  const { newChatNonce } = useDrawer();
+  const { translations } = useI18n();
+
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const cleanInitialSpaceId = options.initialSpaceId?.trim() || null;
+  const [selectionOverride, setSelectionOverride] = useState<{
+    forInitial: string | null;
+    value: string | null;
+  } | null>(null);
+  const [mockReloadNonce, setMockReloadNonce] = useState(0);
+  const mockFetchKey =
+    isSessionReady && isAuthenticated ? `mock-auth:${mockReloadNonce}` : null;
+  const [mockSpacesState, setMockSpacesState] = useState<{
+    key: string | null;
+    spaces: Space[];
+  }>({ key: null, spaces: MOCK_SPACES });
+
+  const spaces = mockSpacesState.spaces;
+  const spacesLoading = Boolean(
+    mockFetchKey && mockSpacesState.key !== mockFetchKey,
+  );
+  const selectedSpaceId =
+    selectionOverride && selectionOverride.forInitial === cleanInitialSpaceId
+      ? selectionOverride.value
+      : cleanInitialSpaceId;
+
+  const selectSpace = useCallback(
+    (spaceId: string | null) => {
+      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: spaceId });
+      setError(null);
+    },
+    [cleanInitialSpaceId],
+  );
+
+  const streamingStore = useMemo(() => createStreamingStore(), []);
+  const streamingRef = useRef("");
+  const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mockIndexRef = useRef(0);
+  const simulatedFailureDoneRef = useRef<Set<string>>(new Set());
+  const isGeneratingRef = useRef(false);
+  const sessionEpochRef = useRef(0);
+  const activeRequestAbortRef = useRef<AbortController | null>(null);
+  const lastHandledNewChatRef = useRef(newChatNonce);
+
+  useEffect(() => {
+    if (!mockFetchKey) return;
+    const controller = new AbortController();
+    let active = true;
+    conversationService
+      .listAuthorizedSpaces({ limit: 100 }, controller.signal)
+      .then((res) => {
+        if (!active) return;
+        setMockSpacesState({
+          key: mockFetchKey,
+          spaces: res.data.length > 0 ? res.data : MOCK_SPACES,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setMockSpacesState((prev) => ({
+          key: mockFetchKey,
+          spaces: prev.spaces,
+        }));
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [mockFetchKey]);
+
+  const startNewChat = useCallback(() => {
+    sessionEpochRef.current += 1;
+    activeRequestAbortRef.current?.abort();
+    activeRequestAbortRef.current = null;
+    if (throttleRef.current) {
+      clearTimeout(throttleRef.current);
+      throttleRef.current = null;
+    }
+    simulatedFailureDoneRef.current.clear();
+    isGeneratingRef.current = false;
+    streamingRef.current = "";
+    streamingStore.set("");
+    setIsGenerating(false);
+    setMessages([]);
+    setError(null);
+  }, [streamingStore]);
+
+  useEffect(() => {
+    if (newChatNonce !== lastHandledNewChatRef.current) {
+      lastHandledNewChatRef.current = newChatNonce;
+      startNewChat();
+    }
+  }, [newChatNonce, startNewChat]);
+
+  useEffect(() => {
+    return () => {
+      activeRequestAbortRef.current?.abort();
+      if (throttleRef.current) {
+        clearTimeout(throttleRef.current);
+      }
+    };
+  }, []);
+
+  const selectedSpace = useMemo(
+    () => spaces.find((s) => s.id === selectedSpaceId) ?? null,
+    [spaces, selectedSpaceId],
+  );
+
+  const runMockTurn = useCallback(
+    async (rawQuestion: string, existingAssistantId?: string) => {
+      const question = normalizeQuestionInput(rawQuestion);
+      if (!question || isGeneratingRef.current) return;
+
+      isGeneratingRef.current = true;
+      setIsGenerating(true);
+      setError(null);
+      streamingRef.current = "";
+      streamingStore.set("");
+      triggerHaptic("send");
+
+      const controller = new AbortController();
+      activeRequestAbortRef.current = controller;
+      const epoch = sessionEpochRef.current;
+      const activeSpace = spaces.find((s) => s.id === selectedSpaceId) ?? null;
+      const assistantId = existingAssistantId ?? createLocalMessageId("mock-assistant");
+
+      if (existingAssistantId) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === existingAssistantId
+              ? {
+                  ...m,
+                  content: "",
+                  status: "pending",
+                  errorMessage: null,
+                  spaceName: activeSpace?.name ?? null,
+                }
+              : m,
+          ),
+        );
+      } else {
+        const userMessage: ChatMessage = {
+          id: createLocalMessageId("mock-user"),
+          role: "user",
+          content: question,
+          status: "done",
+          spaceName: activeSpace?.name ?? null,
+        };
+        const assistantMessage: ChatMessage = {
+          id: assistantId,
+          role: "assistant",
+          content: "",
+          status: "pending",
+          retryQuestion: question,
+          spaceName: activeSpace?.name ?? null,
+        };
+        setMessages((prev) => [...prev, userMessage, assistantMessage]);
+        setInput("");
+      }
+
+      const sleep = (ms: number) =>
+        new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, ms);
+          controller.signal.addEventListener(
+            "abort",
+            () => {
+              clearTimeout(t);
+              resolve();
+            },
+            { once: true },
+          );
+        });
+
+      try {
+        await sleep(350);
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantId ? { ...m, status: "generating" } : m)),
+        );
+        await sleep(450);
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        if (question === "/error" && !simulatedFailureDoneRef.current.has(assistantId)) {
+          simulatedFailureDoneRef.current.add(assistantId);
+          throw new Error(translations.chat.errorNetwork);
+        }
+
+        setMessages((prev) =>
+          prev.map((m) => (m.id === assistantId ? { ...m, status: "streaming" } : m)),
+        );
+
+        const baseMockText = chatService.getMockResponse(mockIndexRef.current);
+        mockIndexRef.current += 1;
+        const mockText = activeSpace
+          ? `> **${activeSpace.name}**\n\n${baseMockText}`
+          : baseMockText;
+
+        await chatService.streamMockResponse(
+          mockText,
+          (token) => {
+            if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+            streamingRef.current += token;
+            if (!throttleRef.current) {
+              throttleRef.current = setTimeout(() => {
+                streamingStore.set(streamingRef.current);
+                throttleRef.current = null;
+              }, STREAMING_THROTTLE_MS);
+            }
+          },
+          controller.signal,
+        );
+
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        if (throttleRef.current) {
+          clearTimeout(throttleRef.current);
+          throttleRef.current = null;
+        }
+        const finalContent = streamingRef.current || mockText;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: finalContent, status: "done", errorMessage: null }
+              : m,
+          ),
+        );
+        triggerHaptic("success");
+      } catch (err) {
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        const message =
+          err instanceof Error ? err.message : translations.chat.errorGeneration;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, status: "failed", errorMessage: message, retryQuestion: question }
+              : m,
+          ),
+        );
+        triggerHaptic("error");
+      } finally {
+        if (throttleRef.current) {
+          clearTimeout(throttleRef.current);
+          throttleRef.current = null;
+        }
+        if (activeRequestAbortRef.current === controller) {
+          activeRequestAbortRef.current = null;
+        }
+        if (epoch === sessionEpochRef.current) {
+          streamingRef.current = "";
+          streamingStore.set("");
+          isGeneratingRef.current = false;
+          setIsGenerating(false);
+        }
+      }
+    },
+    [spaces, selectedSpaceId, streamingStore, translations.chat.errorGeneration, translations.chat.errorNetwork],
+  );
+
+  const onSend = useCallback(() => {
+    void runMockTurn(input);
+  }, [input, runMockTurn]);
+
+  const onRetryMessage = useCallback(
+    (messageId: string) => {
+      const target = messages.find((m) => m.id === messageId && m.status === "failed");
+      if (!target?.retryQuestion) return;
+      void runMockTurn(target.retryQuestion, messageId);
+    },
+    [messages, runMockTurn],
+  );
+
+  const refreshMockSpaces = useCallback(() => {
+    setMockReloadNonce((n) => n + 1);
+  }, []);
+
+  const spaceFilter = useMemo<ChatSpaceFilterState>(
+    () => ({
+      spaces,
+      selectedSpaceId,
+      selectedSpace,
+      isLoading: spacesLoading,
+      error: null,
+      requiresAuth: false,
+      selectSpace,
+      refreshSpaces: refreshMockSpaces,
+    }),
+    [spaces, selectedSpaceId, selectedSpace, spacesLoading, selectSpace, refreshMockSpaces],
+  );
+
+  return {
+    messages,
+    input,
+    setInput,
+    isGenerating,
+    canSend: true,
+    onSend,
+    onRetryMessage,
+    onNewChat: startNewChat,
+    streamingStore,
+    error,
+    onDismissError: () => setError(null),
+    spaceFilter,
   };
 }
