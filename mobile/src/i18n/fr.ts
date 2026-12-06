@@ -71,6 +71,55 @@ export const fr = {
     sourceUnavailableDesc:
       "Ce document a été supprimé ou son accès vous a été retiré. La citation est conservée pour le contexte mais ne peut plus être ouverte.",
     openInViewer: "Ouvrir dans le lecteur",
+    copyAction: "Copier",
+    copiedAction: "Copié",
+    saveAction: "Enregistrer",
+    savedAction: "Enregistrée",
+    shareAction: "Partager",
+    reportAction: "Signaler",
+    reportedAction: "Signalée",
+    savePermissionBlocked: "Votre compte n'a pas la permission d'enregistrer une réponse.",
+    reportPermissionBlocked: "Votre compte n'a pas la permission de signaler une réponse.",
+    copyFailed: "Impossible de copier cette réponse.",
+    shareFailed: "Impossible de partager cette réponse.",
+    saveFailed: "Impossible de mettre à jour l'enregistrement.",
+    reportModalTitle: "Signaler la réponse",
+    reportModalSubtitle:
+      "Votre signalement aide les administrateurs de votre établissement à vérifier et améliorer les réponses.",
+    reportReasonLabel: "Motif du signalement",
+    reportFeedbackLabel: "Précisions (optionnel)",
+    reportFeedbackPlaceholder:
+      "Décrivez brièvement ce qui est inexact ou problématique…",
+    reportSubmit: "Envoyer le signalement",
+    reportSubmitting: "Envoi…",
+    reportCancel: "Annuler",
+    reportSelectReasonError: "Veuillez sélectionner un motif.",
+    reportReasons: {
+      hallucination: {
+        label: "Information inexacte / hallucination",
+        description: "La réponse affirme un élément absent des documents ou erroné.",
+      },
+      incorrect_citation: {
+        label: "Citation incorrecte",
+        description: "La source citée ne correspond pas au passage ou au document.",
+      },
+      incomplete: {
+        label: "Réponse incomplète",
+        description: "Des informations importantes manquent dans la réponse.",
+      },
+      irrelevant: {
+        label: "Hors sujet",
+        description: "La réponse ne répond pas à la question posée.",
+      },
+      toxic: {
+        label: "Contenu inapproprié",
+        description: "Contenu offensant, abusif ou inadapté.",
+      },
+      other: {
+        label: "Autre problème",
+        description: "Un autre souci concerne cette réponse.",
+      },
+    },
   },
   chats: {
     searchPlaceholder: "Rechercher",

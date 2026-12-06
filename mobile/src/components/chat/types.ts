@@ -10,6 +10,7 @@ export type ChatMessageStatus =
 export type ChatMessage = {
   id: string;
   clientKey?: string;
+  conversationId?: string;
   role: "user" | "assistant";
   content: string;
   status?: ChatMessageStatus;
@@ -19,4 +20,6 @@ export type ChatMessage = {
   notEnoughEvidence?: boolean;
   citations?: MessageCitation[];
   modelUsed?: string;
+  savedAnswerId?: string | null;
+  reported?: boolean;
 };

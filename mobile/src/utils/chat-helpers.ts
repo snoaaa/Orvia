@@ -1,7 +1,22 @@
-import type { MessageCitation, MessageGenerationStatus } from "@/models/chat";
+import type {
+  MessageCitation,
+  MessageGenerationStatus,
+  ReportReason,
+  ShareAnswerResult,
+} from "@/models/chat";
 
 export const QUESTION_MAX_LENGTH = 4000;
 export const QUESTION_MAX_SPACES = 10;
+export const REPORT_FEEDBACK_MAX_LENGTH = 2000;
+
+const VALID_REPORT_REASONS: readonly ReportReason[] = [
+  "hallucination",
+  "toxic",
+  "incorrect_citation",
+  "irrelevant",
+  "incomplete",
+  "other",
+];
 
 export type ChatServiceErrorCode =
   | "unauthorized"
@@ -347,4 +362,64 @@ export function buildDocumentViewerRouteParams(
     pathname: "/documents/[id]",
     params,
   };
+}
+
+export function isValidReportReason(value: unknown): value is ReportReason {
+  return (
+    typeof value === "string" &&
+    (VALID_REPORT_REASONS as readonly string[]).includes(value.trim())
+  );
+}
+
+export function normalizeReportFeedback(feedback?: string): string | undefined {
+  if (!feedback) return undefined;
+  const trimmed = feedback.trim().slice(0, REPORT_FEEDBACK_MAX_LENGTH);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function formatAnswerForCopy(input: {
+  content: string;
+  citations?: MessageCitation[];
+  notEnoughEvidence?: boolean;
+}): string {
+  const body = input.content.trim();
+  if (!body) return "";
+  if (input.notEnoughEvidence || !input.citations || input.citations.length === 0) {
+    return body;
+  }
+
+  const lines = input.citations.map((c) => {
+    const loc = parseCitationPageDisplay(c.pageOrImageId);
+    const locText = loc.kind === "page" ? `p. ${loc.page}` : loc.label;
+    const versionText = c.versionNumber >= 1 ? `v${c.versionNumber}, ` : "";
+    return `[${c.marker}] ${c.documentName} (${versionText}${locText})`;
+  });
+
+  return `${body}\n\nSources:\n${lines.join("\n")}`;
+}
+
+export function formatAnswerForShare(input: {
+  content: string;
+  citations?: MessageCitation[];
+  notEnoughEvidence?: boolean;
+  shareResult?: ShareAnswerResult | null;
+  apiBaseUrl?: string;
+}): string {
+  const shareResult = input.shareResult;
+  if (shareResult) {
+    const cleanBase = input.apiBaseUrl?.replace(/\/+$/, "");
+    const cleanPath = shareResult.sharePath?.trim();
+    if (cleanBase && cleanPath && cleanPath.startsWith("/")) {
+      const fullUrl = `${cleanBase}${cleanPath}`;
+      if (shareResult.shareText?.includes(cleanPath)) {
+        return shareResult.shareText.replace(cleanPath, fullUrl);
+      }
+      const baseText = shareResult.shareText?.trim() || formatAnswerForCopy(input);
+      return `${baseText}\n\n${fullUrl}`;
+    }
+    if (shareResult.shareText?.trim()) {
+      return shareResult.shareText.trim();
+    }
+  }
+  return formatAnswerForCopy(input);
 }

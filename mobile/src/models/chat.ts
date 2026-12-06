@@ -58,6 +58,57 @@ export interface ConversationDetail extends Conversation {
   messages: ConversationMessage[];
 }
 
+export const REPORT_REASONS = [
+  "hallucination",
+  "toxic",
+  "incorrect_citation",
+  "irrelevant",
+  "incomplete",
+  "other",
+] as const;
+
+export type ReportReason = (typeof REPORT_REASONS)[number];
+
+export interface SavedAnswer {
+  id: string;
+  userId: string;
+  messageId: string;
+  conversationId?: string;
+  conversationTitle?: string;
+  message?: ConversationMessage;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface PaginatedSavedAnswers {
+  data: SavedAnswer[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ShareAnswerResult {
+  messageId: string;
+  shareToken: string;
+  sharePath: string;
+  shareText: string;
+  expiresAt?: string;
+}
+
+export interface AnswerReport {
+  id: string;
+  messageId: string;
+  userId: string;
+  reason: ReportReason | string;
+  feedback?: string | null;
+  conversationId?: string;
+  schoolId?: string;
+  messageContent?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ChatMessageItem {
   id: string;
   conversationId?: string;

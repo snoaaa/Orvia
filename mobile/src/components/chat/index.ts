@@ -1,6 +1,14 @@
 // Context
-export { ChatProvider, useChatContext } from "./chat-context";
-export type { ChatContextValue, ChatSpaceFilterState } from "./chat-context";
+export { MessageActionsBar, ReportAnswerModal } from "./answer-actions";
+export {
+  ChatProvider,
+  useChatContext,
+} from "./chat-context";
+export type {
+  AnswerReportSubmitResult,
+  ChatContextValue,
+  ChatSpaceFilterState,
+} from "./chat-context";
 
 // Conversation
 export {

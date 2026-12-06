@@ -7,6 +7,7 @@ import {
   ConversationScrollButton,
   GenerationStatusIndicator,
   Message,
+  MessageActionsBar,
   MessageCitationsBar,
   MessageErrorCard,
   MessageResponse,
@@ -16,6 +17,7 @@ import {
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
+  ReportAnswerModal,
   SpacePickerModal,
   StreamingMessage,
   type ChatMessage,
@@ -47,12 +49,22 @@ function ChatScreenContent({
     streamingStore,
     onRetryMessage,
     onSearchAllSpaces,
+    onCopyMessage,
+    onToggleSaveMessage,
+    onShareMessage,
+    onReportMessage,
     canSend,
+    canSave,
+    canReport,
+    copiedMessageId,
+    savingMessageIds,
+    sharingMessageIds,
     spaceFilter,
   } = chat;
   const { translations } = useI18n();
   const router = useRouter();
   const [spacePickerOpen, setSpacePickerOpen] = useState(false);
+  const [reportTargetId, setReportTargetId] = useState<string | null>(null);
   const [citationSheet, setCitationSheet] = useState<{
     citations: MessageCitation[];
     activeId: string;
@@ -104,6 +116,27 @@ function ChatScreenContent({
       const isStreaming =
         item.status === "streaming" || (isGenerating && item.content === "");
 
+      const showActions = item.status === undefined || item.status === "done";
+      const renderActionsBar = () =>
+        showActions ? (
+          <MessageActionsBar
+            message={item}
+            copied={copiedMessageId === item.id}
+            isSaving={savingMessageIds?.includes(item.id)}
+            isSharing={sharingMessageIds?.includes(item.id)}
+            canSave={canSave}
+            canReport={canReport}
+            onCopy={onCopyMessage ? () => onCopyMessage(item.id) : undefined}
+            onToggleSave={
+              onToggleSaveMessage ? () => onToggleSaveMessage(item.id) : undefined
+            }
+            onShare={onShareMessage ? () => onShareMessage(item.id) : undefined}
+            onOpenReport={
+              onReportMessage ? () => setReportTargetId(item.id) : undefined
+            }
+          />
+        ) : null;
+
       if (!isStreaming && item.notEnoughEvidence) {
         const canBroadenToAllSpaces = Boolean(
           item.spaceName &&
@@ -123,6 +156,7 @@ function ChatScreenContent({
                   : undefined
               }
             />
+            {renderActionsBar()}
           </Message>
         );
       }
@@ -154,6 +188,7 @@ function ChatScreenContent({
                   }
                 />
               )}
+              {renderActionsBar()}
             </>
           )}
         </Message>
@@ -166,6 +201,15 @@ function ChatScreenContent({
       openCitationSheet,
       spaceFilter?.selectedSpaceId,
       streamingStore,
+      copiedMessageId,
+      savingMessageIds,
+      sharingMessageIds,
+      canSave,
+      canReport,
+      onCopyMessage,
+      onToggleSaveMessage,
+      onShareMessage,
+      onReportMessage,
     ],
   );
 
@@ -229,6 +273,14 @@ function ChatScreenContent({
           onClose={() => setCitationSheet(null)}
           onOpenDocument={handleOpenDocument}
         />
+        {onReportMessage && (
+          <ReportAnswerModal
+            visible={reportTargetId !== null}
+            messageId={reportTargetId}
+            onClose={() => setReportTargetId(null)}
+            onSubmit={onReportMessage}
+          />
+        )}
       </ChatProvider>
       <MainHeader />
     </>

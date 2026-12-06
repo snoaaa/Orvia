@@ -7,12 +7,17 @@ const {
   ChatServiceError,
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
+  REPORT_FEEDBACK_MAX_LENGTH,
   buildAllSpacesFilter,
   buildDocumentViewerRouteParams,
+  formatAnswerForCopy,
+  formatAnswerForShare,
   isTerminalGenerationStatus,
+  isValidReportReason,
   mapChatApiError,
   normalizeAssistantEvidence,
   normalizeQuestionInput,
+  normalizeReportFeedback,
   normalizeSpaceIds,
   parseCitationPageDisplay,
   stripCitationMarkers,
@@ -236,5 +241,66 @@ describe("tokenizeCitationText, parseCitationPageDisplay, and buildDocumentViewe
         excerpt: "Backpropagation computes gradients.",
       },
     });
+  });
+});
+
+describe("answer copy, share, and report helpers (#143)", () => {
+  it("validates report reasons and normalizes optional feedback up to 2000 chars", () => {
+    assert.equal(isValidReportReason("hallucination"), true);
+    assert.equal(isValidReportReason("incorrect_citation"), true);
+    assert.equal(isValidReportReason("unknown_reason"), false);
+    assert.equal(normalizeReportFeedback("   "), undefined);
+    const longFeedback = "x".repeat(REPORT_FEEDBACK_MAX_LENGTH + 50);
+    assert.equal(normalizeReportFeedback(longFeedback).length, REPORT_FEEDBACK_MAX_LENGTH);
+  });
+
+  it("formats answer text with sources for copy, omitting sources on notEnoughEvidence", () => {
+    const sampleCitations = [
+      {
+        id: "c1",
+        marker: 1,
+        documentId: "d1",
+        versionId: "v2",
+        documentName: "Course Notes",
+        versionNumber: 2,
+        pageOrImageId: "page_5",
+        excerpt: "...",
+        zone: null,
+        available: true,
+      },
+    ];
+    assert.equal(
+      formatAnswerForCopy({
+        content: "Gradient descent minimizes loss [1].",
+        citations: sampleCitations,
+        notEnoughEvidence: false,
+      }),
+      "Gradient descent minimizes loss [1].\n\nSources:\n[1] Course Notes (v2, p. 5)",
+    );
+    assert.equal(
+      formatAnswerForCopy({
+        content: "Not enough evidence.",
+        citations: sampleCitations,
+        notEnoughEvidence: true,
+      }),
+      "Not enough evidence.",
+    );
+  });
+
+  it("expands relative sharePath with apiBaseUrl for system share", () => {
+    const text = formatAnswerForShare({
+      content: "Answer",
+      shareResult: {
+        messageId: "m1",
+        shareToken: "tok",
+        sharePath: "/conversations/shared/tok",
+        shareText: "Answer\n\nLink: /conversations/shared/tok",
+      },
+      apiBaseUrl: "http://172.20.10.2:8084/",
+    });
+    assert.equal(
+      text,
+      "Answer\n\nLink: http://172.20.10.2:8084/conversations/shared/tok",
+    );
   });
 });

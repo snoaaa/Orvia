@@ -1,3 +1,4 @@
+import type { ReportReason } from "@/models/chat";
 import type { Space } from "@/models/space";
 import { createContext, use } from "react";
 import type { StreamingStore } from "./streaming-store";
@@ -14,15 +15,33 @@ export type ChatSpaceFilterState = {
   refreshSpaces: () => void;
 };
 
+export type AnswerReportSubmitResult = {
+  ok: boolean;
+  error?: string;
+};
+
 export type ChatContextValue = {
   messages: ChatMessage[];
   input: string;
   setInput: (value: string) => void;
   isGenerating: boolean;
   canSend?: boolean;
+  canSave?: boolean;
+  canReport?: boolean;
+  copiedMessageId?: string | null;
+  savingMessageIds?: string[];
+  sharingMessageIds?: string[];
   onSend: () => void;
   onRetryMessage?: (messageId: string) => void;
   onSearchAllSpaces?: (question: string) => void;
+  onCopyMessage?: (messageId: string) => void;
+  onToggleSaveMessage?: (messageId: string) => void;
+  onShareMessage?: (messageId: string) => void;
+  onReportMessage?: (
+    messageId: string,
+    reason: ReportReason,
+    feedback?: string,
+  ) => Promise<AnswerReportSubmitResult>;
   onNewChat?: () => void;
   streamingStore: StreamingStore;
   error?: Error | null;
