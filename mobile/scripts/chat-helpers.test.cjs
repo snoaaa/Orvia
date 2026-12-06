@@ -4,16 +4,20 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  CONVERSATION_TITLE_MAX_LENGTH,
   ChatServiceError,
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
   buildAllSpacesFilter,
+  isLegacyTemplateSeedChat,
   isTerminalGenerationStatus,
   mapChatApiError,
   normalizeAssistantEvidence,
+  normalizeConversationTitle,
   normalizeQuestionInput,
   normalizeSpaceIds,
   stripCitationMarkers,
+  stripLegacySeedChats,
 } = require("../src/utils/chat-helpers.ts");
 
 function fakeApiError(message, opts = {}) {
@@ -162,5 +166,33 @@ describe("stripCitationMarkers and normalizeAssistantEvidence (#142)", () => {
     assert.equal(normalized.notEnoughEvidence, false);
     assert.equal(normalized.content, "Gradients flow backwards [1].");
     assert.deepEqual(normalized.citations, citations);
+  });
+});
+
+describe("legacy seed cleanup and title normalization", () => {
+  it("strips starter template mock conversations while keeping user conversations", () => {
+    const { cleaned, removedAny } = stripLegacySeedChats([
+      { id: "1", title: "Expo Job offer" },
+      { id: "5", title: "Austin magician review" },
+      { id: "conv-123", title: "Backpropagation notes" },
+      { id: "1", title: "User renamed chat" },
+    ]);
+    assert.equal(removedAny, true);
+    assert.deepEqual(cleaned, [
+      { id: "conv-123", title: "Backpropagation notes" },
+      { id: "1", title: "User renamed chat" },
+    ]);
+    assert.equal(isLegacyTemplateSeedChat({ id: "15", title: "Debugging Expo CLI" }), true);
+    assert.equal(isLegacyTemplateSeedChat({ id: "real-uuid", title: "Exam prep" }), false);
+  });
+
+  it("normalizes conversation titles within backend 191-char cap", () => {
+    assert.equal(normalizeConversationTitle("  Quantum\n  Mechanics \t "), "Quantum Mechanics");
+    assert.equal(normalizeConversationTitle("   "), "");
+    const tooLong = "t".repeat(CONVERSATION_TITLE_MAX_LENGTH + 40);
+    assert.equal(
+      normalizeConversationTitle(tooLong).length,
+      CONVERSATION_TITLE_MAX_LENGTH,
+    );
   });
 });

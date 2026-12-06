@@ -39,10 +39,6 @@ export function getApiBaseUrl(): string {
   return `http://${localHost}:${DEFAULT_API_PORT}`;
 }
 
-export function isMockAiEnabled(): boolean {
-  return process.env.EXPO_PUBLIC_MOCK_AI === "1";
-}
-
 export function getEnvAccessToken(): string | null {
   return process.env.EXPO_PUBLIC_ACCESS_TOKEN?.trim() || null;
 }

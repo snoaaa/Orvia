@@ -4,47 +4,26 @@ import {
   type ChatMessage,
   type ChatSpaceFilterState,
 } from "@/components/chat";
-import { isMockAiEnabled } from "@/config/env";
 import { useI18n, type AppTranslations } from "@/i18n";
 import type { ConversationMessage } from "@/models/chat";
 import type { Space } from "@/models/space";
 import {
   ChatServiceError,
-  chatService,
   conversationService,
   loadHapticFeedback,
   mapChatApiError,
   normalizeQuestionInput,
 } from "@/services";
-import { buildAllSpacesFilter, normalizeAssistantEvidence } from "@/utils/chat-helpers";
+import {
+  buildAllSpacesFilter,
+  normalizeAssistantEvidence,
+  normalizeConversationTitle,
+} from "@/utils/chat-helpers";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform } from "react-native";
 import { useAppSession } from "./app-session-context";
 import { useDrawer } from "./drawer-context";
-
-const STREAMING_THROTTLE_MS = 32;
-
-const MOCK_SPACES: Space[] = [
-  {
-    id: "mock-space-algo",
-    name: "Algorithmique & Structures",
-    language: "fr",
-    privacy: "public",
-  },
-  {
-    id: "mock-space-sys",
-    name: "Systèmes d'Exploitation",
-    language: "fr",
-    privacy: "public",
-  },
-  {
-    id: "mock-space-db",
-    name: "Database Systems",
-    language: "en",
-    privacy: "restricted",
-  },
-];
 
 function triggerHaptic(type: "send" | "success" | "error") {
   if (Platform.OS === "web") return;
@@ -114,7 +93,6 @@ function createLocalMessageId(prefix: string): string {
 export function useChatPermissionsViewModel() {
   const { isAuthenticated, canImportDocuments, canSendMessages } = useAppSession();
   return {
-    isMockMode: isMockAiEnabled(),
     // Preserve template "+" attachment trigger until #132 authentication is active.
     canAccessAttachments: !isAuthenticated || canImportDocuments,
     canSendMessages: !isAuthenticated || canSendMessages,
@@ -159,6 +137,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
   const sessionEpochRef = useRef(0);
   const activeRequestAbortRef = useRef<AbortController | null>(null);
   const lastHandledNewChatRef = useRef(newChatNonce);
+  const prevUserIdRef = useRef<string | null>(user?.id ?? null);
 
   const canSend = !isAuthenticated || canSendMessages;
 
@@ -241,6 +220,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     activeRequestAbortRef.current?.abort();
     activeRequestAbortRef.current = null;
     conversationIdRef.current = null;
+    setSelectionOverride(null);
     isGeneratingRef.current = false;
     setIsGenerating(false);
     setMessages([]);
@@ -248,10 +228,38 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     streamingStore.set("");
   }, [streamingStore]);
 
+  // Clear active conversation if the signed-in user changes or signs out.
+  useEffect(() => {
+    if (!isSessionReady) return;
+    const currentUserId = user?.id ?? null;
+    const switchedUser =
+      Boolean(prevUserIdRef.current) && prevUserIdRef.current !== currentUserId;
+    prevUserIdRef.current = currentUserId;
+    if (!switchedUser) return;
+
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (!cancelled) {
+        startNewChat();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isSessionReady, user?.id, startNewChat]);
+
   useEffect(() => {
     if (newChatNonce !== lastHandledNewChatRef.current) {
       lastHandledNewChatRef.current = newChatNonce;
-      startNewChat();
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          startNewChat();
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
     }
   }, [newChatNonce, startNewChat]);
 
@@ -372,7 +380,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
           if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
           availableSpaces = loaded.data;
           setSpacesState({
-            key: fetchKey,
+            key: fetchKey ?? "auth:0",
             spaces: loaded.data,
             error: null,
             isComplete: loaded.total <= loaded.data.length,
@@ -394,7 +402,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
           const createdConv = await conversationService.createConversation({
             userId: currentUser.id,
             spaceId: targetSpaceId,
-            title: question.slice(0, 80),
+            title: normalizeConversationTitle(question).slice(0, 80) || question.slice(0, 80),
             signal: controller.signal,
           });
           if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
@@ -569,363 +577,3 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
 }
 
 export const useAiChatViewModel = useOrviaChatViewModel;
-
-export function useMockChatViewModel(options: { initialSpaceId?: string } = {}): ChatContextValue {
-  const { isAuthenticated, isReady: isSessionReady } = useAppSession();
-  const { newChatNonce } = useDrawer();
-  const { translations } = useI18n();
-
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isGenerating, setIsGenerating] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
-  const cleanInitialSpaceId = options.initialSpaceId?.trim() || null;
-  const [selectionOverride, setSelectionOverride] = useState<{
-    forInitial: string | null;
-    value: string | null;
-  } | null>(null);
-  const [mockReloadNonce, setMockReloadNonce] = useState(0);
-  const mockFetchKey =
-    isSessionReady && isAuthenticated ? `mock-auth:${mockReloadNonce}` : null;
-  const [mockSpacesState, setMockSpacesState] = useState<{
-    key: string | null;
-    spaces: Space[];
-  }>({ key: null, spaces: MOCK_SPACES });
-
-  const spaces = mockSpacesState.spaces;
-  const spacesLoading = Boolean(
-    mockFetchKey && mockSpacesState.key !== mockFetchKey,
-  );
-  const selectedSpaceId =
-    selectionOverride && selectionOverride.forInitial === cleanInitialSpaceId
-      ? selectionOverride.value
-      : cleanInitialSpaceId;
-
-  const selectSpace = useCallback(
-    (spaceId: string | null) => {
-      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: spaceId });
-      setError(null);
-    },
-    [cleanInitialSpaceId],
-  );
-
-  const streamingStore = useMemo(() => createStreamingStore(), []);
-  const streamingRef = useRef("");
-  const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const mockIndexRef = useRef(0);
-  const simulatedFailureDoneRef = useRef<Set<string>>(new Set());
-  const isGeneratingRef = useRef(false);
-  const sessionEpochRef = useRef(0);
-  const activeRequestAbortRef = useRef<AbortController | null>(null);
-  const lastHandledNewChatRef = useRef(newChatNonce);
-
-  useEffect(() => {
-    if (!mockFetchKey) return;
-    const controller = new AbortController();
-    let active = true;
-    conversationService
-      .listAuthorizedSpaces({ limit: 100 }, controller.signal)
-      .then((res) => {
-        if (!active) return;
-        setMockSpacesState({
-          key: mockFetchKey,
-          spaces: res.data.length > 0 ? res.data : MOCK_SPACES,
-        });
-      })
-      .catch(() => {
-        if (!active) return;
-        setMockSpacesState((prev) => ({
-          key: mockFetchKey,
-          spaces: prev.spaces,
-        }));
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [mockFetchKey]);
-
-  const startNewChat = useCallback(() => {
-    sessionEpochRef.current += 1;
-    activeRequestAbortRef.current?.abort();
-    activeRequestAbortRef.current = null;
-    if (throttleRef.current) {
-      clearTimeout(throttleRef.current);
-      throttleRef.current = null;
-    }
-    simulatedFailureDoneRef.current.clear();
-    isGeneratingRef.current = false;
-    streamingRef.current = "";
-    streamingStore.set("");
-    setIsGenerating(false);
-    setMessages([]);
-    setError(null);
-  }, [streamingStore]);
-
-  useEffect(() => {
-    if (newChatNonce !== lastHandledNewChatRef.current) {
-      lastHandledNewChatRef.current = newChatNonce;
-      startNewChat();
-    }
-  }, [newChatNonce, startNewChat]);
-
-  useEffect(() => {
-    return () => {
-      activeRequestAbortRef.current?.abort();
-      if (throttleRef.current) {
-        clearTimeout(throttleRef.current);
-      }
-    };
-  }, []);
-
-  const selectedSpace = useMemo(
-    () => spaces.find((s) => s.id === selectedSpaceId) ?? null,
-    [spaces, selectedSpaceId],
-  );
-
-  const runMockTurn = useCallback(
-    async (
-      rawQuestion: string,
-      existingAssistantId?: string,
-      runOpts?: { overrideSpaceId?: string | null; broadenedToAllSpaces?: boolean },
-    ) => {
-      const question = normalizeQuestionInput(rawQuestion);
-      if (!question || isGeneratingRef.current) return;
-
-      isGeneratingRef.current = true;
-      setIsGenerating(true);
-      setError(null);
-      streamingRef.current = "";
-      streamingStore.set("");
-      triggerHaptic("send");
-
-      const controller = new AbortController();
-      activeRequestAbortRef.current = controller;
-      const epoch = sessionEpochRef.current;
-      const effectiveSpaceId =
-        runOpts && "overrideSpaceId" in runOpts
-          ? (runOpts.overrideSpaceId ?? null)
-          : selectedSpaceId;
-      const activeSpace = spaces.find((s) => s.id === effectiveSpaceId) ?? null;
-      const assistantId = existingAssistantId ?? createLocalMessageId("mock-assistant");
-
-      if (existingAssistantId) {
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === existingAssistantId
-              ? {
-                  ...m,
-                  content: "",
-                  status: "pending",
-                  errorMessage: null,
-                  spaceName: activeSpace?.name ?? null,
-                }
-              : m,
-          ),
-        );
-      } else {
-        const userMessage: ChatMessage = {
-          id: createLocalMessageId("mock-user"),
-          role: "user",
-          content: question,
-          status: "done",
-          spaceName: activeSpace?.name ?? null,
-        };
-        const assistantMessage: ChatMessage = {
-          id: assistantId,
-          role: "assistant",
-          content: "",
-          status: "pending",
-          retryQuestion: question,
-          spaceName: activeSpace?.name ?? null,
-        };
-        setMessages((prev) => [...prev, userMessage, assistantMessage]);
-        setInput("");
-      }
-
-      const sleep = (ms: number) =>
-        new Promise<void>((resolve) => {
-          const t = setTimeout(resolve, ms);
-          controller.signal.addEventListener(
-            "abort",
-            () => {
-              clearTimeout(t);
-              resolve();
-            },
-            { once: true },
-          );
-        });
-
-      try {
-        await sleep(350);
-        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, status: "generating" } : m)),
-        );
-        await sleep(450);
-        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-
-        if (question === "/error" && !simulatedFailureDoneRef.current.has(assistantId)) {
-          simulatedFailureDoneRef.current.add(assistantId);
-          throw new Error(translations.chat.errorNetwork);
-        }
-
-        const lower = question.toLowerCase();
-        const simulateNoEvidence =
-          lower.startsWith("/no-evidence") && !runOpts?.broadenedToAllSpaces;
-
-        setMessages((prev) =>
-          prev.map((m) => (m.id === assistantId ? { ...m, status: "streaming" } : m)),
-        );
-
-        let mockText: string;
-        if (simulateNoEvidence) {
-          mockText = translations.chat.notEnoughEvidenceBody;
-        } else {
-          const baseMockText = chatService.getMockResponse(mockIndexRef.current);
-          mockIndexRef.current += 1;
-          mockText = activeSpace
-            ? `> **${activeSpace.name}**\n\n${baseMockText}`
-            : baseMockText;
-        }
-
-        await chatService.streamMockResponse(
-          mockText,
-          (token) => {
-            if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-            streamingRef.current += token;
-            if (!throttleRef.current) {
-              throttleRef.current = setTimeout(() => {
-                streamingStore.set(streamingRef.current);
-                throttleRef.current = null;
-              }, STREAMING_THROTTLE_MS);
-            }
-          },
-          controller.signal,
-        );
-
-        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-
-        if (throttleRef.current) {
-          clearTimeout(throttleRef.current);
-          throttleRef.current = null;
-        }
-        const evidence = normalizeAssistantEvidence({
-          content: streamingRef.current || mockText,
-          notEnoughEvidence: simulateNoEvidence,
-          citations: [],
-        });
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? {
-                  ...m,
-                  content: evidence.content,
-                  notEnoughEvidence: evidence.notEnoughEvidence,
-                  citations: evidence.citations,
-                  status: "done",
-                  errorMessage: null,
-                }
-              : m,
-          ),
-        );
-        triggerHaptic("success");
-      } catch (err) {
-        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
-        const message =
-          err instanceof Error ? err.message : translations.chat.errorGeneration;
-        setMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, status: "failed", errorMessage: message, retryQuestion: question }
-              : m,
-          ),
-        );
-        triggerHaptic("error");
-      } finally {
-        if (throttleRef.current) {
-          clearTimeout(throttleRef.current);
-          throttleRef.current = null;
-        }
-        if (activeRequestAbortRef.current === controller) {
-          activeRequestAbortRef.current = null;
-        }
-        if (epoch === sessionEpochRef.current) {
-          streamingRef.current = "";
-          streamingStore.set("");
-          isGeneratingRef.current = false;
-          setIsGenerating(false);
-        }
-      }
-    },
-    [
-      spaces,
-      selectedSpaceId,
-      streamingStore,
-      translations.chat.errorGeneration,
-      translations.chat.errorNetwork,
-      translations.chat.notEnoughEvidenceBody,
-    ],
-  );
-
-  const onSend = useCallback(() => {
-    void runMockTurn(input);
-  }, [input, runMockTurn]);
-
-  const onRetryMessage = useCallback(
-    (messageId: string) => {
-      const target = messages.find((m) => m.id === messageId && m.status === "failed");
-      if (!target?.retryQuestion) return;
-      void runMockTurn(target.retryQuestion, messageId);
-    },
-    [messages, runMockTurn],
-  );
-
-  const onSearchAllSpaces = useCallback(
-    (question: string) => {
-      if (isGeneratingRef.current) return;
-      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: null });
-      setError(null);
-      void runMockTurn(question, undefined, {
-        overrideSpaceId: null,
-        broadenedToAllSpaces: true,
-      });
-    },
-    [cleanInitialSpaceId, runMockTurn],
-  );
-
-  const refreshMockSpaces = useCallback(() => {
-    setMockReloadNonce((n) => n + 1);
-  }, []);
-
-  const spaceFilter = useMemo<ChatSpaceFilterState>(
-    () => ({
-      spaces,
-      selectedSpaceId,
-      selectedSpace,
-      isLoading: spacesLoading,
-      error: null,
-      requiresAuth: false,
-      selectSpace,
-      refreshSpaces: refreshMockSpaces,
-    }),
-    [spaces, selectedSpaceId, selectedSpace, spacesLoading, selectSpace, refreshMockSpaces],
-  );
-
-  return {
-    messages,
-    input,
-    setInput,
-    isGenerating,
-    canSend: true,
-    onSend,
-    onRetryMessage,
-    onSearchAllSpaces,
-    onNewChat: startNewChat,
-    streamingStore,
-    error,
-    onDismissError: () => setError(null),
-    spaceFilter,
-  };
-}

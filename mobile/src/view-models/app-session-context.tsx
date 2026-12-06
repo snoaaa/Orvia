@@ -1,6 +1,7 @@
 import type { AuthenticatedUser } from "@/models/auth";
 import {
   authService,
+  chatService,
   getAccessToken,
   localStorage,
   registerUnauthorizedHandler,
@@ -51,6 +52,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
 
   const loadSession = useCallback(async () => {
     await localStorage.init();
+    await chatService.purgeLegacyTemplateSeedChats().catch(() => {});
     await authService.bootstrapDevSession();
     if (getAccessToken()) {
       return authService.fetchCurrentUser();
@@ -75,6 +77,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
 
   const signOut = useCallback(async () => {
     await authService.logout();
+    await localStorage.clearOfflineData().catch(() => {});
     setUser(null);
   }, []);
 
