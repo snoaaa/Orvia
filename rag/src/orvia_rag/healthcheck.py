@@ -1,5 +1,7 @@
-"""Container HEALTHCHECK probe authenticating against loopback /internal/v1/health (#216)."""
+"""Container HEALTHCHECK probe for /internal/v1/health or /ready (#213, #216)."""
 
+import argparse
+from collections.abc import Sequence
 from uuid import uuid4
 
 import httpx
@@ -18,8 +20,12 @@ def _loopback_target(host: str) -> str:
     return host
 
 
-def run_healthcheck(*, transport: httpx.BaseTransport | None = None) -> int:
-    """Call /health with the active service token; return 0 on 200 else 1."""
+def run_healthcheck(
+    *,
+    transport: httpx.BaseTransport | None = None,
+    check_readiness: bool = False,
+) -> int:
+    """Call /health (or /ready when check_readiness=True) with the active service token."""
     clear_settings_cache()
     settings = get_settings()
     tokens = settings.accepted_service_tokens()
@@ -27,22 +33,34 @@ def run_healthcheck(*, transport: httpx.BaseTransport | None = None) -> int:
         return 1
 
     target_host = _loopback_target(settings.host)
-    url = f"http://{target_host}:{settings.port}{settings.api_prefix}/health"
+    route = "ready" if check_readiness else "health"
+    url = f"http://{target_host}:{settings.port}{settings.api_prefix}/{route}"
     headers = {
         "Authorization": f"Bearer {tokens[0]}",
         REQUEST_ID_HEADER: f"hc-{uuid4().hex[:12]}",
     }
+    timeout = max(3.0, settings.readiness_timeout_seconds + 1.0) if check_readiness else 3.0
     try:
-        with httpx.Client(timeout=3.0, transport=transport) as client:
+        with httpx.Client(timeout=timeout, transport=transport) as client:
             response = client.get(url, headers=headers)
         return 0 if response.status_code == 200 else 1
     except httpx.HTTPError:
         return 1
 
 
-def main() -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     """CLI entrypoint invoked by container HEALTHCHECK."""
-    return run_healthcheck()
+    parser = argparse.ArgumentParser(
+        prog="orvia_rag.healthcheck",
+        description="Probe Orvia RAG HTTP service liveness or backing-store readiness.",
+    )
+    parser.add_argument(
+        "--ready",
+        action="store_true",
+        help="Check /internal/v1/ready (backing stores) instead of /internal/v1/health.",
+    )
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    return run_healthcheck(check_readiness=args.ready)
 
 
 if __name__ == "__main__":

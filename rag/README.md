@@ -153,11 +153,25 @@ pytest -v
 
 ---
 
-## Docker Build & Run
+## Docker Compose Stack (`#213`) & Container Build
+
+From the **repository root**, copy `.env.example` to `.env`, populate the required secrets (see the root [README.md](../README.md#2-rag-stack-via-docker-compose-composeyaml--recommended) for one-line bash and PowerShell generators), and launch the full stack:
+
+```bash
+docker compose up -d --wait
+```
+
+This starts and health-checks `mysql-rag`, `rag-migrate`, `redis`, `qdrant`, `minio`, `minio-init` (least-privilege `orvia-rag-readonly` credentials), `clamav`, `rag` (`python -m orvia_rag.healthcheck --ready`), and `rag-worker` (`python -m orvia_rag.workers` + `orvia_rag.workers.healthcheck`).
+
+- **Resource requirements**: 4 GB RAM / 2 vCPU minimum (**8 GB RAM / 4+ vCPU recommended**); measured idle footprint is ~1.87 GiB (~2.7 GiB peak during ClamAV DB reload).
+- **Reset local RAG data**: `docker compose down -v --remove-orphans` (or reset derived MySQL schema only via `docker compose run --rm rag-migrate orvia-rag-db downgrade --revision base && docker compose run --rm rag-migrate orvia-rag-db upgrade`).
+- **ADR**: [Local RAG Stack via Docker Compose](../docs/decisions/rag-docker-compose.md).
+
+### Standalone Single-Container Build & Run
 
 ```bash
 docker build -t orvia-rag:local ./rag
-docker run --rm -p 127.0.0.1:8090:8090 --env-file ./rag/.env.example orvia-rag:local
+docker run --rm -p 127.0.0.1:8090:8090 -e RAG_SERVICE_TOKEN=dev-rag-service-token orvia-rag:local
 ```
 
-> By default in a single container without Compose stores running (`#213`), `/internal/v1/health` reports `200 OK` and `/internal/v1/ready` accurately returns `503 Service Unavailable` listing the unreachable backing stores.
+> In a single container without Compose backing stores running, `/internal/v1/health` reports `200 OK` (verified by `orvia_rag.healthcheck`) and `/internal/v1/ready` returns `503 Service Unavailable` listing the unreachable backing stores.
