@@ -8,8 +8,13 @@ const KV_SECRET_RE =
 const JSON_SECRET_RE =
   /("?(?:password|passwd|pwd|token|secret|authorization|apiKey|api_key)"?\s*:\s*")([^"]+)(")/gi;
 
+const MAX_SANITIZE_DEPTH = 4;
+
 export const SENSITIVE_TEXT_FIELDS = new Set<string>([
   'question',
+  'query',
+  'rewrittenQuery',
+  'rewritten_query',
   'excerpt',
   'content',
   'documentText',
@@ -18,6 +23,12 @@ export const SENSITIVE_TEXT_FIELDS = new Set<string>([
   'chunk_text',
   'rawText',
   'raw_text',
+  'extractedText',
+  'extracted_text',
+  'ocrText',
+  'ocr_text',
+  'pageText',
+  'page_text',
   'prompt',
   'answer',
   'rollingSummary',
@@ -60,7 +71,20 @@ export function redactSensitiveText(text: string): string {
     .replace(KV_SECRET_RE, '$1***');
 }
 
-export function sanitizeLogFields(fields: Record<string, unknown>): Record<string, unknown> {
+function sanitizeValue(value: unknown, depth: number): unknown {
+  if (typeof value === 'string') {
+    return redactSensitiveText(value);
+  }
+  if (depth >= MAX_SANITIZE_DEPTH || value === null || typeof value !== 'object') {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeValue(item, depth + 1));
+  }
+  return sanitizeLogFields(value as Record<string, unknown>, depth + 1);
+}
+
+export function sanitizeLogFields(fields: Record<string, unknown>, depth = 0): Record<string, unknown> {
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined || value === null) {
@@ -77,11 +101,7 @@ export function sanitizeLogFields(fields: Record<string, unknown>): Record<strin
       sanitized[`${key}Length`] = length;
       continue;
     }
-    if (typeof value === 'string') {
-      sanitized[key] = redactSensitiveText(value);
-      continue;
-    }
-    sanitized[key] = value;
+    sanitized[key] = sanitizeValue(value, depth);
   }
   return sanitized;
 }

@@ -1,5 +1,6 @@
 """Tests for structured JSON logs, X-Request-Id propagation, privacy, and worker tracing."""
 
+import asyncio
 import json
 import logging
 from uuid import uuid4
@@ -127,6 +128,7 @@ def test_json_formatter_hashes_question_and_document_text_and_masks_secrets() ->
     record.question = raw_question
     record.excerpt = raw_excerpt
     record.password = raw_secret
+    record.nested = {"chunk_text": raw_excerpt, "token": "nested-secret-tok"}
 
     formatted = formatter.format(record)
     parsed = json.loads(formatted)
@@ -134,11 +136,30 @@ def test_json_formatter_hashes_question_and_document_text_and_masks_secrets() ->
     assert raw_question not in formatted
     assert raw_excerpt not in formatted
     assert raw_secret not in formatted
+    assert "nested-secret-tok" not in formatted
     assert parsed["question_sha256"] == expected_q_sha
     assert parsed["question_length"] == expected_q_len
     assert parsed["excerpt_sha256"] == expected_e_sha
     assert parsed["excerpt_length"] == expected_e_len
     assert parsed["password"] == "***"
+    assert parsed["nested"]["chunk_text_sha256"] == expected_e_sha
+    assert parsed["nested"]["token"] == "***"
+
+    async def _concurrent_worker(req_id: str, delay: float) -> str | None:
+        with bind_request_id(req_id):
+            await asyncio.sleep(delay)
+            return get_request_id()
+
+    async def _run_concurrent() -> tuple[str | None, str | None]:
+        res_a, res_b = await asyncio.gather(
+            _concurrent_worker("req-async-A", 0.02),
+            _concurrent_worker("req-async-B", 0.005),
+        )
+        return res_a, res_b
+
+    got_a, got_b = asyncio.run(_run_concurrent())
+    assert (got_a, got_b) == ("req-async-A", "req-async-B")
+    assert get_request_id() is None
 
 
 async def test_stage_loggers_and_worker_context_propagate_and_isolate_request_ids() -> None:

@@ -107,7 +107,8 @@ export class StructuredJsonLogger implements LoggerService {
 
   private write(level: LogLevelName, message: unknown, optionalParams: unknown[]): void {
     const lastParam = optionalParams.at(-1);
-    const context = typeof lastParam === 'string' ? lastParam : undefined;
+    const hasContextLabel = typeof lastParam === 'string' && !lastParam.includes('\n');
+    const context = hasContextLabel ? lastParam : undefined;
     const record = buildStructuredLogRecord(level, message, context);
 
     if (level === 'error' || level === 'fatal') {

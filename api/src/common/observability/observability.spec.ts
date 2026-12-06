@@ -73,6 +73,10 @@ describe('Backend structured logging & request correlation (#220)', () => {
       excerpt: rawExcerpt,
       password: 'Password123!',
       token: 'tok-secret-value',
+      nested: {
+        chunkText: rawExcerpt,
+        apiKey: 'secret-api-key-val',
+      },
       urlError: 'Failed mysql://app:DbSecretPass@db:3306/wamdp_db Bearer eyJhbGciOi.fake.tok',
     });
 
@@ -84,6 +88,11 @@ describe('Backend structured logging & request correlation (#220)', () => {
     expect(safeFields.excerptLength).toBe(eLen);
     expect(safeFields.password).toBe('***');
     expect(safeFields.token).toBe('***');
+    expect(safeFields.nested).toEqual({
+      chunkTextSha256: eSha,
+      chunkTextLength: eLen,
+      apiKey: '***',
+    });
     expect(String(safeFields.urlError)).not.toContain('DbSecretPass');
     expect(String(safeFields.urlError)).not.toContain('eyJhbGciOi');
 

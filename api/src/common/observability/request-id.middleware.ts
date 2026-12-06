@@ -15,22 +15,32 @@ export class RequestIdMiddleware implements NestMiddleware {
     res.setHeader(REQUEST_ID_HEADER, requestId);
 
     const startedAt = performance.now();
-    res.on('finish', () => {
+    let logged = false;
+    const emitHttpCompletion = (aborted: boolean) => {
+      if (logged) return;
+      logged = true;
       const durationMs = performance.now() - startedAt;
       const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
       emitStructuredStageLog(this.logger, {
         stage: 'http_request',
         durationMs,
-        result: res.statusCode < 400 ? 'ok' : 'failed',
+        result: aborted ? 'error' : res.statusCode < 400 ? 'ok' : 'failed',
         requestId,
-        level: res.statusCode >= 500 ? 'error' : 'log',
-        message: 'Request completed',
+        level: aborted || res.statusCode >= 500 ? 'error' : 'log',
+        message: aborted ? 'Request connection closed before response finished' : 'Request completed',
         meta: {
           method: req.method,
           path: cleanPath,
           statusCode: res.statusCode,
         },
       });
+    };
+
+    res.on('finish', () => emitHttpCompletion(false));
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        emitHttpCompletion(true);
+      }
     });
 
     runWithRequestContext(requestId, () => {

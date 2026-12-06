@@ -8,15 +8,20 @@ _URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@:\s]+):([^/@\s]+)@
 _AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s,;'\"]+")
 _SERVICE_HEADER_RE = re.compile(r"(?i)\b(X-(?:Service|Backend|Internal)-Token\s*[:=]\s*)([^\s,;]+)")
 _KV_SECRET_RE = re.compile(
-    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|password|passwd|pwd|token|secret|api_key)\s*[=:]\s*)([^\s&;,'\"]+)"
+    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api_key)\s*[=:]\s*)([^\s&;,'\"]+)"
 )
 _JSON_SECRET_RE = re.compile(
     r'(?i)("?(?:password|passwd|pwd|token|secret|authorization|apiKey|api_key)"?\s*:\s*")([^"]+)(")'
 )
 
+_MAX_SANITIZE_DEPTH = 4
+
 SENSITIVE_TEXT_FIELDS: frozenset[str] = frozenset(
     {
         "question",
+        "query",
+        "rewritten_query",
+        "rewrittenQuery",
         "excerpt",
         "content",
         "document_text",
@@ -25,6 +30,12 @@ SENSITIVE_TEXT_FIELDS: frozenset[str] = frozenset(
         "chunkText",
         "raw_text",
         "rawText",
+        "extracted_text",
+        "extractedText",
+        "ocr_text",
+        "ocrText",
+        "page_text",
+        "pageText",
         "prompt",
         "answer",
         "rolling_summary",
@@ -65,10 +76,27 @@ def redact_credentials(text: str) -> str:
     return _KV_SECRET_RE.sub(r"\1***", redacted)
 
 
-def sanitize_log_fields(fields: Mapping[str, object]) -> dict[str, object]:
-    """Replace sensitive secrets with '***' and replace question/document text with hash+length."""
+def _sanitize_value(value: object, *, depth: int) -> object:
+    if isinstance(value, str):
+        return redact_credentials(value)
+    if depth >= _MAX_SANITIZE_DEPTH:
+        return value
+    if isinstance(value, Mapping):
+        return sanitize_log_fields(value, _depth=depth + 1)
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_value(item, depth=depth + 1) for item in value]
+    return value
+
+
+def sanitize_log_fields(
+    fields: Mapping[str, object],
+    *,
+    _depth: int = 0,
+) -> dict[str, object]:
+    """Mask secrets with '***' and replace question/document text with hash+length recursively."""
     sanitized: dict[str, object] = {}
-    for key, value in fields.items():
+    for raw_key, value in fields.items():
+        key = str(raw_key)
         if value is None:
             continue
         if key in SENSITIVE_SECRET_FIELDS:
@@ -80,8 +108,5 @@ def sanitize_log_fields(fields: Mapping[str, object]) -> dict[str, object]:
             sanitized[f"{key}_sha256"] = digest
             sanitized[f"{key}_length"] = length
             continue
-        if isinstance(value, str):
-            sanitized[key] = redact_credentials(value)
-        else:
-            sanitized[key] = value
+        sanitized[key] = _sanitize_value(value, depth=_depth)
     return sanitized
