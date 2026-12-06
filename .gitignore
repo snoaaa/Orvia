@@ -15,3 +15,10 @@ mobile/.idea
 mobile/node_modules
 /storage/
 /api/storage/
+rag/.venv/
+rag/.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

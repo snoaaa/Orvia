@@ -1,10 +1,11 @@
-# WAMDP (Web & Mobile Development Project)
+# Orvia
 
 Educational knowledge platform with RAG assistant, web administration portal, and offline-capable mobile application.
 
 ## Repository Structure
 
 - `api/` – NestJS backend API with MySQL 8 & Prisma ORM
+- `rag/` – Python FastAPI RAG microservice (internal query & ingestion pipelines)
 - `web/` – Angular web management client
 - `mobile/` – React Native / Expo mobile application
 - `docs/` – Technical documentation and system architecture diagrams
@@ -39,7 +40,25 @@ npm run start:dev
 - Swagger documentation: `http://localhost:3000/api/docs`
 - Database health check: `http://localhost:3000/health`
 
-### 2. Web Client (`web/`)
+### 2. RAG Service (`rag/`)
+
+Requires Python 3.13+ (or Docker).
+
+```bash
+cd rag
+python -m venv .venv
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+# macOS / Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+cp .env.example .env
+python -m orvia_rag
+```
+
+- Liveness: `http://127.0.0.1:8090/internal/v1/health`
+- Store readiness: `http://127.0.0.1:8090/internal/v1/ready`
+- See [rag/README.md](rag/README.md) and [docs/decisions/rag-architecture-ragflow-reference.md](docs/decisions/rag-architecture-ragflow-reference.md) for architecture mapping and Docker instructions.
+
+### 3. Web Client (`web/`)
 
 ```bash
 cd web
@@ -49,7 +68,7 @@ npm run start
 
 Runs on `http://localhost:4200`.
 
-### 3. Mobile Client (`mobile/`)
+### 4. Mobile Client (`mobile/`)
 
 ```bash
 cd mobile
