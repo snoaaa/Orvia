@@ -1,0 +1,342 @@
+"""Transactional repository helpers over the derived RAG relational store (#214, #225, #233)."""
+
+from collections.abc import Mapping
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import inspect, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, sessionmaker
+
+from orvia_rag.stores.relational_store.engine import session_scope
+from orvia_rag.stores.relational_store.models import (
+    RagCollectionConfig,
+    RagIndexCounter,
+    RagIndexingJob,
+    RagIndexRegistry,
+    utc_now,
+)
+from orvia_rag.support.observability import get_request_id, redact_credentials
+
+
+class RelationalStoreRepository:
+    """Repository managing derived collection configs, counters, jobs, and registry state."""
+
+    def __init__(self, session_factory: sessionmaker[Session]) -> None:
+        self._session_factory = session_factory
+
+    def list_table_names(self) -> list[str]:
+        """Inspect existing physical tables on the connected database."""
+        with session_scope(self._session_factory) as session:
+            bind = session.get_bind()
+            return sorted(inspect(bind).get_table_names())
+
+    def upsert_collection_config(
+        self,
+        *,
+        collection_name: str,
+        config_version: str,
+        embedding_model: str,
+        embedding_dimension: int,
+        chunk_size_tokens: int,
+        chunk_overlap_tokens: int,
+        prompt_version: str,
+        chunking_strategy: str = "ragflow_layout_v1",
+        rerank_model: str | None = None,
+        extra_params: Mapping[str, Any] | None = None,
+        activate: bool = False,
+    ) -> RagCollectionConfig:
+        """Create or update a named collection configuration, optionally marking it active."""
+        with session_scope(self._session_factory) as session:
+            existing = session.scalar(
+                select(RagCollectionConfig).where(
+                    RagCollectionConfig.collection_name == collection_name
+                )
+            )
+            if activate:
+                session.execute(update(RagCollectionConfig).values(is_active=False))
+
+            params_dict = dict(extra_params or {})
+            if existing is None:
+                record = RagCollectionConfig(
+                    id=str(uuid4()),
+                    collection_name=collection_name,
+                    config_version=config_version,
+                    embedding_model=embedding_model,
+                    embedding_dimension=embedding_dimension,
+                    chunk_size_tokens=chunk_size_tokens,
+                    chunk_overlap_tokens=chunk_overlap_tokens,
+                    chunking_strategy=chunking_strategy,
+                    prompt_version=prompt_version,
+                    rerank_model=rerank_model,
+                    extra_params=params_dict,
+                    is_active=activate,
+                )
+                session.add(record)
+                session.flush()
+                return record
+
+            existing.config_version = config_version
+            existing.embedding_model = embedding_model
+            existing.embedding_dimension = embedding_dimension
+            existing.chunk_size_tokens = chunk_size_tokens
+            existing.chunk_overlap_tokens = chunk_overlap_tokens
+            existing.chunking_strategy = chunking_strategy
+            existing.prompt_version = prompt_version
+            existing.rerank_model = rerank_model
+            existing.extra_params = params_dict
+            if activate:
+                existing.is_active = True
+            existing.updated_at = utc_now()
+            session.flush()
+            return existing
+
+    def get_active_collection_config(self) -> RagCollectionConfig | None:
+        """Return the active collection configuration or None when unconfigured."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(RagCollectionConfig).where(RagCollectionConfig.is_active.is_(True))
+            )
+
+    def next_index_version(self, scope_key: str = "global") -> int:
+        """Atomically increment and return the monotonic index version counter."""
+        with session_scope(self._session_factory) as session:
+            return self._increment_counter(session, scope_key)
+
+    def _increment_counter(self, session: Session, scope_key: str) -> int:
+        row = session.scalar(
+            select(RagIndexCounter).where(RagIndexCounter.scope_key == scope_key).with_for_update()
+        )
+        if row is None:
+            try:
+                with session.begin_nested():
+                    session.add(RagIndexCounter(scope_key=scope_key, current_version=1))
+                    session.flush()
+                return 1
+            except IntegrityError:
+                row = session.scalar(
+                    select(RagIndexCounter)
+                    .where(RagIndexCounter.scope_key == scope_key)
+                    .with_for_update()
+                )
+                assert row is not None
+        row.current_version += 1
+        row.updated_at = utc_now()
+        session.flush()
+        return row.current_version
+
+    def create_or_reuse_indexing_job(
+        self,
+        *,
+        idempotency_key: str,
+        action: str,
+        document_id: str,
+        version_id: str,
+        school_id: str,
+        space_id: str,
+        collection_id: str,
+        request_id: str | None = None,
+        max_attempts: int = 3,
+    ) -> tuple[RagIndexingJob, bool]:
+        """Idempotently create a job by idempotency_key; returns (job, created)."""
+        resolved_request_id = request_id or get_request_id()
+        with session_scope(self._session_factory) as session:
+            existing = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.idempotency_key == idempotency_key)
+            )
+            if existing is not None:
+                return existing, False
+
+            job = RagIndexingJob(
+                id=str(uuid4()),
+                idempotency_key=idempotency_key,
+                request_id=resolved_request_id,
+                action=action,
+                document_id=document_id,
+                version_id=version_id,
+                school_id=school_id,
+                space_id=space_id,
+                collection_id=collection_id,
+                status="pending",
+                max_attempts=max_attempts,
+            )
+            try:
+                with session.begin_nested():
+                    session.add(job)
+                    session.flush()
+                return job, True
+            except IntegrityError:
+                raced = session.scalar(
+                    select(RagIndexingJob).where(RagIndexingJob.idempotency_key == idempotency_key)
+                )
+                assert raced is not None
+                return raced, False
+
+    def update_job_stage(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        stage_timings_ms: Mapping[str, float] | None = None,
+        page_count: int | None = None,
+        chunk_count: int | None = None,
+        ocr_confidence: float | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+        worker_id: str | None = None,
+    ) -> RagIndexingJob:
+        """Persist job state transitions, stage timings, counts, and redacted errors."""
+        with session_scope(self._session_factory) as session:
+            job = session.get(RagIndexingJob, job_id)
+            if job is None:
+                raise KeyError(f"Unknown RAG indexing job '{job_id}'")
+            now = utc_now()
+            job.status = status
+            if job.started_at is None and status != "pending":
+                job.started_at = now
+            if status in {"available", "error", "dead_letter"}:
+                job.finished_at = now
+            if stage_timings_ms is not None:
+                merged = dict(job.stage_timings_ms)
+                merged.update({k: float(v) for k, v in stage_timings_ms.items()})
+                job.stage_timings_ms = merged
+            if page_count is not None:
+                job.page_count = page_count
+            if chunk_count is not None:
+                job.chunk_count = chunk_count
+            if ocr_confidence is not None:
+                job.ocr_confidence = ocr_confidence
+            if worker_id is not None:
+                job.worker_id = worker_id
+                job.heartbeat_at = now
+            job.error_code = error_code
+            job.error_message = (
+                redact_credentials(error_message)[:2000] if error_message is not None else None
+            )
+            job.updated_at = now
+            session.flush()
+            return job
+
+    def upsert_registry_entry(
+        self,
+        *,
+        document_id: str,
+        version_id: str,
+        school_id: str,
+        space_id: str,
+        collection_id: str,
+        checksum: str,
+        index_state: str = "pending",
+    ) -> RagIndexRegistry:
+        """Create or update derived registry state without marking a partial write active."""
+        with session_scope(self._session_factory) as session:
+            existing = session.scalar(
+                select(RagIndexRegistry).where(
+                    RagIndexRegistry.version_id == version_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                )
+            )
+            if existing is None:
+                entry = RagIndexRegistry(
+                    id=str(uuid4()),
+                    document_id=document_id,
+                    version_id=version_id,
+                    school_id=school_id,
+                    space_id=space_id,
+                    collection_id=collection_id,
+                    checksum=checksum,
+                    index_state=index_state,
+                    is_active=False,
+                    deleted=False,
+                )
+                session.add(entry)
+                session.flush()
+                return entry
+
+            existing.checksum = checksum
+            existing.index_state = index_state
+            existing.updated_at = utc_now()
+            session.flush()
+            return existing
+
+    def activate_indexed_version(
+        self,
+        *,
+        document_id: str,
+        version_id: str,
+        collection_id: str,
+        page_count: int,
+        chunk_count: int,
+        counter_scope: str = "global",
+    ) -> RagIndexRegistry:
+        """Atomically activate an indexed version and supersede prior versions for the document."""
+        with session_scope(self._session_factory) as session:
+            target = session.scalar(
+                select(RagIndexRegistry)
+                .where(
+                    RagIndexRegistry.version_id == version_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                )
+                .with_for_update()
+            )
+            if target is None:
+                raise KeyError(
+                    f"Registry entry missing for version '{version_id}' in '{collection_id}'"
+                )
+
+            now = utc_now()
+            new_index_version = self._increment_counter(session, counter_scope)
+
+            session.execute(
+                update(RagIndexRegistry)
+                .where(
+                    RagIndexRegistry.document_id == document_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                    RagIndexRegistry.id != target.id,
+                    RagIndexRegistry.is_active.is_(True),
+                )
+                .values(is_active=False, index_state="superseded", updated_at=now)
+            )
+
+            target.index_state = "indexed"
+            target.is_active = True
+            target.deleted = False
+            target.page_count = page_count
+            target.chunk_count = chunk_count
+            target.index_version = new_index_version
+            target.last_error_code = None
+            target.last_error_message = None
+            target.indexed_at = now
+            target.updated_at = now
+            session.flush()
+            return target
+
+    def mark_deleted(
+        self,
+        *,
+        document_id: str | None = None,
+        version_id: str | None = None,
+        space_id: str | None = None,
+        counter_scope: str = "global",
+    ) -> int:
+        """Idempotently mark derived registry rows deleted by document, version, or space."""
+        if not any((document_id, version_id, space_id)):
+            raise ValueError("Provide at least one of document_id, version_id, or space_id")
+        with session_scope(self._session_factory) as session:
+            stmt = update(RagIndexRegistry).values(
+                deleted=True,
+                is_active=False,
+                index_state="deleted",
+                updated_at=utc_now(),
+            )
+            if document_id is not None:
+                stmt = stmt.where(RagIndexRegistry.document_id == document_id)
+            if version_id is not None:
+                stmt = stmt.where(RagIndexRegistry.version_id == version_id)
+            if space_id is not None:
+                stmt = stmt.where(RagIndexRegistry.space_id == space_id)
+
+            res = session.execute(stmt)
+            self._increment_counter(session, counter_scope)
+            raw_count = getattr(res, "rowcount", 0)
+            return raw_count if isinstance(raw_count, int) else 0

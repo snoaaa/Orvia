@@ -9,10 +9,13 @@ description = "Internal RAG query and document indexing service for Orvia"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+  "alembic>=1.14.0,<2.0",
   "fastapi>=0.115.0,<1.0",
   "httpx>=0.28.0,<1.0",
   "pydantic>=2.10.0,<3.0",
   "pydantic-settings>=2.6.0,<3.0",
+  "pymysql>=1.1.1,<2.0",
+  "sqlalchemy>=2.0.36,<3.0",
   "uvicorn[standard]>=0.32.0,<1.0",
 ]
 
@@ -26,6 +29,7 @@ dev = [
 
 [project.scripts]
 orvia-rag = "orvia_rag.__main__:main"
+orvia-rag-db = "orvia_rag.stores.relational_store.migrate:main"
 orvia-rag-export-schemas = "orvia_rag.contracts.schema_export:main"
 
 [tool.hatch.build.targets.wheel]
