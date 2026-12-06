@@ -1,4 +1,4 @@
-import { getApiBaseUrl, isMockAiEnabled } from "@/config/env";
+import { getApiBaseUrl } from "@/config/env";
 import type {
   DocumentItem,
   DocumentViewerErrorCode,
@@ -11,7 +11,6 @@ import {
   detectViewableMimeFromBytes,
   extensionForMime,
   isKnownNonViewableBytes,
-  uint8ArrayToBase64,
 } from "@/utils/document-citation";
 import { File, FileMode, Paths } from "expo-file-system";
 import { Platform } from "react-native";
@@ -151,43 +150,6 @@ export const documentService = {
     const cleanId = options.documentId.trim();
     if (!cleanId) {
       throw new DocumentViewerError("not_found", "Missing document identifier", 404);
-    }
-
-    if (isMockAiEnabled() && cleanId.startsWith("mock-")) {
-      const title = options.fallbackTitle || "Document de démonstration";
-      const safeTitle = title
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-      const versionNumber = options.versionNoHint ?? 1;
-      const svg = [
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1040">',
-        '<rect width="800" height="1040" fill="#ffffff"/>',
-        '<rect x="44" y="44" width="712" height="952" rx="16" fill="#fafafa" stroke="#e4e4e7" stroke-width="2"/>',
-        `<text x="68" y="108" font-family="sans-serif" font-size="24" font-weight="700" fill="#18181b">${safeTitle}</text>`,
-        `<text x="68" y="140" font-family="monospace" font-size="14" fill="#71717a">v${versionNumber} · Extrait source vérifié</text>`,
-        '<line x1="68" y1="168" x2="732" y2="168" stroke="#e4e4e7" stroke-width="1.5"/>',
-        '<rect x="64" y="280" width="672" height="168" rx="10" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" opacity="0.45"/>',
-        '<text x="76" y="318" font-family="sans-serif" font-size="18" font-weight="600" fill="#18181b">Passage cité dans le document source</text>',
-        '<text x="76" y="354" font-family="sans-serif" font-size="15" fill="#27272a">La rétropropagation applique la règle de dérivation en chaîne couche</text>',
-        '<text x="76" y="380" font-family="sans-serif" font-size="15" fill="#27272a">par couche afin de calculer efficacement le gradient de la perte.</text>',
-        '<text x="76" y="410" font-family="sans-serif" font-size="15" fill="#52525b">Chaque référence reste strictement liée au périmètre autorisé.</text>',
-        '<line x1="68" y1="500" x2="710" y2="500" stroke="#e4e4e7" stroke-width="10" stroke-linecap="round"/>',
-        '<line x1="68" y1="532" x2="640" y2="532" stroke="#e4e4e7" stroke-width="10" stroke-linecap="round"/>',
-        '<line x1="68" y1="564" x2="690" y2="564" stroke="#f4f4f5" stroke-width="10" stroke-linecap="round"/>',
-        "</svg>",
-      ].join("");
-      const dataUri = `data:image/svg+xml;base64,${uint8ArrayToBase64(new TextEncoder().encode(svg))}`;
-      return {
-        id: cleanId,
-        title,
-        versionRef: options.versionRef?.trim() || "latest",
-        versionNumber,
-        mimeType: "image/svg+xml",
-        pageCount: 1,
-        sourceKind: "image",
-        imageUri: dataUri,
-      };
     }
 
     const trimmedVersion = options.versionRef?.trim();

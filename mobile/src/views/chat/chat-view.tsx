@@ -28,7 +28,6 @@ import type { MessageCitation } from "@/models/chat";
 import { buildDocumentViewerRouteParams } from "@/utils/chat-helpers";
 import {
   useChatPermissionsViewModel,
-  useMockChatViewModel,
   useOrviaChatViewModel,
 } from "@/view-models";
 import { Link, useRouter } from "expo-router";
@@ -57,6 +56,8 @@ function ChatScreenContent({
     citations: MessageCitation[];
     activeId: string;
   } | null>(null);
+  const selectedSpaceId = spaceFilter?.selectedSpaceId ?? null;
+  const spacesCount = spaceFilter?.spaces.length ?? 0;
 
   const openCitationSheet = useCallback(
     (citations: MessageCitation[], citation: MessageCitation) => {
@@ -107,7 +108,8 @@ function ChatScreenContent({
       if (!isStreaming && item.notEnoughEvidence) {
         const canBroadenToAllSpaces = Boolean(
           item.spaceName &&
-            spaceFilter?.selectedSpaceId &&
+            selectedSpaceId &&
+            spacesCount > 1 &&
             item.retryQuestion &&
             onSearchAllSpaces,
         );
@@ -164,7 +166,8 @@ function ChatScreenContent({
       onRetryMessage,
       onSearchAllSpaces,
       openCitationSheet,
-      spaceFilter?.selectedSpaceId,
+      selectedSpaceId,
+      spacesCount,
       streamingStore,
     ],
   );
@@ -235,22 +238,6 @@ function ChatScreenContent({
   );
 }
 
-function MockChatContent({
-  canAccessAttachments,
-  spaceId,
-}: {
-  canAccessAttachments: boolean;
-  spaceId?: string;
-}) {
-  const chat = useMockChatViewModel({ initialSpaceId: spaceId });
-  return (
-    <ChatScreenContent
-      chat={chat}
-      canAccessAttachments={canAccessAttachments}
-    />
-  );
-}
-
 function OrviaChatContent({
   canAccessAttachments,
   spaceId,
@@ -268,13 +255,8 @@ function OrviaChatContent({
 }
 
 export function ChatView({ spaceId }: { spaceId?: string } = {}) {
-  const { isMockMode, canAccessAttachments } = useChatPermissionsViewModel();
-  return isMockMode ? (
-    <MockChatContent
-      canAccessAttachments={canAccessAttachments}
-      spaceId={spaceId}
-    />
-  ) : (
+  const { canAccessAttachments } = useChatPermissionsViewModel();
+  return (
     <OrviaChatContent
       canAccessAttachments={canAccessAttachments}
       spaceId={spaceId}
