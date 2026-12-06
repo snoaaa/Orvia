@@ -3,7 +3,9 @@ import type {
   Conversation,
   ConversationDetail,
   ConversationMessage,
+  ListConversationsQuery,
   MessageGenerationStatusResult,
+  PaginatedConversations,
   PaginatedSavedAnswers,
   ReportReason,
   SavedAnswer,
@@ -14,8 +16,10 @@ import {
   ChatServiceError,
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
+  buildListConversationsSearchParams,
   isValidReportReason,
   mapChatApiError,
+  normalizeConversationTitle,
   normalizeQuestionInput,
   normalizeReportFeedback,
   normalizeSpaceIds,
@@ -84,13 +88,26 @@ export const conversationService = {
     }
   },
 
+  async listConversations(
+    query: ListConversationsQuery = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedConversations> {
+    const qs = buildListConversationsSearchParams(query);
+    const path = qs ? `/conversations?${qs}` : "/conversations";
+    try {
+      return await apiClient.get<PaginatedConversations>(path, { signal });
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
   async createConversation(input: {
     userId: string;
     spaceId: string;
     title: string;
     signal?: AbortSignal;
   }): Promise<Conversation> {
-    const cleanTitle = input.title.trim().slice(0, 120) || "New conversation";
+    const cleanTitle = normalizeConversationTitle(input.title) || "New conversation";
     try {
       return await apiClient.post<Conversation>(
         "/conversations",
@@ -110,9 +127,52 @@ export const conversationService = {
     conversationId: string,
     signal?: AbortSignal,
   ): Promise<ConversationDetail> {
+    const cleanId = conversationId.trim();
+    if (!cleanId) {
+      throw new ChatServiceError("validation", "Missing conversation ID", { status: 400 });
+    }
     try {
       return await apiClient.get<ConversationDetail>(
-        `/conversations/${encodeURIComponent(conversationId)}`,
+        `/conversations/${encodeURIComponent(cleanId)}`,
+        { signal },
+      );
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
+  async renameConversation(
+    conversationId: string,
+    title: string,
+    signal?: AbortSignal,
+  ): Promise<Conversation> {
+    const cleanId = conversationId.trim();
+    const cleanTitle = normalizeConversationTitle(title);
+    if (!cleanId || !cleanTitle) {
+      throw new ChatServiceError("validation", "Invalid conversation title", { status: 400 });
+    }
+    try {
+      return await apiClient.patch<Conversation>(
+        `/conversations/${encodeURIComponent(cleanId)}`,
+        { title: cleanTitle },
+        { signal },
+      );
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
+  async deleteConversation(
+    conversationId: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const cleanId = conversationId.trim();
+    if (!cleanId) {
+      throw new ChatServiceError("validation", "Missing conversation ID", { status: 400 });
+    }
+    try {
+      await apiClient.delete<void>(
+        `/conversations/${encodeURIComponent(cleanId)}`,
         { signal },
       );
     } catch (err) {

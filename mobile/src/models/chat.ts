@@ -109,6 +109,23 @@ export interface AnswerReport {
   updatedAt?: string;
 }
 
+export const CONVERSATION_TITLE_MAX_LENGTH = 191;
+
+export interface ListConversationsQuery {
+  page?: number;
+  limit?: number;
+  spaceId?: string;
+  q?: string;
+}
+
+export interface PaginatedConversations {
+  data: Conversation[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 export interface ChatMessageItem {
   id: string;
   conversationId?: string;
@@ -119,11 +136,15 @@ export interface ChatMessageItem {
 
 export interface ChatSummary {
   id: string;
+  userId?: string;
   title: string;
   daysAgo: number;
   starred: boolean;
   spaceId?: string | null;
+  spaceName?: string | null;
+  messageCount?: number;
+  createdAt?: string;
   updatedAt?: string;
 }
 
-export type ChatFilter = "all" | "starred";
+export type ChatFilter = "all" | "space";

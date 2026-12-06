@@ -172,6 +172,7 @@ function useCopiedFeedbackState() {
   return { copiedMessageId, markCopied, clearCopiedFeedback };
 }
 
+
 export function useChatPermissionsViewModel() {
   const {
     isAuthenticated,
@@ -189,7 +190,9 @@ export function useChatPermissionsViewModel() {
   };
 }
 
-export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {}): ChatContextValue {
+export function useOrviaChatViewModel(
+  options: { initialSpaceId?: string; conversationId?: string } = {},
+): ChatContextValue {
   const {
     user,
     isAuthenticated,
@@ -199,15 +202,22 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     canReportAnswers,
     refreshSession,
   } = useAppSession();
-  const { newChatNonce } = useDrawer();
+  const {
+    newChatNonce,
+    setActiveConversationId,
+    openConversationRequest,
+    notifyConversationsChanged,
+  } = useDrawer();
   const { translations } = useI18n();
 
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   const cleanInitialSpaceId = options.initialSpaceId?.trim() || null;
+  const cleanRouteConvId = options.conversationId?.trim() || null;
   const [selectionOverride, setSelectionOverride] = useState<{
     forInitial: string | null;
     value: string | null;
@@ -220,8 +230,11 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
   const savingIdsRef = useRef<Set<string>>(new Set());
   const sharingIdsRef = useRef<Set<string>>(new Set());
 
+  const currentUserId = user?.id ?? null;
   const fetchKey =
-    isSessionReady && isAuthenticated ? `auth:${spacesReloadNonce}` : null;
+    isSessionReady && isAuthenticated && currentUserId
+      ? `${currentUserId}:${spacesReloadNonce}`
+      : null;
   const [spacesState, setSpacesState] = useState<{
     key: string | null;
     spaces: Space[];
@@ -235,15 +248,18 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
   const sessionEpochRef = useRef(0);
   const activeRequestAbortRef = useRef<AbortController | null>(null);
   const lastHandledNewChatRef = useRef(newChatNonce);
+  const lastHandledOpenNonceRef = useRef(0);
+  const lastRouteConvIdRef = useRef<string | null>(null);
   const prevUserIdRef = useRef<string | null>(user?.id ?? null);
+  const spacesRef = useRef<Space[]>([]);
 
   const canSend = !isAuthenticated || canSendMessages;
   const canSave = !isAuthenticated || canSaveAnswers;
   const canReport = !isAuthenticated || canReportAnswers;
 
   const spaces = useMemo(
-    () => (fetchKey ? spacesState.spaces : []),
-    [fetchKey, spacesState.spaces],
+    () => (fetchKey && spacesState.key === fetchKey ? spacesState.spaces : []),
+    [fetchKey, spacesState],
   );
   const spacesLoading = Boolean(fetchKey && spacesState.key !== fetchKey);
   const spaceError = fetchKey ? spacesState.error : null;
@@ -320,6 +336,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     activeRequestAbortRef.current?.abort();
     activeRequestAbortRef.current = null;
     conversationIdRef.current = null;
+    setActiveConversationId(null);
     savingIdsRef.current.clear();
     sharingIdsRef.current.clear();
     setSavingMessageIds([]);
@@ -328,12 +345,229 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     setSelectionOverride(null);
     isGeneratingRef.current = false;
     setIsGenerating(false);
+    setIsLoadingHistory(false);
     setMessages([]);
     setError(null);
     streamingStore.set("");
-  }, [streamingStore, clearCopiedFeedback]);
+  }, [setActiveConversationId, streamingStore, clearCopiedFeedback]);
 
-  // Clear active conversation if the signed-in user changes or signs out.
+  useEffect(() => {
+    spacesRef.current = spaces;
+  }, [spaces]);
+
+  const loadConversation = useCallback(
+    async (targetId: string) => {
+      const cleanId = targetId.trim();
+      if (!cleanId) return;
+
+      sessionEpochRef.current += 1;
+      const epoch = sessionEpochRef.current;
+      activeRequestAbortRef.current?.abort();
+      const controller = new AbortController();
+      activeRequestAbortRef.current = controller;
+
+      conversationIdRef.current = cleanId;
+      setActiveConversationId(cleanId);
+      savingIdsRef.current.clear();
+      sharingIdsRef.current.clear();
+      setSavingMessageIds([]);
+      setSharingMessageIds([]);
+      clearCopiedFeedback();
+      isGeneratingRef.current = false;
+      setIsGenerating(false);
+      streamingStore.set("");
+      setMessages([]);
+      setError(null);
+      setIsLoadingHistory(true);
+
+      let historyLoaded = false;
+      let resumedGeneration = false;
+      let pendingAssistantId: string | null = null;
+      let pendingConvSpaceName: string | null = null;
+
+      try {
+        let currentUser = user;
+        if (!isAuthenticated || !currentUser) {
+          currentUser = await refreshSession();
+        }
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        if (!currentUser) {
+          throw new ChatServiceError("unauthorized", translations.chat.errorUnauthorized);
+        }
+
+        const savedPromise = canSaveAnswers
+          ? conversationService
+              .listSavedAnswers({ limit: 100 }, controller.signal)
+              .catch(() => null)
+          : Promise.resolve(null);
+
+        const [detail, savedRes] = await Promise.all([
+          conversationService.getConversation(cleanId, controller.signal),
+          savedPromise,
+        ]);
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+        const savedByMessageId = new Map<string, string>();
+        for (const item of savedRes?.data ?? []) {
+          if (item.messageId && item.id) {
+            savedByMessageId.set(item.messageId, item.id);
+          }
+        }
+
+        const convSpaceName =
+          detail.spaceName ??
+          spacesRef.current.find((s) => s.id === detail.spaceId)?.name ??
+          null;
+        pendingConvSpaceName = convSpaceName;
+
+        setSelectionOverride({
+          forInitial: cleanInitialSpaceId,
+          value: detail.spaceId ?? null,
+        });
+
+        let lastUserPrompt: string | undefined;
+        const loadedMessages: ChatMessage[] = [];
+        for (const msg of detail.messages ?? []) {
+          if (msg.role === "user") {
+            lastUserPrompt = msg.content;
+            loadedMessages.push({
+              id: msg.id,
+              conversationId: detail.id,
+              role: "user",
+              content: msg.content,
+              status: "done",
+              spaceName: convSpaceName,
+            });
+            continue;
+          }
+          if (msg.role === "assistant") {
+            const mapped = mapConversationMessageToChatMessage(msg, convSpaceName);
+            loadedMessages.push({
+              ...mapped,
+              conversationId: detail.id,
+              savedAnswerId: savedByMessageId.get(msg.id) ?? null,
+              retryQuestion: lastUserPrompt,
+              errorMessage:
+                msg.status === "failed"
+                  ? translations.chat.errorGeneration
+                  : undefined,
+            });
+          }
+        }
+
+        historyLoaded = true;
+        setMessages(loadedMessages);
+        setIsLoadingHistory(false);
+
+        const pendingAssistant = [...loadedMessages]
+          .reverse()
+          .find(
+            (m) =>
+              m.role === "assistant" &&
+              (m.status === "pending" || m.status === "generating"),
+          );
+
+        if (pendingAssistant) {
+          resumedGeneration = true;
+          pendingAssistantId = pendingAssistant.id;
+          isGeneratingRef.current = true;
+          setIsGenerating(true);
+
+          const finalAnswer = await conversationService.pollMessageUntilDone({
+            conversationId: detail.id,
+            messageId: pendingAssistant.id,
+            signal: controller.signal,
+            onStatus: (statusRes) => {
+              if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+              if (statusRes.status === "pending" || statusRes.status === "generating") {
+                setMessages((prev) =>
+                  prev.map((m) =>
+                    m.id === pendingAssistant.id && m.status !== statusRes.status
+                      ? { ...m, status: statusRes.status }
+                      : m,
+                  ),
+                );
+              }
+            },
+          });
+
+          if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+
+          const completed = mapConversationMessageToChatMessage(
+            finalAnswer,
+            pendingConvSpaceName,
+          );
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === pendingAssistant.id
+                ? {
+                    ...completed,
+                    id: finalAnswer.id || pendingAssistant.id,
+                    conversationId: completed.conversationId || detail.id,
+                    clientKey: m.clientKey ?? pendingAssistant.id,
+                    savedAnswerId: m.savedAnswerId ?? null,
+                    retryQuestion: m.retryQuestion,
+                    status: "done",
+                  }
+                : m,
+            ),
+          );
+          notifyConversationsChanged();
+          triggerHaptic("success");
+        }
+      } catch (err) {
+        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        const mapped = mapChatApiError(err);
+        if (mapped.code === "aborted") return;
+        const errMessage =
+          !historyLoaded && mapped.code === "server" && mapped.status === undefined
+            ? translations.chat.errorLoadConversation
+            : formatChatErrorMessage(mapped, translations);
+        if (historyLoaded && pendingAssistantId) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === pendingAssistantId
+                ? {
+                    ...m,
+                    status: "failed",
+                    errorMessage: errMessage,
+                  }
+                : m,
+            ),
+          );
+        } else {
+          conversationIdRef.current = null;
+          setActiveConversationId(null);
+          setIsLoadingHistory(false);
+        }
+        setError(new Error(errMessage));
+        triggerHaptic("error");
+      } finally {
+        if (resumedGeneration && epoch === sessionEpochRef.current) {
+          isGeneratingRef.current = false;
+          setIsGenerating(false);
+        }
+        if (activeRequestAbortRef.current === controller) {
+          activeRequestAbortRef.current = null;
+        }
+      }
+    },
+    [
+      setActiveConversationId,
+      notifyConversationsChanged,
+      clearCopiedFeedback,
+      streamingStore,
+      user,
+      isAuthenticated,
+      refreshSession,
+      canSaveAnswers,
+      cleanInitialSpaceId,
+      translations,
+    ],
+  );
+
+  // Clear open conversation if signed-in user switches or signs out (#144 isolation).
   useEffect(() => {
     if (!isSessionReady) return;
     const currentUserId = user?.id ?? null;
@@ -343,6 +577,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     if (!switchedUser) return;
 
     let cancelled = false;
+    lastRouteConvIdRef.current = cleanRouteConvId;
     void Promise.resolve().then(() => {
       if (!cancelled) {
         startNewChat();
@@ -351,11 +586,12 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     return () => {
       cancelled = true;
     };
-  }, [isSessionReady, user?.id, startNewChat]);
+  }, [isSessionReady, user?.id, cleanRouteConvId, startNewChat]);
 
   useEffect(() => {
     if (newChatNonce !== lastHandledNewChatRef.current) {
       lastHandledNewChatRef.current = newChatNonce;
+      lastRouteConvIdRef.current = cleanRouteConvId;
       let cancelled = false;
       void Promise.resolve().then(() => {
         if (!cancelled) {
@@ -366,7 +602,49 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
         cancelled = true;
       };
     }
-  }, [newChatNonce, startNewChat]);
+
+    if (
+      openConversationRequest &&
+      openConversationRequest.nonce !== lastHandledOpenNonceRef.current
+    ) {
+      lastHandledOpenNonceRef.current = openConversationRequest.nonce;
+      if (cleanRouteConvId === openConversationRequest.id) {
+        lastRouteConvIdRef.current = cleanRouteConvId;
+      }
+      const targetId = openConversationRequest.id;
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          void loadConversation(targetId);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (cleanRouteConvId && cleanRouteConvId !== lastRouteConvIdRef.current) {
+      if (!isSessionReady) return;
+      lastRouteConvIdRef.current = cleanRouteConvId;
+      const targetId = cleanRouteConvId;
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (!cancelled) {
+          void loadConversation(targetId);
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+  }, [
+    newChatNonce,
+    openConversationRequest,
+    cleanRouteConvId,
+    isSessionReady,
+    startNewChat,
+    loadConversation,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -487,7 +765,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
           if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
           availableSpaces = loaded.data;
           setSpacesState({
-            key: fetchKey ?? "auth:0",
+            key: fetchKey ?? `${currentUser.id}:0`,
             spaces: loaded.data,
             error: null,
             isComplete: loaded.total <= loaded.data.length,
@@ -515,6 +793,8 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
           if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
           convId = createdConv.id;
           conversationIdRef.current = convId;
+          setActiveConversationId(convId);
+          notifyConversationsChanged();
         }
 
         const createdMsg = await conversationService.askQuestion(convId, {
@@ -572,6 +852,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
               : m,
           ),
         );
+        notifyConversationsChanged();
         triggerHaptic("success");
       } catch (err) {
         if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
@@ -579,6 +860,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
         if (mapped.code === "aborted") return;
         if (mapped.code === "not_found") {
           conversationIdRef.current = null;
+          setActiveConversationId(null);
         }
         const message = formatChatErrorMessage(mapped, translations);
         setMessages((prev) =>
@@ -614,6 +896,8 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
       selectedSpaceId,
       spaces,
       fetchKey,
+      setActiveConversationId,
+      notifyConversationsChanged,
     ],
   );
 
@@ -888,6 +1172,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     input,
     setInput,
     isGenerating,
+    isLoadingHistory,
     canSend,
     canSave,
     canReport,

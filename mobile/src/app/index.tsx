@@ -6,6 +6,14 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default function ChatRoute() {
-  const params = useLocalSearchParams<{ spaceId?: string | string[] }>();
-  return <ChatView spaceId={firstParam(params.spaceId)} />;
+  const params = useLocalSearchParams<{
+    spaceId?: string | string[];
+    conversationId?: string | string[];
+  }>();
+  return (
+    <ChatView
+      spaceId={firstParam(params.spaceId)}
+      conversationId={firstParam(params.conversationId)}
+    />
+  );
 }

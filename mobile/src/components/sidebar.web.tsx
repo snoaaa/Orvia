@@ -1,25 +1,28 @@
+import {
+  DeleteChatConfirmModal,
+  RenameChatModal,
+} from "@/components/chat";
 import { useI18n } from "@/i18n";
+import type { ChatSummary } from "@/models/chat";
 import { useDrawer, useDrawerViewModel } from "@/view-models";
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Tooltip from "@radix-ui/react-tooltip";
-import { Link, usePathname } from "expo-router";
+import { Link, usePathname, useRouter } from "expo-router";
 import {
-  Archive,
   Edit3,
   LogOut,
+  MessageSquare,
   MessageSquarePlus,
   PanelLeft,
   PanelLeftOpen,
-  Pin,
   Settings,
-  Share,
   SquarePen,
   Trash2,
   User,
 } from "lucide-react";
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 
 const MENU_CONTENT_CLASS =
   "z-[100] min-w-[180px] rounded-xl bg-card p-1.5 shadow-float border border-border/40 animate-fade-up";
@@ -77,16 +80,30 @@ export function Sidebar({
   onCollapse: () => void;
 }) {
   const pathname = usePathname();
-  const { chats, activeChatId, userDisplayName, userInitials, signOut } =
-    useDrawerViewModel();
-  const { triggerNewChat } = useDrawer();
+  const router = useRouter();
+  const {
+    chats,
+    isLoading,
+    activeChatId,
+    mutatingId,
+    actionError,
+    dismissActionError,
+    userDisplayName,
+    userInitials,
+    renameChat,
+    deleteChat,
+    signOut,
+  } = useDrawerViewModel();
+  const { selectConversation, triggerNewChat } = useDrawer();
   const { translations } = useI18n();
+  const [renameTarget, setRenameTarget] = useState<ChatSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ChatSummary | null>(null);
 
-  const navItems = [
-    { href: "/", label: translations.nav.chats },
+  const navItems: readonly { href: string; label: string }[] = [
+    { href: "/chats", label: translations.nav.chats },
     { href: "/documents", label: translations.nav.documents },
     { href: "/settings", label: translations.nav.settings },
-  ] as const;
+  ];
 
   return (
     <>
@@ -151,12 +168,9 @@ export function Sidebar({
           >
             {/* Nav items */}
             {navItems.map((item) => {
-              const isActive =
-                item.href === "/"
-                  ? pathname === "/"
-                  : item.href.startsWith("/documents")
-                    ? pathname.startsWith("/documents")
-                    : pathname === item.href;
+              const isActive = item.href.startsWith("/documents")
+                ? pathname.startsWith("/documents")
+                : pathname === item.href;
               return (
                 <Link key={item.href} href={item.href as any} asChild>
                   <Pressable
@@ -187,60 +201,92 @@ export function Sidebar({
             <Text className="text-[13px] font-semibold text-muted-foreground/60 px-6 pt-5 pb-1.5 uppercase tracking-wider">
               {translations.nav.recents}
             </Text>
-            {chats.map((chat) => {
-              const isActive = chat.id === activeChatId;
-              return (
-                <ContextMenu.Root key={chat.id}>
-                  <ContextMenu.Trigger asChild>
-                    <Link href="/" asChild>
-                      <Pressable
-                        className={`px-4 py-2.5 mx-2 rounded-[10px] ${
-                          isActive
-                            ? "bg-accent"
-                            : "hover:bg-accent/50 active:bg-accent"
-                        }`}
+            {chats.length === 0 ? (
+              isLoading ? (
+                <View className="px-6 py-3 items-start">
+                  <ActivityIndicator size="small" />
+                </View>
+              ) : (
+                <Text className="text-[13px] text-muted-foreground/70 px-6 py-2">
+                  {translations.nav.emptyRecents}
+                </Text>
+              )
+            ) : (
+              chats.map((chat) => {
+                const isActive = chat.id === activeChatId;
+                return (
+                  <ContextMenu.Root key={chat.id}>
+                    <ContextMenu.Trigger asChild>
+                      <Link
+                        href={{ pathname: "/", params: { conversationId: chat.id } }}
+                        asChild
                       >
-                        <Text
-                          numberOfLines={1}
-                          className={`text-[15px] ${
+                        <Pressable
+                          onPress={() => {
+                            selectConversation(chat.id);
+                            if (isOpen) onToggle();
+                          }}
+                          className={`px-4 py-2.5 mx-2 rounded-[10px] ${
                             isActive
-                              ? "text-foreground"
-                              : "text-muted-foreground"
+                              ? "bg-accent"
+                              : "hover:bg-accent/50 active:bg-accent"
                           }`}
                         >
-                          {chat.title}
-                        </Text>
-                      </Pressable>
-                    </Link>
-                  </ContextMenu.Trigger>
-                  <ContextMenu.Portal>
-                    <ContextMenu.Content className={MENU_CONTENT_CLASS}>
-                      <ContextMenu.Item className={MENU_ITEM_CLASS}>
-                        <Pin size={14} strokeWidth={1.5} />
-                        {translations.nav.pinChat}
-                      </ContextMenu.Item>
-                      <ContextMenu.Item className={MENU_ITEM_CLASS}>
-                        <Edit3 size={14} strokeWidth={1.5} />
-                        {translations.nav.rename}
-                      </ContextMenu.Item>
-                      <ContextMenu.Item className={MENU_ITEM_CLASS}>
-                        <Share size={14} strokeWidth={1.5} />
-                        {translations.nav.share}
-                      </ContextMenu.Item>
-                      <ContextMenu.Item className={MENU_ITEM_CLASS}>
-                        <Archive size={14} strokeWidth={1.5} />
-                        {translations.nav.archive}
-                      </ContextMenu.Item>
-                      <ContextMenu.Separator className={MENU_SEPARATOR_CLASS} />
-                      <ContextMenu.Item className={MENU_DESTRUCTIVE_CLASS}>
-                        <Trash2 size={14} strokeWidth={1.5} />
-                        {translations.nav.delete}
-                      </ContextMenu.Item>
-                    </ContextMenu.Content>
-                  </ContextMenu.Portal>
-                </ContextMenu.Root>
-              );
-            })}
+                          <Text
+                            numberOfLines={1}
+                            className={`text-[15px] ${
+                              isActive
+                                ? "text-foreground font-medium"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {chat.title}
+                          </Text>
+                        </Pressable>
+                      </Link>
+                    </ContextMenu.Trigger>
+                    <ContextMenu.Portal>
+                      <ContextMenu.Content className={MENU_CONTENT_CLASS}>
+                        <ContextMenu.Item
+                          className={MENU_ITEM_CLASS}
+                          onSelect={() => {
+                            selectConversation(chat.id);
+                            router.push({
+                              pathname: "/",
+                              params: { conversationId: chat.id },
+                            });
+                          }}
+                        >
+                          <MessageSquare size={14} strokeWidth={1.5} />
+                          {translations.nav.openChat}
+                        </ContextMenu.Item>
+                        <ContextMenu.Item
+                          className={MENU_ITEM_CLASS}
+                          onSelect={() => {
+                            dismissActionError();
+                            setRenameTarget(chat);
+                          }}
+                        >
+                          <Edit3 size={14} strokeWidth={1.5} />
+                          {translations.nav.rename}
+                        </ContextMenu.Item>
+                        <ContextMenu.Separator className={MENU_SEPARATOR_CLASS} />
+                        <ContextMenu.Item
+                          className={MENU_DESTRUCTIVE_CLASS}
+                          onSelect={() => {
+                            dismissActionError();
+                            setDeleteTarget(chat);
+                          }}
+                        >
+                          <Trash2 size={14} strokeWidth={1.5} />
+                          {translations.nav.delete}
+                        </ContextMenu.Item>
+                      </ContextMenu.Content>
+                    </ContextMenu.Portal>
+                  </ContextMenu.Root>
+                );
+              })
+            )}
           </ScrollView>
         )}
 
@@ -271,11 +317,25 @@ export function Sidebar({
                   </Pressable>
                 </Link>
               </SidebarTooltip>
-              <SidebarTooltip label={translations.nav.deleteChat}>
-                <Pressable className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground">
-                  <Trash2 size={18} strokeWidth={1.5} />
-                </Pressable>
-              </SidebarTooltip>
+              {activeChatId && (
+                <SidebarTooltip label={translations.nav.deleteChat}>
+                  <Pressable
+                    onPress={() => {
+                      dismissActionError();
+                      const activeItem = chats.find((c) => c.id === activeChatId) ?? {
+                        id: activeChatId,
+                        title: translations.nav.chat,
+                        daysAgo: 0,
+                        starred: false,
+                      };
+                      setDeleteTarget(activeItem);
+                    }}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <Trash2 size={18} strokeWidth={1.5} />
+                  </Pressable>
+                </SidebarTooltip>
+              )}
             </View>
           </Tooltip.Provider>
         )}
@@ -307,11 +367,17 @@ export function Sidebar({
                     align="start"
                     className={MENU_CONTENT_CLASS}
                   >
-                    <DropdownMenu.Item className={MENU_ITEM_CLASS}>
+                    <DropdownMenu.Item
+                      className={MENU_ITEM_CLASS}
+                      onSelect={() => router.push("/profile")}
+                    >
                       <User size={14} strokeWidth={1.5} />
                       {translations.nav.profile}
                     </DropdownMenu.Item>
-                    <DropdownMenu.Item className={MENU_ITEM_CLASS}>
+                    <DropdownMenu.Item
+                      className={MENU_ITEM_CLASS}
+                      onSelect={() => router.push("/settings")}
+                    >
                       <Settings size={14} strokeWidth={1.5} />
                       {translations.nav.settings}
                     </DropdownMenu.Item>
@@ -344,6 +410,33 @@ export function Sidebar({
           </View>
         )}
       </View>
+
+      <RenameChatModal
+        visible={renameTarget !== null}
+        chatId={renameTarget?.id ?? null}
+        initialTitle={renameTarget?.title ?? ""}
+        busy={Boolean(renameTarget && mutatingId === renameTarget.id)}
+        errorMessage={actionError}
+        onClose={() => {
+          dismissActionError();
+          setRenameTarget(null);
+        }}
+        onConfirm={renameChat}
+      />
+
+      <DeleteChatConfirmModal
+        visible={deleteTarget !== null}
+        chatTitle={deleteTarget?.title ?? ""}
+        busy={Boolean(deleteTarget && mutatingId === deleteTarget.id)}
+        errorMessage={actionError}
+        onClose={() => {
+          dismissActionError();
+          setDeleteTarget(null);
+        }}
+        onConfirm={() =>
+          deleteTarget ? deleteChat(deleteTarget.id) : Promise.resolve(false)
+        }
+      />
     </>
   );
 }

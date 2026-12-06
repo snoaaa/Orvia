@@ -35,6 +35,7 @@ import {
 import { Link, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
 
 function ChatScreenContent({
   chat,
@@ -45,6 +46,7 @@ function ChatScreenContent({
 }) {
   const {
     isGenerating,
+    isLoadingHistory,
     streamingStore,
     onRetryMessage,
     onSearchAllSpaces,
@@ -229,10 +231,19 @@ function ChatScreenContent({
         <Conversation
           renderMessage={renderMessage}
           emptyState={
-            <ConversationEmptyState
-              title={translations.chat.emptyTitle}
-              description={emptySubtitle}
-            />
+            isLoadingHistory ? (
+              <View className="flex-1 justify-center items-center gap-3 px-6">
+                <ActivityIndicator size="large" />
+                <Text className="text-[14px] text-muted-foreground text-center">
+                  {translations.chat.loadingHistory}
+                </Text>
+              </View>
+            ) : (
+              <ConversationEmptyState
+                title={translations.chat.emptyTitle}
+                description={emptySubtitle}
+              />
+            )
           }
         >
           <ConversationScrollButton />
@@ -293,11 +304,16 @@ function ChatScreenContent({
 function OrviaChatContent({
   canAccessAttachments,
   spaceId,
+  conversationId,
 }: {
   canAccessAttachments: boolean;
   spaceId?: string;
+  conversationId?: string;
 }) {
-  const chat = useOrviaChatViewModel({ initialSpaceId: spaceId });
+  const chat = useOrviaChatViewModel({
+    initialSpaceId: spaceId,
+    conversationId,
+  });
   return (
     <ChatScreenContent
       chat={chat}
@@ -306,12 +322,19 @@ function OrviaChatContent({
   );
 }
 
-export function ChatView({ spaceId }: { spaceId?: string } = {}) {
+export function ChatView({
+  spaceId,
+  conversationId,
+}: {
+  spaceId?: string;
+  conversationId?: string;
+} = {}) {
   const { canAccessAttachments } = useChatPermissionsViewModel();
   return (
     <OrviaChatContent
       canAccessAttachments={canAccessAttachments}
       spaceId={spaceId}
+      conversationId={conversationId}
     />
   );
 }
