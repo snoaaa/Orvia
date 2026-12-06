@@ -23,7 +23,6 @@ import { PermissionGate } from "@/components/permission-gate";
 import { useI18n } from "@/i18n";
 import {
   useChatPermissionsViewModel,
-  useMockChatViewModel,
   useOrviaChatViewModel,
 } from "@/view-models";
 import { Link } from "expo-router";
@@ -137,22 +136,6 @@ function ChatScreenContent({
   );
 }
 
-function MockChatContent({
-  canAccessAttachments,
-  spaceId,
-}: {
-  canAccessAttachments: boolean;
-  spaceId?: string;
-}) {
-  const chat = useMockChatViewModel({ initialSpaceId: spaceId });
-  return (
-    <ChatScreenContent
-      chat={chat}
-      canAccessAttachments={canAccessAttachments}
-    />
-  );
-}
-
 function OrviaChatContent({
   canAccessAttachments,
   spaceId,
@@ -170,13 +153,8 @@ function OrviaChatContent({
 }
 
 export function ChatView({ spaceId }: { spaceId?: string } = {}) {
-  const { isMockMode, canAccessAttachments } = useChatPermissionsViewModel();
-  return isMockMode ? (
-    <MockChatContent
-      canAccessAttachments={canAccessAttachments}
-      spaceId={spaceId}
-    />
-  ) : (
+  const { canAccessAttachments } = useChatPermissionsViewModel();
+  return (
     <OrviaChatContent
       canAccessAttachments={canAccessAttachments}
       spaceId={spaceId}

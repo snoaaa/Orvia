@@ -4,14 +4,18 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  CONVERSATION_TITLE_MAX_LENGTH,
   ChatServiceError,
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
   buildAllSpacesFilter,
+  isLegacyTemplateSeedChat,
   isTerminalGenerationStatus,
   mapChatApiError,
+  normalizeConversationTitle,
   normalizeQuestionInput,
   normalizeSpaceIds,
+  stripLegacySeedChats,
 } = require("../src/utils/chat-helpers.ts");
 
 function fakeApiError(message, opts = {}) {
@@ -111,5 +115,33 @@ describe("isTerminalGenerationStatus", () => {
     assert.equal(isTerminalGenerationStatus("generating"), false);
     assert.equal(isTerminalGenerationStatus("done"), true);
     assert.equal(isTerminalGenerationStatus("failed"), true);
+  });
+});
+
+describe("legacy seed cleanup and title normalization", () => {
+  it("strips starter template mock conversations while keeping user conversations", () => {
+    const { cleaned, removedAny } = stripLegacySeedChats([
+      { id: "1", title: "Expo Job offer" },
+      { id: "5", title: "Austin magician review" },
+      { id: "conv-123", title: "Backpropagation notes" },
+      { id: "1", title: "User renamed chat" },
+    ]);
+    assert.equal(removedAny, true);
+    assert.deepEqual(cleaned, [
+      { id: "conv-123", title: "Backpropagation notes" },
+      { id: "1", title: "User renamed chat" },
+    ]);
+    assert.equal(isLegacyTemplateSeedChat({ id: "15", title: "Debugging Expo CLI" }), true);
+    assert.equal(isLegacyTemplateSeedChat({ id: "real-uuid", title: "Exam prep" }), false);
+  });
+
+  it("normalizes conversation titles within backend 191-char cap", () => {
+    assert.equal(normalizeConversationTitle("  Quantum\n  Mechanics \t "), "Quantum Mechanics");
+    assert.equal(normalizeConversationTitle("   "), "");
+    const tooLong = "t".repeat(CONVERSATION_TITLE_MAX_LENGTH + 40);
+    assert.equal(
+      normalizeConversationTitle(tooLong).length,
+      CONVERSATION_TITLE_MAX_LENGTH,
+    );
   });
 });

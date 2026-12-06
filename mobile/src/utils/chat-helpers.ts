@@ -2,6 +2,24 @@ import type { MessageGenerationStatus } from "@/models/chat";
 
 export const QUESTION_MAX_LENGTH = 4000;
 export const QUESTION_MAX_SPACES = 10;
+export const CONVERSATION_TITLE_MAX_LENGTH = 191;
+
+const LEGACY_TEMPLATE_SEED_CHATS: Readonly<Record<string, string>> = {
+  "1": "Expo Job offer",
+  "2": "Existing tools for iOS app tech stack detection",
+  "3": "Headless iOS simulator gateway for concurrent testing",
+  "4": "Top three.js projects",
+  "5": "Austin magician review",
+  "6": "Expo agent GitHub bot description",
+  "7": "Building an iMessage bot with Claude",
+  "8": "Conditional HMR disabling in web frameworks",
+  "10": "Optimizing parallel git config queries",
+  "11": "Choosing between Tailwind and StyleX",
+  "12": "Structuring messages and timelines",
+  "13": "SVG morphing animation between shapes",
+  "14": "Expo navigation patterns",
+  "15": "Debugging Expo CLI",
+};
 
 export type ChatServiceErrorCode =
   | "unauthorized"
@@ -133,4 +151,36 @@ export function buildAllSpacesFilter(
 
 export function isTerminalGenerationStatus(status: MessageGenerationStatus): boolean {
   return status === "done" || status === "failed";
+}
+
+export function normalizeConversationTitle(raw: string): string {
+  return raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, CONVERSATION_TITLE_MAX_LENGTH);
+}
+
+/**
+ * Identifies the starter template's hardcoded dummy conversations so legacy
+ * persisted entries never leak into Orvia conversation history.
+ */
+export function isLegacyTemplateSeedChat(item: {
+  id?: string | null;
+  title?: string | null;
+}): boolean {
+  const id = item.id?.trim();
+  const title = item.title?.trim();
+  if (!id || !title) return false;
+  return LEGACY_TEMPLATE_SEED_CHATS[id] === title;
+}
+
+export function stripLegacySeedChats<
+  T extends { id?: string | null; title?: string | null },
+>(items: readonly T[]): { cleaned: T[]; removedAny: boolean } {
+  const cleaned = items.filter((item) => !isLegacyTemplateSeedChat(item));
+  return {
+    cleaned,
+    removedAny: cleaned.length !== items.length,
+  };
 }
