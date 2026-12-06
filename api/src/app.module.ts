@@ -1,10 +1,11 @@
-import { Module } from '@nestjs/common';
+import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { RequestIdMiddleware } from './common/observability/index.js';
 import { appConfig, authConfig, databaseConfig, storageConfig, swaggerEnvConfig, uploadConfig } from './config/index.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
 import { PrismaModule } from './database/prisma.module.js';
@@ -38,4 +39,8 @@ import { SystemModule } from './system/system.module.js';
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestIdMiddleware).forRoutes('*');
+  }
+}

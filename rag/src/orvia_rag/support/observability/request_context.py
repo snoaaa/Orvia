@@ -1,6 +1,8 @@
-"""Request-scoped correlation context using contextvars."""
+"""Request-scoped correlation context using contextvars (#212, #220)."""
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from uuid import uuid4
 
@@ -18,15 +20,26 @@ def sanitize_request_id(candidate: str | None) -> str:
 
 
 def get_request_id() -> str | None:
-    """Return the active request ID for the current async execution context."""
+    """Return the active request ID for the current async/worker execution context."""
     return _request_id_ctx.get()
 
 
 def set_request_id(request_id: str) -> Token[str | None]:
-    """Bind a request ID to the current async execution context."""
+    """Bind a request ID to the current execution context."""
     return _request_id_ctx.set(request_id)
 
 
 def reset_request_id(token: Token[str | None]) -> None:
     """Restore the previous request ID contextvar value."""
     _request_id_ctx.reset(token)
+
+
+@contextmanager
+def bind_request_id(request_id: str | None = None) -> Iterator[str]:
+    """Context manager ensuring a sanitized request_id is active inside workers/jobs."""
+    resolved = sanitize_request_id(request_id or get_request_id())
+    token = set_request_id(resolved)
+    try:
+        yield resolved
+    finally:
+        reset_request_id(token)

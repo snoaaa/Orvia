@@ -1,4 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  emitStructuredStageLog,
+  getRequestId,
+  redactSensitiveText,
+  runWithRequestContext,
+  sanitizeRequestId,
+} from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ACTIVE_DOCUMENT } from '../utils/active-space.util.js';
 import {
@@ -14,6 +21,7 @@ export interface EnqueueProcessingJobInput {
   storageKey: string;
   mimeType: string;
   targetStep?: ProcessingPipelineStep;
+  requestId?: string;
 }
 
 @Injectable()
@@ -24,23 +32,47 @@ export class ProcessingQueueService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * Pushes a processing job to the asynchronous ingestion queue (§6 Scalabilité, §9 Processing, #150).
-   * Returns immediately without blocking the HTTP upload response.
+   * Pushes a processing job to the asynchronous ingestion queue (§6 Scalabilité, §9 Processing, #150)
+   * while propagating the caller's correlation `requestId` into background execution (#220).
    */
   enqueueJob(job: EnqueueProcessingJobInput): void {
-    this.pendingJobs.push(job);
-    this.logger.log(
-      `Enqueued processing job ${job.jobId} for document ${job.documentId} (version: ${job.versionId}, storage: ${job.storageKey})`,
-    );
+    const correlationId = sanitizeRequestId(job.requestId ?? getRequestId());
+    const trackedJob: EnqueueProcessingJobInput = { ...job, requestId: correlationId };
+    this.pendingJobs.push(trackedJob);
 
-    // Dispatch processing in background asynchronously so API returns immediately
+    emitStructuredStageLog(this.logger, {
+      stage: 'ingestion_enqueue',
+      durationMs: 0,
+      result: 'ok',
+      requestId: correlationId,
+      message: `Enqueued processing job ${job.jobId} for document ${job.documentId} (version: ${job.versionId})`,
+      meta: {
+        jobId: job.jobId,
+        documentId: job.documentId,
+        versionId: job.versionId,
+        spaceId: job.spaceId,
+      },
+    });
+
+    // Propagate requestId cleanly across the async boundary into background job dispatch.
     setImmediate(() => {
-      this.processNext(job).catch((err) => {
-        this.logger.error(
-          `Background processing error for job ${job.jobId} (version ${job.versionId}): ${err.message}`,
-          err.stack,
-        );
-      });
+      void runWithRequestContext(correlationId, () =>
+        this.processNext(trackedJob, correlationId).catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : String(err);
+          emitStructuredStageLog(this.logger, {
+            stage: 'ingestion_queue_dispatch',
+            durationMs: 0,
+            result: 'error',
+            requestId: correlationId,
+            level: 'error',
+            message: `Background processing error for job ${job.jobId}: ${redactSensitiveText(msg)}`,
+            meta: {
+              jobId: job.jobId,
+              versionId: job.versionId,
+            },
+          });
+        }),
+      );
     });
   }
 
@@ -54,7 +86,8 @@ export class ProcessingQueueService {
   /**
    * Background processor hook: transitions job to format-specific queued state or invokes pipeline worker (§9, #150).
    */
-  private async processNext(job: EnqueueProcessingJobInput): Promise<void> {
+  private async processNext(job: EnqueueProcessingJobInput, correlationId: string): Promise<void> {
+    const startedAt = performance.now();
     try {
       // A space (#98) or document deleted while the job waited must not be ingested: skip the job.
       const active = await this.prisma.document.findFirst({
@@ -62,7 +95,19 @@ export class ProcessingQueueService {
         select: { id: true },
       });
       if (!active) {
-        this.logger.warn(`Skipped processing job ${job.jobId}: document ${job.documentId} or its space was deleted`);
+        emitStructuredStageLog(this.logger, {
+          stage: 'ingestion_queue_dispatch',
+          durationMs: performance.now() - startedAt,
+          result: 'skipped',
+          requestId: correlationId,
+          level: 'warn',
+          message: `Skipped processing job ${job.jobId}: document ${job.documentId} or its space was deleted`,
+          meta: {
+            jobId: job.jobId,
+            documentId: job.documentId,
+            versionId: job.versionId,
+          },
+        });
         return;
       }
 
@@ -77,9 +122,33 @@ export class ProcessingQueueService {
         },
       });
 
-      this.logger.log(`Background worker dispatched ${nextStep} for job ${job.jobId}`);
-    } catch (err: any) {
-      this.logger.warn(`Could not update processing job ${job.jobId}: ${err?.message}`);
+      emitStructuredStageLog(this.logger, {
+        stage: 'ingestion_queue_dispatch',
+        durationMs: performance.now() - startedAt,
+        result: 'ok',
+        requestId: correlationId,
+        message: `Background worker dispatched ${nextStep} for job ${job.jobId}`,
+        meta: {
+          jobId: job.jobId,
+          documentId: job.documentId,
+          versionId: job.versionId,
+          step: nextStep,
+        },
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      emitStructuredStageLog(this.logger, {
+        stage: 'ingestion_queue_dispatch',
+        durationMs: performance.now() - startedAt,
+        result: 'error',
+        requestId: correlationId,
+        level: 'warn',
+        message: `Could not update processing job ${job.jobId}: ${redactSensitiveText(msg)}`,
+        meta: {
+          jobId: job.jobId,
+          versionId: job.versionId,
+        },
+      });
     } finally {
       const idx = this.pendingJobs.findIndex((j) => j.jobId === job.jobId);
       if (idx !== -1) {

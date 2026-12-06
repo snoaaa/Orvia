@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import type { AuthConfig } from '../../config/index.js';
 import { schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
+import { emitStructuredStageLog, getRequestId, summarizeTextForLog } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
 import type {
@@ -59,6 +60,8 @@ const MESSAGE_INCLUDE = {
 
 @Injectable()
 export class ConversationsService {
+  private readonly logger = new Logger(ConversationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
@@ -274,15 +277,48 @@ export class ConversationsService {
    *
    * Contract only: storing the question and its answer and running retrieval on `dto.spaceIds` is #121.
    */
-  async askQuestion(conversationId: string, _dto: AskQuestionDto, actor: AuthenticatedUser): Promise<MessageEntity> {
+  async askQuestion(conversationId: string, dto: AskQuestionDto, actor: AuthenticatedUser): Promise<MessageEntity> {
+    const startedAt = performance.now();
+    const requestId = getRequestId();
+    const fingerprint = summarizeTextForLog(dto.question);
+
     const conversation = await this.prisma.conversation.findFirst({
       where: { id: conversationId, userId: actor.id, deletedAt: null },
       select: { id: true },
     });
     if (!conversation) {
+      emitStructuredStageLog(this.logger, {
+        stage: 'question_ask',
+        durationMs: performance.now() - startedAt,
+        result: 'rejected',
+        requestId,
+        level: 'warn',
+        message: 'Conversation lookup failed for question',
+        meta: {
+          conversationId,
+          questionSha256: fingerprint.sha256,
+          questionLength: fingerprint.length,
+        },
+      });
       throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
     }
-    return MessageMapper.pendingAnswer(randomUUID(), conversation.id);
+
+    const pending = MessageMapper.pendingAnswer(randomUUID(), conversation.id);
+    emitStructuredStageLog(this.logger, {
+      stage: 'question_ask',
+      durationMs: performance.now() - startedAt,
+      result: 'ok',
+      requestId,
+      message: 'Accepted question and initialized pending answer',
+      meta: {
+        conversationId: conversation.id,
+        messageId: pending.id,
+        spaceCount: dto.spaceIds?.length ?? 0,
+        questionSha256: fingerprint.sha256,
+        questionLength: fingerprint.length,
+      },
+    });
+    return pending;
   }
 
   /**
