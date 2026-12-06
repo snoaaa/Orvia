@@ -172,6 +172,14 @@ class RagSettings(BaseSettings):
     clamav_enabled: bool = False
     clamav_host: str = "127.0.0.1"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
+    clamav_timeout_seconds: float = Field(default=30.0, gt=0.1, le=600.0)
+    clamav_fail_open: bool = False
+
+    # Streaming raw document loader settings (#227).
+    loader_chunk_size_bytes: int = Field(default=65_536, ge=4096, le=4_194_304)
+    loader_max_file_bytes: int = Field(default=209_715_200, ge=1024, le=2_147_483_648)
+    loader_timeout_seconds: float = Field(default=60.0, gt=0.1, le=3600.0)
+    loader_temp_dir: Path | None = None
 
     # Ingestion trigger & Redis queue settings (#225, #226).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
@@ -259,7 +267,7 @@ class RagSettings(BaseSettings):
             raise ValueError(f"host '{cleaned}' must be a loopback or private network IP")
         return cleaned
 
-    @field_validator("service_token_file", "model_suite_file", mode="before")
+    @field_validator("service_token_file", "model_suite_file", "loader_temp_dir", mode="before")
     @classmethod
     def _empty_path_str_to_none(cls, value: object) -> object:
         if isinstance(value, str) and not value.strip():

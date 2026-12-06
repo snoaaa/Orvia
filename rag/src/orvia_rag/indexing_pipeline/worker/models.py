@@ -7,9 +7,12 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import Field, field_validator
+
+if TYPE_CHECKING:
+    from orvia_rag.indexing_pipeline.loader.models import LoadedDocument
 
 from orvia_rag.contracts import (
     SUPPORTED_CONTRACT_VERSION,
@@ -186,11 +189,16 @@ class StageExecutionContext:
         self.page_count = max(0, initial_page_count)
         self.chunk_count = 0
         self.ocr_confidence: float | None = None
+        self.loaded_document: LoadedDocument | None = None
         self.stage_timings_ms: dict[str, float] = {
             k: float(v) for k, v in (initial_stage_timings_ms or {}).items()
         }
         self._on_page_count_update = on_page_count_update
         self._on_progress = on_progress
+
+    def set_loaded_document(self, doc: LoadedDocument | None) -> None:
+        """Attach or clear the verified temporary file descriptor for downstream stages."""
+        self.loaded_document = doc
 
     def log_extra(self) -> dict[str, object]:
         return {

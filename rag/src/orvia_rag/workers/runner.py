@@ -18,6 +18,7 @@ from sqlalchemy import Engine
 
 from orvia_rag.contracts import StoreHealthReport
 from orvia_rag.core import RagSettings, get_settings
+from orvia_rag.indexing_pipeline.loader import DocumentLoader, ObjectStorageDocumentLoader
 from orvia_rag.indexing_pipeline.worker import (
     DefaultIndexingJobExecutor,
     IndexingJobHandler,
@@ -70,6 +71,7 @@ class WorkerRuntime:
         job_repository: RelationalStoreRepository | None = None,
         job_queue: WorkerQueue | None = None,
         job_handler: IndexingJobHandler | None = None,
+        document_loader: DocumentLoader | None = None,
         enable_job_processing: bool | None = None,
     ) -> None:
         self._settings = settings
@@ -77,6 +79,7 @@ class WorkerRuntime:
         self._job_repository = job_repository
         self._job_queue = job_queue
         self._job_handler = job_handler
+        self._document_loader = document_loader
         self._enable_job_processing = (
             enable_job_processing
             if enable_job_processing is not None
@@ -85,6 +88,7 @@ class WorkerRuntime:
                 or job_repository is not None
                 or job_queue is not None
                 or job_handler is not None
+                or document_loader is not None
             )
         )
         self._last_ready: bool | None = None
@@ -176,9 +180,14 @@ class WorkerRuntime:
 
     def _create_processor_resources(
         self,
-    ) -> tuple[IndexingJobProcessor | None, Engine | None, RedisWorkerQueue | None]:
+    ) -> tuple[
+        IndexingJobProcessor | None,
+        Engine | None,
+        RedisWorkerQueue | None,
+        DocumentLoader | None,
+    ]:
         if not self._enable_job_processing:
-            return None, None, None
+            return None, None, None, None
 
         owned_engine: Engine | None = None
         repo = self._job_repository
@@ -192,10 +201,10 @@ class WorkerRuntime:
                     redact_credentials(str(exc)),
                     extra={"stage": "worker_startup", "worker_id": self._settings.worker_id},
                 )
-                return None, None, None
+                return None, None, None, None
 
         if repo is None:
-            return None, None, None
+            return None, None, None, None
 
         owned_queue: RedisWorkerQueue | None = None
         queue: WorkerQueue
@@ -216,15 +225,24 @@ class WorkerRuntime:
         else:
             if owned_engine is not None:
                 owned_engine.dispose()
-            return None, None, None
+            return None, None, None, None
+
+        owned_loader: DocumentLoader | None = None
+        effective_handler = self._job_handler
+        if effective_handler is None:
+            loader = self._document_loader
+            if loader is None:
+                owned_loader = ObjectStorageDocumentLoader.from_settings(self._settings)
+                loader = owned_loader
+            effective_handler = DefaultIndexingJobExecutor(document_loader=loader)
 
         processor = IndexingJobProcessor(
             settings=self._settings,
             repository=repo,
             queue=queue,
-            handler=self._job_handler or DefaultIndexingJobExecutor(),
+            handler=effective_handler,
         )
-        return processor, owned_engine, owned_queue
+        return processor, owned_engine, owned_queue, owned_loader
 
     async def run(
         self,
@@ -240,7 +258,7 @@ class WorkerRuntime:
             worker_id=self._settings.worker_id,
         )
 
-        processor, owned_engine, owned_queue = self._create_processor_resources()
+        processor, owned_engine, owned_queue, owned_loader = self._create_processor_resources()
         self._processor = processor
         consumer_task: asyncio.Task[None] | None = None
 
@@ -298,6 +316,8 @@ class WorkerRuntime:
                 if consumer_task is not None:
                     with contextlib.suppress(asyncio.CancelledError):
                         await consumer_task
+                if owned_loader is not None:
+                    await owned_loader.aclose()
                 if owned_queue is not None:
                     await owned_queue.aclose()
                 if owned_engine is not None:
@@ -329,6 +349,7 @@ async def run_worker_service(
     job_repository: RelationalStoreRepository | None = None,
     job_queue: WorkerQueue | None = None,
     job_handler: IndexingJobHandler | None = None,
+    document_loader: DocumentLoader | None = None,
     enable_job_processing: bool | None = None,
 ) -> None:
     """Configure logging and execute the worker runtime until stopped."""
@@ -340,6 +361,7 @@ async def run_worker_service(
         job_repository=job_repository,
         job_queue=job_queue,
         job_handler=job_handler,
+        document_loader=document_loader,
         enable_job_processing=enable_job_processing,
     )
     await runtime.run(stop_event=stop_event, ready_event=ready_event, max_cycles=max_cycles)
