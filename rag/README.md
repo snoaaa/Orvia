@@ -83,9 +83,10 @@ python -m orvia_rag
   - `GET /internal/v1/contracts/schema`: Draft 2020-12 JSON Schema bundle shared with `api/` contract tests
   - `POST /internal/v1/contracts/validate/{query|answer|ingest|version-status}`: strict camelCase contract validation (`X-Orvia-Contract-Version: 1.0`, rejecting unsupported versions with `CONTRACT_UNSUPPORTED_VERSION` and invalid payloads with `CONTRACT_VALIDATION_ERROR` / `RAG_ACCESS_FILTER_REQUIRED`)
 - Interactive OpenAPI docs *(disabled in `production`; protected in non-prod)*: `http://127.0.0.1:8090/internal/v1/docs`
-- Ingestion Trigger *(`#225`, requires token & `X-Orvia-Contract-Version: 1.0`)*:
+- Ingestion Trigger & Background Workers *(`#225`, `#226`, requires token & `X-Orvia-Contract-Version: 1.0`)*:
   - `POST /internal/v1/ingest`: validates `RagIngestRequest`, persists one idempotent `RagIndexingJob` in `rag_indexing_jobs`, atomically enqueues one `RagIngestQueueMessage` into Redis (`RAG_INGEST_QUEUE_KEY`), and immediately returns `202 Accepted` (`RagIngestAcceptedResponse` with `jobId` and `deduplicated` flag). Conflicting reuse of an `idempotencyKey` returns `409 Conflict`. See [Idempotent Document Ingestion Trigger ADR](../docs/decisions/rag-ingestion-trigger.md).
-  - `GET /internal/v1/ingest/jobs/{jobId}`: inspects persisted job metadata (`200 OK` or `404 RAG_DOCUMENT_NOT_FOUND`).
+  - `GET /internal/v1/ingest/jobs/{jobId}`: inspects persisted job metadata including `status`, `attemptCount`, `stageTimingsMs`, `pageCount`, and `chunkCount` (`200 OK` or `404 RAG_DOCUMENT_NOT_FOUND`).
+  - `orvia-rag-worker` (`python -m orvia_rag.workers`): executes queued jobs asynchronously outside the HTTP API process with configurable concurrency (`RAG_WORKER_CONCURRENCY`), page-scaled dynamic timeouts, lease heartbeats, exponential backoff retries (`RAG_INGEST_RETRY_ZSET_KEY`), dead-letter queue routing (`RAG_INGEST_DLQ_KEY`), and crash-safe lease recovery. See [Indexing Worker Queue, Retries & DLQ ADR](../docs/decisions/rag-indexing-workers.md).
 
 ---
 

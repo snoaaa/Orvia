@@ -42,12 +42,21 @@ def create_rag_engine(raw_dsn: str | None, *, echo: bool = False) -> Engine:
     url = make_url(normalized)
 
     if url.get_backend_name() == "sqlite":
-        engine = create_engine(normalized, echo=echo, future=True)
+        engine = create_engine(
+            normalized,
+            echo=echo,
+            future=True,
+            connect_args={"timeout": 15.0, "check_same_thread": False},
+        )
+        is_file_db = (url.database or "") not in {"", ":memory:"}
 
         @event.listens_for(engine, "connect")
-        def _enable_sqlite_foreign_keys(dbapi_connection: object, _record: object) -> None:
+        def _configure_sqlite_connection(dbapi_connection: object, _record: object) -> None:
             cursor = dbapi_connection.cursor()  # type: ignore[attr-defined]
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=15000")
+            if is_file_db:
+                cursor.execute("PRAGMA journal_mode=WAL")
             cursor.close()
 
         return engine

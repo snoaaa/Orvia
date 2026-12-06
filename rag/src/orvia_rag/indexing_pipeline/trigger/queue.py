@@ -58,6 +58,7 @@ class RagIngestQueueMessage(ContractBaseModel):
     mime_type: TrimmedNonEmptyStr = Field(max_length=255)
     checksum: TrimmedNonEmptyStr = Field(min_length=64, max_length=64)
     access_rules: list[AccessRuleSnapshot] = Field(default_factory=list)
+    page_count_hint: int | None = Field(default=None, ge=0)
     attempt: int = Field(default=0, ge=0)
     max_attempts: int = Field(default=3, ge=1)
     enqueued_at: datetime
