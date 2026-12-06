@@ -1,4 +1,7 @@
 import type {
+  ChatSummary,
+  Conversation,
+  ListConversationsQuery,
   MessageCitation,
   MessageGenerationStatus,
   ReportReason,
@@ -9,15 +12,7 @@ export const QUESTION_MAX_LENGTH = 4000;
 export const QUESTION_MAX_SPACES = 10;
 export const REPORT_FEEDBACK_MAX_LENGTH = 2000;
 export const CONVERSATION_TITLE_MAX_LENGTH = 191;
-
-const VALID_REPORT_REASONS: readonly ReportReason[] = [
-  "hallucination",
-  "toxic",
-  "incorrect_citation",
-  "irrelevant",
-  "incomplete",
-  "other",
-];
+export const CONVERSATION_SEARCH_MAX_LENGTH = 200;
 
 const LEGACY_TEMPLATE_SEED_CHATS: Readonly<Record<string, string>> = {
   "1": "Expo Job offer",
@@ -35,6 +30,15 @@ const LEGACY_TEMPLATE_SEED_CHATS: Readonly<Record<string, string>> = {
   "14": "Expo navigation patterns",
   "15": "Debugging Expo CLI",
 };
+
+const VALID_REPORT_REASONS: readonly ReportReason[] = [
+  "hallucination",
+  "toxic",
+  "incorrect_citation",
+  "irrelevant",
+  "incomplete",
+  "other",
+];
 
 export type ChatServiceErrorCode =
   | "unauthorized"
@@ -442,17 +446,9 @@ export function formatAnswerForShare(input: {
   return formatAnswerForCopy(input);
 }
 
-export function normalizeConversationTitle(raw: string): string {
-  return raw
-    .replace(/[\r\n\t]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, CONVERSATION_TITLE_MAX_LENGTH);
-}
-
 /**
  * Identifies the starter template's hardcoded dummy conversations so legacy
- * persisted entries never leak into Orvia conversation history.
+ * persisted entries never leak into Orvia conversation history (#144).
  */
 export function isLegacyTemplateSeedChat(item: {
   id?: string | null;
@@ -472,4 +468,85 @@ export function stripLegacySeedChats<
     cleaned,
     removedAny: cleaned.length !== items.length,
   };
+}
+
+export function normalizeConversationTitle(raw: string): string {
+  return raw
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, CONVERSATION_TITLE_MAX_LENGTH);
+}
+
+export function computeDaysAgoFromIso(
+  dateInput?: string | Date | null,
+  nowMs: number = Date.now(),
+): number {
+  if (!dateInput) return 0;
+  const parsedMs =
+    dateInput instanceof Date ? dateInput.getTime() : Date.parse(dateInput);
+  if (!Number.isFinite(parsedMs)) return 0;
+  const diffMs = Math.max(0, nowMs - parsedMs);
+  return Math.floor(diffMs / 86_400_000);
+}
+
+export function buildListConversationsSearchParams(
+  query: ListConversationsQuery = {},
+): string {
+  const params = new URLSearchParams();
+  if (query.page !== undefined && Number.isFinite(query.page) && query.page >= 1) {
+    params.set("page", String(Math.floor(query.page)));
+  }
+  if (query.limit !== undefined && Number.isFinite(query.limit) && query.limit >= 1) {
+    params.set("limit", String(Math.min(100, Math.max(1, Math.floor(query.limit)))));
+  }
+  const cleanSpaceId = query.spaceId?.trim();
+  if (cleanSpaceId) {
+    params.set("spaceId", cleanSpaceId);
+  }
+  const cleanQuery = query.q?.trim().slice(0, CONVERSATION_SEARCH_MAX_LENGTH);
+  if (cleanQuery) {
+    params.set("q", cleanQuery);
+  }
+  return params.toString();
+}
+
+export function mapConversationToChatSummary(
+  conv: Conversation,
+  nowMs: number = Date.now(),
+): ChatSummary {
+  const recencyTimestamp = conv.updatedAt ?? conv.createdAt ?? null;
+  return {
+    id: conv.id,
+    userId: conv.userId,
+    title: conv.title,
+    daysAgo: computeDaysAgoFromIso(recencyTimestamp, nowMs),
+    starred: false,
+    spaceId: conv.spaceId ?? null,
+    spaceName: conv.spaceName ?? null,
+    messageCount: conv.messageCount,
+    createdAt: conv.createdAt,
+    updatedAt: conv.updatedAt,
+  };
+}
+
+export function sortChatsByRecency<
+  T extends { updatedAt?: string; createdAt?: string; daysAgo: number; id: string },
+>(chats: readonly T[]): T[] {
+  return [...chats].sort((a, b) => {
+    const aMs = Date.parse(a.updatedAt ?? a.createdAt ?? "");
+    const bMs = Date.parse(b.updatedAt ?? b.createdAt ?? "");
+    const aValid = Number.isFinite(aMs);
+    const bValid = Number.isFinite(bMs);
+    if (aValid && bValid && aMs !== bMs) {
+      return bMs - aMs;
+    }
+    if (aValid !== bValid) {
+      return bValid ? 1 : -1;
+    }
+    if (a.daysAgo !== b.daysAgo) {
+      return a.daysAgo - b.daysAgo;
+    }
+    return a.id.localeCompare(b.id);
+  });
 }

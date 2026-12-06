@@ -25,6 +25,7 @@ export type ChatContextValue = {
   input: string;
   setInput: (value: string) => void;
   isGenerating: boolean;
+  isLoadingHistory?: boolean;
   canSend?: boolean;
   canSave?: boolean;
   canReport?: boolean;

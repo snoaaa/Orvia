@@ -1,5 +1,14 @@
-// Context
 export { MessageActionsBar, ReportAnswerModal } from "./answer-actions";
+export {
+  ChatRowContextMenu,
+  type ChatRowContextMenuProps,
+} from "./chat-context-menu";
+export {
+  ChatActionsSheetModal,
+  ConversationSpaceFilterModal,
+  DeleteChatConfirmModal,
+  RenameChatModal,
+} from "./conversation-modals";
 export {
   ChatProvider,
   useChatContext,

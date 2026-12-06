@@ -4,6 +4,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  CONVERSATION_SEARCH_MAX_LENGTH,
   CONVERSATION_TITLE_MAX_LENGTH,
   ChatServiceError,
   QUESTION_MAX_LENGTH,
@@ -11,18 +12,22 @@ const {
   REPORT_FEEDBACK_MAX_LENGTH,
   buildAllSpacesFilter,
   buildDocumentViewerRouteParams,
+  buildListConversationsSearchParams,
+  computeDaysAgoFromIso,
   formatAnswerForCopy,
   formatAnswerForShare,
   isLegacyTemplateSeedChat,
   isTerminalGenerationStatus,
   isValidReportReason,
   mapChatApiError,
+  mapConversationToChatSummary,
   normalizeAssistantEvidence,
   normalizeConversationTitle,
   normalizeQuestionInput,
   normalizeReportFeedback,
   normalizeSpaceIds,
   parseCitationPageDisplay,
+  sortChatsByRecency,
   stripCitationMarkers,
   stripLegacySeedChats,
   tokenizeCitationText,
@@ -309,7 +314,7 @@ describe("answer copy, share, and report helpers (#143)", () => {
   });
 });
 
-describe("legacy seed cleanup and title normalization", () => {
+describe("conversation history helpers (#144)", () => {
   it("strips starter template mock conversations while keeping user conversations", () => {
     const { cleaned, removedAny } = stripLegacySeedChats([
       { id: "1", title: "Expo Job offer" },
@@ -333,6 +338,99 @@ describe("legacy seed cleanup and title normalization", () => {
     assert.equal(
       normalizeConversationTitle(tooLong).length,
       CONVERSATION_TITLE_MAX_LENGTH,
+    );
+  });
+
+  it("builds GET /conversations query params omitting blank q/spaceId", () => {
+    assert.equal(
+      buildListConversationsSearchParams({
+        page: 2,
+        limit: 150,
+        spaceId: " sp-1 ",
+        q: "   algorithm  ",
+      }),
+      "page=2&limit=100&spaceId=sp-1&q=algorithm",
+    );
+    assert.equal(
+      buildListConversationsSearchParams({
+        page: 1,
+        limit: 20,
+        spaceId: "   ",
+        q: "   ",
+      }),
+      "page=1&limit=20",
+    );
+    const overlongSearch = "q".repeat(CONVERSATION_SEARCH_MAX_LENGTH + 50);
+    const cappedParams = new URLSearchParams(
+      buildListConversationsSearchParams({
+        page: 0,
+        limit: 0,
+        q: `  ${overlongSearch}  `,
+      }),
+    );
+    assert.equal(cappedParams.get("page"), null);
+    assert.equal(cappedParams.get("limit"), null);
+    assert.equal(cappedParams.get("q").length, CONVERSATION_SEARCH_MAX_LENGTH);
+  });
+
+  it("maps and sorts conversations by recency with safe date fallbacks", () => {
+    const now = Date.parse("2026-12-06T12:00:00.000Z");
+    assert.equal(computeDaysAgoFromIso("2026-12-06T09:00:00.000Z", now), 0);
+    assert.equal(computeDaysAgoFromIso("2026-12-03T12:00:00.000Z", now), 3);
+    assert.equal(computeDaysAgoFromIso("2026-12-07T00:00:00.000Z", now), 0);
+    assert.equal(computeDaysAgoFromIso("not-a-date", now), 0);
+
+    const oldChat = mapConversationToChatSummary(
+      {
+        id: "c-old",
+        userId: "u1",
+        spaceId: "s1",
+        spaceName: "Math 101",
+        title: "Old chat",
+        messageCount: 2,
+        createdAt: "2026-12-01T10:00:00.000Z",
+        updatedAt: "2026-12-02T10:00:00.000Z",
+      },
+      now,
+    );
+    const newChat = mapConversationToChatSummary(
+      {
+        id: "c-new",
+        userId: "u1",
+        spaceId: "s1",
+        title: "New chat",
+        createdAt: "2026-12-06T11:00:00.000Z",
+        updatedAt: "2026-12-06T11:30:00.000Z",
+      },
+      now,
+    );
+    const createdOnly = mapConversationToChatSummary(
+      {
+        id: "c-created",
+        userId: "u1",
+        spaceId: "s1",
+        title: "Created only",
+        createdAt: "2026-12-05T12:00:00.000Z",
+      },
+      now,
+    );
+
+    assert.equal(oldChat.daysAgo, 4);
+    assert.equal(oldChat.spaceName, "Math 101");
+    assert.equal(oldChat.messageCount, 2);
+    assert.equal(createdOnly.daysAgo, 1);
+    const sorted = sortChatsByRecency([oldChat, createdOnly, newChat]);
+    assert.deepEqual(
+      sorted.map((c) => c.id),
+      ["c-new", "c-created", "c-old"],
+    );
+    const tieSorted = sortChatsByRecency([
+      { id: "b", daysAgo: 2 },
+      { id: "a", daysAgo: 2 },
+    ]);
+    assert.deepEqual(
+      tieSorted.map((c) => c.id),
+      ["a", "b"],
     );
   });
 });
