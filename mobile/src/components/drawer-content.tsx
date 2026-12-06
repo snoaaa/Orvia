@@ -5,7 +5,7 @@ import { TouchableGlass } from "@/components/touchable-glass";
 import { SafeAreaView } from "@/components/tw";
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/tailwind";
-import { useDrawerViewModel } from "@/view-models";
+import { useDrawer, useDrawerViewModel } from "@/view-models";
 import type { Href } from "expo-router";
 import { Plus } from "lucide-react-native";
 
@@ -67,6 +67,7 @@ export function DrawerContent({
   onOpenModal: (path: Href) => void;
 }) {
   const { chats, activeChatId, userDisplayName, userInitials } = useDrawerViewModel();
+  const { triggerNewChat } = useDrawer();
   const { translations } = useI18n();
 
   return (
@@ -137,7 +138,10 @@ export function DrawerContent({
         </TouchableGlass>
         <View className="flex-1" />
         <TouchableGlass
-          onPress={() => onNavigate("/")}
+          onPress={() => {
+            triggerNewChat();
+            onNavigate("/");
+          }}
           className="w-10 h-10 rounded-full bg-foreground active:bg-muted items-center justify-center"
         >
           <Icon icon={Plus} className="w-6 h-6 text-background" />

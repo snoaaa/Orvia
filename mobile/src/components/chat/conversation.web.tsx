@@ -134,7 +134,7 @@ export function Conversation({
           ref={listRef as never}
           data={messages}
           renderItem={renderMessage as any}
-          keyExtractor={(item) => (item as ChatMessage).id}
+          keyExtractor={(item) => (item as ChatMessage).clientKey ?? (item as ChatMessage).id}
           contentContainerStyle={{
             paddingBottom: composerHeight + 16,
             maxWidth: 896,

@@ -9,7 +9,23 @@ export interface Space {
   name: string;
   description?: string | null;
   language?: string | null;
-  schoolId?: string;
+  privacy?: string | null;
+  schoolId?: string | null;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface PaginatedSpaces {
+  data: Space[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ListSpacesQuery {
+  page?: number;
+  limit?: number;
+  search?: string;
+  schoolId?: string;
 }

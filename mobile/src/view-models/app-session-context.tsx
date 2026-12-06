@@ -1,5 +1,12 @@
 import type { AuthenticatedUser } from "@/models/auth";
-import { authService, getAccessToken, localStorage, registerUnauthorizedHandler } from "@/services";
+import {
+  authService,
+  chatService,
+  getAccessToken,
+  localStorage,
+  registerUnauthorizedHandler,
+  setAccessToken,
+} from "@/services";
 import {
   canImportDocuments,
   canManageDocuments,
@@ -32,7 +39,7 @@ interface AppSessionContextValue {
   canUseOfflineSync: boolean;
   hasPermission: (code: PermissionCode) => boolean;
   hasAnyPermission: (codes: PermissionCode[]) => boolean;
-  refreshSession: () => Promise<void>;
+  refreshSession: () => Promise<AuthenticatedUser | null>;
   signOut: () => Promise<void>;
 }
 
@@ -45,6 +52,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
 
   const loadSession = useCallback(async () => {
     await localStorage.init();
+    await chatService.purgeLegacyTemplateSeedChats().catch(() => {});
     await authService.bootstrapDevSession();
     if (getAccessToken()) {
       return authService.fetchCurrentUser();
@@ -52,13 +60,15 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     return null;
   }, []);
 
-  const refreshSession = useCallback(async () => {
+  const refreshSession = useCallback(async (): Promise<AuthenticatedUser | null> => {
     setIsLoading(true);
     try {
       const me = await loadSession();
       setUser(me);
+      return me;
     } catch {
       setUser(null);
+      return null;
     } finally {
       setIsLoading(false);
       setIsReady(true);
@@ -67,12 +77,14 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
 
   const signOut = useCallback(async () => {
     await authService.logout();
+    await localStorage.clearOfflineData().catch(() => {});
     setUser(null);
   }, []);
 
   useEffect(() => {
     let active = true;
     registerUnauthorizedHandler(() => {
+      setAccessToken(null);
       setUser(null);
     });
     loadSession()

@@ -50,7 +50,21 @@ export async function apiRequest<T>(
   const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let timedOut = false;
+  const timeout = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, REQUEST_TIMEOUT_MS);
+
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
 
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
@@ -64,7 +78,7 @@ export async function apiRequest<T>(
     const response = await fetch(url, {
       ...init,
       headers,
-      signal: init.signal ?? controller.signal,
+      signal: controller.signal,
     });
 
     const text = await response.text();
@@ -95,6 +109,12 @@ export async function apiRequest<T>(
   } catch (err) {
     if (err instanceof ApiError) throw err;
     if (err instanceof Error && err.name === "AbortError") {
+      if (!timedOut && externalSignal?.aborted) {
+        throw new ApiError("The request was cancelled.", {
+          isNetworkError: false,
+          code: "ABORTED",
+        });
+      }
       throw new ApiError(
         "The request timed out. Check that the Orvia API is running and reachable.",
         { isNetworkError: true, code: "TIMEOUT" },
@@ -106,6 +126,7 @@ export async function apiRequest<T>(
     );
   } finally {
     clearTimeout(timeout);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 }
 

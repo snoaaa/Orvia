@@ -1,6 +1,9 @@
 "use no memo";
+import { Icon } from "@/components/icon";
 import { SymbolImage } from "@/components/symbol-image";
 import { TouchableGlass } from "@/components/touchable-glass";
+import { useI18n } from "@/i18n";
+import { AlertCircle, X } from "lucide-react-native";
 import { useEffect, useRef, type ComponentRef, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
@@ -9,24 +12,34 @@ import { cn } from "@/utils/tailwind";
 import { BlurView } from "expo-blur";
 import { useChatContext } from "./chat-context";
 import { useConversationContext } from "./conversation";
-
-
+import { SpaceFilterBar } from "./space-filter";
 
 /**
  * Root container for the message composer. Positions itself at the bottom of
  * the `<Conversation />` using the shared conversation context. Children are
  * laid out in a horizontal row inside a glass container.
  */
-export function PromptInput({ children }: { children: ReactNode }) {
+export function PromptInput({
+  children,
+  onOpenSpacePicker,
+}: {
+  children: ReactNode;
+  onOpenSpacePicker?: () => void;
+}) {
   const { promptInputStyle, onPromptInputLayout } = useConversationContext();
-  const { error } = useChatContext();
+  const { error, onDismissError } = useChatContext();
 
   return (
     <Animated.View
       onLayout={onPromptInputLayout}
       style={[{ position: "absolute", left: 0, right: 0 }, promptInputStyle]}
     >
-      {error && <PromptInputError message={error.message} />}
+      {error && (
+        <PromptInputError message={error.message} onDismiss={onDismissError} />
+      )}
+      {onOpenSpacePicker && (
+        <SpaceFilterBar onOpenPicker={onOpenSpacePicker} />
+      )}
       <Animated.View
         style={{
           flex: 1,
@@ -42,22 +55,37 @@ export function PromptInput({ children }: { children: ReactNode }) {
   );
 }
 
-function PromptInputError({ message }: { message?: string }) {
+function PromptInputError({
+  message,
+  onDismiss,
+}: {
+  message?: string;
+  onDismiss?: () => void;
+}) {
+  const { translations } = useI18n();
   return (
     <Animated.View entering={FadeIn.duration(200)} className="px-3 pb-2">
       <View
-        className="flex-row items-center gap-2 rounded-xl bg-card px-3 py-2.5 border-continuous"
+        className="flex-row items-center gap-2 rounded-xl bg-card border border-border px-3 py-2.5 border-continuous"
       >
-        <View
-          className="w-2 h-2 rounded-full"
-          style={{ backgroundColor: "#EF4444" }}
-        />
+        <Icon icon={AlertCircle} className="w-4 h-4 text-muted-foreground" />
         <Text
-          className="flex-1 text-xs text-muted-foreground"
+          className="flex-1 text-xs text-foreground"
           numberOfLines={2}
         >
-          {message || "Something went wrong"}
+          {message || translations.chat.errorGeneration}
         </Text>
+        {onDismiss && (
+          <Pressable
+            onPress={onDismiss}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={translations.chat.dismiss}
+            className="p-1 rounded-full active:opacity-60"
+          >
+            <Icon icon={X} className="w-3.5 h-3.5 text-muted-foreground" />
+          </Pressable>
+        )}
       </View>
     </Animated.View>
   );
@@ -112,12 +140,12 @@ export function PromptInputBody({ children }: { children: ReactNode }) {
  */
 export function PromptInputTextarea({
   placeholder = "Chat with Agent...",
-  maxLength = 1000,
+  maxLength = 4000,
 }: {
   placeholder?: string;
   maxLength?: number;
 }) {
-  const { input, setInput } = useChatContext();
+  const { input, setInput, canSend } = useChatContext();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
@@ -130,6 +158,7 @@ export function PromptInputTextarea({
     <TextInput
       ref={inputRef}
       nativeID="composer"
+      editable={canSend !== false}
       cursorColorClassName="text-foreground"
       selectionColorClassName="text-foreground"
       style={{ fontSize: 16 }}
@@ -148,11 +177,14 @@ export function PromptInputTextarea({
  * is generating. Reads state from `ChatContext`.
  */
 export function PromptInputSubmit() {
-  const { input, isGenerating, onSend } = useChatContext();
-  const disabled = !input.trim() || isGenerating;
+  const { input, isGenerating, canSend, onSend } = useChatContext();
+  const { translations } = useI18n();
+  const disabled = !input.trim() || isGenerating || canSend === false;
 
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={translations.chat.sendLabel}
       style={({ pressed }) => ({
         width: 34,
         height: 34,

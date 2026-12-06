@@ -1,6 +1,6 @@
 // Context
 export { ChatProvider, useChatContext } from "./chat-context";
-export type { ChatContextValue } from "./chat-context";
+export type { ChatContextValue, ChatSpaceFilterState } from "./chat-context";
 
 // Conversation
 export {
@@ -23,9 +23,18 @@ export {
 } from "./prompt-input";
 
 // Streaming
+export {
+  GenerationStatusIndicator,
+  MessageErrorCard,
+} from "./generation-status";
+export {
+  SpaceFilterBar,
+  SpaceFilterChip,
+  SpacePickerModal,
+} from "./space-filter";
 export { StreamingMessage } from "./streaming-message";
 export { createStreamingStore } from "./streaming-store";
 export type { StreamingStore } from "./streaming-store";
 
 // Utilities
-export type { ChatMessage } from "./types";
+export type { ChatMessage, ChatMessageStatus } from "./types";

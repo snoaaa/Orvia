@@ -105,6 +105,11 @@ export function Conversation({
   const totalContentHeight = useSharedValue(0);
   const currentFooterHeight = useSharedValue(0);
   const messagesOnlyHeight = useSharedValue(0);
+  const hasMessages = useSharedValue(messages.length > 0);
+
+  useEffect(() => {
+    hasMessages.value = messages.length > 0;
+  }, [messages.length, hasMessages]);
 
   // -- Auto-scroll ---------------------------------------------------------
 
@@ -118,15 +123,17 @@ export function Conversation({
   });
 
   const isAtBottom = useDerivedValue(() => {
+    const extraBottom = hasMessages.value ? 0 : bottomInset.value;
     const maxScrollY =
-      totalContentHeight.value - scrollViewHeight.value + bottomInset.value;
+      totalContentHeight.value - scrollViewHeight.value + extraBottom;
     if (maxScrollY <= 0) return true;
     return maxScrollY - scrollY.value <= SCROLL_THRESHOLD;
   });
 
   const shouldShowScrollButton = useDerivedValue(() => {
+    const extraBottom = hasMessages.value ? 0 : bottomInset.value;
     const maxScrollY =
-      totalContentHeight.value - scrollViewHeight.value + bottomInset.value;
+      totalContentHeight.value - scrollViewHeight.value + extraBottom;
     if (maxScrollY <= 50) return false;
     return !isAtBottom.value;
   });
@@ -159,7 +166,7 @@ export function Conversation({
       requestAnimationFrame(() => {
         listRef.current?.scrollToEnd({
           animated: true,
-          viewOffset: -bottomInset.value,
+          viewOffset: hasMessages.value ? 0 : -bottomInset.value,
         });
       });
     }
@@ -168,7 +175,7 @@ export function Conversation({
   const scrollToBottom = useCallback(() => {
     listRef.current?.scrollToEnd({
       animated: true,
-      viewOffset: -bottomInset.value,
+      viewOffset: hasMessages.value ? 0 : -bottomInset.value,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -186,8 +193,9 @@ export function Conversation({
 
     const keyboard = Math.abs(keyboardHeight.value);
     const bottom = composerHeight.value + Math.max(insets.bottom, keyboard);
+    const minFooter = hasMessages.value ? bottom : 0;
     const blankSpace = scrollHeight - messagesOnlyHeight.value - bottom;
-    const footerHeight = Math.max(0, blankSpace - topPadding);
+    const footerHeight = Math.max(minFooter, blankSpace - topPadding);
 
     // eslint-disable-next-line react-hooks/immutability -- Reanimated SharedValue mutation in worklet
     currentFooterHeight.value = footerHeight;
@@ -252,7 +260,7 @@ export function Conversation({
             ref={listRef as never}
             data={messages}
             renderItem={renderMessage as any}
-            keyExtractor={(item) => (item as ChatMessage).id}
+            keyExtractor={(item) => (item as ChatMessage).clientKey ?? (item as ChatMessage).id}
             contentContainerStyle={{
               padding: 16,
               // transparent header spacing.
@@ -326,7 +334,7 @@ export function ConversationEmptyState({
         {title}
       </Text>
       {description && (
-        <Text className="text-sm text-muted-foreground">
+        <Text className="text-sm text-muted-foreground text-center px-6">
           {description}
         </Text>
       )}

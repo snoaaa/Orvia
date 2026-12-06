@@ -4,13 +4,16 @@ import {
   Conversation,
   ConversationEmptyState,
   ConversationScrollButton,
+  GenerationStatusIndicator,
   Message,
+  MessageErrorCard,
   MessageResponse,
   PromptInput,
   PromptInputAction,
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
+  SpacePickerModal,
   StreamingMessage,
   type ChatMessage,
 } from "@/components/chat";
@@ -19,13 +22,12 @@ import { MainHeader } from "@/components/main-header";
 import { PermissionGate } from "@/components/permission-gate";
 import { useI18n } from "@/i18n";
 import {
-  useAiChatViewModel,
   useChatPermissionsViewModel,
-  useMockChatViewModel,
+  useOrviaChatViewModel,
 } from "@/view-models";
 import { Link } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 
 function ChatScreenContent({
   chat,
@@ -34,8 +36,9 @@ function ChatScreenContent({
   chat: ChatContextValue;
   canAccessAttachments: boolean;
 }) {
-  const { isGenerating, streamingStore } = chat;
+  const { isGenerating, streamingStore, onRetryMessage, canSend, spaceFilter } = chat;
   const { translations } = useI18n();
+  const [spacePickerOpen, setSpacePickerOpen] = useState(false);
 
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
@@ -43,7 +46,29 @@ function ChatScreenContent({
         return <Message from="user">{item.content}</Message>;
       }
 
-      const isStreaming = isGenerating && item.content === "";
+      if (item.status === "pending" || item.status === "generating") {
+        return (
+          <Message from="assistant">
+            <GenerationStatusIndicator status={item.status} />
+          </Message>
+        );
+      }
+
+      if (item.status === "failed") {
+        return (
+          <Message from="assistant">
+            <MessageErrorCard
+              message={item.errorMessage}
+              onRetry={onRetryMessage ? () => onRetryMessage(item.id) : undefined}
+              retryDisabled={isGenerating}
+            />
+          </Message>
+        );
+      }
+
+      const isStreaming =
+        item.status === "streaming" || (isGenerating && item.content === "");
+
       return (
         <Message from="assistant">
           {isStreaming ? (
@@ -54,8 +79,15 @@ function ChatScreenContent({
         </Message>
       );
     },
-    [isGenerating, streamingStore],
+    [isGenerating, onRetryMessage, streamingStore],
   );
+
+  const emptySubtitle =
+    canSend === false
+      ? translations.chat.permissionBlocked
+      : spaceFilter?.selectedSpace
+        ? spaceFilter.selectedSpace.name
+        : translations.chat.emptySubtitle;
 
   return (
     <>
@@ -65,12 +97,16 @@ function ChatScreenContent({
           emptyState={
             <ConversationEmptyState
               title={translations.chat.emptyTitle}
-              description={translations.chat.emptySubtitle}
+              description={emptySubtitle}
             />
           }
         >
           <ConversationScrollButton />
-          <PromptInput>
+          <PromptInput
+            onOpenSpacePicker={
+              spaceFilter ? () => setSpacePickerOpen(true) : undefined
+            }
+          >
             <PermissionGate when={canAccessAttachments}>
               <Link href="/attachments" asChild>
                 <PromptInputAction>
@@ -80,20 +116,34 @@ function ChatScreenContent({
             </PermissionGate>
             <PromptInputBody>
               <PromptInputTextarea
-                placeholder={translations.chat.inputPlaceholder}
+                placeholder={
+                  canSend === false
+                    ? translations.chat.permissionBlocked
+                    : translations.chat.inputPlaceholder
+                }
               />
               <PromptInputSubmit />
             </PromptInputBody>
           </PromptInput>
         </Conversation>
+        <SpacePickerModal
+          visible={spacePickerOpen}
+          onClose={() => setSpacePickerOpen(false)}
+        />
       </ChatProvider>
       <MainHeader />
     </>
   );
 }
 
-function MockChatContent({ canAccessAttachments }: { canAccessAttachments: boolean }) {
-  const chat = useMockChatViewModel();
+function OrviaChatContent({
+  canAccessAttachments,
+  spaceId,
+}: {
+  canAccessAttachments: boolean;
+  spaceId?: string;
+}) {
+  const chat = useOrviaChatViewModel({ initialSpaceId: spaceId });
   return (
     <ChatScreenContent
       chat={chat}
@@ -102,21 +152,12 @@ function MockChatContent({ canAccessAttachments }: { canAccessAttachments: boole
   );
 }
 
-function AiChatContent({ canAccessAttachments }: { canAccessAttachments: boolean }) {
-  const chat = useAiChatViewModel();
+export function ChatView({ spaceId }: { spaceId?: string } = {}) {
+  const { canAccessAttachments } = useChatPermissionsViewModel();
   return (
-    <ChatScreenContent
-      chat={chat}
+    <OrviaChatContent
       canAccessAttachments={canAccessAttachments}
+      spaceId={spaceId}
     />
-  );
-}
-
-export function ChatView() {
-  const { isMockMode, canAccessAttachments } = useChatPermissionsViewModel();
-  return isMockMode ? (
-    <MockChatContent canAccessAttachments={canAccessAttachments} />
-  ) : (
-    <AiChatContent canAccessAttachments={canAccessAttachments} />
   );
 }

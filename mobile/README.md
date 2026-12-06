@@ -18,7 +18,6 @@ Cross-platform React Native (Expo SDK 58) mobile client for **Orvia (WAMDP)**, s
    ```
 
    Set `EXPO_PUBLIC_API_URL` to your Orvia API address (defaults to your Metro packager LAN host on port `8084`, `http://10.0.2.2:8084` on Android emulator, or `http://localhost:8084` elsewhere).
-   Set `EXPO_PUBLIC_MOCK_AI=1` to use the local mock streaming responses without calling `/api/chat`.
 
 3. **Run & verify**
 
@@ -66,7 +65,7 @@ mobile/src/
 
 1. **Routes (`src/app/`)**: Expo Router files only (`index`, `chats`, `attachments`, `model-picker`, `(settings)/*`, `_layout`, `_layout.web`). Routes hold no business logic or direct service calls.
 2. **Views (`src/views/`)**: Pure presentation components. They read state/actions from `src/view-models/` and localized strings from `src/i18n/`, and never import from `src/services/`.
-3. **ViewModels (`src/view-models/`)**: Screen hooks (`useMockChatViewModel`, `useAiChatViewModel`, `useChatsViewModel`, `useAttachmentsViewModel`, `useModelPickerViewModel`, `useSettingsViewModel`, `useProfileViewModel`, `useCapabilitiesViewModel`, `useDrawerViewModel`) and app contexts (`AppSessionProvider`, `ModelProvider`, `DrawerProvider`).
+3. **ViewModels (`src/view-models/`)**: Screen hooks (`useOrviaChatViewModel`, `useChatsViewModel`, `useAttachmentsViewModel`, `useModelPickerViewModel`, `useSettingsViewModel`, `useProfileViewModel`, `useCapabilitiesViewModel`, `useDrawerViewModel`) and app contexts (`AppSessionProvider`, `ModelProvider`, `DrawerProvider`).
 4. **Models (`src/models/`)**: Pure TypeScript interfaces and types with no React or I/O dependencies.
 5. **Services (`src/services/`)**:
    - **API Client (`src/services/api/api-client.ts`)**: Reads base URL from `EXPO_PUBLIC_API_URL` (via `src/config/env.ts`), attaches `Authorization: Bearer <token>`, enforces request timeouts, and handles `401` callbacks.
