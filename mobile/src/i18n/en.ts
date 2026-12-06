@@ -57,6 +57,13 @@ export const en: AppTranslations = {
     errorForbiddenSpaces: "Your account does not have permission to view spaces.",
     permissionBlocked: "Your account does not have permission to send messages.",
     sendLabel: "Send question",
+    notEnoughEvidenceTitle: "Not enough evidence",
+    notEnoughEvidenceBody:
+      "The documents available in your scope do not contain enough information to answer this question.",
+    notEnoughEvidenceHint:
+      "No verifiable evidence was found in your authorized documents — no source was invented.",
+    notEnoughEvidenceScope: "Space: {{space}}",
+    searchAllSpaces: "Search all spaces",
   },
   chats: {
     searchPlaceholder: "Search",

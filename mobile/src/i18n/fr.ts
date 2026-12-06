@@ -55,6 +55,13 @@ export const fr = {
     errorForbiddenSpaces: "Votre compte n'a pas accès à la liste des espaces.",
     permissionBlocked: "Votre compte n'a pas la permission d'envoyer des messages.",
     sendLabel: "Envoyer la question",
+    notEnoughEvidenceTitle: "Sources insuffisantes",
+    notEnoughEvidenceBody:
+      "Les documents disponibles dans votre périmètre ne contiennent pas assez d'informations pour répondre à cette question.",
+    notEnoughEvidenceHint:
+      "Aucune information vérifiable n'a été trouvée dans vos documents autorisés — aucune source n'a été inventée.",
+    notEnoughEvidenceScope: "Espace : {{space}}",
+    searchAllSpaces: "Rechercher dans tous les espaces",
   },
   chats: {
     searchPlaceholder: "Rechercher",

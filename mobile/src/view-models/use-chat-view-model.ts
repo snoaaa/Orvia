@@ -16,6 +16,7 @@ import {
 } from "@/services";
 import {
   buildAllSpacesFilter,
+  normalizeAssistantEvidence,
   normalizeConversationTitle,
 } from "@/utils/chat-helpers";
 import * as Haptics from "expo-haptics";
@@ -68,14 +69,19 @@ function mapConversationMessageToChatMessage(
   msg: ConversationMessage,
   spaceName?: string | null,
 ): ChatMessage {
+  const evidence = normalizeAssistantEvidence({
+    content: msg.content,
+    notEnoughEvidence: msg.notEnoughEvidence,
+    citations: msg.citations,
+  });
   return {
     id: msg.id,
     role: msg.role === "user" ? "user" : "assistant",
-    content: msg.content,
+    content: evidence.content,
     status: msg.status,
     spaceName,
-    notEnoughEvidence: msg.notEnoughEvidence,
-    citations: msg.citations,
+    notEnoughEvidence: evidence.notEnoughEvidence,
+    citations: evidence.citations,
     modelUsed: msg.modelUsed,
   };
 }
@@ -287,7 +293,11 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
   );
 
   const runTurn = useCallback(
-    async (rawQuestion: string, existingAssistantId?: string) => {
+    async (
+      rawQuestion: string,
+      existingAssistantId?: string,
+      runOpts?: { overrideSpaceId?: string | null },
+    ) => {
       const question = normalizeQuestionInput(rawQuestion);
       if (!question || isGeneratingRef.current) return;
 
@@ -306,7 +316,10 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
       activeRequestAbortRef.current = controller;
       const epoch = sessionEpochRef.current;
 
-      const activeSpaceId = selectedSpaceId;
+      const activeSpaceId =
+        runOpts && "overrideSpaceId" in runOpts
+          ? (runOpts.overrideSpaceId ?? null)
+          : selectedSpaceId;
       const activeSpaceName =
         spaces.find((s) => s.id === activeSpaceId)?.name ?? null;
       const assistantId = existingAssistantId ?? createLocalMessageId("assistant");
@@ -445,6 +458,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
                   ...completed,
                   id: finalAnswer.id || assistantId,
                   clientKey: m.clientKey ?? assistantId,
+                  retryQuestion: m.retryQuestion ?? question,
                   status: "done",
                 }
               : m,
@@ -508,6 +522,16 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     [messages, runTurn],
   );
 
+  const onSearchAllSpaces = useCallback(
+    (question: string) => {
+      if (isGeneratingRef.current) return;
+      setSelectionOverride({ forInitial: cleanInitialSpaceId, value: null });
+      setError(null);
+      void runTurn(question, undefined, { overrideSpaceId: null });
+    },
+    [cleanInitialSpaceId, runTurn],
+  );
+
   const onDismissError = useCallback(() => {
     setError(null);
   }, []);
@@ -543,6 +567,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     canSend,
     onSend,
     onRetryMessage,
+    onSearchAllSpaces,
     onNewChat: startNewChat,
     streamingStore,
     error,

@@ -8,6 +8,7 @@ import {
   Message,
   MessageErrorCard,
   MessageResponse,
+  NotEnoughEvidenceCard,
   PromptInput,
   PromptInputAction,
   PromptInputBody,
@@ -36,9 +37,18 @@ function ChatScreenContent({
   chat: ChatContextValue;
   canAccessAttachments: boolean;
 }) {
-  const { isGenerating, streamingStore, onRetryMessage, canSend, spaceFilter } = chat;
+  const {
+    isGenerating,
+    streamingStore,
+    onRetryMessage,
+    onSearchAllSpaces,
+    canSend,
+    spaceFilter,
+  } = chat;
   const { translations } = useI18n();
   const [spacePickerOpen, setSpacePickerOpen] = useState(false);
+  const selectedSpaceId = spaceFilter?.selectedSpaceId ?? null;
+  const spacesCount = spaceFilter?.spaces.length ?? 0;
 
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
@@ -69,6 +79,30 @@ function ChatScreenContent({
       const isStreaming =
         item.status === "streaming" || (isGenerating && item.content === "");
 
+      if (!isStreaming && item.notEnoughEvidence) {
+        const canBroadenToAllSpaces = Boolean(
+          item.spaceName &&
+            selectedSpaceId &&
+            spacesCount > 1 &&
+            item.retryQuestion &&
+            onSearchAllSpaces,
+        );
+        return (
+          <Message from="assistant">
+            <NotEnoughEvidenceCard
+              content={item.content}
+              spaceName={item.spaceName}
+              disabled={isGenerating}
+              onSearchAllSpaces={
+                canBroadenToAllSpaces && item.retryQuestion && onSearchAllSpaces
+                  ? () => onSearchAllSpaces(item.retryQuestion!)
+                  : undefined
+              }
+            />
+          </Message>
+        );
+      }
+
       return (
         <Message from="assistant">
           {isStreaming ? (
@@ -79,7 +113,14 @@ function ChatScreenContent({
         </Message>
       );
     },
-    [isGenerating, onRetryMessage, streamingStore],
+    [
+      isGenerating,
+      onRetryMessage,
+      onSearchAllSpaces,
+      selectedSpaceId,
+      spacesCount,
+      streamingStore,
+    ],
   );
 
   const emptySubtitle =
