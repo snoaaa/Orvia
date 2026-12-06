@@ -1,0 +1,122 @@
+"""FastAPI application factory for the internal Orvia RAG service."""
+
+from collections.abc import AsyncIterator, Sequence
+from contextlib import asynccontextmanager
+
+import httpx
+from fastapi import FastAPI
+
+from orvia_rag.core import RagSettings, RequestIdMiddleware, get_settings
+from orvia_rag.query_pipeline.request_receiver import router as request_receiver_router
+from orvia_rag.stores import (
+    ClamAvProbe,
+    ObjectStorageProbe,
+    ReadinessRegistry,
+    RelationalStoreProbe,
+    StoreProbe,
+    VectorStoreProbe,
+)
+from orvia_rag.support.cache import RedisCacheProbe
+from orvia_rag.support.observability import configure_logging, get_logger
+
+_logger = get_logger("orvia_rag.main")
+
+
+def build_default_probes(
+    settings: RagSettings,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> list[StoreProbe]:
+    """Build store readiness probes matching the configured backing stores."""
+    probes: list[StoreProbe] = [
+        RelationalStoreProbe(settings.relational_store_url),
+        VectorStoreProbe(
+            settings.vector_store_url,
+            settings.vector_store_health_path,
+            http_client=http_client,
+        ),
+        RedisCacheProbe(settings.redis_url),
+        ObjectStorageProbe(
+            settings.object_storage_mode,
+            endpoint_url=settings.object_storage_url,
+            health_path=settings.object_storage_health_path,
+            local_root=settings.object_storage_root,
+            http_client=http_client,
+        ),
+    ]
+    if settings.clamav_enabled:
+        probes.append(ClamAvProbe(settings.clamav_host, settings.clamav_port))
+    return probes
+
+
+def create_app(
+    settings: RagSettings | None = None,
+    *,
+    probes: Sequence[StoreProbe] | None = None,
+) -> FastAPI:
+    """Create and configure a FastAPI instance for the internal RAG service."""
+    effective_settings = settings or get_settings()
+    configure_logging(effective_settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        http_client = httpx.AsyncClient(timeout=effective_settings.readiness_timeout_seconds)
+        if probes is None:
+            app.state.readiness_registry = ReadinessRegistry(
+                build_default_probes(effective_settings, http_client=http_client),
+                timeout_seconds=effective_settings.readiness_timeout_seconds,
+            )
+        _logger.info(
+            "RAG service started",
+            extra={
+                "stage": "startup",
+                "result": "ok",
+            },
+        )
+        try:
+            yield
+        finally:
+            await http_client.aclose()
+            _logger.info(
+                "RAG service stopped",
+                extra={
+                    "stage": "shutdown",
+                    "result": "ok",
+                },
+            )
+
+    openapi_url = (
+        None
+        if effective_settings.app_env == "production"
+        else f"{effective_settings.api_prefix}/openapi.json"
+    )
+    docs_url = (
+        None
+        if effective_settings.app_env == "production"
+        else f"{effective_settings.api_prefix}/docs"
+    )
+
+    app = FastAPI(
+        title="Orvia Internal RAG Service",
+        version=effective_settings.service_version,
+        lifespan=lifespan,
+        openapi_url=openapi_url,
+        docs_url=docs_url,
+        redoc_url=None,
+    )
+
+    app.state.settings = effective_settings
+    initial_probes = (
+        list(probes) if probes is not None else build_default_probes(effective_settings)
+    )
+    app.state.readiness_registry = ReadinessRegistry(
+        initial_probes,
+        timeout_seconds=effective_settings.readiness_timeout_seconds,
+    )
+
+    app.add_middleware(RequestIdMiddleware)
+    app.include_router(request_receiver_router, prefix=effective_settings.api_prefix)
+    return app
+
+
+app = create_app()

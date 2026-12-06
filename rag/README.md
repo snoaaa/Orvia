@@ -1,0 +1,99 @@
+# Orvia Internal RAG Service (`rag/`)
+
+Internal Python FastAPI microservice for document indexing and retrieval-augmented question answering in Orvia.
+
+- **Specs**: `docs/eng_Projet_DeveloppementMobile_Architecture web avance_Inge_4_ISI version2.pdf` (§5.1, §5.2, §6), `docs/RAGBackend.pdf`, and `docs/ragSystemModeling.png`.
+- **Architecture blueprint**: [RAGFlow-inspired design reference](../docs/decisions/rag-architecture-ragflow-reference.md) *(proposed reference notes preserving strict NestJS/MySQL boundaries and pre-retrieval access filtering)*.
+- **Exposure rule**: Only the NestJS backend (`api/`) communicates with `/internal/v1/*`. Mobile and web clients never reach this service directly.
+
+---
+
+## Diagram Stages & Folder Mapping
+
+Every box inside the **RAG SYSTEM** and **MODEL PROVIDER SYSTEM** sections of `docs/ragSystemModeling.png` maps to one dedicated package under `src/orvia_rag/`:
+
+### 1. Query Pipeline (`src/orvia_rag/query_pipeline/`)
+| Diagram Box | Folder | Responsibility | Planned Issues |
+| :--- | :--- | :--- | :--- |
+| Request Receiver | `query_pipeline/request_receiver/` | Versioned `/internal/v1` HTTP routes, request validation, health/readiness | `#212`, `#215`, `#216`, `#239` |
+| Query Preprocessor *(optional)* | `query_pipeline/query_preprocessor/` | Follow-up rewrite, query expansion, multi-question decomposition | `#240`–`#242` |
+| Query Embedding | `query_pipeline/query_embedding/` | Vectorize rewritten queries using the configured embedding role | `#243` |
+| Retrieval *(dense + sparse + fusion)* | `query_pipeline/retrieval/` | Hybrid dense + BM25 (FR/EN) search with **in-search ACL filters** and RRF | `#244`–`#246` |
+| Reranking *(optional)* | `query_pipeline/reranking/` | Cross-encoder reranking and post-rerank "not enough evidence" check | `#247`, `#248` |
+| Context Assembly | `query_pipeline/context_assembly/` | Deduplicate chunks, fit token budget, compress context, conversation memory | `#249`–`#252` |
+| Prompt Builder | `query_pipeline/prompt_builder/` | Fenced passages, strict citation rules, language alignment, injection defense | `#253`, `#254` |
+| Generation | `query_pipeline/generation/` | Stream/synthesize grounded answers and capture tokens/timings/cost | `#255`, `#257` |
+| Post-Processor *(citations)* | `query_pipeline/post_processor/` | Verify citation markers, map bounding boxes (`zone`), return optional trace | `#256`, `#260` |
+
+### 2. Indexing Pipeline (`src/orvia_rag/indexing_pipeline/` & `workers/`)
+| Diagram Box | Folder | Responsibility | Planned Issues |
+| :--- | :--- | :--- | :--- |
+| Trigger | `indexing_pipeline/trigger/` | Receive indexing requests from backend outbox and enqueue jobs | `#225`, `#238` |
+| Loader | `indexing_pipeline/loader/` | Download raw files from object storage and verify checksums | `#227` |
+| Parsing & OCR | `indexing_pipeline/parsing_ocr/` | Native PDF extraction, OCR for scans/photos keeping `0..1` block zones, language detection | `#228`–`#230` |
+| Chunking | `indexing_pipeline/chunking/` | Structure-aware splitting with overlap and full provenance metadata | `#231` |
+| Chunk Embedding | `indexing_pipeline/chunk_embedding/` | Batched chunk embeddings with cache lookup | `#232`, `#261` |
+| Index Writer | `indexing_pipeline/index_writer/` | Upsert/delete chunks + ACL metadata, report status to NestJS backend | `#233`–`#237` |
+| Worker Runner | `workers/` | Dedicated async worker process separating heavy ingestion from query latency | `#226` |
+
+### 3. RAG Data Stores, Support Systems, & Shared Model Providers
+| Area | Folder | Responsibility | Planned Issues |
+| :--- | :--- | :--- | :--- |
+| Relational Store | `stores/relational_store/` | Derived index state schema in MySQL (never duplicates backend users/docs) + readiness probe | `#212`, `#214` |
+| Vector Store | `stores/vector_store/` | Hybrid vector/keyword engine + readiness probe | `#210`, `#212`, `#233`, `#244` |
+| Object Storage | `stores/object_storage/` | Read-only raw document access (MinIO/S3 or local) + readiness probe | `#212`, `#213`, `#227` |
+| Antivirus *(optional)* | `stores/antivirus/` | ClamAV TCP `zPING` probe when `RAG_CLAMAV_ENABLED=true` | `#212`, `#213` |
+| Cache Layer | `support/cache/` | Redis connectivity probe, embedding & answer caches | `#212`, `#261`, `#262` |
+| Observability | `support/observability/` | JSON logging (`request_id`, stage, duration_ms, secret redaction) & tracing | `#212`, `#220`, `#263` |
+| Model Providers | `model_providers/` | Configured roles: `query_rewriter/`, `embedding/`, `reranker/`, `generation/` | `#221`, `#222` |
+| Contracts & Core | `contracts/`, `core/` | Pydantic settings, middleware, contract models (`1.0`) | `#212`, `#215`, `#216` |
+
+---
+
+## Quick Start (Local Python 3.13+)
+
+```bash
+cd rag
+python -m venv .venv
+
+# Windows PowerShell:
+.\.venv\Scripts\Activate.ps1
+# macOS / Linux:
+# source .venv/bin/activate
+
+pip install -e ".[dev]"
+cp .env.example .env
+```
+
+### Run the Service (One Command)
+
+```bash
+python -m orvia_rag
+# or: uvicorn orvia_rag.main:app --host 127.0.0.1 --port 8090
+```
+
+- Liveness: `GET http://127.0.0.1:8090/internal/v1/health` → `200 OK`
+- Readiness: `GET http://127.0.0.1:8090/internal/v1/ready` → `200 OK` when all required stores respond; `503 Service Unavailable` with per-store diagnostics (`status: "unreachable" | "misconfigured"`) if any store cannot be reached.
+- Interactive OpenAPI docs *(disabled in `production`)*: `http://127.0.0.1:8090/internal/v1/docs`
+
+---
+
+## Quality Checks
+
+```bash
+ruff check src tests
+ruff format --check src tests
+mypy src tests
+pytest -v
+```
+
+---
+
+## Docker Build & Run
+
+```bash
+docker build -t orvia-rag:local ./rag
+docker run --rm -p 127.0.0.1:8090:8090 --env-file ./rag/.env.example orvia-rag:local
+```
+
+> By default in a single container without Compose stores running (`#213`), `/internal/v1/health` reports `200 OK` and `/internal/v1/ready` accurately returns `503 Service Unavailable` listing the unreachable backing stores.
