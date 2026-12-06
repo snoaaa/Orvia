@@ -1,0 +1,1343 @@
+{
+  "$defs": {
+    "AccessFilter": {
+      "additionalProperties": false,
+      "description": "Pre-retrieval ACL filter derived from the caller's active assignments (\u00a74.7, #219).",
+      "properties": {
+        "allowAllSchools": {
+          "default": false,
+          "title": "Allowallschools",
+          "type": "boolean"
+        },
+        "groupIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 200,
+          "title": "Groupids",
+          "type": "array"
+        },
+        "roleNames": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Rolenames",
+          "type": "array"
+        },
+        "schoolIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Schoolids",
+          "type": "array"
+        },
+        "userId": {
+          "format": "uuid",
+          "title": "Userid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "userId"
+      ],
+      "title": "AccessFilter",
+      "type": "object"
+    },
+    "AccessRuleSnapshot": {
+      "additionalProperties": false,
+      "description": "Access target metadata stored as vector filter metadata (#109, #214, #237).",
+      "properties": {
+        "targetId": {
+          "format": "uuid",
+          "title": "Targetid",
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "school",
+            "role",
+            "class",
+            "group",
+            "user"
+          ],
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "targetId"
+      ],
+      "title": "AccessRuleSnapshot",
+      "type": "object"
+    },
+    "CitationZone": {
+      "additionalProperties": false,
+      "description": "Fractional 0..1 bounding box of a cited passage from top-left of a page or image (#119).",
+      "properties": {
+        "height": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Height",
+          "type": "number"
+        },
+        "width": {
+          "exclusiveMinimum": 0.0,
+          "maximum": 1.0,
+          "title": "Width",
+          "type": "number"
+        },
+        "x": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "title": "CitationZone",
+      "type": "object"
+    },
+    "ContractErrorCode": {
+      "description": "Canonical error codes shared across the NestJS backend and the RAG service.",
+      "enum": [
+        "CONTRACT_UNSUPPORTED_VERSION",
+        "CONTRACT_VALIDATION_ERROR",
+        "RAG_ACCESS_FILTER_REQUIRED",
+        "RAG_UNAUTHORIZED",
+        "RAG_FORBIDDEN",
+        "RAG_SPACE_NOT_FOUND",
+        "RAG_DOCUMENT_NOT_FOUND",
+        "RAG_BUDGET_EXCEEDED",
+        "RAG_MODEL_UNAVAILABLE",
+        "RAG_TIMEOUT",
+        "RAG_STORE_UNAVAILABLE",
+        "RAG_INTERNAL_ERROR"
+      ],
+      "title": "ContractErrorCode",
+      "type": "string"
+    },
+    "ContractErrorDetail": {
+      "additionalProperties": false,
+      "description": "Per-field or per-constraint diagnostic item in a contract error response.",
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "reason"
+      ],
+      "title": "ContractErrorDetail",
+      "type": "object"
+    },
+    "ContractErrorResponse": {
+      "additionalProperties": false,
+      "description": "Typed error envelope returned on contract rejection or internal RAG failures.",
+      "properties": {
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "details": {
+          "items": {
+            "$ref": "#/$defs/ContractErrorDetail"
+          },
+          "title": "Details",
+          "type": "array"
+        },
+        "errorCode": {
+          "$ref": "#/$defs/ContractErrorCode"
+        },
+        "message": {
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "errorCode",
+        "message"
+      ],
+      "title": "ContractErrorResponse",
+      "type": "object"
+    },
+    "ConversationTurn": {
+      "additionalProperties": false,
+      "description": "Prior conversation message carried for follow-up question rewriting (#240, #252).",
+      "properties": {
+        "content": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Content",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "title": "ConversationTurn",
+      "type": "object"
+    },
+    "HealthResponse": {
+      "additionalProperties": false,
+      "description": "Liveness response returned by GET /internal/v1/health.",
+      "properties": {
+        "api_prefix": {
+          "title": "Api Prefix",
+          "type": "string"
+        },
+        "contract_version": {
+          "title": "Contract Version",
+          "type": "string"
+        },
+        "environment": {
+          "title": "Environment",
+          "type": "string"
+        },
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "service": {
+          "title": "Service",
+          "type": "string"
+        },
+        "status": {
+          "const": "ok",
+          "default": "ok",
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "service",
+        "version",
+        "environment",
+        "api_prefix",
+        "contract_version"
+      ],
+      "title": "HealthResponse",
+      "type": "object"
+    },
+    "MessageCitation": {
+      "additionalProperties": false,
+      "description": "Verifiable source reference attached to an assistant answer (#119, \u00a74.2, \u00a74.3).",
+      "properties": {
+        "available": {
+          "default": true,
+          "title": "Available",
+          "type": "boolean"
+        },
+        "documentId": {
+          "format": "uuid",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "documentName": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Documentname",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "marker": {
+          "minimum": 1,
+          "title": "Marker",
+          "type": "integer"
+        },
+        "pageOrImageId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Pageorimageid",
+          "type": "string"
+        },
+        "versionId": {
+          "format": "uuid",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "versionNumber": {
+          "minimum": 1,
+          "title": "Versionnumber",
+          "type": "integer"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitationZone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "marker",
+        "documentId",
+        "versionId",
+        "documentName",
+        "versionNumber",
+        "pageOrImageId",
+        "excerpt"
+      ],
+      "title": "MessageCitation",
+      "type": "object"
+    },
+    "RagAnswerResponse": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "notEnoughEvidence": {
+                "const": true
+              }
+            },
+            "required": [
+              "notEnoughEvidence"
+            ]
+          },
+          "then": {
+            "properties": {
+              "citations": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ],
+      "description": "Internal RAG -> Backend answer contract aligning with NestJS MessageEntity (#119).",
+      "properties": {
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/MessageCitation"
+          },
+          "title": "Citations",
+          "type": "array"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "conversationId": {
+          "format": "uuid",
+          "title": "Conversationid",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "metrics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RagRequestMetricsPayload"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "modelUsed": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Modelused",
+          "type": "string"
+        },
+        "notEnoughEvidence": {
+          "default": false,
+          "title": "Notenoughevidence",
+          "type": "boolean"
+        },
+        "parameters": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Parameters"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "retrievedPassages": {
+          "items": {
+            "$ref": "#/$defs/RetrievedPassageRecord"
+          },
+          "title": "Retrievedpassages",
+          "type": "array"
+        },
+        "role": {
+          "const": "assistant",
+          "default": "assistant",
+          "title": "Role",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "generating",
+            "done",
+            "failed"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "trace": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RagTracePayload"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "conversationId",
+        "content",
+        "modelUsed",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ],
+      "title": "RagAnswerResponse",
+      "type": "object"
+    },
+    "RagIngestAcceptedResponse": {
+      "additionalProperties": false,
+      "description": "Immediate 202 Accepted response when an indexing request creates/reuses a job (#225).",
+      "properties": {
+        "acceptedAt": {
+          "format": "date-time",
+          "title": "Acceptedat",
+          "type": "string"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "deduplicated": {
+          "default": false,
+          "title": "Deduplicated",
+          "type": "boolean"
+        },
+        "documentId": {
+          "format": "uuid",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Jobid",
+          "type": "string"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "status": {
+          "const": "pending",
+          "default": "pending",
+          "title": "Status",
+          "type": "string"
+        },
+        "versionId": {
+          "format": "uuid",
+          "title": "Versionid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "jobId",
+        "documentId",
+        "versionId",
+        "acceptedAt"
+      ],
+      "title": "RagIngestAcceptedResponse",
+      "type": "object"
+    },
+    "RagIngestRequest": {
+      "additionalProperties": false,
+      "description": "Internal Backend -> RAG document indexing request (#224, #225).",
+      "properties": {
+        "accessRules": {
+          "items": {
+            "$ref": "#/$defs/AccessRuleSnapshot"
+          },
+          "maxItems": 200,
+          "title": "Accessrules",
+          "type": "array"
+        },
+        "action": {
+          "default": "index",
+          "enum": [
+            "index",
+            "reindex",
+            "delete",
+            "update_access"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "checksum": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-fA-F0-9]{64}$",
+          "title": "Checksum",
+          "type": "string"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "documentId": {
+          "format": "uuid",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "idempotencyKey": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Idempotencykey",
+          "type": "string"
+        },
+        "mimeType": {
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$",
+          "title": "Mimetype",
+          "type": "string"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "schoolId": {
+          "format": "uuid",
+          "title": "Schoolid",
+          "type": "string"
+        },
+        "spaceId": {
+          "format": "uuid",
+          "title": "Spaceid",
+          "type": "string"
+        },
+        "storageKey": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Storagekey",
+          "type": "string"
+        },
+        "versionId": {
+          "format": "uuid",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "versionNo": {
+          "minimum": 1,
+          "title": "Versionno",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "idempotencyKey",
+        "schoolId",
+        "spaceId",
+        "documentId",
+        "versionId",
+        "versionNo",
+        "storageKey",
+        "mimeType",
+        "checksum"
+      ],
+      "title": "RagIngestRequest",
+      "type": "object"
+    },
+    "RagQueryRequest": {
+      "additionalProperties": false,
+      "description": "Internal Backend -> RAG query contract (#119, #215, #217, #219, #239).",
+      "properties": {
+        "accessFilter": {
+          "$ref": "#/$defs/AccessFilter"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "conversationId": {
+          "format": "uuid",
+          "title": "Conversationid",
+          "type": "string"
+        },
+        "language": {
+          "default": "fr",
+          "enum": [
+            "fr",
+            "en"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "messageId": {
+          "format": "uuid",
+          "title": "Messageid",
+          "type": "string"
+        },
+        "preferredDocumentIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Preferreddocumentids",
+          "type": "array"
+        },
+        "question": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Question",
+          "type": "string"
+        },
+        "recentTurns": {
+          "items": {
+            "$ref": "#/$defs/ConversationTurn"
+          },
+          "maxItems": 20,
+          "title": "Recentturns",
+          "type": "array"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "rollingSummary": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rollingsummary"
+        },
+        "spaceIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Spaceids",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "stream": {
+          "default": false,
+          "title": "Stream",
+          "type": "boolean"
+        },
+        "trace": {
+          "default": false,
+          "title": "Trace",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversationId",
+        "messageId",
+        "question",
+        "accessFilter"
+      ],
+      "title": "RagQueryRequest",
+      "type": "object"
+    },
+    "RagRequestMetricsPayload": {
+      "additionalProperties": false,
+      "description": "Performance, token, citation, and cost telemetry for rag_request_metrics (#264).",
+      "properties": {
+        "chunksRetrieved": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Chunksretrieved",
+          "type": "integer"
+        },
+        "chunksUsed": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Chunksused",
+          "type": "integer"
+        },
+        "citationsInvalid": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Citationsinvalid",
+          "type": "integer"
+        },
+        "citationsValid": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Citationsvalid",
+          "type": "integer"
+        },
+        "cost": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Cost",
+          "type": "number"
+        },
+        "errorCode": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Errorcode"
+        },
+        "generationMs": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Generationms",
+          "type": "number"
+        },
+        "insufficientEvidence": {
+          "default": false,
+          "title": "Insufficientevidence",
+          "type": "boolean"
+        },
+        "latencyTotalMs": {
+          "minimum": 0.0,
+          "title": "Latencytotalms",
+          "type": "number"
+        },
+        "modelUsed": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Modelused",
+          "type": "string"
+        },
+        "rerankMs": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Rerankms",
+          "type": "number"
+        },
+        "retrievalMs": {
+          "default": 0.0,
+          "minimum": 0.0,
+          "title": "Retrievalms",
+          "type": "number"
+        },
+        "status": {
+          "default": "success",
+          "enum": [
+            "success",
+            "fallback",
+            "timeout",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "tokensIn": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tokensin",
+          "type": "integer"
+        },
+        "tokensOut": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Tokensout",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "modelUsed",
+        "latencyTotalMs"
+      ],
+      "title": "RagRequestMetricsPayload",
+      "type": "object"
+    },
+    "RagTracePayload": {
+      "additionalProperties": false,
+      "description": "Diagnostic trace payload returned only when RagQueryRequest.trace is true.",
+      "properties": {
+        "collection": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Collection"
+        },
+        "configVersion": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Configversion"
+        },
+        "finalContextTokens": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finalcontexttokens"
+        },
+        "rerankedChunkIds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Rerankedchunkids",
+          "type": "array"
+        },
+        "retrievedChunkIds": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Retrievedchunkids",
+          "type": "array"
+        },
+        "stageTimingsMs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Stagetimingsms",
+          "type": "object"
+        }
+      },
+      "title": "RagTracePayload",
+      "type": "object"
+    },
+    "RagVersionStatusCallback": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "error"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "reason": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason"
+            ]
+          }
+        }
+      ],
+      "description": "RAG -> Backend internal processing status webhook contract (#234, \u00a73.1).",
+      "properties": {
+        "chunkCount": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunkcount"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "documentId": {
+          "format": "uuid",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "durationMs": {
+          "anyOf": [
+            {
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Durationms"
+        },
+        "jobId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Jobid",
+          "type": "string"
+        },
+        "ocrConfidence": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ocrconfidence"
+        },
+        "pageCount": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pagecount"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "ocr",
+            "segmentation",
+            "indexing",
+            "available",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "versionId": {
+          "format": "uuid",
+          "title": "Versionid",
+          "type": "string"
+        }
+      },
+      "required": [
+        "jobId",
+        "documentId",
+        "versionId",
+        "status"
+      ],
+      "title": "RagVersionStatusCallback",
+      "type": "object"
+    },
+    "ReadinessResponse": {
+      "additionalProperties": false,
+      "description": "Aggregated readiness response returned by GET /internal/v1/ready.",
+      "properties": {
+        "request_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Request Id"
+        },
+        "service": {
+          "title": "Service",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ready",
+            "not_ready"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "stores": {
+          "additionalProperties": {
+            "$ref": "#/$defs/StoreHealthReport"
+          },
+          "title": "Stores",
+          "type": "object"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "service",
+        "version",
+        "stores"
+      ],
+      "title": "ReadinessResponse",
+      "type": "object"
+    },
+    "RetrievedPassageRecord": {
+      "additionalProperties": false,
+      "description": "Retrieved vector-store chunk reference persisted by backend retrieved_passages.",
+      "properties": {
+        "chunkId": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Chunkid",
+          "type": "string"
+        },
+        "documentId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Documentid"
+        },
+        "pageOrImageId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pageorimageid"
+        },
+        "score": {
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "versionId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Versionid"
+        }
+      },
+      "required": [
+        "chunkId",
+        "score"
+      ],
+      "title": "RetrievedPassageRecord",
+      "type": "object"
+    },
+    "StoreHealthReport": {
+      "additionalProperties": false,
+      "description": "Health result for an individual RAG backing store or dependency.",
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "latency_ms": {
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "required": {
+          "default": true,
+          "title": "Required",
+          "type": "boolean"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "unreachable",
+            "misconfigured"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "latency_ms"
+      ],
+      "title": "StoreHealthReport",
+      "type": "object"
+    }
+  },
+  "$id": "https://orvia.internal/schemas/internal-v1.contract.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Shared contract version 1.0 schemas exported by orvia-rag for backend contract tests (#215).",
+  "title": "Orvia Internal RAG Contract Schemas",
+  "x-contractVersion": "1.0"
+}

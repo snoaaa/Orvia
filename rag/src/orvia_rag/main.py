@@ -6,8 +6,18 @@ from contextlib import asynccontextmanager
 import httpx
 from fastapi import FastAPI
 
-from orvia_rag.core import RagSettings, RequestIdMiddleware, get_settings
-from orvia_rag.query_pipeline.request_receiver import router as request_receiver_router
+from orvia_rag.core import (
+    RagSettings,
+    RequestIdMiddleware,
+    get_settings,
+    register_exception_handlers,
+)
+from orvia_rag.query_pipeline.request_receiver import (
+    contracts_router,
+)
+from orvia_rag.query_pipeline.request_receiver import (
+    router as request_receiver_router,
+)
 from orvia_rag.stores import (
     ClamAvProbe,
     ObjectStorageProbe,
@@ -114,8 +124,10 @@ def create_app(
         timeout_seconds=effective_settings.readiness_timeout_seconds,
     )
 
+    register_exception_handlers(app)
     app.add_middleware(RequestIdMiddleware)
     app.include_router(request_receiver_router, prefix=effective_settings.api_prefix)
+    app.include_router(contracts_router, prefix=effective_settings.api_prefix)
     return app
 
 

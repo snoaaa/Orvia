@@ -26,6 +26,7 @@ dev = [
 
 [project.scripts]
 orvia-rag = "orvia_rag.__main__:main"
+orvia-rag-export-schemas = "orvia_rag.contracts.schema_export:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/orvia_rag"]

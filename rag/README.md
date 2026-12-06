@@ -74,7 +74,25 @@ python -m orvia_rag
 
 - Liveness: `GET http://127.0.0.1:8090/internal/v1/health` → `200 OK`
 - Readiness: `GET http://127.0.0.1:8090/internal/v1/ready` → `200 OK` when all required stores respond; `503 Service Unavailable` with per-store diagnostics (`status: "unreachable" | "misconfigured"`) if any store cannot be reached.
+- Contracts & JSON Schema (`#215`):
+  - `GET /internal/v1/contracts`: supported contract version (`1.0`), canonical error codes, and model names
+  - `GET /internal/v1/contracts/schema`: Draft 2020-12 JSON Schema bundle shared with `api/` contract tests
+  - `POST /internal/v1/contracts/validate/{query|answer|ingest|version-status}`: strict camelCase contract validation (`X-Orvia-Contract-Version: 1.0`, rejecting unsupported versions with `CONTRACT_UNSUPPORTED_VERSION` and invalid payloads with `CONTRACT_VALIDATION_ERROR` / `RAG_ACCESS_FILTER_REQUIRED`)
 - Interactive OpenAPI docs *(disabled in `production`)*: `http://127.0.0.1:8090/internal/v1/docs`
+
+---
+
+## Shared Contracts & Schema Export (`#215`)
+
+All internal payloads share contract version `1.0` (`SUPPORTED_CONTRACT_VERSION`) and align 1:1 with NestJS `#119` chat/citation entities (`camelCase` wire fields, `extra="forbid"`, `0..1` `CitationZone` bounds, `notEnoughEvidence` invariants, `AccessFilter`, `RagIngestRequest`, `RagVersionStatusCallback`, and `ContractErrorResponse`).
+
+```bash
+# Regenerate rag/schemas/internal-v1.contract.schema.json after contract edits
+python -m orvia_rag.contracts.schema_export
+
+# Verify committed JSON Schema matches live Pydantic models (CI guard)
+python -m orvia_rag.contracts.schema_export --check
+```
 
 ---
 
@@ -84,6 +102,7 @@ python -m orvia_rag
 ruff check src tests
 ruff format --check src tests
 mypy src tests
+python -m orvia_rag.contracts.schema_export --check
 pytest -v
 ```
 

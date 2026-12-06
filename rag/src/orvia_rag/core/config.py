@@ -6,6 +6,8 @@ from typing import Literal
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from orvia_rag.contracts.base import SUPPORTED_CONTRACT_VERSION, SUPPORTED_CONTRACT_VERSIONS
+
 
 class RagSettings(BaseSettings):
     """Strongly-typed runtime settings loaded from RAG_* environment variables."""
@@ -25,7 +27,7 @@ class RagSettings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     api_prefix: str = "/internal/v1"
-    contract_version: str = Field(default="1.0", min_length=1)
+    contract_version: str = Field(default=SUPPORTED_CONTRACT_VERSION, min_length=1)
     readiness_timeout_seconds: float = Field(default=2.0, gt=0.0, le=30.0)
 
     # Reserved for #216 service-to-service token enforcement.
@@ -58,6 +60,17 @@ class RagSettings(BaseSettings):
         if not normalized:
             raise ValueError("api_prefix cannot be root '/'")
         return normalized
+
+    @field_validator("contract_version")
+    @classmethod
+    def _validate_supported_contract_version(cls, value: str) -> str:
+        cleaned = value.strip()
+        if cleaned not in SUPPORTED_CONTRACT_VERSIONS:
+            supported = ", ".join(sorted(SUPPORTED_CONTRACT_VERSIONS))
+            raise ValueError(
+                f"contract_version '{cleaned}' is not supported (expected {supported})"
+            )
+        return cleaned
 
     @field_validator("vector_store_health_path", "object_storage_health_path")
     @classmethod

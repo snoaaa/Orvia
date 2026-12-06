@@ -28,7 +28,18 @@ class JsonLogFormatter(logging.Formatter):
             "message": redact_credentials(record.getMessage()),
             "request_id": getattr(record, "request_id", None) or get_request_id(),
         }
-        for field in ("stage", "duration_ms", "result", "method", "path", "status_code", "store"):
+        for field in (
+            "stage",
+            "duration_ms",
+            "result",
+            "method",
+            "path",
+            "status_code",
+            "store",
+            "error_code",
+            "contract_version",
+            "error_count",
+        ):
             value = getattr(record, field, None)
             if value is not None:
                 payload[field] = value
