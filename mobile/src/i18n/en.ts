@@ -73,6 +73,55 @@ export const en: AppTranslations = {
     sourceUnavailableDesc:
       "This source document was deleted or is no longer within your access scope. The reference stays visible for context and cannot be opened.",
     openInViewer: "Open in viewer",
+    copyAction: "Copy",
+    copiedAction: "Copied",
+    saveAction: "Save",
+    savedAction: "Saved",
+    shareAction: "Share",
+    reportAction: "Report",
+    reportedAction: "Reported",
+    savePermissionBlocked: "Your account does not have permission to save answers.",
+    reportPermissionBlocked: "Your account does not have permission to report answers.",
+    copyFailed: "Unable to copy this answer.",
+    shareFailed: "Unable to share this answer.",
+    saveFailed: "Unable to update saved state.",
+    reportModalTitle: "Report answer",
+    reportModalSubtitle:
+      "Reports are reviewed by your institution administrators to maintain accuracy and trust.",
+    reportReasonLabel: "Reason",
+    reportFeedbackLabel: "Additional details (optional)",
+    reportFeedbackPlaceholder:
+      "Briefly explain what was inaccurate or misleading…",
+    reportSubmit: "Submit report",
+    reportSubmitting: "Submitting…",
+    reportCancel: "Cancel",
+    reportSelectReasonError: "Please choose a reason before submitting.",
+    reportReasons: {
+      hallucination: {
+        label: "Inaccurate / hallucinated",
+        description: "Claims facts not present in the documents or clearly wrong.",
+      },
+      incorrect_citation: {
+        label: "Incorrect citation",
+        description: "Referenced document or page does not match the answer.",
+      },
+      incomplete: {
+        label: "Incomplete answer",
+        description: "Missing key information from your authorized documents.",
+      },
+      irrelevant: {
+        label: "Irrelevant",
+        description: "Does not address the question that was asked.",
+      },
+      toxic: {
+        label: "Inappropriate content",
+        description: "Unsafe, abusive, or inappropriate content.",
+      },
+      other: {
+        label: "Other issue",
+        description: "Another issue with this generated answer.",
+      },
+    },
   },
   chats: {
     searchPlaceholder: "Search",

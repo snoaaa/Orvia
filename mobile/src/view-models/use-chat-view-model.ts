@@ -1,14 +1,16 @@
 import {
   createStreamingStore,
+  type AnswerReportSubmitResult,
   type ChatContextValue,
   type ChatMessage,
   type ChatSpaceFilterState,
 } from "@/components/chat";
 import { useI18n, type AppTranslations } from "@/i18n";
-import type { ConversationMessage } from "@/models/chat";
+import type { ConversationMessage, ReportReason } from "@/models/chat";
 import type { Space } from "@/models/space";
 import {
   ChatServiceError,
+  apiClient,
   conversationService,
   loadHapticFeedback,
   mapChatApiError,
@@ -16,12 +18,17 @@ import {
 } from "@/services";
 import {
   buildAllSpacesFilter,
+  formatAnswerForCopy,
+  formatAnswerForShare,
+  isValidReportReason,
   normalizeAssistantEvidence,
   normalizeConversationTitle,
+  normalizeReportFeedback,
 } from "@/utils/chat-helpers";
+import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform } from "react-native";
+import { Platform, Share } from "react-native";
 import { useAppSession } from "./app-session-context";
 import { useDrawer } from "./drawer-context";
 
@@ -76,6 +83,7 @@ function mapConversationMessageToChatMessage(
   });
   return {
     id: msg.id,
+    conversationId: msg.conversationId,
     role: msg.role === "user" ? "user" : "assistant",
     content: evidence.content,
     status: msg.status,
@@ -90,12 +98,94 @@ function createLocalMessageId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+async function copyFormattedAnswer(msg: ChatMessage): Promise<void> {
+  const text = formatAnswerForCopy({
+    content: msg.content,
+    citations: msg.citations,
+    notEnoughEvidence: msg.notEnoughEvidence,
+  });
+  if (!text) return;
+  await Clipboard.setStringAsync(text);
+}
+
+async function presentSystemShareSheet(
+  text: string,
+): Promise<"shared" | "copied" | "cancelled"> {
+  if (!text) return "cancelled";
+  if (Platform.OS === "web") {
+    const nav =
+      typeof navigator !== "undefined"
+        ? (navigator as { share?: (data: { text?: string }) => Promise<void> })
+        : null;
+    if (nav?.share) {
+      try {
+        await nav.share({ text });
+        return "shared";
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return "cancelled";
+        }
+      }
+    }
+    await Clipboard.setStringAsync(text);
+    return "copied";
+  }
+
+  const result = await Share.share({ message: text });
+  if (result.action === Share.dismissedAction) {
+    return "cancelled";
+  }
+  return "shared";
+}
+
+function useCopiedFeedbackState() {
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearCopiedFeedback = useCallback(() => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    setCopiedMessageId(null);
+  }, []);
+
+  const markCopied = useCallback((messageId: string) => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+    }
+    setCopiedMessageId(messageId);
+    timerRef.current = setTimeout(() => {
+      setCopiedMessageId((current) => (current === messageId ? null : current));
+      timerRef.current = null;
+    }, 2200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  return { copiedMessageId, markCopied, clearCopiedFeedback };
+}
+
 export function useChatPermissionsViewModel() {
-  const { isAuthenticated, canImportDocuments, canSendMessages } = useAppSession();
+  const {
+    isAuthenticated,
+    canImportDocuments,
+    canSendMessages,
+    canSaveAnswers,
+    canReportAnswers,
+  } = useAppSession();
   return {
     // Preserve template "+" attachment trigger until #132 authentication is active.
     canAccessAttachments: !isAuthenticated || canImportDocuments,
     canSendMessages: !isAuthenticated || canSendMessages,
+    canSaveAnswers: !isAuthenticated || canSaveAnswers,
+    canReportAnswers: !isAuthenticated || canReportAnswers,
   };
 }
 
@@ -105,6 +195,8 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     isAuthenticated,
     isReady: isSessionReady,
     canSendMessages,
+    canSaveAnswers,
+    canReportAnswers,
     refreshSession,
   } = useAppSession();
   const { newChatNonce } = useDrawer();
@@ -121,6 +213,12 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     value: string | null;
   } | null>(null);
   const [spacesReloadNonce, setSpacesReloadNonce] = useState(0);
+  const { copiedMessageId, markCopied, clearCopiedFeedback } =
+    useCopiedFeedbackState();
+  const [savingMessageIds, setSavingMessageIds] = useState<string[]>([]);
+  const [sharingMessageIds, setSharingMessageIds] = useState<string[]>([]);
+  const savingIdsRef = useRef<Set<string>>(new Set());
+  const sharingIdsRef = useRef<Set<string>>(new Set());
 
   const fetchKey =
     isSessionReady && isAuthenticated ? `auth:${spacesReloadNonce}` : null;
@@ -140,6 +238,8 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
   const prevUserIdRef = useRef<string | null>(user?.id ?? null);
 
   const canSend = !isAuthenticated || canSendMessages;
+  const canSave = !isAuthenticated || canSaveAnswers;
+  const canReport = !isAuthenticated || canReportAnswers;
 
   const spaces = useMemo(
     () => (fetchKey ? spacesState.spaces : []),
@@ -220,13 +320,18 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     activeRequestAbortRef.current?.abort();
     activeRequestAbortRef.current = null;
     conversationIdRef.current = null;
+    savingIdsRef.current.clear();
+    sharingIdsRef.current.clear();
+    setSavingMessageIds([]);
+    setSharingMessageIds([]);
+    clearCopiedFeedback();
     setSelectionOverride(null);
     isGeneratingRef.current = false;
     setIsGenerating(false);
     setMessages([]);
     setError(null);
     streamingStore.set("");
-  }, [streamingStore]);
+  }, [streamingStore, clearCopiedFeedback]);
 
   // Clear active conversation if the signed-in user changes or signs out.
   useEffect(() => {
@@ -459,6 +564,7 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
               ? {
                   ...completed,
                   id: finalAnswer.id || assistantId,
+                  conversationId: completed.conversationId || convId,
                   clientKey: m.clientKey ?? assistantId,
                   retryQuestion: m.retryQuestion ?? question,
                   status: "done",
@@ -538,6 +644,222 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     setError(null);
   }, []);
 
+  const onCopyMessage = useCallback(
+    (messageId: string) => {
+      const target = messages.find(
+        (m) => m.id === messageId && m.role === "assistant" && (!m.status || m.status === "done"),
+      );
+      if (!target?.content) return;
+      void copyFormattedAnswer(target)
+        .then(() => {
+          markCopied(messageId);
+          triggerHaptic("send");
+        })
+        .catch(() => {
+          setError(new Error(translations.chat.copyFailed));
+          triggerHaptic("error");
+        });
+    },
+    [messages, markCopied, translations.chat.copyFailed],
+  );
+
+  const onToggleSaveMessage = useCallback(
+    (messageId: string) => {
+      if (savingIdsRef.current.has(messageId)) return;
+      const target = messages.find(
+        (m) => m.id === messageId && m.role === "assistant" && m.status === "done",
+      );
+      if (!target) return;
+
+      if (isAuthenticated && !canSaveAnswers) {
+        setError(new Error(translations.chat.savePermissionBlocked));
+        return;
+      }
+
+      savingIdsRef.current.add(messageId);
+      setSavingMessageIds(Array.from(savingIdsRef.current));
+      setError(null);
+      const epoch = sessionEpochRef.current;
+
+      const run = async () => {
+        let currentUser = user;
+        if (!isAuthenticated || !currentUser) {
+          currentUser = await refreshSession();
+        }
+        if (!currentUser) {
+          throw new ChatServiceError("unauthorized", translations.chat.errorUnauthorized);
+        }
+
+        if (target.savedAnswerId) {
+          await conversationService.removeSavedAnswer(target.savedAnswerId);
+          if (epoch !== sessionEpochRef.current) return;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === messageId ? { ...m, savedAnswerId: null } : m,
+            ),
+          );
+        } else {
+          const saved = await conversationService.saveAnswer(target.id);
+          if (epoch !== sessionEpochRef.current) return;
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === messageId ? { ...m, savedAnswerId: saved.id } : m,
+            ),
+          );
+        }
+        triggerHaptic("success");
+      };
+
+      void run()
+        .catch((err) => {
+          if (epoch !== sessionEpochRef.current) return;
+          const mapped = mapChatApiError(err);
+          setError(new Error(formatChatErrorMessage(mapped, translations)));
+          triggerHaptic("error");
+        })
+        .finally(() => {
+          if (epoch !== sessionEpochRef.current) return;
+          savingIdsRef.current.delete(messageId);
+          setSavingMessageIds(Array.from(savingIdsRef.current));
+        });
+    },
+    [
+      messages,
+      isAuthenticated,
+      canSaveAnswers,
+      user,
+      refreshSession,
+      translations,
+    ],
+  );
+
+  const onShareMessage = useCallback(
+    (messageId: string) => {
+      if (sharingIdsRef.current.has(messageId)) return;
+      const target = messages.find(
+        (m) => m.id === messageId && m.role === "assistant" && m.status === "done",
+      );
+      if (!target) return;
+
+      sharingIdsRef.current.add(messageId);
+      setSharingMessageIds(Array.from(sharingIdsRef.current));
+      setError(null);
+      const epoch = sessionEpochRef.current;
+
+      const run = async () => {
+        let currentUser = user;
+        if (!isAuthenticated || !currentUser) {
+          currentUser = await refreshSession();
+        }
+        if (!currentUser) {
+          throw new ChatServiceError("unauthorized", translations.chat.errorUnauthorized);
+        }
+
+        const convId = target.conversationId ?? conversationIdRef.current;
+        if (!convId) {
+          throw new ChatServiceError("not_found", translations.chat.errorNotFound);
+        }
+
+        const shareResult = await conversationService.createShareLink(convId, target.id);
+        if (epoch !== sessionEpochRef.current) return;
+
+        const shareText = formatAnswerForShare({
+          content: target.content,
+          citations: target.citations,
+          notEnoughEvidence: target.notEnoughEvidence,
+          shareResult,
+          apiBaseUrl: apiClient.getBaseUrl(),
+        });
+        const outcome = await presentSystemShareSheet(shareText);
+        if (epoch !== sessionEpochRef.current) return;
+        if (outcome === "copied") {
+          markCopied(messageId);
+        }
+        if (outcome !== "cancelled") {
+          triggerHaptic("send");
+        }
+      };
+
+      void run()
+        .catch((err) => {
+          if (epoch !== sessionEpochRef.current) return;
+          const mapped = mapChatApiError(err);
+          const msg =
+            mapped.code === "server" && mapped.status === undefined
+              ? translations.chat.shareFailed
+              : formatChatErrorMessage(mapped, translations);
+          setError(new Error(msg));
+          triggerHaptic("error");
+        })
+        .finally(() => {
+          if (epoch !== sessionEpochRef.current) return;
+          sharingIdsRef.current.delete(messageId);
+          setSharingMessageIds(Array.from(sharingIdsRef.current));
+        });
+    },
+    [messages, user, isAuthenticated, refreshSession, translations, markCopied],
+  );
+
+  const onReportMessage = useCallback(
+    async (
+      messageId: string,
+      reason: ReportReason,
+      feedback?: string,
+    ): Promise<AnswerReportSubmitResult> => {
+      const target = messages.find(
+        (m) => m.id === messageId && m.role === "assistant" && m.status === "done",
+      );
+      if (!target) {
+        return { ok: false, error: translations.chat.errorNotFound };
+      }
+
+      if (target.reported) {
+        return { ok: true };
+      }
+
+      if (!isValidReportReason(reason)) {
+        return { ok: false, error: translations.chat.errorValidation };
+      }
+
+      if (isAuthenticated && !canReportAnswers) {
+        return { ok: false, error: translations.chat.reportPermissionBlocked };
+      }
+
+      const epoch = sessionEpochRef.current;
+      try {
+        let currentUser = user;
+        if (!isAuthenticated || !currentUser) {
+          currentUser = await refreshSession();
+        }
+        if (!currentUser) {
+          return { ok: false, error: translations.chat.errorUnauthorized };
+        }
+
+        await conversationService.reportAnswer({
+          messageId: target.id,
+          reason,
+          feedback: normalizeReportFeedback(feedback),
+        });
+        if (epoch !== sessionEpochRef.current) {
+          return { ok: true };
+        }
+        setMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? { ...m, reported: true } : m)),
+        );
+        triggerHaptic("success");
+        return { ok: true };
+      } catch (err) {
+        const mapped = mapChatApiError(err);
+        triggerHaptic("error");
+        return {
+          ok: false,
+          error: formatChatErrorMessage(mapped, translations),
+        };
+      }
+    },
+    [messages, isAuthenticated, canReportAnswers, user, refreshSession, translations],
+  );
+
   const spaceFilter = useMemo<ChatSpaceFilterState>(
     () => ({
       spaces,
@@ -567,9 +889,18 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
     setInput,
     isGenerating,
     canSend,
+    canSave,
+    canReport,
+    copiedMessageId,
+    savingMessageIds,
+    sharingMessageIds,
     onSend,
     onRetryMessage,
     onSearchAllSpaces,
+    onCopyMessage,
+    onToggleSaveMessage,
+    onShareMessage,
+    onReportMessage,
     onNewChat: startNewChat,
     streamingStore,
     error,

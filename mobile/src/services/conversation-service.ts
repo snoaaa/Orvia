@@ -1,16 +1,23 @@
 import type {
+  AnswerReport,
   Conversation,
   ConversationDetail,
   ConversationMessage,
   MessageGenerationStatusResult,
+  PaginatedSavedAnswers,
+  ReportReason,
+  SavedAnswer,
+  ShareAnswerResult,
 } from "@/models/chat";
 import type { ListSpacesQuery, PaginatedSpaces } from "@/models/space";
 import {
   ChatServiceError,
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
+  isValidReportReason,
   mapChatApiError,
   normalizeQuestionInput,
+  normalizeReportFeedback,
   normalizeSpaceIds,
   type ChatServiceErrorCode,
 } from "@/utils/chat-helpers";
@@ -209,5 +216,103 @@ export const conversationService = {
       "timeout",
       "Answer generation timed out. Please try again.",
     );
+  },
+
+  async listSavedAnswers(
+    query: { page?: number; limit?: number } = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedSavedAnswers> {
+    const params = new URLSearchParams();
+    if (query.page && query.page >= 1) params.set("page", String(query.page));
+    if (query.limit && query.limit >= 1) params.set("limit", String(Math.min(100, query.limit)));
+    const qs = params.toString();
+    const path = qs ? `/conversations/saved-answers?${qs}` : "/conversations/saved-answers";
+    try {
+      return await apiClient.get<PaginatedSavedAnswers>(path, { signal });
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
+  async saveAnswer(messageId: string, signal?: AbortSignal): Promise<SavedAnswer> {
+    const cleanId = messageId.trim();
+    if (!cleanId) {
+      throw new ChatServiceError("validation", "Missing message ID", { status: 400 });
+    }
+    try {
+      return await apiClient.post<SavedAnswer>(
+        "/conversations/saved-answers",
+        { messageId: cleanId },
+        { signal },
+      );
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
+  async removeSavedAnswer(savedAnswerId: string, signal?: AbortSignal): Promise<void> {
+    const cleanId = savedAnswerId.trim();
+    if (!cleanId) {
+      throw new ChatServiceError("validation", "Missing saved answer ID", { status: 400 });
+    }
+    try {
+      await apiClient.delete<void>(
+        `/conversations/saved-answers/${encodeURIComponent(cleanId)}`,
+        { signal },
+      );
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
+  async createShareLink(
+    conversationId: string,
+    messageId: string,
+    signal?: AbortSignal,
+  ): Promise<ShareAnswerResult> {
+    const cleanConv = conversationId.trim();
+    const cleanMsg = messageId.trim();
+    if (!cleanConv || !cleanMsg) {
+      throw new ChatServiceError("validation", "Missing conversation or message ID", {
+        status: 400,
+      });
+    }
+    try {
+      return await apiClient.post<ShareAnswerResult>(
+        `/conversations/${encodeURIComponent(cleanConv)}/messages/${encodeURIComponent(cleanMsg)}/share`,
+        undefined,
+        { signal },
+      );
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
+  },
+
+  async reportAnswer(
+    input: {
+      messageId: string;
+      reason: ReportReason;
+      feedback?: string;
+    },
+    signal?: AbortSignal,
+  ): Promise<AnswerReport> {
+    const cleanMsg = input.messageId.trim();
+    if (!cleanMsg || !isValidReportReason(input.reason)) {
+      throw new ChatServiceError("validation", "Invalid report parameters", { status: 400 });
+    }
+    const cleanFeedback = normalizeReportFeedback(input.feedback);
+    try {
+      return await apiClient.post<AnswerReport>(
+        "/conversations/reports",
+        {
+          messageId: cleanMsg,
+          reason: input.reason,
+          ...(cleanFeedback ? { feedback: cleanFeedback } : {}),
+        },
+        { signal },
+      );
+    } catch (err) {
+      throw mapChatApiError(err);
+    }
   },
 };
