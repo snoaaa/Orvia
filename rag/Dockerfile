@@ -22,6 +22,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:${PATH}" \
     RAG_HOST=0.0.0.0 \
+    RAG_ALLOW_WILDCARD_BIND=true \
     RAG_PORT=8090
 
 RUN groupadd --gid 10001 appgroup \
@@ -36,6 +37,6 @@ USER appuser
 EXPOSE 8090
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["python", "-c", "import os, urllib.request; port = os.environ.get('RAG_PORT', '8090'); prefix = os.environ.get('RAG_API_PREFIX', '/internal/v1').strip().rstrip('/') or '/internal/v1'; urllib.request.urlopen(f'http://127.0.0.1:{port}{prefix}/health', timeout=3)"]
+  CMD ["python", "-m", "orvia_rag.healthcheck"]
 
 CMD ["python", "-m", "orvia_rag"]

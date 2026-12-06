@@ -32,12 +32,17 @@ class HangingProbe:
         return StoreHealthReport(name=self.name, status="ok", latency_ms=1000.0)
 
 
+_TEST_SERVICE_TOKEN = "test-rag-service-token-216"
+_AUTH_HEADERS = {"Authorization": f"Bearer {_TEST_SERVICE_TOKEN}"}
+
+
 def _test_settings(**overrides: object) -> RagSettings:
     defaults: dict[str, object] = {
         "_env_file": None,
         "app_env": "test",
         "log_level": "INFO",
         "readiness_timeout_seconds": 0.5,
+        "service_token": _TEST_SERVICE_TOKEN,
     }
     defaults.update(overrides)
     return RagSettings(**defaults)  # type: ignore[arg-type]
@@ -46,7 +51,10 @@ def _test_settings(**overrides: object) -> RagSettings:
 def test_health_endpoint_returns_liveness_and_request_id() -> None:
     app = create_app(settings=_test_settings(), probes=[])
     with TestClient(app) as client:
-        res = client.get("/internal/v1/health", headers={"X-Request-Id": "req-health-123"})
+        res = client.get(
+            "/internal/v1/health",
+            headers={**_AUTH_HEADERS, "X-Request-Id": "req-health-123"},
+        )
 
     assert res.status_code == 200
     assert res.headers["X-Request-Id"] == "req-health-123"
@@ -66,7 +74,7 @@ def test_readiness_returns_200_when_every_store_is_healthy() -> None:
     ]
     app = create_app(settings=_test_settings(), probes=probes)
     with TestClient(app) as client:
-        res = client.get("/internal/v1/ready")
+        res = client.get("/internal/v1/ready", headers=_AUTH_HEADERS)
 
     assert res.status_code == 200
     body = res.json()
@@ -89,7 +97,7 @@ def test_readiness_returns_503_with_diagnostics_when_a_store_is_unreachable() ->
     ]
     app = create_app(settings=_test_settings(), probes=probes)
     with TestClient(app) as client:
-        res = client.get("/internal/v1/ready")
+        res = client.get("/internal/v1/ready", headers=_AUTH_HEADERS)
 
     assert res.status_code == 503
     body = res.json()

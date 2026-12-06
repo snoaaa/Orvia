@@ -1,7 +1,9 @@
 """Tests for typed environment configuration."""
 
+from pathlib import Path
+
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from orvia_rag.core import RagSettings, clear_settings_cache, get_settings
 
@@ -34,8 +36,67 @@ def test_settings_load_overrides_from_environment(monkeypatch: pytest.MonkeyPatc
 
 
 def test_settings_reject_invalid_prefix_and_port() -> None:
-    with pytest.raises(ValidationError):
-        RagSettings(_env_file=None, api_prefix="internal/v1")
+    for bad_prefix in ("internal/v1", "/v1", "/internal", "/internal/v0"):
+        with pytest.raises(ValidationError):
+            RagSettings(_env_file=None, api_prefix=bad_prefix)
 
     with pytest.raises(ValidationError):
         RagSettings(_env_file=None, port=70000)
+
+
+def test_settings_enforce_private_host_binding_and_distinct_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    # Private IPs, IPv6 loopback, and internal hostnames are valid.
+    for valid_host in ("127.0.0.1", "::1", "localhost", "rag", "rag.internal", "172.18.0.4"):
+        cfg = RagSettings(_env_file=None, host=valid_host)
+        assert cfg.host == valid_host
+
+    # Wildcard binds fail unless explicitly opted in inside an isolated container network.
+    for wildcard in ("0.0.0.0", "::"):
+        with pytest.raises(ValidationError):
+            RagSettings(_env_file=None, host=wildcard)
+        allowed = RagSettings(_env_file=None, host=wildcard, allow_wildcard_bind=True)
+        assert allowed.host == wildcard
+
+    # Public IPs and public DNS FQDNs are forbidden.
+    for public_host in ("8.8.8.8", "203.0.113.10", "rag.example.com", "http://127.0.0.1"):
+        with pytest.raises(ValidationError):
+            RagSettings(_env_file=None, host=public_host)
+
+    # Comma-separated and JSON token lists parse for rotation.
+    clear_settings_cache()
+    monkeypatch.setenv("RAG_SERVICE_TOKENS", "tok-a, tok-b , tok-a")
+    settings = get_settings()
+    assert settings.accepted_service_tokens() == ("tok-a", "tok-b")
+    monkeypatch.delenv("RAG_SERVICE_TOKENS", raising=False)
+    clear_settings_cache()
+
+    # Backend callback token must strictly differ from inbound service tokens.
+    with pytest.raises(ValidationError):
+        RagSettings(
+            _env_file=None,
+            service_token=SecretStr("shared-secret"),
+            backend_callback_token=SecretStr("shared-secret"),
+        )
+
+    token_file = tmp_path / "service-tokens.txt"
+    token_file.write_text("file-tok-1\n", encoding="utf-8")
+    with pytest.raises(ValidationError):
+        RagSettings(
+            _env_file=None,
+            service_token_file=token_file,
+            backend_callback_token=SecretStr("file-tok-1"),
+        )
+
+    # Production requires an inbound service token.
+    with pytest.raises(ValidationError):
+        RagSettings(_env_file=None, app_env="production")
+
+    prod = RagSettings(
+        _env_file=None,
+        app_env="production",
+        service_token=SecretStr("prod-inbound-1"),
+    )
+    assert prod.accepted_service_tokens() == ("prod-inbound-1",)
