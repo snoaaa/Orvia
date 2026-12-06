@@ -17,6 +17,8 @@ from orvia_rag.contracts import (
     ContractErrorResponse,
 )
 from orvia_rag.core.middleware import REQUEST_ID_HEADER
+from orvia_rag.model_providers.contract_errors import map_model_error_to_contract_error
+from orvia_rag.model_providers.types import ModelProviderError
 from orvia_rag.support.observability import (
     get_logger,
     get_request_id,
@@ -253,6 +255,37 @@ def register_exception_handlers(app: FastAPI) -> None:
             http_status=exc.status_code,
             message=detail_text,
             retryable=exc.status_code >= status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+    @app.exception_handler(ModelProviderError)
+    async def handle_model_provider_error(
+        request: Request,
+        exc: ModelProviderError,
+    ) -> JSONResponse:
+        request_id = _resolve_request_id(request)
+        mapped = map_model_error_to_contract_error(exc)
+        _logger.warning(
+            "Model provider error mapped to contract error: %s",
+            mapped.error_code.value,
+            extra={
+                "request_id": request_id,
+                "stage": "model_provider",
+                "method": request.method,
+                "path": request.url.path,
+                "status_code": mapped.http_status,
+                "error_code": mapped.error_code.value,
+                "contract_version": SUPPORTED_CONTRACT_VERSION,
+                "error_count": len(mapped.details),
+                "result": "failed",
+            },
+        )
+        return _error_response(
+            request_id=request_id,
+            error_code=mapped.error_code,
+            http_status=mapped.http_status,
+            message=mapped.message,
+            retryable=mapped.retryable,
+            details=mapped.details,
         )
 
     @app.exception_handler(Exception)

@@ -44,10 +44,11 @@ class OpenAICompatibleGenerationProvider:
         self._client = http_client
         self._fallback_on_auth_error = fallback_on_auth_error
 
-    async def generate(self, request: GenerationRequest) -> GenerationResult:
-        headers = build_auth_headers(self.target, role="generation", require_api_key=True)
+    def _build_payload(self, request: GenerationRequest) -> tuple[str, dict[str, Any]]:
+        """Assemble endpoint URL and JSON request payload for subclasses/overrides."""
+        extra = {k: v for k, v in self.target.extra_params.items() if k != "endpoint_path"}
         payload: dict[str, Any] = {
-            **self.target.extra_params,
+            **extra,
             "model": self.target.model_name,
             "messages": [{"role": m.role, "content": m.content} for m in request.messages],
             "temperature": request.temperature,
@@ -57,10 +58,15 @@ class OpenAICompatibleGenerationProvider:
             payload["stop"] = list(request.stop)
         if request.json_mode:
             payload.setdefault("response_format", {"type": "json_object"})
-
         endpoint_path = str(self.target.extra_params.get("endpoint_path", "/chat/completions"))
-        payload.pop("endpoint_path", None)
-        url = f"{self.target.base_url}{endpoint_path}"
+        return f"{self.target.base_url}{endpoint_path}", payload
+
+    def _clean_content(self, raw_content: str) -> str:
+        return raw_content
+
+    async def generate(self, request: GenerationRequest) -> GenerationResult:
+        headers = build_auth_headers(self.target, role="generation", require_api_key=True)
+        url, payload = self._build_payload(request)
 
         data = await post_json(
             self._client,
@@ -83,8 +89,9 @@ class OpenAICompatibleGenerationProvider:
             )
         first = choices[0]
         message = first.get("message") if isinstance(first, dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, str) or not content.strip():
+        raw_content = message.get("content") if isinstance(message, dict) else None
+        content = self._clean_content(raw_content) if isinstance(raw_content, str) else ""
+        if not isinstance(raw_content, str) or not content.strip():
             raise ProviderUnavailableError(
                 f"{self.target.provider}/{self.target.model_name} returned empty completion text",
                 role="generation",

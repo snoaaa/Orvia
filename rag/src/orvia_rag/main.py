@@ -78,6 +78,8 @@ def create_app(
         app.state.model_router = build_model_router(
             effective_settings.build_model_suite_config(),
             http_client=http_client,
+            default_temperature=effective_settings.generation_temperature,
+            default_max_tokens=effective_settings.generation_max_tokens,
         )
         if probes is None:
             app.state.readiness_registry = ReadinessRegistry(

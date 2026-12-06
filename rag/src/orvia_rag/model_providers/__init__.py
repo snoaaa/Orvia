@@ -15,6 +15,7 @@ from orvia_rag.model_providers.config import (
     ModelSuiteConfig,
     ModelTargetConfig,
 )
+from orvia_rag.model_providers.contract_errors import map_model_error_to_contract_error
 from orvia_rag.model_providers.embedding import (
     FakeEmbeddingProvider,
     FallbackEmbeddingClient,
@@ -23,6 +24,7 @@ from orvia_rag.model_providers.embedding import (
     TeiEmbeddingProvider,
 )
 from orvia_rag.model_providers.generation import (
+    DeepSeekGenerationProvider,
     FakeGenerationProvider,
     FallbackGenerationClient,
     OllamaGenerationProvider,
@@ -82,6 +84,7 @@ from orvia_rag.model_providers.types import (
 __all__ = [
     "AllProvidersFailedError",
     "AttemptStatus",
+    "DeepSeekGenerationProvider",
     "DeploymentType",
     "EmbeddingProvider",
     "EmbeddingRequest",
@@ -142,4 +145,5 @@ __all__ = [
     "estimate_messages_tokens",
     "estimate_tokens",
     "execute_with_fallback",
+    "map_model_error_to_contract_error",
 ]
