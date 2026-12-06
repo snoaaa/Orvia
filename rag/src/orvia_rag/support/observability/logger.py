@@ -8,13 +8,19 @@ from datetime import UTC, datetime
 from orvia_rag.support.observability.request_context import get_request_id
 
 _URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@:\s]+):([^/@\s]+)@")
-_AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/=-]+")
+_AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s,;'\"]+")
+_SERVICE_HEADER_RE = re.compile(r"(?i)\b(X-(?:Service|Backend|Internal)-Token\s*[:=]\s*)([^\s,;]+)")
+_KV_SECRET_RE = re.compile(
+    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|token|secret)\s*[=:]\s*)([^\s&;,'\"]+)"
+)
 
 
 def redact_credentials(text: str) -> str:
-    """Mask embedded URL passwords and bearer tokens before logging or returning errors."""
+    """Mask embedded URL passwords, service tokens, and bearer tokens before logging."""
     redacted = _URI_CREDS_RE.sub(r"\1\2:***@", text)
-    return _AUTH_HEADER_RE.sub(r"\1***", redacted)
+    redacted = _AUTH_HEADER_RE.sub(r"\1***", redacted)
+    redacted = _SERVICE_HEADER_RE.sub(r"\1***", redacted)
+    return _KV_SECRET_RE.sub(r"\1***", redacted)
 
 
 class JsonLogFormatter(logging.Formatter):
@@ -39,6 +45,7 @@ class JsonLogFormatter(logging.Formatter):
             "error_code",
             "contract_version",
             "error_count",
+            "client_ip",
         ):
             value = getattr(record, field, None)
             if value is not None:

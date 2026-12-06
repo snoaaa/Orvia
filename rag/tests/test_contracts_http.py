@@ -7,16 +7,25 @@ from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from orvia_rag.contracts import SUPPORTED_CONTRACT_VERSION, ContractErrorCode
 from orvia_rag.core import CONTRACT_VERSION_HEADER, RagSettings
 from orvia_rag.main import create_app
 from orvia_rag.support.observability import JsonLogFormatter
 
+_TEST_SERVICE_TOKEN = "test-contracts-service-token"
+_AUTH_HEADERS = {"Authorization": f"Bearer {_TEST_SERVICE_TOKEN}"}
+
 
 def _create_test_app() -> FastAPI:
     return create_app(
-        settings=RagSettings(_env_file=None, app_env="test", log_level="INFO"),
+        settings=RagSettings(
+            _env_file=None,
+            app_env="test",
+            log_level="INFO",
+            service_token=SecretStr(_TEST_SERVICE_TOKEN),
+        ),
         probes=[],
     )
 
@@ -74,12 +83,16 @@ def _valid_answer_body() -> dict[str, object]:
 def test_contracts_metadata_and_schema_endpoints() -> None:
     app = _create_test_app()
     with TestClient(app) as client:
+        unauth_meta = client.get("/internal/v1/contracts")
+        assert unauth_meta.status_code == 401
+        assert unauth_meta.json()["errorCode"] == "RAG_UNAUTHORIZED"
+
         meta_res = client.get(
             "/internal/v1/contracts",
-            headers={"X-Request-Id": "req-meta-001"},
+            headers={**_AUTH_HEADERS, "X-Request-Id": "req-meta-001"},
         )
-        schema_res = client.get("/internal/v1/contracts/schema")
-        health_res = client.get("/internal/v1/health")
+        schema_res = client.get("/internal/v1/contracts/schema", headers=_AUTH_HEADERS)
+        health_res = client.get("/internal/v1/health", headers=_AUTH_HEADERS)
 
     assert meta_res.status_code == 200
     assert meta_res.headers["X-Request-Id"] == "req-meta-001"
@@ -106,6 +119,7 @@ def test_validate_query_accepts_valid_and_normalizes_response() -> None:
             "/internal/v1/contracts/validate/query",
             json=_valid_query_body(),
             headers={
+                **_AUTH_HEADERS,
                 "X-Request-Id": "req-q-ok-01",
                 CONTRACT_VERSION_HEADER: "1.0",
             },
@@ -134,12 +148,13 @@ def test_validate_endpoints_reject_unknown_contract_version_and_log_request_id()
             bad_body_ver = client.post(
                 "/internal/v1/contracts/validate/query",
                 json={**_valid_query_body(), "contractVersion": "2.0"},
-                headers={"X-Request-Id": "req-ver-body-99"},
+                headers={**_AUTH_HEADERS, "X-Request-Id": "req-ver-body-99"},
             )
             bad_hdr_ver = client.post(
                 "/internal/v1/contracts/validate/query",
                 json=_valid_query_body(),
                 headers={
+                    **_AUTH_HEADERS,
                     "X-Request-Id": "req-ver-hdr-99",
                     CONTRACT_VERSION_HEADER: "9.9",
                 },
@@ -178,34 +193,37 @@ def test_validate_endpoints_reject_malformed_payloads_with_structured_errors() -
         acl_res = client.post(
             "/internal/v1/contracts/validate/query",
             json=missing_acl,
-            headers={"X-Request-Id": "req-missing-acl"},
+            headers={**_AUTH_HEADERS, "X-Request-Id": "req-missing-acl"},
         )
         acl_null_res = client.post(
             "/internal/v1/contracts/validate/query",
             json={**_valid_query_body(), "accessFilter": None},
-            headers={"X-Request-Id": "req-null-acl"},
+            headers={**_AUTH_HEADERS, "X-Request-Id": "req-null-acl"},
         )
         plain_text_res = client.post(
             "/internal/v1/contracts/validate/query",
             content="plain text payload",
-            headers={"Content-Type": "text/plain"},
+            headers={**_AUTH_HEADERS, "Content-Type": "text/plain"},
         )
         dup_res = client.post(
             "/internal/v1/contracts/validate/query",
             json={**_valid_query_body(), "spaceIds": [dup_uuid, dup_uuid]},
+            headers=_AUTH_HEADERS,
         )
         bad_json_res = client.post(
             "/internal/v1/contracts/validate/query",
             content="{not-valid-json",
-            headers={"Content-Type": "application/json"},
+            headers={**_AUTH_HEADERS, "Content-Type": "application/json"},
         )
         answer_ok = client.post(
             "/internal/v1/contracts/validate/answer",
             json=_valid_answer_body(),
+            headers=_AUTH_HEADERS,
         )
         answer_bad = client.post(
             "/internal/v1/contracts/validate/answer",
             json={**_valid_answer_body(), "notEnoughEvidence": True},
+            headers=_AUTH_HEADERS,
         )
         ingest_bad = client.post(
             "/internal/v1/contracts/validate/ingest",
@@ -220,6 +238,7 @@ def test_validate_endpoints_reject_malformed_payloads_with_structured_errors() -
                 "mimeType": "application/pdf",
                 "checksum": "b" * 64,
             },
+            headers=_AUTH_HEADERS,
         )
         status_bad = client.post(
             "/internal/v1/contracts/validate/version-status",
@@ -229,6 +248,7 @@ def test_validate_endpoints_reject_malformed_payloads_with_structured_errors() -
                 "versionId": str(uuid4()),
                 "status": "error",
             },
+            headers=_AUTH_HEADERS,
         )
 
     assert acl_res.status_code == 400
@@ -260,7 +280,7 @@ def test_validate_endpoints_reject_malformed_payloads_with_structured_errors() -
 
 
 def test_unhandled_exception_returns_redacted_contract_error_with_request_id() -> None:
-    app = create_app(settings=RagSettings(_env_file=None, app_env="test"), probes=[])
+    app = _create_test_app()
     crash_router = APIRouter()
 
     @crash_router.get("/internal/v1/contracts/_boom")
@@ -272,7 +292,7 @@ def test_unhandled_exception_returns_redacted_contract_error_with_request_id() -
     with TestClient(app, raise_server_exceptions=False) as client:
         res = client.get(
             "/internal/v1/contracts/_boom",
-            headers={"X-Request-Id": "req-boom-500"},
+            headers={**_AUTH_HEADERS, "X-Request-Id": "req-boom-500"},
         )
 
     assert res.status_code == 500

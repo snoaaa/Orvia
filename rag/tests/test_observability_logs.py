@@ -4,6 +4,7 @@ import json
 import logging
 
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from orvia_rag.core import RagSettings
 from orvia_rag.main import create_app
@@ -44,7 +45,11 @@ def test_json_formatter_emits_request_id_and_extra_fields() -> None:
 
 def test_middleware_replaces_unsafe_request_id_and_logs_request() -> None:
     app = create_app(
-        settings=RagSettings(_env_file=None, app_env="test"),
+        settings=RagSettings(
+            _env_file=None,
+            app_env="test",
+            service_token=SecretStr("test-observability-token"),
+        ),
         probes=[],
     )
     caplog_handler = logging.getLogger("orvia_rag.http")
@@ -60,7 +65,10 @@ def test_middleware_replaces_unsafe_request_id_and_logs_request() -> None:
         with TestClient(app) as client:
             res = client.get(
                 "/internal/v1/health",
-                headers={"X-Request-Id": "bad header value with spaces!"},
+                headers={
+                    "Authorization": "Bearer test-observability-token",
+                    "X-Request-Id": "bad header value with spaces!",
+                },
             )
     finally:
         caplog_handler.removeHandler(handler)

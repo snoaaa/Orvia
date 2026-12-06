@@ -2,13 +2,16 @@
 
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from typing import Any
 
 import httpx
 from fastapi import FastAPI
+from fastapi.openapi.utils import get_openapi
 
 from orvia_rag.core import (
     RagSettings,
     RequestIdMiddleware,
+    ServiceAuthMiddleware,
     get_settings,
     register_exception_handlers,
 )
@@ -124,7 +127,36 @@ def create_app(
         timeout_seconds=effective_settings.readiness_timeout_seconds,
     )
 
+    if openapi_url is not None:
+
+        def _custom_openapi() -> dict[str, Any]:
+            if app.openapi_schema:
+                return app.openapi_schema
+            schema = get_openapi(
+                title=app.title,
+                version=app.version,
+                routes=app.routes,
+            )
+            components = schema.setdefault("components", {})
+            security_schemes = components.setdefault("securitySchemes", {})
+            security_schemes["ServiceBearerAuth"] = {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "Service Token",
+                "description": (
+                    "Internal backend service token sent via Authorization: Bearer <token> "
+                    "or X-Service-Token."
+                ),
+            }
+            schema["security"] = [{"ServiceBearerAuth": []}]
+            app.openapi_schema = schema
+            return app.openapi_schema
+
+        app.openapi = _custom_openapi  # type: ignore[method-assign]
+
     register_exception_handlers(app)
+    # RequestIdMiddleware must sit outermost so 401 auth refusals always carry X-Request-Id.
+    app.add_middleware(ServiceAuthMiddleware)
     app.add_middleware(RequestIdMiddleware)
     app.include_router(request_receiver_router, prefix=effective_settings.api_prefix)
     app.include_router(contracts_router, prefix=effective_settings.api_prefix)

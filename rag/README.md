@@ -4,7 +4,8 @@ Internal Python FastAPI microservice for document indexing and retrieval-augment
 
 - **Specs**: `docs/eng_Projet_DeveloppementMobile_Architecture web avance_Inge_4_ISI version2.pdf` (§5.1, §5.2, §6), `docs/RAGBackend.pdf`, and `docs/ragSystemModeling.png`.
 - **Architecture blueprint**: [RAGFlow-inspired design reference](../docs/decisions/rag-architecture-ragflow-reference.md) *(proposed reference notes preserving strict NestJS/MySQL boundaries and pre-retrieval access filtering)*.
-- **Exposure rule**: Only the NestJS backend (`api/`) communicates with `/internal/v1/*`. Mobile and web clients never reach this service directly.
+- **Exposure rule**: Only the NestJS backend (`api/`) communicates with `/internal/v1/*` using service tokens (`Authorization: Bearer <token>` or `X-Service-Token`). Mobile and web clients never reach this service directly, and the service rejects public bind addresses.
+- **Security decision record**: [Internal API security & token rotation](../docs/decisions/rag-internal-security.md) (`#216`).
 
 ---
 
@@ -46,7 +47,7 @@ Every box inside the **RAG SYSTEM** and **MODEL PROVIDER SYSTEM** sections of `d
 | Cache Layer | `support/cache/` | Redis connectivity probe, embedding & answer caches | `#212`, `#261`, `#262` |
 | Observability | `support/observability/` | JSON logging (`request_id`, stage, duration_ms, secret redaction) & tracing | `#212`, `#220`, `#263` |
 | Model Providers | `model_providers/` | Configured roles: `query_rewriter/`, `embedding/`, `reranker/`, `generation/` | `#221`, `#222` |
-| Contracts & Core | `contracts/`, `core/` | Pydantic settings, middleware, contract models (`1.0`) | `#212`, `#215`, `#216` |
+| Contracts & Core | `contracts/`, `core/` | Pydantic settings, middleware, auth, contract models (`1.0`) | `#212`, `#215`, `#216` |
 
 ---
 
@@ -68,17 +69,28 @@ cp .env.example .env
 ### Run the Service (One Command)
 
 ```bash
+# Required: configure an inbound service token before calling /internal/v1/*
+export RAG_SERVICE_TOKEN="dev-rag-service-token"   # PowerShell: $env:RAG_SERVICE_TOKEN="..."
 python -m orvia_rag
 # or: uvicorn orvia_rag.main:app --host 127.0.0.1 --port 8090
 ```
 
-- Liveness: `GET http://127.0.0.1:8090/internal/v1/health` → `200 OK`
-- Readiness: `GET http://127.0.0.1:8090/internal/v1/ready` → `200 OK` when all required stores respond; `503 Service Unavailable` with per-store diagnostics (`status: "unreachable" | "misconfigured"`) if any store cannot be reached.
-- Contracts & JSON Schema (`#215`):
+- Liveness *(requires token)*: `GET http://127.0.0.1:8090/internal/v1/health` → `200 OK`
+- Readiness *(requires token)*: `GET http://127.0.0.1:8090/internal/v1/ready` → `200 OK` when all required stores respond; `503 Service Unavailable` with per-store diagnostics (`status: "unreachable" | "misconfigured"`) if any store cannot be reached.
+- Contracts & JSON Schema *(`#215`, requires token)*:
   - `GET /internal/v1/contracts`: supported contract version (`1.0`), canonical error codes, and model names
   - `GET /internal/v1/contracts/schema`: Draft 2020-12 JSON Schema bundle shared with `api/` contract tests
   - `POST /internal/v1/contracts/validate/{query|answer|ingest|version-status}`: strict camelCase contract validation (`X-Orvia-Contract-Version: 1.0`, rejecting unsupported versions with `CONTRACT_UNSUPPORTED_VERSION` and invalid payloads with `CONTRACT_VALIDATION_ERROR` / `RAG_ACCESS_FILTER_REQUIRED`)
-- Interactive OpenAPI docs *(disabled in `production`)*: `http://127.0.0.1:8090/internal/v1/docs`
+- Interactive OpenAPI docs *(disabled in `production`; protected in non-prod)*: `http://127.0.0.1:8090/internal/v1/docs`
+
+---
+
+## Security, Network Binding & Token Rotation (`#216`)
+
+- **All `/internal/v1/*` endpoints require authentication** (`Authorization: Bearer <token>` or `X-Service-Token`). Missing, malformed, wrong, expired, or unconfigured tokens receive an identical `401 RAG_UNAUTHORIZED` JSON refusal carrying `requestId` and log `stage="service_auth"` without ever logging token secrets.
+- **Private-network-only binding**: `RAG_HOST` defaults to `127.0.0.1` and rejects public IPs/hostnames as well as `0.0.0.0` / `::` unless `RAG_ALLOW_WILDCARD_BIND=true` inside a private container network (never publish public ports on `0.0.0.0`).
+- **Zero-downtime rotation**: configure both `RAG_SERVICE_TOKEN` and `RAG_SERVICE_TOKEN_PREVIOUS` (or `RAG_SERVICE_TOKENS` / live-reloaded `RAG_SERVICE_TOKEN_FILE`) during rollouts, then drop the previous key cleanly.
+- **Distinct outbound credential**: `RAG_BACKEND_CALLBACK_TOKEN` is used by `BackendCallbackClient` for RAG → Backend callbacks and is validated to never equal any inbound service token.
 
 ---
 
