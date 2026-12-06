@@ -87,6 +87,13 @@ class ModelRoleChainConfig(BaseModel):
     fallbacks: tuple[ModelTargetConfig, ...] = ()
     fallback_on_auth_error: bool = True
 
+    @field_validator("fallbacks", mode="before")
+    @classmethod
+    def _blank_fallbacks_to_empty(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return ()
+        return value
+
     @property
     def chain(self) -> tuple[ModelTargetConfig, ...]:
         """Return ordered execution candidates: (primary, *fallbacks)."""

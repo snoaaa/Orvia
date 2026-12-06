@@ -208,6 +208,13 @@ class RagSettings(BaseSettings):
             raise ValueError(f"host '{cleaned}' must be a loopback or private network IP")
         return cleaned
 
+    @field_validator("service_token_file", "model_suite_file", mode="before")
+    @classmethod
+    def _empty_path_str_to_none(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("service_tokens", mode="before")
     @classmethod
     def _parse_service_tokens(cls, value: object) -> object:

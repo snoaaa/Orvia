@@ -181,6 +181,14 @@ def test_changing_models_is_purely_configuration_via_env_and_json_file(
             _env_file=None, model_suite_file=tmp_path / "missing.json"
         ).build_model_suite_config()
 
+    # Loading actual repository .env.example (with blank secret/file fields) succeeds cleanly.
+    monkeypatch.delenv("RAG_GENERATION__PRIMARY__MODEL_NAME", raising=False)
+    example_env = Path(__file__).resolve().parents[1] / ".env.example"
+    from_example = RagSettings(_env_file=example_env)
+    example_suite = from_example.build_model_suite_config()
+    assert example_suite.generation.primary.model_name == "deepseek-chat"
+    assert example_suite.generation.primary.resolved_api_key() is None
+
 
 async def test_fake_providers_across_all_4_roles_and_cost_token_rollup() -> None:
     suite = _fake_suite_config()
@@ -351,10 +359,11 @@ async def test_http_remote_and_self_hosted_providers_with_credit_timeout_and_fal
                         "is_follow_up": True,
                     }
                 )
+                wrapped_rewrite = f"Voici le JSON :\n```json\n{rewrite_json}\n```\nMerci."
                 return httpx.Response(
                     200,
                     json={
-                        "message": {"content": f"```json\n{rewrite_json}\n```"},
+                        "message": {"content": wrapped_rewrite},
                         "prompt_eval_count": 40,
                         "eval_count": 25,
                     },
@@ -675,3 +684,33 @@ async def test_query_rewriter_and_reranker_fake_fallback_chains() -> None:
     assert rr_res.model_used == "rr-2"
     assert rr_res.fallback_used is True
     assert rr_res.usage.cost_usd == pytest.approx(0.001)
+
+    # Duplicate/malformed embedding indices raise ProviderUnavailableError rather than ValueError.
+    def bad_emb_handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"index": 0, "embedding": [1.0, 2.0]},
+                    {"index": 0, "embedding": [3.0, 4.0]},
+                ]
+            },
+        )
+
+    bad_emb_client = httpx.AsyncClient(transport=httpx.MockTransport(bad_emb_handler))
+    async with bad_emb_client:
+        bad_emb_chain = create_default_provider_registry().build_embedding_client(
+            ModelRoleChainConfig(
+                role="embedding",
+                primary=ModelTargetConfig(
+                    provider="openai",
+                    model_name="text-embedding-3-small",
+                    base_url="https://api.openai.com/v1",
+                    api_key=SecretStr("sk-emb-secret-123456"),
+                ),
+            ),
+            bad_emb_client,
+        )
+        with pytest.raises(AllProvidersFailedError) as emb_exc:
+            await bad_emb_chain.embed(EmbeddingRequest(texts=("one", "two")))
+        assert emb_exc.value.attempts[0].error_code == "INVALID_EMBEDDING_SHAPE"

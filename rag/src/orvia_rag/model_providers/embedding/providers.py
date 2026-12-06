@@ -123,13 +123,22 @@ class OpenAICompatibleEmbeddingProvider:
                     model=self.target.model_name,
                     error_code="EMBEDDING_COUNT_MISMATCH",
                 )
-            ordered = sorted(
-                (item for item in items if isinstance(item, dict)),
-                key=lambda item: int(item.get("index", 0)),
-            )
-            if len(ordered) != len(batch):
+            dict_items = [item for item in items if isinstance(item, dict)]
+            if len(dict_items) != len(batch) or any(
+                not isinstance(item.get("index"), int) or isinstance(item.get("index"), bool)
+                for item in dict_items
+            ):
                 raise ProviderUnavailableError(
                     f"{self.target.provider}/{self.target.model_name} malformed embedding items",
+                    role="embedding",
+                    provider=self.target.provider,
+                    model=self.target.model_name,
+                    error_code="INVALID_EMBEDDING_SHAPE",
+                )
+            ordered = sorted(dict_items, key=lambda item: int(item["index"]))
+            if [int(item["index"]) for item in ordered] != list(range(len(batch))):
+                raise ProviderUnavailableError(
+                    f"{self.target.provider}/{self.target.model_name} duplicate/missing indices",
                     role="embedding",
                     provider=self.target.provider,
                     model=self.target.model_name,
@@ -189,14 +198,15 @@ class OllamaEmbeddingProvider:
 
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResult:
         headers = build_auth_headers(self.target, role="embedding", require_api_key=False)
-        url = f"{self.target.base_url}/api/embed"
+        endpoint_path = str(self.target.extra_params.get("endpoint_path", "/api/embed"))
+        url = f"{self.target.base_url}{endpoint_path}"
         vectors: list[tuple[float, ...]] = []
         total_tokens_in = 0
         estimated = False
 
         for batch in _iter_batches(request.texts, self.target.batch_size):
             payload: dict[str, Any] = {
-                **self.target.extra_params,
+                **{k: v for k, v in self.target.extra_params.items() if k != "endpoint_path"},
                 "model": self.target.model_name,
                 "input": list(batch),
             }
@@ -271,13 +281,14 @@ class TeiEmbeddingProvider:
 
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResult:
         headers = build_auth_headers(self.target, role="embedding", require_api_key=False)
-        url = f"{self.target.base_url}/embed"
+        endpoint_path = str(self.target.extra_params.get("endpoint_path", "/embed"))
+        url = f"{self.target.base_url}{endpoint_path}"
         vectors: list[tuple[float, ...]] = []
         total_tokens_in = 0
 
         for batch in _iter_batches(request.texts, self.target.batch_size):
             payload: dict[str, Any] = {
-                **self.target.extra_params,
+                **{k: v for k, v in self.target.extra_params.items() if k != "endpoint_path"},
                 "inputs": list(batch),
                 "normalize": request.normalize,
             }

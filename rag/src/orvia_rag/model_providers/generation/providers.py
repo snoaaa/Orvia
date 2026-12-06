@@ -154,7 +154,7 @@ class OllamaGenerationProvider:
         if request.stop:
             options["stop"] = list(request.stop)
         payload: dict[str, Any] = {
-            **self.target.extra_params,
+            **{k: v for k, v in self.target.extra_params.items() if k != "endpoint_path"},
             "model": self.target.model_name,
             "messages": [{"role": m.role, "content": m.content} for m in request.messages],
             "stream": False,
@@ -163,7 +163,8 @@ class OllamaGenerationProvider:
         if request.json_mode:
             payload["format"] = "json"
 
-        url = f"{self.target.base_url}/api/chat"
+        endpoint_path = str(self.target.extra_params.get("endpoint_path", "/api/chat"))
+        url = f"{self.target.base_url}{endpoint_path}"
         data = await post_json(
             self._client,
             url=url,

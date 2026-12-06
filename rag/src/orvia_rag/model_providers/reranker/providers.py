@@ -193,9 +193,10 @@ class TeiRerankerProvider:
 
     async def rerank(self, request: RerankRequest) -> RerankResult:
         headers = build_auth_headers(self.target, role="reranker", require_api_key=False)
-        url = f"{self.target.base_url}/rerank"
+        endpoint_path = str(self.target.extra_params.get("endpoint_path", "/rerank"))
+        url = f"{self.target.base_url}{endpoint_path}"
         payload: dict[str, Any] = {
-            **self.target.extra_params,
+            **{k: v for k, v in self.target.extra_params.items() if k != "endpoint_path"},
             "query": request.query,
             "texts": list(request.documents),
             "return_text": False,

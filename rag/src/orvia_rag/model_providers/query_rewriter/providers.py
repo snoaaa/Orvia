@@ -67,6 +67,17 @@ def build_rewrite_generation_request(request: QueryRewriteRequest) -> Generation
     )
 
 
+def _extract_json_object(raw_content: str) -> str:
+    cleaned = _FENCE_RE.sub("", raw_content.strip()).strip()
+    if cleaned.startswith("{") and cleaned.endswith("}"):
+        return cleaned
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        return cleaned[start : end + 1]
+    return cleaned
+
+
 def parse_rewrite_json(
     raw_content: str,
     *,
@@ -74,7 +85,7 @@ def parse_rewrite_json(
     target: ModelTargetConfig,
 ) -> tuple[str, tuple[str, ...], LanguageCode, bool]:
     """Parse JSON output produced by a generation backend into validated rewrite fields."""
-    cleaned = _FENCE_RE.sub("", raw_content.strip()).strip()
+    cleaned = _extract_json_object(raw_content)
     try:
         loaded = json.loads(cleaned)
     except json.JSONDecodeError as exc:
