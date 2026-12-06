@@ -1,4 +1,4 @@
-# Model Provider Layer Architecture (`#221`)
+# Model Provider Layer & DeepSeek V4 Flash Integration (`#221`, `#222`)
 
 - **Spec Reference**: `docs/eng_Projet_DeveloppementMobile_Architecture web avance_Inge_4_ISI version2.pdf` (§2.3, §5.1)
 - **Architectural Inspiration**: Adapted from RAGFlow's role-separated `llm/` abstraction into strongly typed async Python (`orvia_rag.model_providers`).
@@ -7,7 +7,7 @@
 
 | Role | Interface (`Protocol`) | Remote Providers | Self-Hosted Providers |
 | :--- | :--- | :--- | :--- |
-| `generation` | `GenerationProvider` | `openai_compatible` (`deepseek`, `openai`, `openrouter`) | `ollama` (`/api/chat`), `vllm` (`/v1/chat/completions`) |
+| `generation` | `GenerationProvider` | `deepseek` (**DeepSeek V4 Flash default**, fast non-reasoning mode, `8s` SLA), `openai_compatible` (`openai`, `openrouter`) | `ollama` (`/api/chat`), `vllm` (`/v1/chat/completions`) |
 | `query_rewriter` | `QueryRewriterProvider` | `openai_compatible` (JSON-mode rewrite + expansion) | `ollama`, `vllm` |
 | `embedding` | `EmbeddingProvider` | `openai_compatible`, `jina` (`/embeddings`) | `tei` (`/embed`), `ollama` (`/api/embed`), `vllm`, `infinity` |
 | `reranker` | `RerankerProvider` | `openai_compatible`, `jina` (`/rerank`), `cohere` (`/v2/rerank`) | `tei` (`/rerank` with logit sigmoid normalization), `vllm`, `infinity` |
@@ -41,3 +41,18 @@ $env:RAG_GENERATION__FALLBACKS = '[{"provider":"openai","deployment_type":"remot
 ```
 
 Alternatively, point `RAG_MODEL_SUITE_FILE` to a mounted JSON file matching `ModelSuiteConfig`.
+
+## DeepSeek V4 Flash Defaults & Contract Error Mapping (`#222`)
+
+- **API Key & Non-Reasoning Mode**: Reads `DEEPSEEK_API_KEY` (or `RAG_DEEPSEEK_API_KEY` / `RAG_GENERATION__PRIMARY__API_KEY`) cleanly from the environment. By default (`RAG_GENERATION_FAST_MODE=true`), `DeepSeekGenerationProvider` enforces non-reasoning fast mode (`thinking: {"type": "disabled"}`) with an `8.0s` timeout and strips any accidental `<think>...</think>` blocks so responses satisfy Orvia's 8-second latency SLA.
+- **Configurable Parameters**: `RAG_GENERATION__PRIMARY__MODEL_NAME` (`deepseek-chat` by default), `RAG_GENERATION_TEMPERATURE` (`0.1`), `RAG_GENERATION_MAX_TOKENS` (`1024`), and `RAG_GENERATION__PRIMARY__INPUT_PRICE_PER_1M_TOKENS` / `OUTPUT_PRICE_PER_1M_TOKENS` stay purely configuration-driven so model renames and pricing updates never require code edits.
+- **Contract Error Mapping**: All FastAPI routes handle `ModelProviderError` via `map_model_error_to_contract_error`:
+  - Rate limit (`429`) or exhausted credit/quota (`402`, `insufficient_balance`, `insufficient_quota`) -> `429 RAG_BUDGET_EXCEEDED` (`retryable=true`)
+  - Upstream timeout -> `504 RAG_TIMEOUT` (`retryable=true`)
+  - Server outage (`5xx`), transport error, or auth error -> `503 RAG_MODEL_UNAVAILABLE` (`retryable=true`)
+
+## Privacy & External Data Transmission Notes (`#222`)
+
+- **What leaves Orvia when remote generation is enabled**: Calling the remote DeepSeek V4 Flash API (`api.deepseek.com`) or any remote OpenAI-compatible provider **sends the user's question (plus recent conversation context when enabled) and retrieved contextual document passages/excerpts externally over HTTPS TLS**.
+- **Access & logging safeguards**: Document ACL filtering runs strictly locally inside Orvia *before* passage assembly (`#234`), so unauthorized documents are never transmitted externally. Orvia application logs never log plaintext questions, passages, or `DEEPSEEK_API_KEY` (`#220`), storing only SHA-256 fingerprints, token counts, and USD cost.
+- **Zero-egress option**: Deployments handling strictly confidential curricula/records can switch `RAG_GENERATION__PRIMARY__PROVIDER=ollama` (or `vllm`) in config with zero code changes so no questions or document passages leave the private network.

@@ -164,8 +164,8 @@ def test_changing_models_is_purely_configuration_via_env_and_json_file(
     monkeypatch.setenv("RAG_GENERATION__PRIMARY__MODEL_NAME", "deepseek-reasoner")
     partial = get_settings().build_model_suite_config()
     assert partial.generation.primary.model_name == "deepseek-reasoner"
-    assert partial.generation.primary.provider == "openai_compatible"
-    assert partial.generation.primary.timeout_seconds == 30.0
+    assert partial.generation.primary.provider == "deepseek"
+    assert partial.generation.primary.timeout_seconds == 8.0
     clear_settings_cache()
 
     # Load all 4 roles declaratively from JSON file with zero Python changes.

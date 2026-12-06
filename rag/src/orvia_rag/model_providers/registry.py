@@ -27,6 +27,7 @@ from orvia_rag.model_providers.embedding.providers import (
     OpenAICompatibleEmbeddingProvider,
     TeiEmbeddingProvider,
 )
+from orvia_rag.model_providers.generation.deepseek import DeepSeekGenerationProvider
 from orvia_rag.model_providers.generation.providers import (
     FakeGenerationProvider,
     FallbackGenerationClient,
@@ -46,6 +47,9 @@ from orvia_rag.model_providers.reranker.providers import (
     TeiRerankerProvider,
 )
 from orvia_rag.model_providers.types import (
+    GenerationMessage,
+    GenerationRequest,
+    GenerationResult,
     ModelRole,
     ModelUsage,
     ProviderConfigurationError,
@@ -57,17 +61,18 @@ type ProviderBuilder[P] = Callable[[ModelTargetConfig, httpx.AsyncClient, bool],
 _OPENAI_COMPATIBLE_ALIASES: tuple[str, ...] = (
     "openai_compatible",
     "openai",
-    "deepseek",
     "openrouter",
     "vllm",
 )
 _EMBEDDING_COMPATIBLE_ALIASES: tuple[str, ...] = (
     *_OPENAI_COMPATIBLE_ALIASES,
+    "deepseek",
     "jina",
     "infinity",
 )
 _RERANK_COMPATIBLE_ALIASES: tuple[str, ...] = (
     *_OPENAI_COMPATIBLE_ALIASES,
+    "deepseek",
     "jina",
     "cohere",
     "siliconflow",
@@ -200,11 +205,21 @@ def create_default_provider_registry() -> ModelProviderRegistry:
         )
 
     registry.register_generation(
+        "deepseek",
+        lambda tgt, client, fb: DeepSeekGenerationProvider(tgt, client, fallback_on_auth_error=fb),
+    )
+    registry.register_generation(
         "ollama",
         lambda tgt, client, fb: OllamaGenerationProvider(tgt, client, fallback_on_auth_error=fb),
     )
     registry.register_generation("fake", lambda tgt, _client, _fb: FakeGenerationProvider(tgt))
 
+    registry.register_query_rewriter(
+        "deepseek",
+        lambda tgt, client, fb: OpenAICompatibleQueryRewriterProvider(
+            tgt, client, fallback_on_auth_error=fb
+        ),
+    )
     registry.register_query_rewriter(
         "ollama",
         lambda tgt, client, fb: OllamaQueryRewriterProvider(tgt, client, fallback_on_auth_error=fb),
@@ -258,6 +273,8 @@ class ModelRouter:
         embedding: FallbackEmbeddingClient,
         reranker: FallbackRerankerClient,
         owned_client: httpx.AsyncClient | None = None,
+        default_temperature: float = 0.1,
+        default_max_tokens: int = 1024,
     ) -> None:
         self.suite_config = suite_config
         self.generation = generation
@@ -265,6 +282,27 @@ class ModelRouter:
         self.embedding = embedding
         self.reranker = reranker
         self._owned_client = owned_client
+        self.default_temperature = default_temperature
+        self.default_max_tokens = default_max_tokens
+
+    async def generate_answer(
+        self,
+        messages: list[GenerationMessage],
+        *,
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        stop: tuple[str, ...] = (),
+        json_mode: bool = False,
+    ) -> GenerationResult:
+        """Invoke generation model using configured temperature and max_tokens defaults."""
+        request = GenerationRequest(
+            messages=messages,
+            temperature=self.default_temperature if temperature is None else temperature,
+            max_tokens=self.default_max_tokens if max_tokens is None else max_tokens,
+            stop=stop,
+            json_mode=json_mode,
+        )
+        return await self.generation.generate(request)
 
     async def aclose(self) -> None:
         """Close the internal AsyncClient if owned by this router."""
@@ -283,6 +321,8 @@ def build_model_router(
     *,
     registry: ModelProviderRegistry | None = None,
     http_client: httpx.AsyncClient | None = None,
+    default_temperature: float = 0.1,
+    default_max_tokens: int = 1024,
 ) -> ModelRouter:
     """Instantiate all 4 model role fallback clients from configuration."""
     resolved_registry = registry or create_default_provider_registry()
@@ -299,4 +339,6 @@ def build_model_router(
         embedding=resolved_registry.build_embedding_client(suite_config.embedding, client),
         reranker=resolved_registry.build_reranker_client(suite_config.reranker, client),
         owned_client=owned_client,
+        default_temperature=default_temperature,
+        default_max_tokens=default_max_tokens,
     )

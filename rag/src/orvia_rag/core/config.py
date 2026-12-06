@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import ipaddress
 import json
+import os
 import re
 from functools import lru_cache
 from pathlib import Path
@@ -56,11 +57,11 @@ def _default_generation_chain() -> ModelRoleChainConfig:
     return ModelRoleChainConfig(
         role="generation",
         primary=ModelTargetConfig(
-            provider="openai_compatible",
+            provider="deepseek",
             deployment_type="remote",
             model_name="deepseek-chat",
             base_url="https://api.deepseek.com/v1",
-            timeout_seconds=30.0,
+            timeout_seconds=8.0,
             input_price_per_1m_tokens=0.14,
             output_price_per_1m_tokens=0.28,
         ),
@@ -71,11 +72,11 @@ def _default_query_rewriter_chain() -> ModelRoleChainConfig:
     return ModelRoleChainConfig(
         role="query_rewriter",
         primary=ModelTargetConfig(
-            provider="openai_compatible",
+            provider="deepseek",
             deployment_type="remote",
             model_name="deepseek-chat",
             base_url="https://api.deepseek.com/v1",
-            timeout_seconds=10.0,
+            timeout_seconds=6.0,
             input_price_per_1m_tokens=0.14,
             output_price_per_1m_tokens=0.28,
         ),
@@ -165,7 +166,11 @@ class RagSettings(BaseSettings):
     clamav_host: str = "127.0.0.1"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
 
-    # Shared Model Provider layer driven purely by configuration (#221).
+    # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
+    deepseek_api_key: SecretStr | None = Field(default=None, repr=False)
+    generation_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+    generation_max_tokens: int = Field(default=1024, ge=1, le=32768)
+    generation_fast_mode: bool = True
     model_suite_file: Path | None = None
     generation: ModelRoleChainConfig = Field(default_factory=_default_generation_chain)
     query_rewriter: ModelRoleChainConfig = Field(default_factory=_default_query_rewriter_chain)
@@ -365,6 +370,48 @@ class RagSettings(BaseSettings):
             filtered.append(token)
         return tuple(filtered)
 
+    def _resolved_deepseek_api_key(self) -> SecretStr | None:
+        if self.deepseek_api_key is not None and self.deepseek_api_key.get_secret_value().strip():
+            return self.deepseek_api_key
+        env_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
+        return SecretStr(env_key) if env_key else None
+
+    def _inject_env_secrets_and_defaults(self, chain: ModelRoleChainConfig) -> ModelRoleChainConfig:
+        """Apply DEEPSEEK_API_KEY and generation fast_mode policy when not overridden."""
+        env_deepseek = self._resolved_deepseek_api_key()
+
+        def _enrich_target(
+            target: ModelTargetConfig, *, is_generation_primary: bool
+        ) -> ModelTargetConfig:
+            updates: dict[str, object] = {}
+            if (
+                target.provider == "deepseek"
+                and target.resolved_api_key() is None
+                and env_deepseek is not None
+            ):
+                updates["api_key"] = env_deepseek
+            if (
+                is_generation_primary
+                and target.provider == "deepseek"
+                and "fast_mode" not in target.extra_params
+            ):
+                updates["extra_params"] = {
+                    **target.extra_params,
+                    "fast_mode": self.generation_fast_mode,
+                }
+            return target.model_copy(update=updates) if updates else target
+
+        return chain.model_copy(
+            update={
+                "primary": _enrich_target(
+                    chain.primary, is_generation_primary=chain.role == "generation"
+                ),
+                "fallbacks": tuple(
+                    _enrich_target(fb, is_generation_primary=False) for fb in chain.fallbacks
+                ),
+            }
+        )
+
     def build_model_suite_config(self) -> ModelSuiteConfig:
         """Load the configured 4-role model chains from model_suite_file or env settings."""
         if self.model_suite_file is not None:
@@ -373,12 +420,19 @@ class RagSettings(BaseSettings):
                     f"Configured model_suite_file does not exist: {self.model_suite_file}"
                 )
             raw_json = self.model_suite_file.read_text(encoding="utf-8")
-            return ModelSuiteConfig.model_validate_json(raw_json)
-        return ModelSuiteConfig(
-            generation=self.generation,
-            query_rewriter=self.query_rewriter,
-            embedding=self.embedding,
-            reranker=self.reranker,
+            suite = ModelSuiteConfig.model_validate_json(raw_json)
+        else:
+            suite = ModelSuiteConfig(
+                generation=self.generation,
+                query_rewriter=self.query_rewriter,
+                embedding=self.embedding,
+                reranker=self.reranker,
+            )
+        return suite.model_copy(
+            update={
+                "generation": self._inject_env_secrets_and_defaults(suite.generation),
+                "query_rewriter": self._inject_env_secrets_and_defaults(suite.query_rewriter),
+            }
         )
 
 

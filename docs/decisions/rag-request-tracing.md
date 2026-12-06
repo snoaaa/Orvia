@@ -18,8 +18,8 @@ Both **NestJS (`api/`)** and **FastAPI + Workers (`rag/`)** emit single-line JSO
 
 ## Privacy & Secret Redaction Guarantees
 
-- **No raw questions or document text**: fields such as `question`, `excerpt`, `content`, `documentText`, `chunkText`, `prompt`, and `answer` are never logged in plaintext; both services automatically replace them with deterministic **SHA-256 hash + character length** (`questionSha256`/`questionLength` in `api/`, `question_sha256`/`question_length` in `rag/`).
-- **No secrets or credentials**: `Authorization: Bearer ...`, `X-Service-Token`, embedded URI passwords (`scheme://user:pass@`), `JWT_ACCESS_SECRET`, `RAG_SERVICE_TOKEN*`, and `RAG_BACKEND_CALLBACK_TOKEN` are redacted (`***`) before formatting.
+- **No raw questions or document text**: fields such as `question`, `excerpt`, `content`, `documentText`, `chunkText`, `prompt`, and `answer` are never logged in plaintext; both services automatically replace them with deterministic **SHA-256 hash + character length** (`questionSha256`/`questionLength` in `api/`, `question_sha256`/`question_length` in `rag/`). Note: when remote generation providers (such as DeepSeek V4 Flash, see `rag-model-providers.md`) are configured, ACL-filtered questions and retrieved passages are still transmitted to that provider API over TLS to synthesize answers, while remaining excluded from application logs.
+- **No secrets or credentials**: `Authorization: Bearer ...`, `X-Service-Token`, `X-Api-Key`, embedded URI passwords (`scheme://user:pass@`), `JWT_ACCESS_SECRET`, `DEEPSEEK_API_KEY` (`sk-*`), `RAG_SERVICE_TOKEN*`, and `RAG_BACKEND_CALLBACK_TOKEN` are redacted (`***`) before formatting.
 
 ## How to Follow One Request Across All Services
 
