@@ -1,4 +1,4 @@
-import type { MessageGenerationStatus } from "@/models/chat";
+import type { MessageCitation, MessageGenerationStatus } from "@/models/chat";
 
 export const QUESTION_MAX_LENGTH = 4000;
 export const QUESTION_MAX_SPACES = 10;
@@ -194,16 +194,176 @@ export function normalizeAssistantEvidence<T>(input: {
 } {
   const notEnoughEvidence = Boolean(input.notEnoughEvidence);
   if (!notEnoughEvidence) {
+    const rawCitations = input.citations ?? [];
+    const citations = [...rawCitations].sort((a, b) => {
+      const ma = (a as { marker?: unknown }).marker;
+      const mb = (b as { marker?: unknown }).marker;
+      if (typeof ma === "number" && typeof mb === "number") {
+        return ma - mb;
+      }
+      return 0;
+    });
     return {
       notEnoughEvidence: false,
       content: input.content,
-      citations: input.citations ?? [],
+      citations,
     };
   }
   return {
     notEnoughEvidence: true,
     content: stripCitationMarkers(input.content),
     citations: [],
+  };
+}
+
+export type CitationTextToken =
+  | { type: "text"; value: string }
+  | { type: "citation"; marker: number; label: string };
+
+const INLINE_CITATION_TOKEN_RE = /\[([1-9]\d{0,2}(?:[ \t]*,[ \t]*[1-9]\d{0,2})*)\](?!\()/g;
+
+/**
+ * Splits a markdown prose text segment into literal text and clickable citation tokens.
+ * Only markers present in `validMarkers` become interactive citation tokens so ordinary
+ * bracket expressions like `[0]` or `[99]` remain literal text.
+ */
+export function tokenizeCitationText(
+  text: string,
+  validMarkers: ReadonlySet<number>,
+): CitationTextToken[] {
+  if (!text) return [];
+  if (validMarkers.size === 0) return [{ type: "text", value: text }];
+
+  const tokens: CitationTextToken[] = [];
+  let lastIndex = 0;
+
+  const pushText = (chunk: string) => {
+    if (!chunk) return;
+    const prev = tokens[tokens.length - 1];
+    if (prev && prev.type === "text") {
+      prev.value += chunk;
+    } else {
+      tokens.push({ type: "text", value: chunk });
+    }
+  };
+
+  for (const match of text.matchAll(INLINE_CITATION_TOKEN_RE)) {
+    const fullMatch = match[0];
+    const inner = match[1];
+    const index = match.index ?? 0;
+
+    const nums = inner
+      .split(",")
+      .map((part) => Number(part.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1);
+
+    const allValid = nums.length > 0 && nums.every((n) => validMarkers.has(n));
+    if (!allValid) {
+      continue;
+    }
+
+    if (index > lastIndex) {
+      pushText(text.slice(lastIndex, index));
+    }
+
+    nums.forEach((marker, i) => {
+      if (i > 0) {
+        pushText(" ");
+      }
+      tokens.push({ type: "citation", marker, label: `[${marker}]` });
+    });
+
+    lastIndex = index + fullMatch.length;
+  }
+
+  if (lastIndex < text.length) {
+    pushText(text.slice(lastIndex));
+  }
+
+  return tokens.length > 0 ? tokens : [{ type: "text", value: text }];
+}
+
+export type CitationLocationDisplay =
+  | { kind: "page"; page: number }
+  | { kind: "id"; label: string };
+
+/**
+ * Extracts a 1-based page number from `page_14` / `page-14` / `14`, or preserves
+ * non-page image identifiers (e.g. `img_2`) verbatim for UI display (#141).
+ */
+export function parseCitationPageDisplay(pageOrImageId: string): CitationLocationDisplay {
+  const trimmed = pageOrImageId.trim();
+  const pageMatch = trimmed.match(/^(?:page[_-]?)?(\d+)$/i);
+  if (pageMatch) {
+    const parsed = Number(pageMatch[1]);
+    if (Number.isInteger(parsed) && parsed >= 1) {
+      return { kind: "page", page: parsed };
+    }
+  }
+  return { kind: "id", label: trimmed || "page_1" };
+}
+
+export type DocumentViewerRouteTarget = {
+  pathname: "/documents/[id]";
+  params: {
+    id: string;
+    version: string;
+    available: string;
+    title: string;
+    marker: string;
+    versionNo?: string;
+    pageOrImageId?: string;
+    page?: string;
+    zone?: string;
+    excerpt?: string;
+  };
+};
+
+/**
+ * Builds typed route params to open `#139` DocumentViewer at the cited page/zone.
+ * Refuses unavailable sources or missing document IDs so deleted/unauthorized
+ * documents are never opened (#127, #139, #141).
+ */
+export function buildDocumentViewerRouteParams(
+  citation: MessageCitation,
+): DocumentViewerRouteTarget | null {
+  const documentId = citation.documentId?.trim();
+  if (!citation.available || !documentId) {
+    return null;
+  }
+
+  const location = parseCitationPageDisplay(citation.pageOrImageId);
+  const versionRef =
+    citation.versionId?.trim() ||
+    (citation.versionNumber >= 1 ? String(citation.versionNumber) : "latest");
+
+  const params: DocumentViewerRouteTarget["params"] = {
+    id: documentId,
+    version: versionRef,
+    available: "true",
+    title: citation.documentName,
+    marker: String(citation.marker),
+  };
+
+  if (citation.versionNumber >= 1) {
+    params.versionNo = String(citation.versionNumber);
+  }
+  if (citation.pageOrImageId?.trim()) {
+    params.pageOrImageId = citation.pageOrImageId.trim();
+  }
+  if (location.kind === "page") {
+    params.page = String(location.page);
+  }
+  if (citation.zone) {
+    params.zone = JSON.stringify(citation.zone);
+  }
+  if (citation.excerpt?.trim()) {
+    params.excerpt = citation.excerpt.trim();
+  }
+
+  return {
+    pathname: "/documents/[id]",
+    params,
   };
 }
 

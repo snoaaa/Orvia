@@ -1,5 +1,8 @@
+import { useI18n } from "@/i18n";
+import type { MessageCitation } from "@/models/chat";
+import { tokenizeCitationText } from "@/utils/chat-helpers";
 import * as WebBrowser from "expo-web-browser";
-import React from "react";
+import React, { useMemo } from "react";
 import { Linking, Platform, StyleSheet, Text, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import Markdown from "./markdown";
@@ -25,7 +28,16 @@ function preserveNewlines(md: string): string {
   );
 }
 
-export function ChatMarkdown({ children }: { children: string }) {
+export function ChatMarkdown({
+  children,
+  citations,
+  onPressCitation,
+}: {
+  children: string;
+  citations?: MessageCitation[];
+  onPressCitation?: (citation: MessageCitation) => void;
+}) {
+  const { translations } = useI18n();
   const [text, text2, border, bg2, bg3, fill3, link] = useCSSVariable(
     VAR_NAMES as unknown as string[],
   ) as string[];
@@ -33,6 +45,19 @@ export function ChatMarkdown({ children }: { children: string }) {
   const isWeb = process.env.EXPO_OS === "web";
   const baseFontSize = isWeb ? 13 : 16;
   const baseLineHeight = isWeb ? 21.5 : 22;
+
+  const citationsByMarker = useMemo(() => {
+    const map = new Map<number, MessageCitation>();
+    for (const citation of citations ?? []) {
+      map.set(citation.marker, citation);
+    }
+    return map;
+  }, [citations]);
+
+  const validMarkers = useMemo(
+    () => new Set(citationsByMarker.keys()),
+    [citationsByMarker],
+  );
 
   // Only overrides — defaults from utils.ts are merged automatically
   const markdownStyles = {
@@ -86,6 +111,76 @@ export function ChatMarkdown({ children }: { children: string }) {
         }
       }}
       renderRules={{
+        text: ({ node, styles, parentStack }) => {
+          const inLink = parentStack.some((p) => p.type === "link");
+          if (!inLink && validMarkers.size > 0 && onPressCitation) {
+            const tokens = tokenizeCitationText(node.value, validMarkers);
+            const hasCitation = tokens.some((t) => t.type === "citation");
+            if (hasCitation) {
+              return (
+                <Text
+                  key={node.key}
+                  style={styles.text as any}
+                  maxFontSizeMultiplier={1.2}
+                >
+                  {tokens.map((token, idx) => {
+                    if (token.type === "text") {
+                      return token.value;
+                    }
+                    const citation = citationsByMarker.get(token.marker);
+                    if (!citation) {
+                      return token.label;
+                    }
+                    const unavailable = !citation.available;
+                    const a11yLabel = unavailable
+                      ? `${token.label} ${citation.documentName} (${translations.chat.sourceUnavailableTitle})`
+                      : `${token.label} ${citation.documentName}`;
+                    return (
+                      <Text
+                        key={`${node.key}-c-${idx}`}
+                        onPress={() => onPressCitation(citation)}
+                        accessibilityRole="button"
+                        accessibilityLabel={a11yLabel}
+                        style={[
+                          fullStyles.citationMarker,
+                          {
+                            fontSize: isWeb ? 11.5 : 13.5,
+                            color: unavailable ? text2 : text,
+                            backgroundColor: bg3,
+                            textDecorationLine: unavailable
+                              ? "line-through"
+                              : "none",
+                          },
+                          isWeb &&
+                            ({
+                              borderWidth: 1,
+                              borderColor: border,
+                              borderRadius: 4,
+                              paddingHorizontal: 4,
+                              paddingVertical: 1,
+                              cursor: "pointer",
+                            } as any),
+                        ]}
+                      >
+                        {token.label}
+                      </Text>
+                    );
+                  })}
+                </Text>
+              );
+            }
+          }
+
+          return (
+            <Text
+              key={node.key}
+              style={styles.text as any}
+              maxFontSizeMultiplier={1.2}
+            >
+              {node.value}
+            </Text>
+          );
+        },
         listItem: ({ node, styles, children, extras }) => (
           <View key={node.key} style={styles.listItem as any}>
             {extras?.customListStyleType ? (
@@ -112,6 +207,11 @@ export function ChatMarkdown({ children }: { children: string }) {
 }
 
 const fullStyles = StyleSheet.create({
+  citationMarker: {
+    fontFamily: Platform.select({ ios: "ui-monospace", default: "monospace" }),
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
   orderedBullet: {
     fontFamily: Platform.select({ ios: "ui-monospace", default: "monospace" }),
     fontWeight: "normal",

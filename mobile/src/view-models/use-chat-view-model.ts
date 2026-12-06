@@ -333,6 +333,8 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
                   content: "",
                   status: "pending",
                   errorMessage: null,
+                  notEnoughEvidence: false,
+                  citations: [],
                   spaceName: activeSpaceName,
                 }
               : m,

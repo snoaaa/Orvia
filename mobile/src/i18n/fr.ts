@@ -62,6 +62,15 @@ export const fr = {
       "Aucune information vérifiable n'a été trouvée dans vos documents autorisés — aucune source n'a été inventée.",
     notEnoughEvidenceScope: "Espace : {{space}}",
     searchAllSpaces: "Rechercher dans tous les espaces",
+    sourcesCount: "Sources ({{count}})",
+    citationReferenceTitle: "Source citée",
+    citationExcerptLabel: "Extrait cité",
+    citationLocationPage: "Page {{page}}",
+    citationZoneAvailable: "Zone surlignée",
+    sourceUnavailableTitle: "La source n'est plus disponible",
+    sourceUnavailableDesc:
+      "Ce document a été supprimé ou son accès vous a été retiré. La citation est conservée pour le contexte mais ne peut plus être ouverte.",
+    openInViewer: "Ouvrir dans le lecteur",
   },
   chats: {
     searchPlaceholder: "Rechercher",
