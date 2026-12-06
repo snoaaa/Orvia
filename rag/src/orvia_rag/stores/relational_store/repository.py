@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import inspect, select, update
+from sqlalchemy import delete, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -109,6 +109,34 @@ class RelationalStoreRepository:
                 select(RagCollectionConfig).where(RagCollectionConfig.is_active.is_(True))
             )
 
+    def ensure_active_collection_config(
+        self,
+        *,
+        collection_name: str,
+        config_version: str,
+        embedding_model: str,
+        embedding_dimension: int,
+        chunk_size_tokens: int,
+        chunk_overlap_tokens: int,
+        prompt_version: str,
+        rerank_model: str | None = None,
+    ) -> RagCollectionConfig:
+        """Return the active collection config or atomically bootstrap the default one."""
+        active = self.get_active_collection_config()
+        if active is not None:
+            return active
+        return self.upsert_collection_config(
+            collection_name=collection_name,
+            config_version=config_version,
+            embedding_model=embedding_model,
+            embedding_dimension=embedding_dimension,
+            chunk_size_tokens=chunk_size_tokens,
+            chunk_overlap_tokens=chunk_overlap_tokens,
+            prompt_version=prompt_version,
+            rerank_model=rerank_model,
+            activate=True,
+        )
+
     def get_current_index_version(self, scope_key: str = "global") -> int:
         """Read current monotonic index version counter (0 if never initialized)."""
         with session_scope(self._session_factory) as session:
@@ -195,6 +223,19 @@ class RelationalStoreRepository:
         """Fetch an indexing job ledger row by id."""
         with session_scope(self._session_factory) as session:
             return session.get(RagIndexingJob, job_id)
+
+    def delete_pending_job_if_unclaimed(self, job_id: str) -> bool:
+        """Roll back an unclaimed pending job (e.g. if initial queue dispatch fails)."""
+        with session_scope(self._session_factory) as session:
+            res = session.execute(
+                delete(RagIndexingJob).where(
+                    RagIndexingJob.id == job_id,
+                    RagIndexingJob.status == "pending",
+                    RagIndexingJob.attempt_count == 0,
+                )
+            )
+            raw_count = getattr(res, "rowcount", 0)
+            return isinstance(raw_count, int) and raw_count > 0
 
     def claim_indexing_job(self, job_id: str, *, worker_id: str) -> RagIndexingJob:
         """Atomically claim a pending/retrying job attempt for execution."""

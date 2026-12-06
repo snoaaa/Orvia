@@ -4,7 +4,7 @@ import hashlib
 import re
 from collections.abc import Mapping
 
-_URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@:\s]+):([^/@\s]+)@")
+_URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@:\s]*):([^/@\s]+)@")
 _AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s,;'\"]+")
 _SERVICE_HEADER_RE = re.compile(
     r"(?i)\b((?:X-(?:Service|Backend|Internal|Api)-Token|X-Api-Key)\s*[:=]\s*)([^\s,;]+)"
