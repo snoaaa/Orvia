@@ -39,8 +39,12 @@ def _default_ini_path() -> Path | None:
 
 
 def resolve_migration_dsn(dsn: str | None = None) -> str:
-    """Resolve and validate the target MySQL/SQLite DSN from argument or env."""
-    raw = dsn if dsn is not None else os.getenv("ORVIA_RAG_MYSQL_DSN")
+    """Resolve and validate the target MySQL/SQLite DSN from argument or environment."""
+    raw = (
+        dsn
+        if dsn is not None
+        else (os.getenv("RAG_RELATIONAL_STORE_URL") or os.getenv("ORVIA_RAG_MYSQL_DSN"))
+    )
     return normalize_sqlalchemy_dsn(raw)
 
 
@@ -127,7 +131,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--dsn",
         default=None,
-        help="Target database DSN (defaults to ORVIA_RAG_MYSQL_DSN).",
+        help="Target database DSN (defaults to RAG_RELATIONAL_STORE_URL or ORVIA_RAG_MYSQL_DSN).",
     )
     parser.add_argument(
         "--request-id",
@@ -164,9 +168,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(current or "base")
             return 0
         if args.command == "sql":
-            target_dsn = args.dsn or os.getenv(
-                "ORVIA_RAG_MYSQL_DSN",
-                "mysql://orvia:redacted@localhost:3306/orvia_rag",
+            target_dsn = (
+                args.dsn
+                or os.getenv("RAG_RELATIONAL_STORE_URL")
+                or os.getenv("ORVIA_RAG_MYSQL_DSN")
+                or "mysql://orvia:redacted@localhost:3306/orvia_rag"
             )
             print(render_upgrade_sql(target_dsn, revision=args.revision))
             return 0

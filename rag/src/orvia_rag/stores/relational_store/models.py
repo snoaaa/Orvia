@@ -51,6 +51,13 @@ def utc_now() -> datetime:
     return datetime.now(tz=UTC)
 
 
+_MYSQL_TABLE_OPTS: dict[str, str] = {
+    "mysql_engine": "InnoDB",
+    "mysql_charset": "utf8mb4",
+    "mysql_collate": "utf8mb4_unicode_ci",
+}
+
+
 class RagRelationalBase(DeclarativeBase):
     """Base declarative class with deterministic MySQL/SQLite constraint naming."""
 
@@ -66,9 +73,10 @@ class RagCollectionConfig(RagRelationalBase):
         CheckConstraint("chunk_size_tokens > 0", name="chunk_size_positive"),
         CheckConstraint("chunk_overlap_tokens >= 0", name="chunk_overlap_nonnegative"),
         CheckConstraint("chunk_overlap_tokens < chunk_size_tokens", name="chunk_overlap_lt_size"),
+        _MYSQL_TABLE_OPTS,
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid4()))
     collection_name: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     config_version: Mapped[str] = mapped_column(String(64), nullable=False)
     embedding_model: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -94,7 +102,10 @@ class RagIndexCounter(RagRelationalBase):
     """Monotonic index version counter used for atomic vector generation tracking (#214, #233)."""
 
     __tablename__ = "rag_index_counters"
-    __table_args__ = (CheckConstraint("current_version >= 0", name="counter_nonnegative"),)
+    __table_args__ = (
+        CheckConstraint("current_version >= 0", name="counter_nonnegative"),
+        _MYSQL_TABLE_OPTS,
+    )
 
     scope_key: Mapped[str] = mapped_column(String(128), primary_key=True)
     current_version: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
@@ -119,15 +130,16 @@ class RagIndexRegistry(RagRelationalBase):
         CheckConstraint("page_count >= 0", name="registry_page_count_nonnegative"),
         CheckConstraint("chunk_count >= 0", name="registry_chunk_count_nonnegative"),
         CheckConstraint("index_version >= 0", name="registry_index_version_nonnegative"),
+        _MYSQL_TABLE_OPTS,
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    version_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    school_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    space_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid4()))
+    document_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    version_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    school_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    space_id: Mapped[str] = mapped_column(String(64), nullable=False)
     collection_id: Mapped[str] = mapped_column(
-        String(36),
+        String(64),
         ForeignKey("rag_collection_configs.id", ondelete="RESTRICT"),
         nullable=False,
     )
@@ -162,18 +174,19 @@ class RagIndexingJob(RagRelationalBase):
         CheckConstraint("max_attempts >= 1", name="job_max_attempts_positive"),
         CheckConstraint("page_count >= 0", name="job_page_count_nonnegative"),
         CheckConstraint("chunk_count >= 0", name="job_chunk_count_nonnegative"),
+        _MYSQL_TABLE_OPTS,
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid4()))
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     action: Mapped[str] = mapped_column(String(32), nullable=False, default="index")
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    version_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    school_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    space_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    document_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    version_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    school_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    space_id: Mapped[str] = mapped_column(String(64), nullable=False)
     collection_id: Mapped[str] = mapped_column(
-        String(36),
+        String(64),
         ForeignKey("rag_collection_configs.id", ondelete="RESTRICT"),
         nullable=False,
     )

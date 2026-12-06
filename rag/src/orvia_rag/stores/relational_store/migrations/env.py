@@ -25,7 +25,7 @@ target_metadata = RagRelationalBase.metadata
 
 
 def _resolve_sqlalchemy_url() -> str:
-    """Resolve DSN from programmatic attributes, alembic.ini, or ORVIA_RAG_MYSQL_DSN."""
+    """Resolve DSN from attributes, ini, or RAG_RELATIONAL_STORE_URL / ORVIA_RAG_MYSQL_DSN."""
     attr_url = config.attributes.get("sqlalchemy_url")
     if isinstance(attr_url, str) and attr_url.strip():
         return normalize_sqlalchemy_dsn(attr_url)
@@ -34,7 +34,8 @@ def _resolve_sqlalchemy_url() -> str:
     if ini_url and ini_url.strip():
         return normalize_sqlalchemy_dsn(ini_url)
 
-    return normalize_sqlalchemy_dsn(os.getenv("ORVIA_RAG_MYSQL_DSN"))
+    env_dsn = os.getenv("RAG_RELATIONAL_STORE_URL") or os.getenv("ORVIA_RAG_MYSQL_DSN")
+    return normalize_sqlalchemy_dsn(env_dsn)
 
 
 def run_migrations_offline() -> None:

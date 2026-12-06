@@ -72,9 +72,20 @@ class RelationalStoreRepository:
                     extra_params=params_dict,
                     is_active=activate,
                 )
-                session.add(record)
-                session.flush()
-                return record
+                try:
+                    with session.begin_nested():
+                        session.add(record)
+                        session.flush()
+                    return record
+                except IntegrityError:
+                    raced = session.scalar(
+                        select(RagCollectionConfig).where(
+                            RagCollectionConfig.collection_name == collection_name
+                        )
+                    )
+                    if raced is None:
+                        raise
+                    existing = raced
 
             existing.config_version = config_version
             existing.embedding_model = embedding_model
@@ -97,6 +108,14 @@ class RelationalStoreRepository:
             return session.scalar(
                 select(RagCollectionConfig).where(RagCollectionConfig.is_active.is_(True))
             )
+
+    def get_current_index_version(self, scope_key: str = "global") -> int:
+        """Read current monotonic index version counter (0 if never initialized)."""
+        with session_scope(self._session_factory) as session:
+            row = session.scalar(
+                select(RagIndexCounter).where(RagIndexCounter.scope_key == scope_key)
+            )
+            return int(row.current_version) if row is not None else 0
 
     def next_index_version(self, scope_key: str = "global") -> int:
         """Atomically increment and return the monotonic index version counter."""
@@ -171,6 +190,34 @@ class RelationalStoreRepository:
                 )
                 assert raced is not None
                 return raced, False
+
+    def get_job(self, job_id: str) -> RagIndexingJob | None:
+        """Fetch an indexing job ledger row by id."""
+        with session_scope(self._session_factory) as session:
+            return session.get(RagIndexingJob, job_id)
+
+    def claim_indexing_job(self, job_id: str, *, worker_id: str) -> RagIndexingJob:
+        """Atomically claim a pending/retrying job attempt for execution."""
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if job is None:
+                raise KeyError(f"Unknown RAG indexing job '{job_id}'")
+            if job.attempt_count >= job.max_attempts:
+                raise RuntimeError(
+                    f"RAG indexing job '{job_id}' exhausted max attempts ({job.max_attempts})"
+                )
+            now = utc_now()
+            job.attempt_count += 1
+            job.worker_id = worker_id
+            job.heartbeat_at = now
+            if job.started_at is None:
+                job.started_at = now
+            job.status = "running"
+            job.updated_at = now
+            session.flush()
+            return job
 
     def update_job_stage(
         self,
@@ -259,6 +306,30 @@ class RelationalStoreRepository:
             session.flush()
             return existing
 
+    def get_registry_entry(self, version_id: str, collection_id: str) -> RagIndexRegistry | None:
+        """Fetch derived registry status by backend version_id and collection_id."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(RagIndexRegistry).where(
+                    RagIndexRegistry.version_id == version_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                )
+            )
+
+    def get_active_registry_entry(
+        self, document_id: str, collection_id: str
+    ) -> RagIndexRegistry | None:
+        """Fetch the currently active indexed version for a backend document."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(RagIndexRegistry).where(
+                    RagIndexRegistry.document_id == document_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                    RagIndexRegistry.is_active.is_(True),
+                    RagIndexRegistry.deleted.is_(False),
+                )
+            )
+
     def activate_indexed_version(
         self,
         *,
@@ -270,7 +341,11 @@ class RelationalStoreRepository:
         counter_scope: str = "global",
     ) -> RagIndexRegistry:
         """Atomically activate an indexed version and supersede prior versions for the document."""
+        if page_count < 0 or chunk_count < 0:
+            raise ValueError("page_count and chunk_count must be non-negative")
         with session_scope(self._session_factory) as session:
+            # Canonical lock ordering: counter row first, then registry rows to prevent deadlocks.
+            new_index_version = self._increment_counter(session, counter_scope)
             target = session.scalar(
                 select(RagIndexRegistry)
                 .where(
@@ -285,8 +360,6 @@ class RelationalStoreRepository:
                 )
 
             now = utc_now()
-            new_index_version = self._increment_counter(session, counter_scope)
-
             session.execute(
                 update(RagIndexRegistry)
                 .where(
@@ -323,6 +396,8 @@ class RelationalStoreRepository:
         if not any((document_id, version_id, space_id)):
             raise ValueError("Provide at least one of document_id, version_id, or space_id")
         with session_scope(self._session_factory) as session:
+            # Canonical lock ordering matches activate_indexed_version.
+            self._increment_counter(session, counter_scope)
             stmt = update(RagIndexRegistry).values(
                 deleted=True,
                 is_active=False,
@@ -337,6 +412,5 @@ class RelationalStoreRepository:
                 stmt = stmt.where(RagIndexRegistry.space_id == space_id)
 
             res = session.execute(stmt)
-            self._increment_counter(session, counter_scope)
             raw_count = getattr(res, "rowcount", 0)
             return raw_count if isinstance(raw_count, int) else 0

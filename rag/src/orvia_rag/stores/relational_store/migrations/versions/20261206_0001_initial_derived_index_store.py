@@ -26,7 +26,7 @@ def upgrade() -> None:
     """Create derived-state RAG tables on an empty MySQL/SQLite database."""
     op.create_table(
         "rag_collection_configs",
-        sa.Column("id", sa.String(length=36), nullable=False),
+        sa.Column("id", sa.String(length=64), nullable=False),
         sa.Column("collection_name", sa.String(length=128), nullable=False),
         sa.Column("config_version", sa.String(length=64), nullable=False),
         sa.Column("embedding_model", sa.String(length=128), nullable=False),
@@ -61,6 +61,9 @@ def upgrade() -> None:
             "collection_name",
             name="uq_rag_collection_configs_collection_name",
         ),
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_unicode_ci",
     )
 
     op.create_table(
@@ -73,16 +76,19 @@ def upgrade() -> None:
             name="counter_nonnegative",
         ),
         sa.PrimaryKeyConstraint("scope_key", name="pk_rag_index_counters"),
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_unicode_ci",
     )
 
     op.create_table(
         "rag_index_registry",
-        sa.Column("id", sa.String(length=36), nullable=False),
-        sa.Column("document_id", sa.String(length=36), nullable=False),
-        sa.Column("version_id", sa.String(length=36), nullable=False),
-        sa.Column("school_id", sa.String(length=36), nullable=False),
-        sa.Column("space_id", sa.String(length=36), nullable=False),
-        sa.Column("collection_id", sa.String(length=36), nullable=False),
+        sa.Column("id", sa.String(length=64), nullable=False),
+        sa.Column("document_id", sa.String(length=64), nullable=False),
+        sa.Column("version_id", sa.String(length=64), nullable=False),
+        sa.Column("school_id", sa.String(length=64), nullable=False),
+        sa.Column("space_id", sa.String(length=64), nullable=False),
+        sa.Column("collection_id", sa.String(length=64), nullable=False),
         sa.Column("checksum", sa.String(length=64), nullable=False),
         sa.Column("index_state", sa.String(length=32), nullable=False),
         sa.Column("is_active", sa.Boolean(), nullable=False),
@@ -119,6 +125,9 @@ def upgrade() -> None:
             "collection_id",
             name="uq_rag_registry_version_collection",
         ),
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_unicode_ci",
     )
     op.create_index(
         "ix_rag_index_registry_doc_active",
@@ -141,15 +150,15 @@ def upgrade() -> None:
 
     op.create_table(
         "rag_indexing_jobs",
-        sa.Column("id", sa.String(length=36), nullable=False),
+        sa.Column("id", sa.String(length=64), nullable=False),
         sa.Column("idempotency_key", sa.String(length=128), nullable=False),
         sa.Column("request_id", sa.String(length=128), nullable=True),
         sa.Column("action", sa.String(length=32), nullable=False),
-        sa.Column("document_id", sa.String(length=36), nullable=False),
-        sa.Column("version_id", sa.String(length=36), nullable=False),
-        sa.Column("school_id", sa.String(length=36), nullable=False),
-        sa.Column("space_id", sa.String(length=36), nullable=False),
-        sa.Column("collection_id", sa.String(length=36), nullable=False),
+        sa.Column("document_id", sa.String(length=64), nullable=False),
+        sa.Column("version_id", sa.String(length=64), nullable=False),
+        sa.Column("school_id", sa.String(length=64), nullable=False),
+        sa.Column("space_id", sa.String(length=64), nullable=False),
+        sa.Column("collection_id", sa.String(length=64), nullable=False),
         sa.Column("status", sa.String(length=32), nullable=False),
         sa.Column("attempt_count", sa.Integer(), nullable=False),
         sa.Column("max_attempts", sa.Integer(), nullable=False),
@@ -192,6 +201,9 @@ def upgrade() -> None:
             "idempotency_key",
             name="uq_rag_indexing_jobs_idempotency_key",
         ),
+        mysql_engine="InnoDB",
+        mysql_charset="utf8mb4",
+        mysql_collate="utf8mb4_unicode_ci",
     )
     op.create_index(
         "ix_rag_indexing_jobs_version_id",

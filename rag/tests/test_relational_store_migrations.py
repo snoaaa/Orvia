@@ -16,6 +16,7 @@ from orvia_rag.stores.relational_store import (
     RagCollectionConfig,
     RagIndexRegistry,
     RagRelationalBase,
+    RelationalStoreProbe,
     RelationalStoreRepository,
     create_rag_engine,
     create_session_factory,
@@ -23,9 +24,11 @@ from orvia_rag.stores.relational_store import (
     get_head_revision,
     normalize_sqlalchemy_dsn,
     render_upgrade_sql,
+    resolve_migration_dsn,
     run_downgrade,
     run_upgrade,
     session_scope,
+    verify_derived_schema_tables,
 )
 from orvia_rag.stores.relational_store.migrate import main as migrate_main
 from orvia_rag.support.observability import bind_request_id
@@ -35,12 +38,24 @@ def _sqlite_dsn(db_path: Path) -> str:
     return f"sqlite:///{db_path.as_posix()}"
 
 
-def test_normalize_sqlalchemy_dsn_handles_mysql_and_redacts_errors() -> None:
+def test_normalize_sqlalchemy_dsn_handles_mysql_and_redacts_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assert (
         normalize_sqlalchemy_dsn("mysql://rag_user:secret@mysql-rag:3306/orvia_rag")
         == "mysql+pymysql://rag_user:secret@mysql-rag:3306/orvia_rag"
     )
+    assert (
+        normalize_sqlalchemy_dsn("mysql+aiomysql://rag_user:secret@mysql-rag:3306/orvia_rag")
+        == "mysql+pymysql://rag_user:secret@mysql-rag:3306/orvia_rag"
+    )
     assert normalize_sqlalchemy_dsn("sqlite:///:memory:") == "sqlite:///:memory:"
+
+    monkeypatch.setenv("ORVIA_RAG_MYSQL_DSN", "mysql://alias:pw@host:3306/orvia_rag")
+    monkeypatch.setenv("RAG_RELATIONAL_STORE_URL", "mysql://primary:pw@host:3306/orvia_rag")
+    assert resolve_migration_dsn() == "mysql+pymysql://primary:pw@host:3306/orvia_rag"
+    monkeypatch.delenv("RAG_RELATIONAL_STORE_URL")
+    assert resolve_migration_dsn() == "mysql+pymysql://alias:pw@host:3306/orvia_rag"
 
     with pytest.raises(ValueError, match="cannot be empty"):
         normalize_sqlalchemy_dsn("   ")
@@ -115,6 +130,8 @@ def test_render_offline_mysql_upgrade_sql_contains_derived_tables_only() -> None
     assert "uq_rag_registry_version_collection" in ddl
     assert "ck_rag_collection_configs_embedding_dimension_positive" in ddl
     assert "ck_rag_collection_configs_ck_" not in ddl
+    assert "ENGINE=InnoDB" in ddl
+    assert "utf8mb4_unicode_ci" in ddl
     for forbidden in FORBIDDEN_BACKEND_TABLES:
         assert f"CREATE TABLE {forbidden}" not in ddl
 
@@ -175,8 +192,10 @@ def test_repository_configs_counters_jobs_and_atomic_version_activation(tmp_path
             )
 
         # Monotonic counter advances cleanly.
+        assert repo.get_current_index_version() == 0
         assert repo.next_index_version() == 1
         assert repo.next_index_version() == 2
+        assert repo.get_current_index_version() == 2
 
         # Idempotent job creation captures active request_id and merges timings/redacts errors.
         with bind_request_id("req-job-214"):
@@ -188,6 +207,7 @@ def test_repository_configs_counters_jobs_and_atomic_version_activation(tmp_path
                 school_id="school-1",
                 space_id="space-1",
                 collection_id=cfg_green.id,
+                max_attempts=2,
             )
         job2, created2 = repo.create_or_reuse_indexing_job(
             idempotency_key="doc-1:ver-1:index",
@@ -202,6 +222,14 @@ def test_repository_configs_counters_jobs_and_atomic_version_activation(tmp_path
         assert created2 is False
         assert job1.id == job2.id
         assert job1.request_id == "req-job-214"
+
+        claimed1 = repo.claim_indexing_job(job1.id, worker_id="worker-1")
+        assert claimed1.attempt_count == 1
+        assert claimed1.status == "running"
+        claimed2 = repo.claim_indexing_job(job1.id, worker_id="worker-2")
+        assert claimed2.attempt_count == 2
+        with pytest.raises(RuntimeError, match="exhausted max attempts"):
+            repo.claim_indexing_job(job1.id, worker_id="worker-3")
 
         updated_job = repo.update_job_stage(
             job1.id,
@@ -263,6 +291,9 @@ def test_repository_configs_counters_jobs_and_atomic_version_activation(tmp_path
         )
         assert activated_v2.is_active is True
         assert activated_v2.index_version == 4
+        active_lookup = repo.get_active_registry_entry("doc-1", cfg_green.id)
+        assert active_lookup is not None
+        assert active_lookup.version_id == "ver-2"
 
         with session_scope(create_session_factory(engine)) as session:
             rows = list(
@@ -335,3 +366,28 @@ def test_migrate_cli_emits_structured_json_logs_with_request_id(
         and ev.get("request_id") == "cli-req-214"
         for ev in json_events
     )
+
+
+async def test_relational_store_probe_optional_schema_verification(tmp_path: Path) -> None:
+    db_file = tmp_path / "probe_schema.db"
+    dsn = _sqlite_dsn(db_file)
+    probe = RelationalStoreProbe(dsn, verify_schema=True)
+
+    # Probe with non-TCP scheme fails configuration check cleanly.
+    bad_report = await probe.check()
+    assert bad_report.status == "misconfigured"
+
+    # Derived schema checker fails on empty DB, succeeds after upgrade, fails after downgrade.
+    with pytest.raises(RuntimeError, match="missing required tables"):
+        verify_derived_schema_tables(dsn)
+    run_upgrade(dsn)
+    assert verify_derived_schema_tables(dsn) == 4
+    run_downgrade(dsn, revision="base")
+    with pytest.raises(RuntimeError, match="missing required tables"):
+        verify_derived_schema_tables(dsn)
+
+    # Probe also handles mysql+aiomysql URLs cleanly without leaking credentials.
+    unreachable_mysql = RelationalStoreProbe("mysql+aiomysql://orvia:secretpw@127.0.0.1:1/orvia")
+    down_report = await unreachable_mysql.check()
+    assert down_report.status == "unreachable"
+    assert "secretpw" not in (down_report.detail or "")

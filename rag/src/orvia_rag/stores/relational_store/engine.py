@@ -13,12 +13,14 @@ _ALLOWED_DIALECTS = frozenset({"mysql+pymysql", "sqlite", "sqlite+pysqlite"})
 
 
 def normalize_sqlalchemy_dsn(raw_dsn: str | None) -> str:
-    """Normalize mysql:// DSNs to mysql+pymysql:// and validate dialect safety."""
+    """Normalize mysql:// and mysql+aiomysql:// DSNs to mysql+pymysql:// safely."""
     if raw_dsn is None or not raw_dsn.strip():
         raise ValueError("Relational store DSN cannot be empty")
     cleaned = raw_dsn.strip()
     if cleaned.startswith("mysql://"):
         cleaned = f"mysql+pymysql://{cleaned[len('mysql://') :]}"
+    elif cleaned.startswith("mysql+aiomysql://"):
+        cleaned = f"mysql+pymysql://{cleaned[len('mysql+aiomysql://') :]}"
 
     try:
         parsed = make_url(cleaned)

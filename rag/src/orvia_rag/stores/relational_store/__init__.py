@@ -25,12 +25,17 @@ from orvia_rag.stores.relational_store.models import (
     RagRelationalBase,
     utc_now,
 )
-from orvia_rag.stores.relational_store.probe import RelationalStoreProbe
+from orvia_rag.stores.relational_store.probe import (
+    REQUIRED_DERIVED_TABLES,
+    RelationalStoreProbe,
+    verify_derived_schema_tables,
+)
 from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
 
 __all__ = [
     "FORBIDDEN_BACKEND_TABLES",
     "NAMING_CONVENTION",
+    "REQUIRED_DERIVED_TABLES",
     "RagCollectionConfig",
     "RagIndexCounter",
     "RagIndexRegistry",
@@ -50,4 +55,5 @@ __all__ = [
     "run_upgrade",
     "session_scope",
     "utc_now",
+    "verify_derived_schema_tables",
 ]

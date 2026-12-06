@@ -5,7 +5,7 @@
 
 ## Architectural Boundary: Derived Index State Only
 
-The RAG MySQL schema (`ORVIA_RAG_MYSQL_DSN`) is strictly a **derived index-state store**.
+The RAG MySQL schema (`RAG_RELATIONAL_STORE_URL`, with `ORVIA_RAG_MYSQL_DSN` supported as fallback alias) is strictly a **derived index-state store**.
 
 1. **Zero Backend Domain Duplication**: The schema does **not** create or mirror backend-owned tables (`users`, `schools`, `roles`, `groups`, `spaces`, `documents`, `document_versions`, `document_access`, `conversations`, `messages`, `processing_jobs`), enforced in tests via `FORBIDDEN_BACKEND_TABLES`.
 2. **Authorization Stays in Backend (`api/`)**: Access control rules are never copied or treated as truth inside RAG MySQL. Query retrieval (`#234`) accepts explicit, short-lived `allowedDocumentIds` / `allowedSpaceIds` resolved at request time by NestJS.
@@ -30,7 +30,7 @@ Migrations live in `rag/src/orvia_rag/stores/relational_store/migrations/` with 
 
 ```powershell
 # Upgrade an empty or behind database to head (logs include request_id, DSN password redacted)
-$env:ORVIA_RAG_MYSQL_DSN = "mysql://rag_user:password@localhost:3306/orvia_rag"
+$env:RAG_RELATIONAL_STORE_URL = "mysql://rag_user:password@localhost:3306/orvia_rag"
 orvia-rag-db upgrade
 
 # Inspect current applied revision
