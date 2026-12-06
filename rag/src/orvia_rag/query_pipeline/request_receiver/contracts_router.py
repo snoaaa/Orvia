@@ -18,7 +18,9 @@ from orvia_rag.contracts import (
 )
 from orvia_rag.contracts.schema_export import CONTRACT_MODELS, build_contract_json_schema_bundle
 from orvia_rag.core import validate_contract_version_header
-from orvia_rag.support.observability import get_request_id
+from orvia_rag.support.observability import get_logger, get_request_id, log_stage
+
+_logger = get_logger("orvia_rag.contracts")
 
 router = APIRouter(
     prefix="/contracts",
@@ -70,7 +72,18 @@ async def get_contract_json_schema() -> JSONResponse:
     summary="Validate and normalize an internal RagQueryRequest payload",
 )
 async def validate_query_contract(payload: RagQueryRequest) -> RagQueryRequest:
-    return payload
+    with log_stage(
+        _logger,
+        "contract_validate_query",
+        extra={
+            "conversation_id": payload.conversation_id,
+            "message_id": payload.message_id,
+            "question": payload.question,
+            "space_count": len(payload.space_ids),
+            "contract_version": payload.contract_version,
+        },
+    ):
+        return payload
 
 
 @router.post(
@@ -80,7 +93,18 @@ async def validate_query_contract(payload: RagQueryRequest) -> RagQueryRequest:
     summary="Validate and normalize an internal RagAnswerResponse payload",
 )
 async def validate_answer_contract(payload: RagAnswerResponse) -> RagAnswerResponse:
-    return payload
+    with log_stage(
+        _logger,
+        "contract_validate_answer",
+        extra={
+            "conversation_id": payload.conversation_id,
+            "message_id": payload.id,
+            "content": payload.content,
+            "citation_count": len(payload.citations),
+            "contract_version": payload.contract_version,
+        },
+    ):
+        return payload
 
 
 @router.post(
@@ -90,7 +114,16 @@ async def validate_answer_contract(payload: RagAnswerResponse) -> RagAnswerRespo
     summary="Validate and normalize an internal RagIngestRequest payload",
 )
 async def validate_ingest_contract(payload: RagIngestRequest) -> RagIngestRequest:
-    return payload
+    with log_stage(
+        _logger,
+        "contract_validate_ingest",
+        extra={
+            "document_id": payload.document_id,
+            "version_id": payload.version_id,
+            "contract_version": payload.contract_version,
+        },
+    ):
+        return payload
 
 
 @router.post(
@@ -102,4 +135,14 @@ async def validate_ingest_contract(payload: RagIngestRequest) -> RagIngestReques
 async def validate_version_status_contract(
     payload: RagVersionStatusCallback,
 ) -> RagVersionStatusCallback:
-    return payload
+    with log_stage(
+        _logger,
+        "contract_validate_status",
+        extra={
+            "job_id": payload.job_id,
+            "document_id": payload.document_id,
+            "version_id": payload.version_id,
+            "contract_version": payload.contract_version,
+        },
+    ):
+        return payload

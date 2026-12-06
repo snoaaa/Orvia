@@ -6,6 +6,7 @@ Internal Python FastAPI microservice for document indexing and retrieval-augment
 - **Architecture blueprint**: [RAGFlow-inspired design reference](../docs/decisions/rag-architecture-ragflow-reference.md) *(proposed reference notes preserving strict NestJS/MySQL boundaries and pre-retrieval access filtering)*.
 - **Exposure rule**: Only the NestJS backend (`api/`) communicates with `/internal/v1/*` using service tokens (`Authorization: Bearer <token>` or `X-Service-Token`). Mobile and web clients never reach this service directly, and the service rejects public bind addresses.
 - **Security decision record**: [Internal API security & token rotation](../docs/decisions/rag-internal-security.md) (`#216`).
+- **Observability & tracing guide**: [Following a single `request_id` across Backend, RAG & Workers](../docs/decisions/rag-request-tracing.md) (`#220`).
 
 ---
 
@@ -105,6 +106,14 @@ python -m orvia_rag.contracts.schema_export
 # Verify committed JSON Schema matches live Pydantic models (CI guard)
 python -m orvia_rag.contracts.schema_export --check
 ```
+
+---
+
+## Structured Logging & Traceability (`#220`)
+
+- **Single `X-Request-Id` end-to-end**: `api/` (`RequestIdMiddleware` via `AsyncLocalStorage`, `ProcessingQueueService`, `ConversationsService`) propagates one sanitized `requestId` into `rag/` HTTP calls (`RequestIdMiddleware`), background workers (`WorkerJobContext`), and outbound callbacks (`BackendCallbackClient`).
+- **Privacy & secret redaction**: `question`, `excerpt`, `content`, and raw document text are never logged in plain text; `JsonLogFormatter` and backend `sanitizeLogFields` emit deterministic SHA-256 hashes + character lengths alongside masked credentials (`***`).
+- **Tracing guide**: see [Following a single `request_id` across Backend, RAG & Workers](../docs/decisions/rag-request-tracing.md).
 
 ---
 

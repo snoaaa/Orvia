@@ -1,0 +1,112 @@
+"""Log privacy guards: credential redaction and SHA-256 text fingerprinting (#220)."""
+
+import hashlib
+import re
+from collections.abc import Mapping
+
+_URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@:\s]+):([^/@\s]+)@")
+_AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s,;'\"]+")
+_SERVICE_HEADER_RE = re.compile(r"(?i)\b(X-(?:Service|Backend|Internal)-Token\s*[:=]\s*)([^\s,;]+)")
+_KV_SECRET_RE = re.compile(
+    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api_key)\s*[=:]\s*)([^\s&;,'\"]+)"
+)
+_JSON_SECRET_RE = re.compile(
+    r'(?i)("?(?:password|passwd|pwd|token|secret|authorization|apiKey|api_key)"?\s*:\s*")([^"]+)(")'
+)
+
+_MAX_SANITIZE_DEPTH = 4
+
+SENSITIVE_TEXT_FIELDS: frozenset[str] = frozenset(
+    {
+        "question",
+        "query",
+        "rewritten_query",
+        "rewrittenQuery",
+        "excerpt",
+        "content",
+        "document_text",
+        "documentText",
+        "chunk_text",
+        "chunkText",
+        "raw_text",
+        "rawText",
+        "extracted_text",
+        "extractedText",
+        "ocr_text",
+        "ocrText",
+        "page_text",
+        "pageText",
+        "prompt",
+        "answer",
+        "rolling_summary",
+        "rollingSummary",
+    }
+)
+
+SENSITIVE_SECRET_FIELDS: frozenset[str] = frozenset(
+    {
+        "password",
+        "passwd",
+        "pwd",
+        "token",
+        "secret",
+        "authorization",
+        "api_key",
+        "apiKey",
+        "service_token",
+        "serviceToken",
+        "backend_callback_token",
+        "backendCallbackToken",
+    }
+)
+
+
+def text_fingerprint(text: str) -> tuple[str, int]:
+    """Return deterministic (sha256_hex, char_length) without exposing source text."""
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    return digest, len(text)
+
+
+def redact_credentials(text: str) -> str:
+    """Mask embedded URL passwords, bearer/service tokens, and inline secrets before logging."""
+    redacted = _URI_CREDS_RE.sub(r"\1\2:***@", text)
+    redacted = _AUTH_HEADER_RE.sub(r"\1***", redacted)
+    redacted = _SERVICE_HEADER_RE.sub(r"\1***", redacted)
+    redacted = _JSON_SECRET_RE.sub(r"\1***\3", redacted)
+    return _KV_SECRET_RE.sub(r"\1***", redacted)
+
+
+def _sanitize_value(value: object, *, depth: int) -> object:
+    if isinstance(value, str):
+        return redact_credentials(value)
+    if depth >= _MAX_SANITIZE_DEPTH:
+        return value
+    if isinstance(value, Mapping):
+        return sanitize_log_fields(value, _depth=depth + 1)
+    if isinstance(value, (list, tuple)):
+        return [_sanitize_value(item, depth=depth + 1) for item in value]
+    return value
+
+
+def sanitize_log_fields(
+    fields: Mapping[str, object],
+    *,
+    _depth: int = 0,
+) -> dict[str, object]:
+    """Mask secrets with '***' and replace question/document text with hash+length recursively."""
+    sanitized: dict[str, object] = {}
+    for raw_key, value in fields.items():
+        key = str(raw_key)
+        if value is None:
+            continue
+        if key in SENSITIVE_SECRET_FIELDS:
+            sanitized[key] = "***"
+            continue
+        if key in SENSITIVE_TEXT_FIELDS:
+            raw = value if isinstance(value, str) else str(value)
+            digest, length = text_fingerprint(raw)
+            sanitized[f"{key}_sha256"] = digest
+            sanitized[f"{key}_length"] = length
+            continue
+        sanitized[key] = _sanitize_value(value, depth=_depth)
+    return sanitized

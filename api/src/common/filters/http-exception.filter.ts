@@ -11,6 +11,12 @@ import { AuditEvents } from '../../audit/builders/audit-events.builder.js';
 import type { AuditActor } from '../../audit/dto/record-audit-event.input.js';
 import type { AuditService } from '../../audit/services/audit.service.js';
 import { auditContextFromRequest, isRequestAudited } from '../../audit/utils/audit-request-context.util.js';
+import {
+  getRequestId,
+  redactSensitiveText,
+  REQUEST_ID_HEADER,
+  sanitizeRequestId,
+} from '../observability/index.js';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -23,6 +29,9 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
+
+    const requestId = getRequestId() ?? sanitizeRequestId(request.header(REQUEST_ID_HEADER));
+    response.setHeader(REQUEST_ID_HEADER, requestId);
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | object = 'Internal server error';
@@ -40,8 +49,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
     } else if (exception instanceof Error) {
       this.logger.error(
-        `Unhandled Exception on ${request.method} ${request.url}: ${exception.message}`,
-        exception.stack,
+        redactSensitiveText(
+          `Unhandled Exception on ${request.method} ${request.url} (requestId=${requestId}): ${exception.message}`,
+        ),
+        exception.stack ? redactSensitiveText(exception.stack) : undefined,
       );
       message = 'An unexpected internal error occurred';
     }
@@ -57,6 +68,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       method: request.method,
       error: errorType,
       message,
+      requestId,
     });
   }
 

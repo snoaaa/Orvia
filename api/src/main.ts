@@ -4,11 +4,13 @@ import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { AuditService } from './audit/services/audit.service.js';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
+import { REQUEST_ID_HEADER, StructuredJsonLogger } from './common/observability/index.js';
 import { setupSwagger } from './config/swagger/index.js';
 
 async function bootstrap() {
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  app.useLogger(new StructuredJsonLogger());
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
 
   app.use(
     helmet({
@@ -47,6 +49,7 @@ async function bootstrap() {
       }
     },
     credentials: true,
+    exposedHeaders: [REQUEST_ID_HEADER],
   });
 
   app.enableShutdownHooks();
