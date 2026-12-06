@@ -132,6 +132,14 @@ orvia-rag-db downgrade --revision base
 
 ---
 
+## Configuration-Driven Model Providers (`#221`)
+
+- **4 isolated model roles**: `generation`, `query_rewriter`, `embedding`, and `reranker`, each behind a role interface supporting both **remote APIs** (`openai_compatible` for DeepSeek/OpenAI/OpenRouter/Jina/Cohere) and **self-hosted deployments** (`ollama`, `tei`, `vllm`, `infinity`).
+- **Ordered fallback & metering**: primary failures (credit/quota exhaustion `402`/quota errors, `429` rate limits, timeouts, `5xx` outages, auth failures) automatically fail over through configured fallback targets and return exact `model_used`, `provider_used`, `fallback_used`, token counts, and `Decimal` USD cost (`cost_usd`).
+- **Zero code edits to swap models**: override via `RAG_<ROLE>__PRIMARY__*` / `RAG_<ROLE>__FALLBACKS` env vars or `RAG_MODEL_SUITE_FILE` — see [Model Provider Layer Architecture](../docs/decisions/rag-model-providers.md).
+
+---
+
 ## Quality Checks
 
 ```bash

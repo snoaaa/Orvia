@@ -6,9 +6,12 @@ from collections.abc import Mapping
 
 _URI_CREDS_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.-]*://)([^/@:\s]+):([^/@\s]+)@")
 _AUTH_HEADER_RE = re.compile(r"(?i)\b(Bearer\s+)[^\s,;'\"]+")
-_SERVICE_HEADER_RE = re.compile(r"(?i)\b(X-(?:Service|Backend|Internal)-Token\s*[:=]\s*)([^\s,;]+)")
+_SERVICE_HEADER_RE = re.compile(
+    r"(?i)\b((?:X-(?:Service|Backend|Internal|Api)-Token|X-Api-Key)\s*[:=]\s*)([^\s,;]+)"
+)
+_SK_TOKEN_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{8,}\b")
 _KV_SECRET_RE = re.compile(
-    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api_key)\s*[=:]\s*)([^\s&;,'\"]+)"
+    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api[-_]?key)\s*[=:]\s*)([^\s&;,'\"]+)"
 )
 _JSON_SECRET_RE = re.compile(
     r'(?i)("?(?:password|passwd|pwd|token|secret|authorization|apiKey|api_key)"?\s*:\s*")([^"]+)(")'
@@ -68,12 +71,13 @@ def text_fingerprint(text: str) -> tuple[str, int]:
 
 
 def redact_credentials(text: str) -> str:
-    """Mask embedded URL passwords, bearer/service tokens, and inline secrets before logging."""
+    """Mask embedded URL passwords, bearer/service/API tokens, and inline secrets before logging."""
     redacted = _URI_CREDS_RE.sub(r"\1\2:***@", text)
     redacted = _AUTH_HEADER_RE.sub(r"\1***", redacted)
     redacted = _SERVICE_HEADER_RE.sub(r"\1***", redacted)
     redacted = _JSON_SECRET_RE.sub(r"\1***\3", redacted)
-    return _KV_SECRET_RE.sub(r"\1***", redacted)
+    redacted = _KV_SECRET_RE.sub(r"\1***", redacted)
+    return _SK_TOKEN_RE.sub("sk-***", redacted)
 
 
 def _sanitize_value(value: object, *, depth: int) -> object:
