@@ -14,6 +14,11 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from orvia_rag.contracts.base import SUPPORTED_CONTRACT_VERSION, SUPPORTED_CONTRACT_VERSIONS
+from orvia_rag.model_providers.config import (
+    ModelRoleChainConfig,
+    ModelSuiteConfig,
+    ModelTargetConfig,
+)
 
 _PRIVATE_HOSTNAME_SUFFIXES = (".local", ".internal", ".localhost", ".lan", ".home.arpa")
 _INTERNAL_VERSIONED_PREFIX_RE = re.compile(r"^/internal/v[1-9]\d*(?:/[A-Za-z0-9_-]+)*$")
@@ -47,11 +52,73 @@ def _read_tokens_from_file(path: Path | None) -> list[str]:
     return tokens
 
 
+def _default_generation_chain() -> ModelRoleChainConfig:
+    return ModelRoleChainConfig(
+        role="generation",
+        primary=ModelTargetConfig(
+            provider="openai_compatible",
+            deployment_type="remote",
+            model_name="deepseek-chat",
+            base_url="https://api.deepseek.com/v1",
+            timeout_seconds=30.0,
+            input_price_per_1m_tokens=0.14,
+            output_price_per_1m_tokens=0.28,
+        ),
+    )
+
+
+def _default_query_rewriter_chain() -> ModelRoleChainConfig:
+    return ModelRoleChainConfig(
+        role="query_rewriter",
+        primary=ModelTargetConfig(
+            provider="openai_compatible",
+            deployment_type="remote",
+            model_name="deepseek-chat",
+            base_url="https://api.deepseek.com/v1",
+            timeout_seconds=10.0,
+            input_price_per_1m_tokens=0.14,
+            output_price_per_1m_tokens=0.28,
+        ),
+    )
+
+
+def _default_embedding_chain() -> ModelRoleChainConfig:
+    return ModelRoleChainConfig(
+        role="embedding",
+        primary=ModelTargetConfig(
+            provider="tei",
+            deployment_type="self_hosted",
+            model_name="BAAI/bge-m3",
+            base_url="http://127.0.0.1:8081",
+            timeout_seconds=15.0,
+            input_price_per_1m_tokens=0.0,
+            output_price_per_1m_tokens=0.0,
+        ),
+    )
+
+
+def _default_reranker_chain() -> ModelRoleChainConfig:
+    return ModelRoleChainConfig(
+        role="reranker",
+        primary=ModelTargetConfig(
+            provider="tei",
+            deployment_type="self_hosted",
+            model_name="BAAI/bge-reranker-v2-m3",
+            base_url="http://127.0.0.1:8082",
+            timeout_seconds=15.0,
+            input_price_per_1m_tokens=0.0,
+            output_price_per_1m_tokens=0.0,
+        ),
+    )
+
+
 class RagSettings(BaseSettings):
     """Strongly-typed runtime settings loaded from RAG_* environment variables."""
 
     model_config = SettingsConfigDict(
         env_prefix="RAG_",
+        env_nested_delimiter="__",
+        nested_model_default_partial_update=True,
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
@@ -97,6 +164,13 @@ class RagSettings(BaseSettings):
     clamav_enabled: bool = False
     clamav_host: str = "127.0.0.1"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
+
+    # Shared Model Provider layer driven purely by configuration (#221).
+    model_suite_file: Path | None = None
+    generation: ModelRoleChainConfig = Field(default_factory=_default_generation_chain)
+    query_rewriter: ModelRoleChainConfig = Field(default_factory=_default_query_rewriter_chain)
+    embedding: ModelRoleChainConfig = Field(default_factory=_default_embedding_chain)
+    reranker: ModelRoleChainConfig = Field(default_factory=_default_reranker_chain)
 
     @field_validator("host")
     @classmethod
@@ -181,6 +255,36 @@ class RagSettings(BaseSettings):
             return f"/{cleaned}"
         return cleaned
 
+    @model_validator(mode="before")
+    @classmethod
+    def _merge_nested_model_defaults(cls, raw_data: object) -> object:
+        if not isinstance(raw_data, dict):
+            return raw_data
+        defaults = {
+            "generation": _default_generation_chain,
+            "query_rewriter": _default_query_rewriter_chain,
+            "embedding": _default_embedding_chain,
+            "reranker": _default_reranker_chain,
+        }
+        updated = dict(raw_data)
+        for role_key, factory in defaults.items():
+            incoming = updated.get(role_key)
+            if isinstance(incoming, dict):
+                base_dict = factory().model_dump()
+                primary_override = incoming.get("primary")
+                merged_primary = (
+                    {**base_dict["primary"], **primary_override}
+                    if isinstance(primary_override, dict)
+                    else base_dict["primary"]
+                )
+                updated[role_key] = {
+                    **base_dict,
+                    **incoming,
+                    "role": incoming.get("role", role_key),
+                    "primary": merged_primary,
+                }
+        return updated
+
     @model_validator(mode="after")
     def _validate_security_boundaries(self) -> Self:
         ip_part = self.host.split("%", 1)[0]
@@ -253,6 +357,22 @@ class RagSettings(BaseSettings):
                 continue
             filtered.append(token)
         return tuple(filtered)
+
+    def build_model_suite_config(self) -> ModelSuiteConfig:
+        """Load the configured 4-role model chains from model_suite_file or env settings."""
+        if self.model_suite_file is not None:
+            if not self.model_suite_file.is_file():
+                raise ValueError(
+                    f"Configured model_suite_file does not exist: {self.model_suite_file}"
+                )
+            raw_json = self.model_suite_file.read_text(encoding="utf-8")
+            return ModelSuiteConfig.model_validate_json(raw_json)
+        return ModelSuiteConfig(
+            generation=self.generation,
+            query_rewriter=self.query_rewriter,
+            embedding=self.embedding,
+            reranker=self.reranker,
+        )
 
 
 @lru_cache(maxsize=1)

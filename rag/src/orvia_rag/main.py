@@ -15,6 +15,7 @@ from orvia_rag.core import (
     get_settings,
     register_exception_handlers,
 )
+from orvia_rag.model_providers import build_model_router
 from orvia_rag.query_pipeline.request_receiver import (
     contracts_router,
 )
@@ -74,6 +75,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         http_client = httpx.AsyncClient(timeout=effective_settings.readiness_timeout_seconds)
+        app.state.model_router = build_model_router(
+            effective_settings.build_model_suite_config(),
+            http_client=http_client,
+        )
         if probes is None:
             app.state.readiness_registry = ReadinessRegistry(
                 build_default_probes(effective_settings, http_client=http_client),
