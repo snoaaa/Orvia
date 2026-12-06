@@ -50,8 +50,12 @@ def build_default_probes(
     http_client: httpx.AsyncClient | None = None,
 ) -> list[StoreProbe]:
     """Build store readiness probes matching the configured backing stores."""
+    storage_creds = settings.resolved_object_storage_credentials()
     probes: list[StoreProbe] = [
-        RelationalStoreProbe(settings.relational_store_url),
+        RelationalStoreProbe(
+            settings.relational_store_url,
+            verify_schema=settings.relational_store_verify_schema,
+        ),
         VectorStoreProbe(
             settings.vector_store_url,
             settings.vector_store_health_path,
@@ -63,6 +67,11 @@ def build_default_probes(
             endpoint_url=settings.object_storage_url,
             health_path=settings.object_storage_health_path,
             local_root=settings.object_storage_root,
+            bucket=settings.object_storage_bucket,
+            access_key=storage_creds[0] if storage_creds is not None else None,
+            secret_key=storage_creds[1] if storage_creds is not None else None,
+            region=settings.object_storage_region,
+            require_credentials=settings.object_storage_require_credentials,
             http_client=http_client,
         ),
     ]

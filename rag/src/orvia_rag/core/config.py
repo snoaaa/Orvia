@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import tempfile
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal, Self
@@ -153,6 +154,7 @@ class RagSettings(BaseSettings):
 
     # Store endpoints checked by /internal/v1/ready.
     relational_store_url: str | None = "mysql://127.0.0.1:3306/orvia_rag"
+    relational_store_verify_schema: bool = False
     vector_store_url: str | None = "http://127.0.0.1:6333"
     vector_store_health_path: str = "/healthz"
     redis_url: str | None = "redis://127.0.0.1:6379/0"
@@ -161,6 +163,11 @@ class RagSettings(BaseSettings):
     object_storage_url: str | None = "http://127.0.0.1:9000"
     object_storage_health_path: str = "/minio/health/live"
     object_storage_root: str = "../api/storage"
+    object_storage_bucket: str = Field(default="orvia-documents", min_length=1)
+    object_storage_access_key: str | None = None
+    object_storage_secret_key: SecretStr | None = Field(default=None, repr=False)
+    object_storage_region: str = Field(default="us-east-1", min_length=1)
+    object_storage_require_credentials: bool = False
 
     clamav_enabled: bool = False
     clamav_host: str = "127.0.0.1"
@@ -177,6 +184,14 @@ class RagSettings(BaseSettings):
     default_chunk_size_tokens: int = Field(default=512, ge=32, le=8192)
     default_chunk_overlap_tokens: int = Field(default=64, ge=0, le=4096)
     default_prompt_version: str = Field(default="prompt-v1", min_length=1)
+
+    # Async worker runtime & healthcheck settings (#213, #226).
+    worker_id: str = Field(default="worker-local", min_length=1)
+    worker_poll_interval_seconds: float = Field(default=10.0, gt=0.1, le=300.0)
+    worker_heartbeat_path: Path = Field(
+        default_factory=lambda: Path(tempfile.gettempdir()) / "orvia-rag-worker-heartbeat.json"
+    )
+    worker_heartbeat_max_age_seconds: float = Field(default=45.0, gt=1.0, le=600.0)
 
     # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
     deepseek_api_key: SecretStr | None = Field(default=None, repr=False)
@@ -231,6 +246,29 @@ class RagSettings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("worker_heartbeat_path", mode="before")
+    @classmethod
+    def _default_worker_heartbeat_path(cls, value: object) -> object:
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return Path(tempfile.gettempdir()) / "orvia-rag-worker-heartbeat.json"
+        return value
+
+    @field_validator("object_storage_access_key", mode="before")
+    @classmethod
+    def _normalize_optional_access_key(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
+
+    @field_validator("object_storage_bucket", "object_storage_region", "worker_id")
+    @classmethod
+    def _strip_non_empty_identifier(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Setting cannot be blank")
+        return cleaned
 
     @field_validator("service_tokens", mode="before")
     @classmethod
@@ -360,7 +398,28 @@ class RagSettings(BaseSettings):
                 raise ValueError(f"{field_name} must be non-empty and contain no whitespace")
             setattr(self, field_name, raw_val)
 
+        if (
+            self.object_storage_require_credentials
+            and self.object_storage_mode == "s3"
+            and self.resolved_object_storage_credentials() is None
+        ):
+            raise ValueError(
+                "S3/MinIO object storage requires both RAG_OBJECT_STORAGE_ACCESS_KEY "
+                "and RAG_OBJECT_STORAGE_SECRET_KEY when credentials are required"
+            )
         return self
+
+    def resolved_object_storage_credentials(self) -> tuple[str, str] | None:
+        """Return (access_key, secret_key) for read-only S3/MinIO access if configured."""
+        access_key = (self.object_storage_access_key or "").strip()
+        secret_key = (
+            self.object_storage_secret_key.get_secret_value().strip()
+            if self.object_storage_secret_key is not None
+            else ""
+        )
+        if not access_key or not secret_key:
+            return None
+        return access_key, secret_key
 
     def raw_inbound_tokens(self) -> list[str]:
         """Return all configured inbound service tokens before callback-collision filtering."""
