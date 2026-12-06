@@ -96,8 +96,14 @@ describe('Backend structured logging & request correlation (#220)', () => {
     expect(String(safeFields.urlError)).not.toContain('DbSecretPass');
     expect(String(safeFields.urlError)).not.toContain('eyJhbGciOi');
 
-    const redacted = redactSensitiveText('RAG_SERVICE_TOKEN=abc-999 and "authorization": "Bearer secret123"');
+    const redacted = redactSensitiveText(
+      'RAG_SERVICE_TOKEN=abc-999 DEEPSEEK_API_KEY=sk-deepseek123456 err=sk-standalone999 "authorization": "Bearer secret123" X-Api-Key=key999',
+    );
     expect(redacted).not.toContain('abc-999');
+    expect(redacted).not.toContain('sk-deepseek123456');
+    expect(redacted).not.toContain('sk-standalone999');
+    expect(redacted).not.toContain('key999');
+    expect(redacted).toContain('sk-***');
     expect(redacted).not.toContain('secret123');
   });
 

@@ -2,9 +2,10 @@ import { createHash } from 'node:crypto';
 
 const URI_CREDS_RE = /([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/@:\s]+):([^/@\s]+)@/g;
 const BEARER_HEADER_RE = /\b(Bearer\s+)[^\s,;'"`]+/gi;
-const SERVICE_HEADER_RE = /\b(X-(?:Service|Backend|Internal)-Token\s*[:=]\s*)([^\s,;]+)/gi;
+const SERVICE_HEADER_RE = /\b((?:X-(?:Service|Backend|Internal|Api)-Token|X-Api-Key)\s*[:=]\s*)([^\s,;]+)/gi;
+const SK_TOKEN_RE = /\bsk-[A-Za-z0-9_-]{8,}\b/g;
 const KV_SECRET_RE =
-  /\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api_key)\s*[=:]\s*)([^\s&;,'"]+)/gi;
+  /\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|RAG_DEEPSEEK_API_KEY|DEEPSEEK_API_KEY|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api[-_]?key)\s*[=:]\s*)([^\s&;,'"]+)/gi;
 const JSON_SECRET_RE =
   /("?(?:password|passwd|pwd|token|secret|authorization|apiKey|api_key)"?\s*:\s*")([^"]+)(")/gi;
 
@@ -68,7 +69,8 @@ export function redactSensitiveText(text: string): string {
     .replace(BEARER_HEADER_RE, '$1***')
     .replace(SERVICE_HEADER_RE, '$1***')
     .replace(JSON_SECRET_RE, '$1***$3')
-    .replace(KV_SECRET_RE, '$1***');
+    .replace(KV_SECRET_RE, '$1***')
+    .replace(SK_TOKEN_RE, 'sk-***');
 }
 
 function sanitizeValue(value: unknown, depth: number): unknown {
