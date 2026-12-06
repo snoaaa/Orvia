@@ -8,16 +8,34 @@ from orvia_rag.stores.protocols import (
     StoreProbe,
     timed_probe,
 )
-from orvia_rag.stores.relational_store import RelationalStoreProbe
+from orvia_rag.stores.relational_store import (
+    FORBIDDEN_BACKEND_TABLES,
+    RagCollectionConfig,
+    RagIndexCounter,
+    RagIndexingJob,
+    RagIndexRegistry,
+    RelationalStoreProbe,
+    RelationalStoreRepository,
+    run_downgrade,
+    run_upgrade,
+)
 from orvia_rag.stores.vector_store import VectorStoreProbe
 
 __all__ = [
+    "FORBIDDEN_BACKEND_TABLES",
     "ClamAvProbe",
     "ObjectStorageProbe",
+    "RagCollectionConfig",
+    "RagIndexCounter",
+    "RagIndexRegistry",
+    "RagIndexingJob",
     "ReadinessRegistry",
     "RelationalStoreProbe",
+    "RelationalStoreRepository",
     "StoreConfigurationError",
     "StoreProbe",
     "VectorStoreProbe",
+    "run_downgrade",
+    "run_upgrade",
     "timed_probe",
 ]

@@ -117,6 +117,21 @@ python -m orvia_rag.contracts.schema_export --check
 
 ---
 
+## Derived Relational Store & Migrations (`#214`)
+
+- **Derived index state only**: `RAG_RELATIONAL_STORE_URL` (also accepting `ORVIA_RAG_MYSQL_DSN` for migration CLI scripts) stores only `rag_collection_configs`, `rag_index_counters`, `rag_index_registry` (keyed by backend `document_id` + `version_id`), and `rag_indexing_jobs`. Backend domain tables (`users`, `documents`, `document_versions`, `document_access`) are never duplicated, and the entire store can be rebuilt from backend MySQL (`api/`) + object storage.
+- **Architecture doc**: see [RAG Derived-State Relational Store & Migrations](../docs/decisions/rag-relational-store.md).
+
+```bash
+# Upgrade, inspect, render offline SQL, or roll back via Alembic CLI wrapper
+orvia-rag-db upgrade
+orvia-rag-db current
+orvia-rag-db sql
+orvia-rag-db downgrade --revision base
+```
+
+---
+
 ## Quality Checks
 
 ```bash
