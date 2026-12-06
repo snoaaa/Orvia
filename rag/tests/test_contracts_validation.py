@@ -174,6 +174,14 @@ def test_rag_query_request_rejects_invalid_questions_spaces_version_and_extras()
     with pytest.raises(ValidationError):
         RagQueryRequest.model_validate(payload_no_acl)
 
+    for non_canonical_uuid in (
+        "550e8400e29b41d4a716446655440000",
+        "{550e8400-e29b-41d4-a716-446655440000}",
+        "urn:uuid:550e8400-e29b-41d4-a716-446655440000",
+    ):
+        with pytest.raises(ValidationError):
+            RagQueryRequest.model_validate(_sample_query_payload(conversationId=non_canonical_uuid))
+
 
 def test_access_filter_dedupes_and_checks_scope() -> None:
     uid = str(uuid4())
@@ -288,6 +296,27 @@ def test_rag_answer_response_enforces_citation_and_evidence_invariants() -> None
     with pytest.raises(ValidationError):
         RagAnswerResponse.model_validate(_sample_answer_payload(content="   ", citations=[]))
 
+    with pytest.raises(ValidationError):
+        RagAnswerResponse.model_validate(
+            _sample_answer_payload(
+                status="done",
+                notEnoughEvidence=True,
+                citations=[],
+                content="   ",
+            )
+        )
+
+    with pytest.raises(ValidationError):
+        RagRequestMetricsPayload.model_validate(
+            {
+                "modelUsed": "mock-rag-v1",
+                "latencyTotalMs": float("nan"),
+            }
+        )
+
+    with pytest.raises(ValidationError):
+        RagTracePayload.model_validate({"stageTimingsMs": {"retrieval": -1.0}})
+
 
 def test_ingestion_and_status_callback_contracts() -> None:
     req = RagIngestRequest.model_validate(
@@ -375,8 +404,9 @@ def test_contract_error_defaults_and_message_citation_serialization() -> None:
             "pageOrImageId": "page-4",
             "excerpt": "Examen final le 20 juin.",
             "zone": {"x": 0.05, "y": 0.1, "width": 0.4, "height": 0.08},
+            "available": False,
         }
     )
     passage = RetrievedPassageRecord.model_validate({"chunkId": "c-1", "score": 0.88})
-    assert citation.available is True
+    assert citation.available is False
     assert passage.score == pytest.approx(0.88)

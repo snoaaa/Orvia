@@ -3,8 +3,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020, type ValidateFunction } from 'ajv/dist/2020.js';
 import addFormatsModule from 'ajv-formats';
+import { plainToInstance } from 'class-transformer';
+import { validateSync } from 'class-validator';
 import { describe, expect, it } from 'vitest';
+import { DOCUMENT_STATUSES } from '../../documents/utils/document-filters.util.js';
+import { DOCUMENT_ACCESS_TARGET_TYPES } from '../../documents/utils/document-visibility.util.js';
+import { AskQuestionDto, QUESTION_MAX_LENGTH, QUESTION_MAX_SPACES } from '../dto/ask-question.dto.js';
 import { MessageMapper, type RawMessage } from '../mappers/message.mapper.js';
+import { MESSAGE_GENERATION_STATUSES } from '../utils/generation-status.util.js';
 
 interface ContractSchemaBundle {
   $id: string;
@@ -256,6 +262,78 @@ describe('Shared RAG contract schema interoperability (#119, #215)', () => {
         contractVersion: '1.0',
         errorCode: 'NOT_A_REAL_CODE',
         message: 'Bad code',
+      }),
+    ).toBe(false);
+  });
+
+  it('maintains 1:1 DTO and enum parity between NestJS constants and exported RAG schemas', () => {
+    const queryProps = (
+      schemaBundle.$defs.RagQueryRequest as {
+        properties: {
+          question: { maxLength: number };
+          spaceIds: { maxItems: number };
+        };
+      }
+    ).properties;
+    expect(queryProps.question.maxLength).toBe(QUESTION_MAX_LENGTH);
+    expect(queryProps.spaceIds.maxItems).toBe(QUESTION_MAX_SPACES);
+
+    const answerStatusEnum = (
+      schemaBundle.$defs.RagAnswerResponse as {
+        properties: { status: { enum: string[] } };
+      }
+    ).properties.status.enum;
+    expect(answerStatusEnum).toEqual([...MESSAGE_GENERATION_STATUSES]);
+
+    const callbackStatusEnum = (
+      schemaBundle.$defs.RagVersionStatusCallback as {
+        properties: { status: { enum: string[] } };
+      }
+    ).properties.status.enum;
+    expect(callbackStatusEnum).toEqual([...DOCUMENT_STATUSES]);
+
+    const accessTargetEnum = (
+      schemaBundle.$defs.AccessRuleSnapshot as {
+        properties: { type: { enum: string[] } };
+      }
+    ).properties.type.enum;
+    expect(accessTargetEnum).toEqual([...DOCUMENT_ACCESS_TARGET_TYPES]);
+
+    const spaceId = randomUUID();
+    const dto = plainToInstance(AskQuestionDto, {
+      question: '  Explain gradient descent step by step.  ',
+      spaceIds: [spaceId.toUpperCase()],
+    });
+    expect(validateSync(dto)).toEqual([]);
+
+    const queryFromDto = {
+      contractVersion: '1.0',
+      conversationId: randomUUID(),
+      messageId: randomUUID(),
+      question: dto.question,
+      spaceIds: dto.spaceIds ?? [],
+      accessFilter: {
+        userId: randomUUID(),
+        schoolIds: [randomUUID()],
+        roleNames: ['student'],
+        groupIds: [],
+      },
+    };
+    expect(validateQuery(queryFromDto)).toBe(true);
+
+    expect(
+      validateAnswer({
+        contractVersion: '1.0',
+        id: randomUUID(),
+        conversationId: randomUUID(),
+        role: 'assistant',
+        content: '   ',
+        modelUsed: 'mock-rag-v1',
+        status: 'done',
+        notEnoughEvidence: false,
+        citations: [],
+        createdAt: '2026-12-06T12:00:00.000Z',
+        updatedAt: '2026-12-06T12:00:01.000Z',
       }),
     ).toBe(false);
   });

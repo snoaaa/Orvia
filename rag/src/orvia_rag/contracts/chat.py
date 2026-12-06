@@ -141,14 +141,23 @@ def _apply_query_schema_constraints(schema: dict[str, Any]) -> None:
 def _apply_answer_schema_constraints(schema: dict[str, Any]) -> None:
     all_of = schema.get("allOf")
     rules = list(all_of) if isinstance(all_of, list) else []
-    rules.append(
-        {
-            "if": {
-                "properties": {"notEnoughEvidence": {"const": True}},
-                "required": ["notEnoughEvidence"],
+    rules.extend(
+        [
+            {
+                "if": {
+                    "properties": {"notEnoughEvidence": {"const": True}},
+                    "required": ["notEnoughEvidence"],
+                },
+                "then": {"properties": {"citations": {"maxItems": 0}}},
             },
-            "then": {"properties": {"citations": {"maxItems": 0}}},
-        }
+            {
+                "if": {
+                    "properties": {"status": {"const": "done"}},
+                    "required": ["status"],
+                },
+                "then": {"properties": {"content": {"minLength": 1, "pattern": r"\S"}}},
+            },
+        ]
     )
     schema["allOf"] = rules
 
@@ -202,6 +211,19 @@ class RagRequestMetricsPayload(ContractBaseModel):
     status: MetricStatus = "success"
     error_code: TrimmedNonEmptyStr | None = Field(default=None, max_length=64)
 
+    @field_validator(
+        "latency_total_ms",
+        "retrieval_ms",
+        "rerank_ms",
+        "generation_ms",
+        "cost",
+    )
+    @classmethod
+    def _validate_finite_metrics(cls, value: float) -> float:
+        if not math.isfinite(value):
+            raise ValueError("Metric float values must be finite numbers")
+        return value
+
 
 class RagTracePayload(ContractBaseModel):
     """Diagnostic trace payload returned only when RagQueryRequest.trace is true."""
@@ -212,6 +234,14 @@ class RagTracePayload(ContractBaseModel):
     reranked_chunk_ids: list[str] = Field(default_factory=list)
     final_context_tokens: int | None = Field(default=None, ge=0)
     stage_timings_ms: dict[str, float] = Field(default_factory=dict)
+
+    @field_validator("stage_timings_ms")
+    @classmethod
+    def _validate_stage_timings(cls, value: dict[str, float]) -> dict[str, float]:
+        for stage, duration in value.items():
+            if not math.isfinite(duration) or duration < 0.0:
+                raise ValueError(f"stageTimingsMs['{stage}'] must be a non-negative finite number")
+        return value
 
 
 class RagAnswerResponse(ContractBaseModel):
@@ -240,6 +270,9 @@ class RagAnswerResponse(ContractBaseModel):
     def _validate_evidence_and_citations(self) -> Self:
         inline_markers = _extract_inline_citation_markers(self.content)
 
+        if self.status == "done" and not self.content.strip():
+            raise ValueError("Completed answers (status='done') must have non-empty content")
+
         if self.not_enough_evidence:
             if self.citations:
                 raise ValueError("notEnoughEvidence responses must have empty citations")
@@ -250,9 +283,6 @@ class RagAnswerResponse(ContractBaseModel):
             if self.metrics is not None and not self.metrics.insufficient_evidence:
                 raise ValueError("metrics.insufficientEvidence must be true when notEnoughEvidence")
             return self
-
-        if self.status == "done" and not self.content.strip():
-            raise ValueError("Completed answers (status='done') must have non-empty content")
 
         markers = [c.marker for c in self.citations]
         if len(markers) != len(set(markers)):

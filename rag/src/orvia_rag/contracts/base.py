@@ -1,5 +1,6 @@
 """Base contract model configuration, versioning, and shared validators."""
 
+import re
 from typing import Annotated
 from uuid import UUID
 
@@ -12,6 +13,10 @@ from pydantic import (
     WithJsonSchema,
 )
 from pydantic.alias_generators import to_camel
+
+_HYPHENATED_UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
 
 SUPPORTED_CONTRACT_VERSION = "1.0"
 SUPPORTED_CONTRACT_VERSIONS: frozenset[str] = frozenset({SUPPORTED_CONTRACT_VERSION})
@@ -34,6 +39,8 @@ def _parse_lowercase_uuid(value: object) -> str:
         return str(value).lower()
     if isinstance(value, str):
         cleaned = value.strip()
+        if not _HYPHENATED_UUID_RE.match(cleaned):
+            raise ValueError("Invalid UUID value: expected canonical 36-character hyphenated UUID")
         return str(UUID(cleaned)).lower()
     raise ValueError("Invalid UUID value")
 

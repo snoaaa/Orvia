@@ -180,6 +180,16 @@ def test_validate_endpoints_reject_malformed_payloads_with_structured_errors() -
             json=missing_acl,
             headers={"X-Request-Id": "req-missing-acl"},
         )
+        acl_null_res = client.post(
+            "/internal/v1/contracts/validate/query",
+            json={**_valid_query_body(), "accessFilter": None},
+            headers={"X-Request-Id": "req-null-acl"},
+        )
+        plain_text_res = client.post(
+            "/internal/v1/contracts/validate/query",
+            content="plain text payload",
+            headers={"Content-Type": "text/plain"},
+        )
         dup_res = client.post(
             "/internal/v1/contracts/validate/query",
             json={**_valid_query_body(), "spaceIds": [dup_uuid, dup_uuid]},
@@ -224,6 +234,13 @@ def test_validate_endpoints_reject_malformed_payloads_with_structured_errors() -
     assert acl_res.status_code == 400
     assert acl_res.json()["errorCode"] == ContractErrorCode.RAG_ACCESS_FILTER_REQUIRED.value
     assert acl_res.json()["requestId"] == "req-missing-acl"
+
+    assert acl_null_res.status_code == 400
+    assert acl_null_res.json()["errorCode"] == ContractErrorCode.RAG_ACCESS_FILTER_REQUIRED.value
+    assert acl_null_res.json()["requestId"] == "req-null-acl"
+
+    assert plain_text_res.status_code == 400
+    assert plain_text_res.json()["errorCode"] == ContractErrorCode.CONTRACT_VALIDATION_ERROR.value
 
     assert dup_res.status_code == 400
     assert dup_res.json()["errorCode"] == ContractErrorCode.CONTRACT_VALIDATION_ERROR.value

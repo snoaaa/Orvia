@@ -47,8 +47,10 @@ def test_exported_schema_preserves_key_contract_constraints() -> None:
 
     answer_schema = defs["RagAnswerResponse"]
     assert answer_schema["additionalProperties"] is False
-    assert "allOf" in answer_schema
+    assert len(answer_schema["allOf"]) == 2
     assert answer_schema["allOf"][0]["then"]["properties"]["citations"]["maxItems"] == 0
+    assert answer_schema["allOf"][1]["then"]["properties"]["content"]["minLength"] == 1
+    assert answer_schema["allOf"][1]["then"]["properties"]["content"]["pattern"] == r"\S"
 
     zone_schema = defs["CitationZone"]
     assert zone_schema["properties"]["width"]["exclusiveMinimum"] == 0.0

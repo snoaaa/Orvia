@@ -397,6 +397,26 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "done"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "properties": {
+              "content": {
+                "minLength": 1,
+                "pattern": "\\S"
+              }
+            }
+          }
         }
       ],
       "description": "Internal RAG -> Backend answer contract aligning with NestJS MessageEntity (#119).",

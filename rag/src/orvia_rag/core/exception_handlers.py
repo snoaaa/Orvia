@@ -123,7 +123,10 @@ def _classify_validation_errors(
         ):
             has_version_error = True
 
-        if not (field == "accessFilter" and err_type == "missing"):
+        if not (
+            field == "accessFilter"
+            and err_type in {"missing", "model_type", "model_attributes_type"}
+        ):
             only_missing_access_filter = False
 
         details.append(
