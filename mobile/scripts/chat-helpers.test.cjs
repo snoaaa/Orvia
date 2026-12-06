@@ -4,6 +4,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
 const {
+  CONVERSATION_TITLE_MAX_LENGTH,
   ChatServiceError,
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
@@ -12,15 +13,18 @@ const {
   buildDocumentViewerRouteParams,
   formatAnswerForCopy,
   formatAnswerForShare,
+  isLegacyTemplateSeedChat,
   isTerminalGenerationStatus,
   isValidReportReason,
   mapChatApiError,
   normalizeAssistantEvidence,
+  normalizeConversationTitle,
   normalizeQuestionInput,
   normalizeReportFeedback,
   normalizeSpaceIds,
   parseCitationPageDisplay,
   stripCitationMarkers,
+  stripLegacySeedChats,
   tokenizeCitationText,
 } = require("../src/utils/chat-helpers.ts");
 
@@ -301,6 +305,34 @@ describe("answer copy, share, and report helpers (#143)", () => {
     assert.equal(
       text,
       "Answer\n\nLink: http://172.20.10.2:8084/conversations/shared/tok",
+    );
+  });
+});
+
+describe("legacy seed cleanup and title normalization", () => {
+  it("strips starter template mock conversations while keeping user conversations", () => {
+    const { cleaned, removedAny } = stripLegacySeedChats([
+      { id: "1", title: "Expo Job offer" },
+      { id: "5", title: "Austin magician review" },
+      { id: "conv-123", title: "Backpropagation notes" },
+      { id: "1", title: "User renamed chat" },
+    ]);
+    assert.equal(removedAny, true);
+    assert.deepEqual(cleaned, [
+      { id: "conv-123", title: "Backpropagation notes" },
+      { id: "1", title: "User renamed chat" },
+    ]);
+    assert.equal(isLegacyTemplateSeedChat({ id: "15", title: "Debugging Expo CLI" }), true);
+    assert.equal(isLegacyTemplateSeedChat({ id: "real-uuid", title: "Exam prep" }), false);
+  });
+
+  it("normalizes conversation titles within backend 191-char cap", () => {
+    assert.equal(normalizeConversationTitle("  Quantum\n  Mechanics \t "), "Quantum Mechanics");
+    assert.equal(normalizeConversationTitle("   "), "");
+    const tooLong = "t".repeat(CONVERSATION_TITLE_MAX_LENGTH + 40);
+    assert.equal(
+      normalizeConversationTitle(tooLong).length,
+      CONVERSATION_TITLE_MAX_LENGTH,
     );
   });
 });

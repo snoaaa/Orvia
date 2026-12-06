@@ -143,9 +143,12 @@ export function CitationReferenceModal({
     format,
     translations.chat.citationLocationPage,
   );
-  const versionLabel = format(translations.documents.versionLabel, {
-    version: activeCitation.versionNumber,
-  });
+  const versionLabel =
+    activeCitation.versionNumber >= 1
+      ? format(translations.documents.versionLabel, {
+          version: activeCitation.versionNumber,
+        })
+      : null;
   const unavailable = !activeCitation.available;
 
   return (
@@ -285,11 +288,13 @@ export function CitationReferenceModal({
                       {activeCitation.documentName}
                     </Text>
                     <View className="flex-row items-center flex-wrap gap-1.5">
-                      <View className="rounded-md bg-card border border-border/70 px-2 py-0.5">
-                        <Text className="text-[12px] font-medium text-muted-foreground">
-                          {versionLabel}
-                        </Text>
-                      </View>
+                      {versionLabel && (
+                        <View className="rounded-md bg-card border border-border/70 px-2 py-0.5">
+                          <Text className="text-[12px] font-medium text-muted-foreground">
+                            {versionLabel}
+                          </Text>
+                        </View>
+                      )}
                       <View className="rounded-md bg-card border border-border/70 px-2 py-0.5">
                         <Text className="text-[12px] font-medium text-foreground">
                           {locationLabel}
