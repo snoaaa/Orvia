@@ -24,6 +24,10 @@ export {
 
 // Streaming
 export {
+  CitationReferenceModal,
+  MessageCitationsBar,
+} from "./citation-sheet";
+export {
   GenerationStatusIndicator,
   MessageErrorCard,
 } from "./generation-status";

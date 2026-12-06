@@ -1,4 +1,5 @@
 import { ChatMarkdown } from "@/components/markdown";
+import type { MessageCitation } from "@/models/chat";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
 
@@ -46,6 +47,21 @@ export function Message({
 /**
  * Renders markdown content for an assistant message.
  */
-export function MessageResponse({ children }: { children: string }) {
-  return <ChatMarkdown>{children || "..."}</ChatMarkdown>;
+export function MessageResponse({
+  children,
+  citations,
+  notEnoughEvidence,
+  onPressCitation,
+}: {
+  children: string;
+  citations?: MessageCitation[];
+  notEnoughEvidence?: boolean;
+  onPressCitation?: (citation: MessageCitation) => void;
+}) {
+  const safeCitations = notEnoughEvidence ? undefined : citations;
+  return (
+    <ChatMarkdown citations={safeCitations} onPressCitation={onPressCitation}>
+      {children || "..."}
+    </ChatMarkdown>
+  );
 }

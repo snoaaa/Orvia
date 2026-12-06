@@ -64,6 +64,15 @@ export const en: AppTranslations = {
       "No verifiable evidence was found in your authorized documents — no source was invented.",
     notEnoughEvidenceScope: "Space: {{space}}",
     searchAllSpaces: "Search all spaces",
+    sourcesCount: "Sources ({{count}})",
+    citationReferenceTitle: "Cited source",
+    citationExcerptLabel: "Cited excerpt",
+    citationLocationPage: "Page {{page}}",
+    citationZoneAvailable: "Highlighted region",
+    sourceUnavailableTitle: "Source no longer available",
+    sourceUnavailableDesc:
+      "This source document was deleted or is no longer within your access scope. The reference stays visible for context and cannot be opened.",
+    openInViewer: "Open in viewer",
   },
   chats: {
     searchPlaceholder: "Search",

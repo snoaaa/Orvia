@@ -8,12 +8,15 @@ const {
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
   buildAllSpacesFilter,
+  buildDocumentViewerRouteParams,
   isTerminalGenerationStatus,
   mapChatApiError,
   normalizeAssistantEvidence,
   normalizeQuestionInput,
   normalizeSpaceIds,
+  parseCitationPageDisplay,
   stripCitationMarkers,
+  tokenizeCitationText,
 } = require("../src/utils/chat-helpers.ts");
 
 function fakeApiError(message, opts = {}) {
@@ -162,5 +165,76 @@ describe("stripCitationMarkers and normalizeAssistantEvidence (#142)", () => {
     assert.equal(normalized.notEnoughEvidence, false);
     assert.equal(normalized.content, "Gradients flow backwards [1].");
     assert.deepEqual(normalized.citations, citations);
+  });
+});
+
+describe("tokenizeCitationText, parseCitationPageDisplay, and buildDocumentViewerRouteParams (#141)", () => {
+  it("tokenizes valid single, stacked, and grouped markers while keeping unbacked brackets literal", () => {
+    const valid = new Set([1, 2]);
+    assert.deepEqual(
+      tokenizeCitationText("Gradient descent [1], chain rule [1, 2], array[99].", valid),
+      [
+        { type: "text", value: "Gradient descent " },
+        { type: "citation", marker: 1, label: "[1]" },
+        { type: "text", value: ", chain rule " },
+        { type: "citation", marker: 1, label: "[1]" },
+        { type: "text", value: " " },
+        { type: "citation", marker: 2, label: "[2]" },
+        { type: "text", value: ", array[99]." },
+      ],
+    );
+  });
+
+  it("extracts page numbers from page_* IDs and preserves image IDs verbatim", () => {
+    assert.deepEqual(parseCitationPageDisplay("page_14"), { kind: "page", page: 14 });
+    assert.deepEqual(parseCitationPageDisplay("7"), { kind: "page", page: 7 });
+    assert.deepEqual(parseCitationPageDisplay("img_slide_3"), {
+      kind: "id",
+      label: "img_slide_3",
+    });
+  });
+
+  it("builds viewer route params for available citations and refuses unavailable ones", () => {
+    const unavailable = buildDocumentViewerRouteParams({
+      id: "c1",
+      marker: 1,
+      documentId: "doc-1",
+      versionId: "ver-1",
+      documentName: "Removed syllabus",
+      versionNumber: 2,
+      pageOrImageId: "page_4",
+      excerpt: "Old passage",
+      zone: null,
+      available: false,
+    });
+    assert.equal(unavailable, null);
+
+    const route = buildDocumentViewerRouteParams({
+      id: "c2",
+      marker: 2,
+      documentId: "doc-2",
+      versionId: "ver-5",
+      documentName: "Deep Learning Notes",
+      versionNumber: 3,
+      pageOrImageId: "page_14",
+      excerpt: "Backpropagation computes gradients.",
+      zone: { x: 0.1, y: 0.4, width: 0.8, height: 0.12 },
+      available: true,
+    });
+    assert.deepEqual(route, {
+      pathname: "/documents/[id]",
+      params: {
+        id: "doc-2",
+        version: "ver-5",
+        available: "true",
+        title: "Deep Learning Notes",
+        marker: "2",
+        versionNo: "3",
+        pageOrImageId: "page_14",
+        page: "14",
+        zone: '{"x":0.1,"y":0.4,"width":0.8,"height":0.12}',
+        excerpt: "Backpropagation computes gradients.",
+      },
+    });
   });
 });

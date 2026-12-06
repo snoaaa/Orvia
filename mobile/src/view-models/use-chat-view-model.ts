@@ -6,7 +6,7 @@ import {
 } from "@/components/chat";
 import { isMockAiEnabled } from "@/config/env";
 import { useI18n, type AppTranslations } from "@/i18n";
-import type { ConversationMessage } from "@/models/chat";
+import type { ConversationMessage, MessageCitation } from "@/models/chat";
 import type { Space } from "@/models/space";
 import {
   ChatServiceError,
@@ -325,6 +325,8 @@ export function useOrviaChatViewModel(options: { initialSpaceId?: string } = {})
                   content: "",
                   status: "pending",
                   errorMessage: null,
+                  notEnoughEvidence: false,
+                  citations: [],
                   spaceName: activeSpaceName,
                 }
               : m,
@@ -718,6 +720,8 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
                   content: "",
                   status: "pending",
                   errorMessage: null,
+                  notEnoughEvidence: false,
+                  citations: [],
                   spaceName: activeSpace?.name ?? null,
                 }
               : m,
@@ -780,14 +784,73 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
         );
 
         let mockText: string;
+        let mockCitations: MessageCitation[] = [];
+
         if (simulateNoEvidence) {
           mockText = translations.chat.notEnoughEvidenceBody;
         } else {
-          const baseMockText = chatService.getMockResponse(mockIndexRef.current);
+          const turnIdx = mockIndexRef.current;
           mockIndexRef.current += 1;
-          mockText = activeSpace
-            ? `> **${activeSpace.name}**\n\n${baseMockText}`
-            : baseMockText;
+          const docTitle = activeSpace
+            ? `${activeSpace.name} — Cours`
+            : "Réseaux de Neurones — Cours 4";
+          const includeUnavailable =
+            lower.includes("/citations") || turnIdx % 2 === 1;
+
+          if (includeUnavailable) {
+            mockCitations = [
+              {
+                id: `mock-cit-${turnIdx}-1`,
+                marker: 1,
+                documentId: "mock-doc-1",
+                versionId: "mock-ver-2",
+                documentName: docTitle,
+                versionNumber: 2,
+                pageOrImageId: "page_3",
+                excerpt:
+                  "La rétropropagation applique la règle de dérivation en chaîne couche par couche depuis la perte.",
+                zone: { x: 0.08, y: 0.27, width: 0.84, height: 0.16 },
+                available: true,
+              },
+              {
+                id: `mock-cit-${turnIdx}-2`,
+                marker: 2,
+                documentId: "mock-doc-archived",
+                versionId: "mock-ver-1",
+                documentName: "Support archivé (TD 2025)",
+                versionNumber: 1,
+                pageOrImageId: "img_slide_2",
+                excerpt:
+                  "Les poids sont mis à jour dans le sens opposé au gradient estimé sur le mini-lot.",
+                zone: null,
+                available: false,
+              },
+            ];
+            const body =
+              "La rétropropagation applique la **règle de dérivation en chaîne** couche par couche depuis la fonction de coût [1], puis met à jour les paramètres dans le sens opposé au gradient [2].\n\n- Chaque référence `[n]` est cliquable pour consulter l'extrait et ouvrir le document source.\n- La référence [2] illustre le cas d'une source supprimée ou retirée du périmètre.";
+            mockText = activeSpace ? `> **${activeSpace.name}**\n\n${body}` : body;
+          } else {
+            mockCitations = [
+              {
+                id: `mock-cit-${turnIdx}-1`,
+                marker: 1,
+                documentId: "mock-doc-1",
+                versionId: "mock-ver-2",
+                documentName: docTitle,
+                versionNumber: 2,
+                pageOrImageId: "page_3",
+                excerpt:
+                  "La rétropropagation calcule le gradient de la perte par rapport à chaque poids en réutilisant les dérivées partielles des couches aval.",
+                zone: { x: 0.08, y: 0.27, width: 0.84, height: 0.16 },
+                available: true,
+              },
+            ];
+            const baseMockText = chatService.getMockResponse(turnIdx);
+            const citedText = `${baseMockText} [1]`;
+            mockText = activeSpace
+              ? `> **${activeSpace.name}**\n\n${citedText}`
+              : citedText;
+          }
         }
 
         await chatService.streamMockResponse(
@@ -814,7 +877,7 @@ export function useMockChatViewModel(options: { initialSpaceId?: string } = {}):
         const evidence = normalizeAssistantEvidence({
           content: streamingRef.current || mockText,
           notEnoughEvidence: simulateNoEvidence,
-          citations: [],
+          citations: mockCitations,
         });
         setMessages((prev) =>
           prev.map((m) =>

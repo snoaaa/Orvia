@@ -1,11 +1,13 @@
 import {
   ChatProvider,
   type ChatContextValue,
+  CitationReferenceModal,
   Conversation,
   ConversationEmptyState,
   ConversationScrollButton,
   GenerationStatusIndicator,
   Message,
+  MessageCitationsBar,
   MessageErrorCard,
   MessageResponse,
   NotEnoughEvidenceCard,
@@ -22,12 +24,14 @@ import { Icon } from "@/components/icon";
 import { MainHeader } from "@/components/main-header";
 import { PermissionGate } from "@/components/permission-gate";
 import { useI18n } from "@/i18n";
+import type { MessageCitation } from "@/models/chat";
+import { buildDocumentViewerRouteParams } from "@/utils/chat-helpers";
 import {
   useChatPermissionsViewModel,
   useMockChatViewModel,
   useOrviaChatViewModel,
 } from "@/view-models";
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useCallback, useState } from "react";
 
@@ -47,7 +51,29 @@ function ChatScreenContent({
     spaceFilter,
   } = chat;
   const { translations } = useI18n();
+  const router = useRouter();
   const [spacePickerOpen, setSpacePickerOpen] = useState(false);
+  const [citationSheet, setCitationSheet] = useState<{
+    citations: MessageCitation[];
+    activeId: string;
+  } | null>(null);
+
+  const openCitationSheet = useCallback(
+    (citations: MessageCitation[], citation: MessageCitation) => {
+      setCitationSheet({ citations, activeId: citation.id });
+    },
+    [],
+  );
+
+  const handleOpenDocument = useCallback(
+    (citation: MessageCitation) => {
+      const target = buildDocumentViewerRouteParams(citation);
+      if (!target) return;
+      setCitationSheet(null);
+      router.push(target);
+    },
+    [router],
+  );
 
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
@@ -101,12 +127,34 @@ function ChatScreenContent({
         );
       }
 
+      const citations = item.notEnoughEvidence ? [] : (item.citations ?? []);
+
       return (
         <Message from="assistant">
           {isStreaming ? (
             <StreamingMessage store={streamingStore} />
           ) : (
-            <MessageResponse>{item.content}</MessageResponse>
+            <>
+              <MessageResponse
+                citations={citations}
+                notEnoughEvidence={item.notEnoughEvidence}
+                onPressCitation={
+                  citations.length > 0
+                    ? (citation) => openCitationSheet(citations, citation)
+                    : undefined
+                }
+              >
+                {item.content}
+              </MessageResponse>
+              {citations.length > 0 && (
+                <MessageCitationsBar
+                  citations={citations}
+                  onSelectCitation={(citation) =>
+                    openCitationSheet(citations, citation)
+                  }
+                />
+              )}
+            </>
           )}
         </Message>
       );
@@ -115,6 +163,7 @@ function ChatScreenContent({
       isGenerating,
       onRetryMessage,
       onSearchAllSpaces,
+      openCitationSheet,
       spaceFilter?.selectedSpaceId,
       streamingStore,
     ],
@@ -167,6 +216,18 @@ function ChatScreenContent({
         <SpacePickerModal
           visible={spacePickerOpen}
           onClose={() => setSpacePickerOpen(false)}
+        />
+        <CitationReferenceModal
+          visible={citationSheet !== null}
+          citations={citationSheet?.citations ?? []}
+          activeCitationId={citationSheet?.activeId ?? null}
+          onSelectCitation={(citation) =>
+            setCitationSheet((prev) =>
+              prev ? { ...prev, activeId: citation.id } : null,
+            )
+          }
+          onClose={() => setCitationSheet(null)}
+          onOpenDocument={handleOpenDocument}
         />
       </ChatProvider>
       <MainHeader />
