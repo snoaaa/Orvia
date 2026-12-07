@@ -176,24 +176,39 @@ class IndexingTriggerService:
     ) -> list[str]:
         """Cancel prior active document/version jobs using RAGFlow DB + Redis cancel pattern."""
         is_delete = payload.action == "delete"
+        is_space_delete = is_delete and (
+            payload.document_id.lower() == payload.space_id.lower()
+            or payload.storage_key.rstrip("/").endswith("/deleted")
+        )
         actions: tuple[str, ...] = (
             ("index", "reindex", "update_access") if is_delete else ("index", "reindex")
         )
         exclude_version_id = None if is_delete else payload.version_id
         reason = (
-            "Canceled by document deletion request"
+            "Canceled by space deletion request"
+            if is_space_delete
+            else "Canceled by document deletion request"
             if is_delete
             else "Superseded by newer document version ingestion"
         )
         try:
-            canceled_ids = await asyncio.to_thread(
-                self._repository.cancel_active_jobs_for_document,
-                document_id=payload.document_id,
-                exclude_job_id=new_job_id,
-                exclude_version_id=exclude_version_id,
-                actions=actions,
-                reason=reason,
-            )
+            if is_space_delete:
+                canceled_ids = await asyncio.to_thread(
+                    self._repository.cancel_active_jobs_for_space,
+                    space_id=payload.space_id,
+                    exclude_job_id=new_job_id,
+                    actions=actions,
+                    reason=reason,
+                )
+            else:
+                canceled_ids = await asyncio.to_thread(
+                    self._repository.cancel_active_jobs_for_document,
+                    document_id=payload.document_id,
+                    exclude_job_id=new_job_id,
+                    exclude_version_id=exclude_version_id,
+                    actions=actions,
+                    reason=reason,
+                )
         except (SQLAlchemyError, ValueError, OSError) as exc:
             _logger.warning(
                 "Failed to cancel superseded indexing jobs in DB: %s",

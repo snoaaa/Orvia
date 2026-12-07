@@ -229,6 +229,25 @@ class DefaultIndexingJobExecutor:
         ctx.set_vector_write_result(write_result)
         return None
 
+    async def _default_delete_index(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if self._index_writer is not None:
+            delete_result = await self._index_writer.delete_chunks(message=message)
+            ctx.set_vector_delete_result(delete_result)
+        elif self._repository is not None:
+            is_space = (
+                message.document_id.lower() == message.space_id.lower()
+                or message.storage_key.rstrip("/").endswith("/deleted")
+            )
+            if is_space:
+                self._repository.mark_deleted(space_id=message.space_id)
+            else:
+                self._repository.mark_deleted(document_id=message.document_id)
+        return None
+
     async def _run_stage(
         self,
         stage_name: str,
@@ -249,6 +268,8 @@ class DefaultIndexingJobExecutor:
             hook = self._default_chunk_embedding
         elif stage_name == "index_writer":
             hook = self._default_index_writer
+        elif stage_name == "delete_index":
+            hook = self._default_delete_index
         else:
             hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
@@ -294,6 +315,7 @@ class DefaultIndexingJobExecutor:
                 for stage_name in remaining_stages:
                     await self._run_stage(stage_name, message, ctx)
             finally:
+                ctx.set_vector_delete_result(None)
                 ctx.set_vector_write_result(None)
                 ctx.set_chunk_embedding_result(None)
                 ctx.set_chunk_result(None)

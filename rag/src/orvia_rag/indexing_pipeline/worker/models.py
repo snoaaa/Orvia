@@ -17,7 +17,10 @@ if TYPE_CHECKING:
         EmbeddedChunk,
     )
     from orvia_rag.indexing_pipeline.chunking.models import DocumentChunk, DocumentChunkResult
-    from orvia_rag.indexing_pipeline.index_writer.models import VectorWriteResult
+    from orvia_rag.indexing_pipeline.index_writer.models import (
+        VectorDeleteResult,
+        VectorWriteResult,
+    )
     from orvia_rag.indexing_pipeline.loader.models import LoadedDocument
     from orvia_rag.indexing_pipeline.parsing_ocr.models import DocumentParseResult, ExtractedPage
 
@@ -218,6 +221,7 @@ class StageExecutionContext:
         self.chunk_embedding_result: ChunkEmbeddingResult | None = None
         self.embedded_chunks: list[EmbeddedChunk] = []
         self.vector_write_result: VectorWriteResult | None = None
+        self.vector_delete_result: VectorDeleteResult | None = None
         self.stage_timings_ms: dict[str, float] = {
             k: float(v) for k, v in (initial_stage_timings_ms or {}).items()
         }
@@ -250,6 +254,10 @@ class StageExecutionContext:
     def set_vector_write_result(self, result: VectorWriteResult | None) -> None:
         """Attach or clear Qdrant index-writer commit summary."""
         self.vector_write_result = result
+
+    def set_vector_delete_result(self, result: VectorDeleteResult | None) -> None:
+        """Attach or clear Qdrant deletion summary (#236)."""
+        self.vector_delete_result = result
 
     async def check_canceled(self) -> bool:
         """Return True when the job has been marked canceled (RAGFlow has_canceled parity)."""

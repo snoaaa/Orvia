@@ -278,6 +278,15 @@ class QdrantVectorStore:
                 f"{type(exc).__name__}"
             ) from exc
 
+    async def collection_exists(self, collection_name: str) -> bool:
+        """Return True when the target Qdrant collection already exists."""
+        try:
+            return bool(await self._client.collection_exists(collection_name))
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to check collection '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
     async def count_points(
         self,
         collection_name: str,
@@ -285,6 +294,7 @@ class QdrantVectorStore:
         document_id: str | None = None,
         version_id: str | None = None,
         space_id: str | None = None,
+        exclude_version_id: str | None = None,
         deleted: bool | None = None,
         is_active: bool | None = None,
     ) -> int:
@@ -293,6 +303,7 @@ class QdrantVectorStore:
             document_id=document_id,
             version_id=version_id,
             space_id=space_id,
+            exclude_version_id=exclude_version_id,
             deleted=deleted,
             is_active=is_active,
         )
