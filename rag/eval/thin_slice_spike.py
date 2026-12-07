@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import importlib.util
 import json
@@ -441,117 +442,125 @@ def run_thin_slice_e2e(
     # --- Stage 4: Qdrant v1.13.6 Collection Setup & Upsert (#210) ---
     client = QdrantClient(url=qdrant_url, timeout=60.0)
     collection = "orvia_thin_slice_211"
-    if client.collection_exists(collection):
-        client.delete_collection(collection)
+    collection_created = False
+    try:
+        if client.collection_exists(collection):
+            client.delete_collection(collection)
 
-    t4_0 = time.perf_counter()
-    client.create_collection(
-        collection_name=collection,
-        vectors_config={
-            "dense": models.VectorParams(
-                size=1024,
-                distance=models.Distance.COSINE,
-                quantization_config=models.ScalarQuantization(
-                    scalar=models.ScalarQuantizationConfig(
-                        type=models.ScalarType.INT8,
-                        quantile=0.99,
-                        always_ram=True,
-                    )
-                ),
+        t4_0 = time.perf_counter()
+        client.create_collection(
+            collection_name=collection,
+            vectors_config={
+                "dense": models.VectorParams(
+                    size=1024,
+                    distance=models.Distance.COSINE,
+                    quantization_config=models.ScalarQuantization(
+                        scalar=models.ScalarQuantizationConfig(
+                            type=models.ScalarType.INT8,
+                            quantile=0.99,
+                            always_ram=True,
+                        )
+                    ),
+                )
+            },
+            sparse_vectors_config={
+                "sparse": models.SparseVectorParams(index=models.SparseIndexParams(on_disk=False))
+            },
+        )
+        collection_created = True
+        for field_name in ("school_id", "role_names", "group_ids", "version_id", "space_id"):
+            client.create_payload_index(
+                collection_name=collection,
+                field_name=field_name,
+                field_schema=models.PayloadSchemaType.KEYWORD,
             )
-        },
-        sparse_vectors_config={
-            "sparse": models.SparseVectorParams(index=models.SparseIndexParams(on_disk=False))
-        },
-    )
-    for field_name in ("school_id", "role_names", "group_ids", "version_id", "space_id"):
         client.create_payload_index(
             collection_name=collection,
-            field_name=field_name,
-            field_schema=models.PayloadSchemaType.KEYWORD,
+            field_name="deleted",
+            field_schema=models.PayloadSchemaType.BOOL,
         )
-    client.create_payload_index(
-        collection_name=collection,
-        field_name="deleted",
-        field_schema=models.PayloadSchemaType.BOOL,
-    )
 
-    points = []
-    for idx, chunk in enumerate(chunks):
-        sp_map = sparse_chunks[idx]
-        sp_indices = sorted(sp_map.keys())
-        sp_values = [float(sp_map[k]) for k in sp_indices]
-        points.append(
-            models.PointStruct(
-                id=chunk.point_id,
-                vector={
-                    "dense": dense_chunks[idx],
-                    "sparse": models.SparseVector(indices=sp_indices, values=sp_values),
-                },
-                payload=chunk_to_payload(chunk),
+        points = []
+        for idx, chunk in enumerate(chunks):
+            sp_map = sparse_chunks[idx]
+            sp_indices = sorted(sp_map.keys())
+            sp_values = [float(sp_map[k]) for k in sp_indices]
+            points.append(
+                models.PointStruct(
+                    id=chunk.point_id,
+                    vector={
+                        "dense": dense_chunks[idx],
+                        "sparse": models.SparseVector(indices=sp_indices, values=sp_values),
+                    },
+                    payload=chunk_to_payload(chunk),
+                )
+            )
+        client.upsert(collection_name=collection, points=points, wait=True)
+        index_qdrant_ms = round((time.perf_counter() - t4_0) * 1000.0, 2)
+
+        # --- Online Stage 5: Query Embedding (cold ONNX vs cached Redis/memory hit #261) ---
+        t5_0 = time.perf_counter()
+        q_dense_list, q_sparse_list = embedder.encode_queries([question])
+        query_embed_cold_ms = round((time.perf_counter() - t5_0) * 1000.0, 2)
+        q_dense = q_dense_list[0]
+        assert q_sparse_list is not None
+        q_sparse = q_sparse_list[0]
+
+        asyncio.run(cache.set(cache_key, json.dumps({"dense": q_dense, "sparse": q_sparse})))
+        t5_cache0 = time.perf_counter()
+        cached_hit = asyncio.run(cache.get(cache_key))
+        query_embed_cache_ms = round((time.perf_counter() - t5_cache0) * 1000.0, 2)
+        assert cached_hit is not None
+
+        # --- Online Stage 6: Qdrant Hybrid Search with Pre-Search ACL Filter ---
+        acl_allowed = vec_mod.build_qdrant_acl_filter(
+            vec_mod.AccessQuerySpec(
+                school_id=doc_spec.school_id,
+                role_name="STUDENT",
+                group_id="group-core",
             )
         )
-    client.upsert(collection_name=collection, points=points, wait=True)
-    index_qdrant_ms = round((time.perf_counter() - t4_0) * 1000.0, 2)
-
-    # --- Online Stage 5: Query Embedding (cold ONNX vs cached Redis/memory hit #261) ---
-    t5_0 = time.perf_counter()
-    q_dense_list, q_sparse_list = embedder.encode_queries([question])
-    query_embed_cold_ms = round((time.perf_counter() - t5_0) * 1000.0, 2)
-    q_dense = q_dense_list[0]
-    assert q_sparse_list is not None
-    q_sparse = q_sparse_list[0]
-
-    asyncio.run(cache.set(cache_key, json.dumps({"dense": q_dense, "sparse": q_sparse})))
-    t5_cache0 = time.perf_counter()
-    cached_hit = asyncio.run(cache.get(cache_key))
-    query_embed_cache_ms = round((time.perf_counter() - t5_cache0) * 1000.0, 2)
-    assert cached_hit is not None
-
-    # --- Online Stage 6: Qdrant Hybrid Search with Pre-Search ACL Filter ---
-    acl_allowed = vec_mod.build_qdrant_acl_filter(
-        vec_mod.AccessQuerySpec(
-            school_id=doc_spec.school_id,
-            role_name="STUDENT",
-            group_id="group-core",
+        acl_forbidden = vec_mod.build_qdrant_acl_filter(
+            vec_mod.AccessQuerySpec(
+                school_id="00000000-0000-4000-8000-000000000999",
+                role_name="STUDENT",
+                group_id="group-core",
+            )
         )
-    )
-    acl_forbidden = vec_mod.build_qdrant_acl_filter(
-        vec_mod.AccessQuerySpec(
-            school_id="00000000-0000-4000-8000-000000000999",
-            role_name="STUDENT",
-            group_id="group-core",
+        q_sp_indices = sorted(q_sparse.keys())
+        q_sp_values = [float(q_sparse[k]) for k in q_sp_indices]
+
+        t6_0 = time.perf_counter()
+        search_res = client.query_points(
+            collection_name=collection,
+            prefetch=[
+                models.Prefetch(query=q_dense, using="dense", filter=acl_allowed, limit=10),
+                models.Prefetch(
+                    query=models.SparseVector(indices=q_sp_indices, values=q_sp_values),
+                    using="sparse",
+                    filter=acl_allowed,
+                    limit=10,
+                ),
+            ],
+            query=models.FusionQuery(fusion=models.Fusion.RRF),
+            limit=5,
+            with_payload=True,
         )
-    )
-    q_sp_indices = sorted(q_sparse.keys())
-    q_sp_values = [float(q_sparse[k]) for k in q_sp_indices]
+        qdrant_search_ms = round((time.perf_counter() - t6_0) * 1000.0, 2)
 
-    t6_0 = time.perf_counter()
-    search_res = client.query_points(
-        collection_name=collection,
-        prefetch=[
-            models.Prefetch(query=q_dense, using="dense", filter=acl_allowed, limit=10),
-            models.Prefetch(
-                query=models.SparseVector(indices=q_sp_indices, values=q_sp_values),
-                using="sparse",
-                filter=acl_allowed,
-                limit=10,
-            ),
-        ],
-        query=models.FusionQuery(fusion=models.Fusion.RRF),
-        limit=5,
-        with_payload=True,
-    )
-    qdrant_search_ms = round((time.perf_counter() - t6_0) * 1000.0, 2)
-
-    forbidden_res = client.query_points(
-        collection_name=collection,
-        query=q_dense,
-        using="dense",
-        query_filter=acl_forbidden,
-        limit=5,
-    )
-    retrieved = [dict(pt.payload or {}) for pt in search_res.points]
+        forbidden_res = client.query_points(
+            collection_name=collection,
+            query=q_dense,
+            using="dense",
+            query_filter=acl_forbidden,
+            limit=5,
+        )
+        retrieved = [dict(pt.payload or {}) for pt in search_res.points]
+    finally:
+        if collection_created:
+            with contextlib.suppress(Exception):
+                client.delete_collection(collection)
+        client.close()
 
     # --- Online Stage 7: Prompt Assembly ---
     t7_0 = time.perf_counter()
@@ -567,9 +576,6 @@ def run_thin_slice_e2e(
     t9_0 = time.perf_counter()
     citations = map_answer_citations(str(gen_info["answer_text"]), retrieved)
     citation_post_ms = round((time.perf_counter() - t9_0) * 1000.0, 2)
-
-    client.delete_collection(collection)
-    client.close()
 
     local_query_non_llm_ms = round(
         query_embed_cold_ms + qdrant_search_ms + prompt_build_ms + citation_post_ms,
