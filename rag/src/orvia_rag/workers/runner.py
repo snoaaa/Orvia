@@ -20,6 +20,7 @@ from orvia_rag.contracts import StoreHealthReport
 from orvia_rag.core import RagSettings, get_settings
 from orvia_rag.indexing_pipeline.chunk_embedding import ChunkEmbeddingService
 from orvia_rag.indexing_pipeline.chunking import DocumentChunker
+from orvia_rag.indexing_pipeline.index_writer import VectorIndexWriterService
 from orvia_rag.indexing_pipeline.loader import DocumentLoader, ObjectStorageDocumentLoader
 from orvia_rag.indexing_pipeline.parsing_ocr import DocumentParserService
 from orvia_rag.indexing_pipeline.worker import (
@@ -32,7 +33,12 @@ from orvia_rag.indexing_pipeline.worker import (
 )
 from orvia_rag.main import build_default_probes
 from orvia_rag.model_providers import ModelRouter, build_model_router
-from orvia_rag.stores import ReadinessRegistry, RelationalStoreRepository, StoreProbe
+from orvia_rag.stores import (
+    QdrantVectorStore,
+    ReadinessRegistry,
+    RelationalStoreRepository,
+    StoreProbe,
+)
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
 from orvia_rag.support.cache import CacheStore, create_embedding_cache_store
 from orvia_rag.support.observability import (
@@ -104,6 +110,7 @@ class WorkerRuntime:
         self._last_ready: bool | None = None
         self._processor: IndexingJobProcessor | None = None
         self._owned_embedding_cache: CacheStore | None = None
+        self._owned_vector_store: QdrantVectorStore | None = None
 
     @property
     def processor(self) -> IndexingJobProcessor | None:
@@ -257,6 +264,7 @@ class WorkerRuntime:
 
         owned_loader: DocumentLoader | None = None
         self._owned_embedding_cache = None
+        self._owned_vector_store = None
         effective_handler = self._job_handler
         if effective_handler is None:
             loader = self._document_loader
@@ -293,11 +301,20 @@ class WorkerRuntime:
                 if model_router is not None
                 else None
             )
+            index_writer: VectorIndexWriterService | None = None
+            if (self._settings.vector_store_url or "").strip():
+                self._owned_vector_store = QdrantVectorStore.from_settings(self._settings)
+                index_writer = VectorIndexWriterService.from_settings(
+                    self._settings,
+                    vector_store=self._owned_vector_store,
+                    repository=repo,
+                )
             effective_handler = DefaultIndexingJobExecutor(
                 document_loader=loader,
                 document_parser=parser,
                 chunker=DocumentChunker.from_settings(self._settings),
                 chunk_embedder=chunk_embedder,
+                index_writer=index_writer,
                 repository=repo,
             )
 
@@ -388,6 +405,9 @@ class WorkerRuntime:
                 if self._owned_embedding_cache is not None:
                     await self._owned_embedding_cache.aclose()
                     self._owned_embedding_cache = None
+                if self._owned_vector_store is not None:
+                    await self._owned_vector_store.aclose()
+                    self._owned_vector_store = None
                 if owned_queue is not None:
                     await owned_queue.aclose()
                 if owned_engine is not None:

@@ -18,6 +18,7 @@ from orvia_rag.support.observability import get_logger
 if TYPE_CHECKING:
     from orvia_rag.indexing_pipeline.chunk_embedding.embedder import ChunkEmbeddingService
     from orvia_rag.indexing_pipeline.chunking.chunker import DocumentChunker
+    from orvia_rag.indexing_pipeline.index_writer.writer import VectorIndexWriterService
     from orvia_rag.indexing_pipeline.loader.loader import DocumentLoader
     from orvia_rag.indexing_pipeline.parsing_ocr.language import PageLanguageDetector
     from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
@@ -57,6 +58,7 @@ class DefaultIndexingJobExecutor:
         language_detector: PageLanguageDetector | None = None,
         chunker: DocumentChunker | None = None,
         chunk_embedder: ChunkEmbeddingService | None = None,
+        index_writer: VectorIndexWriterService | None = None,
         repository: RelationalStoreRepository | None = None,
         stage_hooks: Mapping[str, StageCallable] | None = None,
     ) -> None:
@@ -75,6 +77,7 @@ class DefaultIndexingJobExecutor:
 
             self._chunker = DocumentChunker()
         self._chunk_embedder = chunk_embedder
+        self._index_writer = index_writer
         self._repository = repository
         self._hooks: dict[str, StageCallable] = dict(stage_hooks or {})
 
@@ -207,6 +210,25 @@ class DefaultIndexingJobExecutor:
             )
         return None
 
+    async def _default_index_writer(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if (
+            self._index_writer is None
+            or ctx.chunk_embedding_result is None
+            or not ctx.embedded_chunks
+        ):
+            return None
+        write_result = await self._index_writer.write_version_chunks(
+            message=message,
+            embedding_result=ctx.chunk_embedding_result,
+            page_count=ctx.page_count,
+        )
+        ctx.set_vector_write_result(write_result)
+        return None
+
     async def _run_stage(
         self,
         stage_name: str,
@@ -225,6 +247,8 @@ class DefaultIndexingJobExecutor:
             hook = self._default_chunking
         elif stage_name == "chunk_embedding":
             hook = self._default_chunk_embedding
+        elif stage_name == "index_writer":
+            hook = self._default_index_writer
         else:
             hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
@@ -270,6 +294,7 @@ class DefaultIndexingJobExecutor:
                 for stage_name in remaining_stages:
                     await self._run_stage(stage_name, message, ctx)
             finally:
+                ctx.set_vector_write_result(None)
                 ctx.set_chunk_embedding_result(None)
                 ctx.set_chunk_result(None)
                 ctx.set_parse_result(None)

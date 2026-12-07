@@ -1,0 +1,392 @@
+"""Qdrant hybrid dense+sparse vector store adapter with ACL payload indexes (#210, #233)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from qdrant_client import AsyncQdrantClient, models
+from qdrant_client.http.exceptions import UnexpectedResponse
+
+from orvia_rag.core.config import RagSettings
+from orvia_rag.indexing_pipeline.worker.models import PermanentJobError, RetryableJobError
+from orvia_rag.support.observability import get_logger, redact_credentials
+
+_logger = get_logger("orvia_rag.stores.vector_store")
+
+_KEYWORD_PAYLOAD_FIELDS: tuple[str, ...] = (
+    "school_id",
+    "space_id",
+    "document_id",
+    "version_id",
+    "school_ids",
+    "group_ids",
+    "role_ids",
+    "role_names",
+    "user_ids",
+    "language",
+    "chunk_id",
+)
+_INTEGER_PAYLOAD_FIELDS: tuple[str, ...] = ("page_number", "index_version")
+_BOOL_PAYLOAD_FIELDS: tuple[str, ...] = ("deleted", "is_active", "is_published", "is_table")
+
+
+class VectorCollectionDimensionError(PermanentJobError):
+    """Non-retryable failure raised when existing collection dimension mismatches config."""
+
+    def __init__(self, *, collection_name: str, expected: int, actual: int) -> None:
+        super().__init__(
+            f"Collection '{collection_name}' vector size mismatch: "
+            f"expected {expected}, got {actual}.",
+            error_code="RAG_VECTOR_DIMENSION_MISMATCH",
+        )
+
+
+class VectorStoreWriteError(RetryableJobError):
+    """Retryable failure raised on transient Qdrant transport/upsert/verification errors."""
+
+    def __init__(self, message: str, *, error_code: str = "RAG_VECTOR_WRITE_FAILED") -> None:
+        super().__init__(redact_credentials(message), error_code=error_code)
+
+
+def build_version_filter(
+    *,
+    document_id: str | None = None,
+    version_id: str | None = None,
+    space_id: str | None = None,
+    deleted: bool | None = None,
+    is_active: bool | None = None,
+    exclude_version_id: str | None = None,
+) -> models.Filter:
+    """Build a Qdrant Filter targeting a document, version, space, or deletion state."""
+    must: list[models.Condition] = []
+    must_not: list[models.Condition] = []
+    if document_id is not None:
+        must.append(
+            models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))
+        )
+    if version_id is not None:
+        must.append(
+            models.FieldCondition(key="version_id", match=models.MatchValue(value=version_id))
+        )
+    if space_id is not None:
+        must.append(models.FieldCondition(key="space_id", match=models.MatchValue(value=space_id)))
+    if deleted is not None:
+        must.append(models.FieldCondition(key="deleted", match=models.MatchValue(value=deleted)))
+    if is_active is not None:
+        must.append(
+            models.FieldCondition(key="is_active", match=models.MatchValue(value=is_active))
+        )
+    if exclude_version_id is not None:
+        must_not.append(
+            models.FieldCondition(
+                key="version_id", match=models.MatchValue(value=exclude_version_id)
+            )
+        )
+    return models.Filter(must=must or None, must_not=must_not or None)
+
+
+class QdrantVectorStore:
+    """Async Qdrant wrapper managing hybrid collections and ACL payload indexes (#233)."""
+
+    def __init__(
+        self,
+        client: AsyncQdrantClient,
+        *,
+        quantization_enabled: bool = True,
+        quantization_always_ram: bool = True,
+        hnsw_m: int = 16,
+        hnsw_ef_construct: int = 100,
+    ) -> None:
+        self._client = client
+        self._quantization_enabled = quantization_enabled
+        self._quantization_always_ram = quantization_always_ram
+        self._hnsw_m = hnsw_m
+        self._hnsw_ef_construct = hnsw_ef_construct
+        self._ensured_dims: dict[str, int] = {}
+
+    @classmethod
+    def from_settings(cls, settings: RagSettings) -> QdrantVectorStore:
+        """Create a QdrantVectorStore targeting the configured Qdrant HTTP URL."""
+        url = (settings.vector_store_url or "").strip()
+        if not url:
+            raise ValueError("vector_store_url must be configured for QdrantVectorStore")
+        api_key = (
+            settings.vector_store_api_key.get_secret_value().strip()
+            if settings.vector_store_api_key is not None
+            else None
+        )
+        client = AsyncQdrantClient(
+            url=url,
+            api_key=api_key or None,
+            timeout=max(1, round(settings.vector_write_timeout_seconds)),
+        )
+        return cls(
+            client,
+            quantization_enabled=settings.vector_quantization_enabled,
+            quantization_always_ram=settings.vector_quantization_always_ram,
+            hnsw_m=settings.vector_hnsw_m,
+            hnsw_ef_construct=settings.vector_hnsw_ef_construct,
+        )
+
+    @classmethod
+    def in_memory(
+        cls,
+        *,
+        quantization_enabled: bool = True,
+        quantization_always_ram: bool = True,
+    ) -> QdrantVectorStore:
+        """Create an isolated real Qdrant in-memory store for deterministic fast tests."""
+        client = AsyncQdrantClient(location=":memory:")
+        return cls(
+            client,
+            quantization_enabled=quantization_enabled,
+            quantization_always_ram=quantization_always_ram,
+        )
+
+    @property
+    def client(self) -> AsyncQdrantClient:
+        return self._client
+
+    async def aclose(self) -> None:
+        """Close the underlying Qdrant async client cleanly."""
+        await self._client.close()
+
+    async def ensure_collection(
+        self,
+        collection_name: str,
+        *,
+        vector_size: int,
+        sparse_enabled: bool = True,
+    ) -> None:
+        """Create collection with dense COSINE + INT8 + sparse + ACL payload indexes if needed."""
+        if self._ensured_dims.get(collection_name) == vector_size:
+            return
+
+        try:
+            exists = await self._client.collection_exists(collection_name)
+            if exists:
+                info = await self._client.get_collection(collection_name)
+                vectors_cfg = info.config.params.vectors
+                actual_size: int | None = None
+                if isinstance(vectors_cfg, dict) and "dense" in vectors_cfg:
+                    actual_size = int(vectors_cfg["dense"].size)
+                elif isinstance(vectors_cfg, models.VectorParams):
+                    actual_size = int(vectors_cfg.size)
+                if actual_size is not None and actual_size != vector_size:
+                    raise VectorCollectionDimensionError(
+                        collection_name=collection_name,
+                        expected=vector_size,
+                        actual=actual_size,
+                    )
+                self._ensured_dims[collection_name] = vector_size
+                return
+
+            quant_cfg = (
+                models.ScalarQuantization(
+                    scalar=models.ScalarQuantizationConfig(
+                        type=models.ScalarType.INT8,
+                        quantile=0.99,
+                        always_ram=self._quantization_always_ram,
+                    )
+                )
+                if self._quantization_enabled
+                else None
+            )
+            sparse_cfg = {"sparse": models.SparseVectorParams()} if sparse_enabled else None
+
+            await self._client.create_collection(
+                collection_name=collection_name,
+                vectors_config={
+                    "dense": models.VectorParams(
+                        size=vector_size,
+                        distance=models.Distance.COSINE,
+                        on_disk=False,
+                    )
+                },
+                sparse_vectors_config=sparse_cfg,
+                hnsw_config=models.HnswConfigDiff(
+                    m=self._hnsw_m,
+                    ef_construct=self._hnsw_ef_construct,
+                ),
+                quantization_config=quant_cfg,
+            )
+
+            # Local ':memory:' ignores payload indexes with UserWarning; server builds them.
+            is_local_memory = (
+                type(getattr(self._client, "_client", None)).__name__ == "AsyncQdrantLocal"
+            )
+            if not is_local_memory:
+                for field_name in _KEYWORD_PAYLOAD_FIELDS:
+                    await self._client.create_payload_index(
+                        collection_name=collection_name,
+                        field_name=field_name,
+                        field_schema=models.PayloadSchemaType.KEYWORD,
+                        wait=True,
+                    )
+                for field_name in _INTEGER_PAYLOAD_FIELDS:
+                    await self._client.create_payload_index(
+                        collection_name=collection_name,
+                        field_name=field_name,
+                        field_schema=models.PayloadSchemaType.INTEGER,
+                        wait=True,
+                    )
+                for field_name in _BOOL_PAYLOAD_FIELDS:
+                    await self._client.create_payload_index(
+                        collection_name=collection_name,
+                        field_name=field_name,
+                        field_schema=models.PayloadSchemaType.BOOL,
+                        wait=True,
+                    )
+
+            self._ensured_dims[collection_name] = vector_size
+            _logger.info(
+                "Ensured Qdrant collection with hybrid vectors & ACL payload indexes",
+                extra={
+                    "stage": "vector_collection_init",
+                    "result": "ok",
+                    "collection_name": collection_name,
+                    "vector_size": vector_size,
+                    "sparse_enabled": sparse_enabled,
+                },
+            )
+        except VectorCollectionDimensionError:
+            raise
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to ensure collection '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
+    async def upsert_points(
+        self,
+        collection_name: str,
+        points: Sequence[models.PointStruct],
+    ) -> int:
+        """Upsert a batch of points idempotently with wait=True."""
+        if not points:
+            return 0
+        try:
+            await self._client.upsert(
+                collection_name=collection_name,
+                points=list(points),
+                wait=True,
+            )
+            return len(points)
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to upsert {len(points)} points into '{collection_name}': "
+                f"{type(exc).__name__}"
+            ) from exc
+
+    async def count_points(
+        self,
+        collection_name: str,
+        *,
+        document_id: str | None = None,
+        version_id: str | None = None,
+        space_id: str | None = None,
+        deleted: bool | None = None,
+        is_active: bool | None = None,
+    ) -> int:
+        """Return exact point count matching the given metadata filter."""
+        filt = build_version_filter(
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            deleted=deleted,
+            is_active=is_active,
+        )
+        try:
+            res = await self._client.count(
+                collection_name=collection_name,
+                count_filter=filt,
+                exact=True,
+            )
+            return int(res.count)
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to count points in '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
+    async def set_payload_by_filter(
+        self,
+        collection_name: str,
+        *,
+        payload: Mapping[str, Any],
+        document_id: str | None = None,
+        version_id: str | None = None,
+        space_id: str | None = None,
+        exclude_version_id: str | None = None,
+    ) -> None:
+        """Atomically update payload metadata matching filter without re-embedding."""
+        filt = build_version_filter(
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            exclude_version_id=exclude_version_id,
+        )
+        try:
+            await self._client.set_payload(
+                collection_name=collection_name,
+                payload=dict(payload),
+                points=filt,
+                wait=True,
+            )
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to update payload in '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
+    async def delete_by_filter(
+        self,
+        collection_name: str,
+        *,
+        document_id: str | None = None,
+        version_id: str | None = None,
+        space_id: str | None = None,
+        exclude_version_id: str | None = None,
+    ) -> None:
+        """Remove vector points matching filter cleanly."""
+        filt = build_version_filter(
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            exclude_version_id=exclude_version_id,
+        )
+        try:
+            await self._client.delete(
+                collection_name=collection_name,
+                points_selector=filt,
+                wait=True,
+            )
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to delete points from '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
+    async def scroll_points(
+        self,
+        collection_name: str,
+        *,
+        document_id: str | None = None,
+        version_id: str | None = None,
+        space_id: str | None = None,
+        deleted: bool | None = None,
+        limit: int = 256,
+        with_vectors: bool = False,
+    ) -> list[models.Record]:
+        """Inspect matching points cleanly for verification and query helpers."""
+        filt = build_version_filter(
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            deleted=deleted,
+        )
+        records, _next_offset = await self._client.scroll(
+            collection_name=collection_name,
+            scroll_filter=filt,
+            limit=limit,
+            with_payload=True,
+            with_vectors=with_vectors,
+        )
+        return list(records)

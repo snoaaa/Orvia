@@ -19,12 +19,18 @@ from orvia_rag.stores.relational_store import (
     run_downgrade,
     run_upgrade,
 )
-from orvia_rag.stores.vector_store import VectorStoreProbe
+from orvia_rag.stores.vector_store import (
+    QdrantVectorStore,
+    VectorCollectionDimensionError,
+    VectorStoreProbe,
+    VectorStoreWriteError,
+)
 
 __all__ = [
     "FORBIDDEN_BACKEND_TABLES",
     "ClamAvProbe",
     "ObjectStorageProbe",
+    "QdrantVectorStore",
     "RagCollectionConfig",
     "RagIndexCounter",
     "RagIndexRegistry",
@@ -34,7 +40,9 @@ __all__ = [
     "RelationalStoreRepository",
     "StoreConfigurationError",
     "StoreProbe",
+    "VectorCollectionDimensionError",
     "VectorStoreProbe",
+    "VectorStoreWriteError",
     "run_downgrade",
     "run_upgrade",
     "timed_probe",

@@ -61,9 +61,10 @@ Specification `§4.7` forbids post-generation or post-top-K filtering because un
 ## 3. Operational Practices Locked for `#233`–`#238` & `#244`–`#246`
 
 1. **Version Pinning**: Pin **`qdrant-client>=1.13.0,<1.14.0`** to stay strictly within Qdrant `v1.13.6`'s minor-version compatibility matrix (`v1.20.0` emitted a client/server mismatch warning).
-2. **Collection Design (`#233`)**:
+2. **Collection Design & Staged Index Writer (`#233` — Implemented in [`stores/vector_store/qdrant_store.py`](../../rag/src/orvia_rag/stores/vector_store/qdrant_store.py) & [`indexing_pipeline/index_writer/`](../../rag/src/orvia_rag/indexing_pipeline/index_writer/))**:
    - Named vectors: `"dense"` (`size=1024`, `Distance.COSINE`, `ScalarQuantizationConfig(type=ScalarType.INT8, always_ram=True)` as configurable production setting) + `"sparse"` (`SparseVectorParams()` storing `BAAI/bge-m3` lexical weights).
-   - Required payload indexes created at collection init (`#233`): `school_id`, `space_id`, `document_id`, `version_id`, `role_names`, `group_ids` (`KEYWORD`), and `deleted` (`BOOL`).
+   - Required payload indexes created at collection init (`#233`): `school_id`, `space_id`, `document_id`, `version_id`, `school_ids`, `group_ids`, `role_ids`, `role_names`, `user_ids`, `language`, `chunk_id` (`KEYWORD`), `page_number`, `index_version` (`INTEGER`), and `deleted`, `is_active`, `is_published`, `is_table` (`BOOL`).
+   - **No partial-write visibility**: [`VectorIndexWriterService`](../../rag/src/orvia_rag/indexing_pipeline/index_writer/writer.py) upserts deterministic UUIDv5 `chunk_id` points in batches initially staged as `deleted=True, is_active=False`, verifies exact written count in Qdrant, allocates `index_version`, promotes Qdrant points to `deleted=False, is_active=True` with active count verification, and only then commits `activate_indexed_version()` in MySQL (rolling back Qdrant flags if MySQL fails).
    - Use **`compose.yaml` `memory: 512M`** safely up to ~`150k` quantized chunks (bump to `1024M` in production when exceeding `200k` chunks or hosting multiple active blue/green collections during `#209` model migrations).
 3. **Zero-Re-Embed Updates & Soft-Delete Exclusion (`#236`, `#237`)**:
    - Access rule updates filter by `document_id` and call `set_payload({"role_names": ..., "group_ids": ...})` (`~36 ms`, zero vector transfer).
