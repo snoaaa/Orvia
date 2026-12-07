@@ -5,4 +5,5 @@ export * from './rag-access-filter.service.js';
 export * from './rag-client.module.js';
 export * from './rag-client.types.js';
 export * from './rag-contract.error.js';
+export * from './rag-contract.validator.js';
 export * from './rag-service.interface.js';

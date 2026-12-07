@@ -23,6 +23,7 @@ import type {
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 import type { RagService } from './rag-service.interface.js';
+import { validateRagAnswerResponse } from './rag-contract.validator.js';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -132,9 +133,10 @@ export class HttpRagClient implements RagService {
   async query(request: RagQueryRequest): Promise<RagAnswerResponse> {
     const config = this.resolveRagConfig();
     const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const contractVersion = request.contractVersion ?? config.contractVersion;
     const body = {
       ...request,
-      contractVersion: request.contractVersion ?? config.contractVersion,
+      contractVersion,
       requestId,
     };
 
@@ -144,29 +146,24 @@ export class HttpRagClient implements RagService {
       path: '/internal/v1/query',
       body,
       requestId,
+      contractVersionHeader: contractVersion,
       timeoutMs: config.client.timeouts.queryMs,
       // Query triggers non-idempotent LLM calls: fail fast without blind retry duplication.
       safeToRetry: false,
       config,
     });
 
-    if (answer.notEnoughEvidence && answer.citations?.length > 0) {
-      throw new RagContractError({
-        errorCode: 'RAG_INTERNAL_ERROR',
-        message: 'RAG returned citations alongside notEnoughEvidence=true',
-        requestId,
-        retryable: false,
-      });
-    }
+    validateRagAnswerResponse(answer, requestId);
     return answer;
   }
 
   async triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse> {
     const config = this.resolveRagConfig();
     const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const contractVersion = request.contractVersion ?? config.contractVersion;
     const body = {
       ...request,
-      contractVersion: request.contractVersion ?? config.contractVersion,
+      contractVersion,
       requestId,
     };
 
@@ -176,6 +173,7 @@ export class HttpRagClient implements RagService {
       path: '/internal/v1/ingest',
       body,
       requestId,
+      contractVersionHeader: contractVersion,
       timeoutMs: config.client.timeouts.ingestMs,
       // /internal/v1/ingest enforces idempotencyKey deduplication server-side -> safe to retry.
       safeToRetry: true,
@@ -237,11 +235,12 @@ export class HttpRagClient implements RagService {
     path: string;
     body?: unknown;
     requestId: string;
+    contractVersionHeader?: string;
     timeoutMs: number;
     safeToRetry: boolean;
     config: Pick<RagConfig, 'url' | 'serviceToken' | 'contractVersion' | 'provider' | 'client'>;
   }): Promise<T> {
-    const { operation, method, path, body, requestId, timeoutMs, safeToRetry, config } = params;
+    const { operation, method, path, body, requestId, contractVersionHeader, timeoutMs, safeToRetry, config } = params;
     const baseUrl = config.url?.trim().replace(/\/+$/, '');
     const token = config.serviceToken?.trim();
 
@@ -270,7 +269,7 @@ export class HttpRagClient implements RagService {
         const headers: Record<string, string> = {
           Authorization: `Bearer ${token}`,
           'X-Request-Id': requestId,
-          'X-Orvia-Contract-Version': config.contractVersion,
+          'X-Orvia-Contract-Version': contractVersionHeader ?? config.contractVersion,
         };
         if (body !== undefined) {
           headers['Content-Type'] = 'application/json';
@@ -285,6 +284,17 @@ export class HttpRagClient implements RagService {
 
         const parsedBody = await response.json().catch(() => null);
         if (response.ok) {
+          if (!parsedBody || typeof parsedBody !== 'object') {
+            const malformedErr = new RagContractError({
+              errorCode: 'RAG_INTERNAL_ERROR',
+              message: `RAG ${operation} returned non-JSON or empty HTTP ${response.status} body`,
+              requestId,
+              retryable: safeToRetry,
+            });
+            this.breaker.recordFailure(wasHalfOpen, true);
+            lastError = malformedErr;
+            throw malformedErr;
+          }
           this.breaker.recordSuccess(wasHalfOpen);
           emitStructuredStageLog(this.logger, {
             stage: 'rag_client_call',
