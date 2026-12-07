@@ -1,9 +1,10 @@
-"""Pluggable stage-aware job executor for background indexing workers (#226)."""
+"""Pluggable stage-aware job executor for background indexing workers (#226, #227)."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
-from typing import Protocol
+from contextlib import AsyncExitStack
+from typing import TYPE_CHECKING, Protocol
 
 from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
 from orvia_rag.indexing_pipeline.worker.models import (
@@ -11,6 +12,9 @@ from orvia_rag.indexing_pipeline.worker.models import (
     JobExecutionResult,
     StageExecutionContext,
 )
+
+if TYPE_CHECKING:
+    from orvia_rag.indexing_pipeline.loader.loader import DocumentLoader
 
 StageCallable = Callable[[RagIngestQueueMessage, StageExecutionContext], Awaitable[None]]
 
@@ -37,8 +41,10 @@ class DefaultIndexingJobExecutor:
     def __init__(
         self,
         *,
+        document_loader: DocumentLoader | None = None,
         stage_hooks: Mapping[str, StageCallable] | None = None,
     ) -> None:
+        self._loader = document_loader
         self._hooks: dict[str, StageCallable] = dict(stage_hooks or {})
 
     async def _run_stage(
@@ -58,25 +64,42 @@ class DefaultIndexingJobExecutor:
         message: RagIngestQueueMessage,
         ctx: StageExecutionContext,
     ) -> JobExecutionResult:
-        """Run action-appropriate pipeline stages while recording per-stage timings."""
-        stage_sequence: tuple[str, ...]
-        if message.action in {"index", "reindex"}:
-            stage_sequence = (
-                "load_document",
-                "parse_ocr",
-                "language_detection",
-                "chunking",
-                "chunk_embedding",
-                "index_writer",
-                "backend_callback",
-            )
-        elif message.action == "delete":
-            stage_sequence = ("delete_index", "backend_callback")
-        else:
-            stage_sequence = ("update_access_metadata", "backend_callback")
+        """Run action-appropriate pipeline stages while managing temp file cleanup."""
+        async with AsyncExitStack() as stack:
+            remaining_stages: tuple[str, ...]
+            if message.action in {"index", "reindex"}:
+                if self._loader is not None:
+                    if await ctx.check_canceled():
+                        raise JobCanceledError(ctx.job_id)
+                    async with ctx.stage("load_document", extra={"action": message.action}):
+                        loaded = await stack.enter_async_context(
+                            self._loader.load_verified(message)
+                        )
+                        ctx.set_loaded_document(loaded)
+                        load_hook = self._hooks.get("load_document")
+                        if load_hook is not None:
+                            await load_hook(message, ctx)
+                else:
+                    await self._run_stage("load_document", message, ctx)
 
-        for stage_name in stage_sequence:
-            await self._run_stage(stage_name, message, ctx)
+                remaining_stages = (
+                    "parse_ocr",
+                    "language_detection",
+                    "chunking",
+                    "chunk_embedding",
+                    "index_writer",
+                    "backend_callback",
+                )
+            elif message.action == "delete":
+                remaining_stages = ("delete_index", "backend_callback")
+            else:
+                remaining_stages = ("update_access_metadata", "backend_callback")
+
+            try:
+                for stage_name in remaining_stages:
+                    await self._run_stage(stage_name, message, ctx)
+            finally:
+                ctx.set_loaded_document(None)
 
         return JobExecutionResult(
             page_count=ctx.page_count,

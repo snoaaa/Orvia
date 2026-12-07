@@ -87,6 +87,7 @@ python -m orvia_rag
   - `POST /internal/v1/ingest`: validates `RagIngestRequest`, persists one idempotent `RagIndexingJob` in `rag_indexing_jobs`, atomically enqueues one `RagIngestQueueMessage` into Redis (`RAG_INGEST_QUEUE_KEY`), and immediately returns `202 Accepted` (`RagIngestAcceptedResponse` with `jobId` and `deduplicated` flag). Conflicting reuse of an `idempotencyKey` returns `409 Conflict`. See [Idempotent Document Ingestion Trigger ADR](../docs/decisions/rag-ingestion-trigger.md).
   - `GET /internal/v1/ingest/jobs/{jobId}`: inspects persisted job metadata including `status`, `attemptCount`, `stageTimingsMs`, `pageCount`, and `chunkCount` (`200 OK` or `404 RAG_DOCUMENT_NOT_FOUND`).
   - `orvia-rag-worker` (`python -m orvia_rag.workers`): executes queued jobs asynchronously outside the HTTP API process with configurable concurrency (`RAG_WORKER_CONCURRENCY`), page-scaled dynamic timeouts, lease heartbeats, exponential backoff retries (`RAG_INGEST_RETRY_ZSET_KEY`), dead-letter queue routing (`RAG_INGEST_DLQ_KEY`), and crash-safe lease recovery. See [Indexing Worker Queue, Retries & DLQ ADR](../docs/decisions/rag-indexing-workers.md).
+  - Raw Document Loader *(`#227`)*: streams files by `storageKey` into temp scratch files with read-only credentials (`s3` SigV4 or `local` `:ro`), verifies backend SHA-256 checksums, optionally re-scans via ClamAV `zINSTREAM`, and guarantees temp file cleanup on both success and failure. See [Document Loader & Checksum Verification ADR](../docs/decisions/rag-document-loader.md).
 
 ---
 
