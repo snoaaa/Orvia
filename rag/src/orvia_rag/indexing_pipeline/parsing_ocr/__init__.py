@@ -7,6 +7,11 @@ from orvia_rag.indexing_pipeline.parsing_ocr.geometry import (
     sort_blocks_reading_order,
     union_zones,
 )
+from orvia_rag.indexing_pipeline.parsing_ocr.language import (
+    LanguageDetectionResult,
+    PageLanguageDetector,
+    detect_text_language,
+)
 from orvia_rag.indexing_pipeline.parsing_ocr.models import (
     BlockType,
     DetectedPageLanguage,
@@ -46,14 +51,17 @@ __all__ = [
     "ExtractedPage",
     "ExtractionSource",
     "ImagePreprocessingResult",
+    "LanguageDetectionResult",
     "NativePdfExtractor",
     "OcrRouteReason",
+    "PageLanguageDetector",
     "PageOcrHandler",
     "PdfExtractionError",
     "UnsupportedDocumentFormatError",
     "VisionPageFallbackService",
     "VisualExtractionError",
     "VisualOcrExtractor",
+    "detect_text_language",
     "estimate_skew_angle_degrees",
     "get_cached_rapidocr",
     "load_image_with_exif_and_heic",

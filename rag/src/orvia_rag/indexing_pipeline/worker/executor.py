@@ -12,10 +12,14 @@ from orvia_rag.indexing_pipeline.worker.models import (
     JobExecutionResult,
     StageExecutionContext,
 )
+from orvia_rag.support.observability import get_logger
 
 if TYPE_CHECKING:
     from orvia_rag.indexing_pipeline.loader.loader import DocumentLoader
+    from orvia_rag.indexing_pipeline.parsing_ocr.language import PageLanguageDetector
     from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
+
+_logger = get_logger("orvia_rag.parsing.language")
 
 StageCallable = Callable[[RagIngestQueueMessage, StageExecutionContext], Awaitable[None]]
 
@@ -44,10 +48,17 @@ class DefaultIndexingJobExecutor:
         *,
         document_loader: DocumentLoader | None = None,
         document_parser: DocumentParserService | None = None,
+        language_detector: PageLanguageDetector | None = None,
         stage_hooks: Mapping[str, StageCallable] | None = None,
     ) -> None:
         self._loader = document_loader
         self._parser = document_parser
+        if language_detector is not None:
+            self._language_detector: PageLanguageDetector | None = language_detector
+        else:
+            from orvia_rag.indexing_pipeline.parsing_ocr.language import PageLanguageDetector
+
+            self._language_detector = PageLanguageDetector()
         self._hooks: dict[str, StageCallable] = dict(stage_hooks or {})
 
     async def _default_parse_ocr(
@@ -68,6 +79,37 @@ class DefaultIndexingJobExecutor:
             await ctx.checkpoint_progress(ocr_confidence=parse_result.mean_ocr_confidence)
         return None
 
+    async def _default_language_detection(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if self._language_detector is None or ctx.parse_result is None:
+            return None
+        self._language_detector.detect_document_pages(
+            ctx.parse_result,
+            language_hint=message.language_hint,
+        )
+        mixed_pages = sum(
+            1 for p in ctx.parse_result.pages if p.language_scores.get("mixed", 0.0) >= 0.5
+        )
+        _logger.info(
+            "Completed per-page language detection",
+            extra={
+                "request_id": ctx.request_id,
+                "stage": "language_detection",
+                "result": "ok",
+                "job_id": ctx.job_id,
+                "document_id": ctx.document_id,
+                "version_id": ctx.version_id,
+                "page_count": ctx.parse_result.page_count,
+                "primary_language": ctx.parse_result.primary_language,
+                "language_counts": ctx.parse_result.language_counts,
+                "mixed_pages_count": mixed_pages,
+            },
+        )
+        return None
+
     async def _run_stage(
         self,
         stage_name: str,
@@ -80,6 +122,8 @@ class DefaultIndexingJobExecutor:
             hook = self._hooks[stage_name]
         elif stage_name == "parse_ocr":
             hook = self._default_parse_ocr
+        elif stage_name == "language_detection":
+            hook = self._default_language_detection
         else:
             hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
