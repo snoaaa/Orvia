@@ -110,6 +110,7 @@ def create_app(
             effective_settings.redis_url,
             queue_key=effective_settings.ingest_queue_key,
             dedup_prefix=effective_settings.ingest_dedup_prefix,
+            cancel_prefix=effective_settings.ingest_cancel_prefix,
             dedup_ttl_seconds=effective_settings.ingest_dedup_ttl_seconds,
             timeout_seconds=effective_settings.readiness_timeout_seconds,
         )

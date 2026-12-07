@@ -184,6 +184,7 @@ class RagSettings(BaseSettings):
     # Ingestion trigger & Redis queue settings (#225, #226).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
     ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)
+    ingest_cancel_prefix: str = Field(default="orvia:rag:ingest:cancel:", min_length=1)
     ingest_dedup_ttl_seconds: int = Field(default=604800, ge=60, le=31_536_000)
     ingest_processing_hash_key: str = Field(
         default="orvia:rag:ingest:processing:items", min_length=1
@@ -422,6 +423,7 @@ class RagSettings(BaseSettings):
         for field_name in (
             "ingest_queue_key",
             "ingest_dedup_prefix",
+            "ingest_cancel_prefix",
             "ingest_processing_hash_key",
             "ingest_processing_zset_key",
             "ingest_retry_zset_key",

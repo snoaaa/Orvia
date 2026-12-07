@@ -1,6 +1,6 @@
 """Transactional repository helpers over the derived RAG relational store (#214, #225, #233)."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
@@ -246,6 +246,81 @@ class RelationalStoreRepository:
             raw_count = getattr(res, "rowcount", 0)
             return isinstance(raw_count, int) and raw_count > 0
 
+    def cancel_active_jobs_for_document(
+        self,
+        *,
+        document_id: str,
+        exclude_job_id: str | None = None,
+        exclude_version_id: str | None = None,
+        actions: Sequence[str] = ("index", "reindex", "update_access"),
+        reason: str = "Superseded or canceled by newer ingestion request",
+    ) -> list[str]:
+        """Mark active/queued document jobs canceled so workers abort obsolete work (#225, #226)."""
+        action_tuple = tuple(actions)
+        if not action_tuple:
+            return []
+        safe_reason = redact_credentials(reason)[:2000]
+        with session_scope(self._session_factory) as session:
+            stmt = select(RagIndexingJob).where(
+                RagIndexingJob.document_id == document_id,
+                RagIndexingJob.status.in_(("pending", "running", "retrying")),
+                RagIndexingJob.action.in_(action_tuple),
+            )
+            if exclude_job_id is not None:
+                stmt = stmt.where(RagIndexingJob.id != exclude_job_id)
+            if exclude_version_id is not None:
+                stmt = stmt.where(RagIndexingJob.version_id != exclude_version_id)
+
+            matches = list(session.scalars(stmt.with_for_update()))
+            if not matches:
+                return []
+
+            now = utc_now()
+            canceled_ids: list[str] = []
+            for job in matches:
+                job.status = "canceled"
+                job.error_code = "RAG_JOB_CANCELED"
+                job.error_message = safe_reason
+                job.worker_id = None
+                job.finished_at = now
+                job.updated_at = now
+                canceled_ids.append(job.id)
+            session.flush()
+            return canceled_ids
+
+    def is_job_canceled(self, job_id: str) -> bool:
+        """Database fallback check matching RAGFlow defaultCancelCheck (#225, #226)."""
+        with session_scope(self._session_factory) as session:
+            status = session.scalar(
+                select(RagIndexingJob.status).where(RagIndexingJob.id == job_id)
+            )
+            return status == "canceled"
+
+    def cancel_job_if_active(
+        self,
+        job_id: str,
+        *,
+        reason: str = "Canceled by superseding version or document deletion",
+    ) -> bool:
+        """Idempotently transition an active/queued job to canceled status."""
+        safe_reason = redact_credentials(reason)[:2000]
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if job is None or job.status not in {"pending", "running", "retrying"}:
+                return False
+            now = utc_now()
+            job.status = "canceled"
+            job.error_code = "RAG_JOB_CANCELED"
+            job.error_message = safe_reason
+            job.worker_id = None
+            job.heartbeat_at = None
+            job.finished_at = now
+            job.updated_at = now
+            session.flush()
+            return True
+
     def claim_indexing_job(self, job_id: str, *, worker_id: str) -> RagIndexingJob:
         """Atomically claim a pending/retrying job attempt for execution."""
         with session_scope(self._session_factory) as session:
@@ -283,7 +358,7 @@ class RelationalStoreRepository:
             )
             if job is None:
                 return None, "not_found"
-            if job.status in {"available", "dead_letter"}:
+            if job.status in {"available", "dead_letter", "canceled"}:
                 return job, "terminal"
 
             now = utc_now()
@@ -416,7 +491,7 @@ class RelationalStoreRepository:
             job.status = status
             if refund_attempt and job.attempt_count > 0:
                 job.attempt_count -= 1
-            if status in {"available", "error", "dead_letter"}:
+            if status in {"available", "error", "dead_letter", "canceled"}:
                 job.finished_at = now
             if stage_timings_ms is not None:
                 merged = dict(job.stage_timings_ms)
@@ -432,9 +507,15 @@ class RelationalStoreRepository:
             job.error_message = (
                 redact_credentials(error_message)[:2000] if error_message is not None else None
             )
-            if clear_worker_lease or status in {"retrying", "dead_letter", "available", "error"}:
+            if clear_worker_lease or status in {
+                "retrying",
+                "dead_letter",
+                "available",
+                "error",
+                "canceled",
+            }:
                 job.heartbeat_at = None
-                if status in {"retrying", "dead_letter"}:
+                if status in {"retrying", "dead_letter", "canceled"}:
                     job.worker_id = None
             job.updated_at = now
             session.flush()
@@ -489,7 +570,7 @@ class RelationalStoreRepository:
             job.status = status
             if job.started_at is None and status != "pending":
                 job.started_at = now
-            if status in {"available", "error", "dead_letter"}:
+            if status in {"available", "error", "dead_letter", "canceled"}:
                 job.finished_at = now
             if stage_timings_ms is not None:
                 merged = dict(job.stage_timings_ms)

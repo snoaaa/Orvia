@@ -76,6 +76,8 @@ class ObjectStorageDocumentLoader:
         temp_dir: Path | None = None,
         clamav_scanner: ClamAvScanner | None = None,
         http_client: httpx.AsyncClient | None = None,
+        s3_retry_attempts: int = 3,
+        s3_retry_base_delay_seconds: float = 0.2,
     ) -> None:
         self._mode = mode
         self._local_root = (local_root or "").strip() or None
@@ -91,6 +93,9 @@ class ObjectStorageDocumentLoader:
         self._temp_dir = temp_dir
         self._scanner = clamav_scanner
         self._external_client = http_client
+        self._owned_client: httpx.AsyncClient | None = None
+        self._s3_retry_attempts = max(1, s3_retry_attempts)
+        self._s3_retry_base_delay_seconds = max(0.0, s3_retry_base_delay_seconds)
 
     @classmethod
     def from_settings(
@@ -192,39 +197,25 @@ class ObjectStorageDocumentLoader:
 
         return digest.hexdigest(), total_bytes
 
-    async def _stream_s3_to_temp(
+    def _get_s3_client(self) -> httpx.AsyncClient:
+        if self._external_client is not None:
+            return self._external_client
+        if self._owned_client is None or self._owned_client.is_closed:
+            self._owned_client = httpx.AsyncClient(
+                timeout=self._timeout_seconds,
+                follow_redirects=False,
+            )
+        return self._owned_client
+
+    async def _stream_s3_once(
         self,
+        *,
+        client: httpx.AsyncClient,
+        request_url: str,
+        headers: dict[str, str],
         normalized_key: str,
         temp_path: Path,
     ) -> tuple[str, int]:
-        if not self._endpoint_url or not self._bucket:
-            raise StorageReadError(
-                "Object storage URL or bucket is not configured.",
-                error_code="RAG_OBJECT_STORAGE_MISCONFIGURED",
-            )
-        if not self._access_key or not self._secret_key:
-            raise StorageReadError(
-                "Read-only object storage credentials are not configured.",
-                error_code="RAG_OBJECT_STORAGE_UNAUTHORIZED",
-            )
-
-        try:
-            request_url, headers = build_s3_get_object_headers(
-                endpoint_url=self._endpoint_url,
-                bucket=self._bucket,
-                object_key=normalized_key,
-                access_key=self._access_key,
-                secret_key=self._secret_key,
-                region=self._region,
-            )
-        except StoreConfigurationError as exc:
-            raise StorageReadError(str(exc), error_code="RAG_OBJECT_STORAGE_MISCONFIGURED") from exc
-
-        client = self._external_client or httpx.AsyncClient(
-            timeout=self._timeout_seconds,
-            follow_redirects=False,
-        )
-        owns_client = self._external_client is None
         digest = hashlib.sha256()
         total_bytes = 0
 
@@ -242,6 +233,11 @@ class ObjectStorageDocumentLoader:
                         f"Object storage credentials rejected for '{normalized_key}' "
                         f"(HTTP {response.status_code}).",
                         error_code="RAG_OBJECT_STORAGE_UNAUTHORIZED",
+                    )
+                if response.status_code in (408, 429) or response.status_code >= 500:
+                    raise _RetryableS3StreamError(
+                        f"Object storage returned transient HTTP {response.status_code} for "
+                        f"'{normalized_key}'."
                     )
                 if response.status_code >= 300:
                     raise StorageReadError(
@@ -273,10 +269,10 @@ class ObjectStorageDocumentLoader:
                             )
                         digest.update(chunk)
                         await asyncio.to_thread(dst.write, chunk)
-        except (ObjectNotFoundError, FileSizeLimitError, StorageReadError):
+        except (_RetryableS3StreamError, ObjectNotFoundError, FileSizeLimitError, StorageReadError):
             raise
         except httpx.HTTPError as exc:
-            raise StorageReadError(
+            raise _RetryableS3StreamError(
                 f"Object storage stream failed for '{normalized_key}': "
                 f"{redact_credentials(str(exc) or type(exc).__name__)}"
             ) from exc
@@ -285,11 +281,66 @@ class ObjectStorageDocumentLoader:
                 f"Temporary file write failed for '{normalized_key}': "
                 f"{redact_credentials(str(exc))}"
             ) from exc
-        finally:
-            if owns_client:
-                await client.aclose()
 
         return digest.hexdigest(), total_bytes
+
+    async def _stream_s3_to_temp(
+        self,
+        normalized_key: str,
+        temp_path: Path,
+    ) -> tuple[str, int]:
+        if not self._endpoint_url or not self._bucket:
+            raise StorageReadError(
+                "Object storage URL or bucket is not configured.",
+                error_code="RAG_OBJECT_STORAGE_MISCONFIGURED",
+            )
+        if not self._access_key or not self._secret_key:
+            raise StorageReadError(
+                "Read-only object storage credentials are not configured.",
+                error_code="RAG_OBJECT_STORAGE_UNAUTHORIZED",
+            )
+
+        try:
+            request_url, headers = build_s3_get_object_headers(
+                endpoint_url=self._endpoint_url,
+                bucket=self._bucket,
+                object_key=normalized_key,
+                access_key=self._access_key,
+                secret_key=self._secret_key,
+                region=self._region,
+            )
+        except StoreConfigurationError as exc:
+            raise StorageReadError(str(exc), error_code="RAG_OBJECT_STORAGE_MISCONFIGURED") from exc
+
+        client = self._get_s3_client()
+        for attempt in range(self._s3_retry_attempts):
+            try:
+                return await self._stream_s3_once(
+                    client=client,
+                    request_url=request_url,
+                    headers=headers,
+                    normalized_key=normalized_key,
+                    temp_path=temp_path,
+                )
+            except _RetryableS3StreamError as exc:
+                if attempt + 1 >= self._s3_retry_attempts:
+                    raise StorageReadError(str(exc)) from exc
+                delay = min(2.0, self._s3_retry_base_delay_seconds * (1 << attempt))
+                _logger.warning(
+                    "Retrying transient object storage stream for '%s' (attempt %s/%s): %s",
+                    normalized_key,
+                    attempt + 1,
+                    self._s3_retry_attempts,
+                    redact_credentials(str(exc)),
+                    extra={
+                        "stage": "document_loader_retry",
+                        "attempt": attempt + 1,
+                        "result": "warning",
+                    },
+                )
+                if delay > 0.0:
+                    await asyncio.sleep(delay)
+        raise StorageReadError(f"Object storage stream failed for '{normalized_key}'.")
 
     @asynccontextmanager
     async def load_verified(self, message: RagIngestQueueMessage) -> AsyncIterator[LoadedDocument]:
@@ -395,4 +446,12 @@ class ObjectStorageDocumentLoader:
                 temp_path.unlink(missing_ok=True)
 
     async def aclose(self) -> None:
-        return None
+        if self._owned_client is not None:
+            owned = self._owned_client
+            self._owned_client = None
+            if not owned.is_closed:
+                await owned.aclose()
+
+
+class _RetryableS3StreamError(RuntimeError):
+    """Internal sentinel for transient MinIO/S3 stream failures eligible for bounded retry."""

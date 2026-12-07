@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Protocol
 
 from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
 from orvia_rag.indexing_pipeline.worker.models import (
+    JobCanceledError,
     JobExecutionResult,
     StageExecutionContext,
 )
@@ -52,6 +53,8 @@ class DefaultIndexingJobExecutor:
         message: RagIngestQueueMessage,
         ctx: StageExecutionContext,
     ) -> None:
+        if await ctx.check_canceled():
+            raise JobCanceledError(ctx.job_id)
         hook = self._hooks.get(stage_name, _noop_stage)
         async with ctx.stage(stage_name, extra={"action": message.action}):
             await hook(message, ctx)
@@ -66,6 +69,8 @@ class DefaultIndexingJobExecutor:
             remaining_stages: tuple[str, ...]
             if message.action in {"index", "reindex"}:
                 if self._loader is not None:
+                    if await ctx.check_canceled():
+                        raise JobCanceledError(ctx.job_id)
                     async with ctx.stage("load_document", extra={"action": message.action}):
                         loaded = await stack.enter_async_context(
                             self._loader.load_verified(message)

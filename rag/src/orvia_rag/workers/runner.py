@@ -111,6 +111,7 @@ class WorkerRuntime:
             "jobs_completed": self._processor.jobs_completed,
             "jobs_retried": self._processor.jobs_retried,
             "jobs_dlq": self._processor.jobs_dlq,
+            "jobs_canceled": self._processor.jobs_canceled,
             "leases_reclaimed": self._processor.leases_reclaimed,
         }
 
@@ -140,6 +141,14 @@ class WorkerRuntime:
                 **self._build_heartbeat_metrics(),
             }
             write_heartbeat_file(self._settings.worker_heartbeat_path, heartbeat_payload)
+            if self._processor is not None:
+                with contextlib.suppress(Exception):
+                    hb_ttl = max(60.0, self._settings.worker_heartbeat_max_age_seconds * 2.0)
+                    await self._processor._queue.publish_worker_heartbeat(
+                        worker_id=self._settings.worker_id,
+                        payload=heartbeat_payload,
+                        ttl_seconds=hb_ttl,
+                    )
 
             if self._last_ready is None or self._last_ready != is_ready:
                 level_fn = _logger.info if is_ready else _logger.warning
@@ -218,6 +227,8 @@ class WorkerRuntime:
                 processing_zset_key=self._settings.ingest_processing_zset_key,
                 retry_zset_key=self._settings.ingest_retry_zset_key,
                 dlq_key=self._settings.ingest_dlq_key,
+                cancel_prefix=self._settings.ingest_cancel_prefix,
+                cancel_ttl_seconds=self._settings.ingest_dedup_ttl_seconds,
                 worker_id=self._settings.worker_id,
                 timeout_seconds=self._settings.readiness_timeout_seconds,
             )

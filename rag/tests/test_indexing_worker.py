@@ -706,14 +706,18 @@ async def test_graceful_shutdown_requeues_in_flight_job_without_wasting_attempts
 
 async def test_redis_worker_queue_lua_scripts_and_credential_redaction() -> None:
     class _FakeWorkerRedis:
-        def __init__(self, *, fail_eval: bool = False) -> None:
+        def __init__(self, *, fail_eval: bool = False, fail_eval_once: bool = False) -> None:
             self.fail_eval = fail_eval
+            self.fail_eval_once = fail_eval_once
+            self.eval_calls = 0
+            self.strings: dict[str, str] = {}
             self.lists: dict[str, list[str]] = {}
             self.hashes: dict[str, dict[str, str]] = {}
             self.zsets: dict[str, dict[str, float]] = {}
 
         async def eval(self, script: str, numkeys: int, *args: str | int) -> object:
-            if self.fail_eval:
+            self.eval_calls += 1
+            if self.fail_eval or (self.fail_eval_once and self.eval_calls == 1):
                 raise RedisConnectionError("connect error redis://:secret-pw@redis:6379/0")
             keys = [str(args[i]) for i in range(numkeys)]
             argv = [args[i] for i in range(numkeys, len(args))]
@@ -789,6 +793,44 @@ async def test_redis_worker_queue_lua_scripts_and_credential_redaction() -> None
             items = self.lists.get(key, [])
             return items[start : stop + 1]
 
+        async def set(self, key: str, value: str, *, ex: int = 0) -> bool:
+            del ex
+            self.strings[key] = value
+            return True
+
+        async def exists(self, key: str) -> int:
+            return 1 if key in self.strings else 0
+
+        async def hset(self, key: str, field: str, value: str) -> int:
+            bucket = self.hashes.setdefault(key, {})
+            is_new = field not in bucket
+            bucket[field] = value
+            return 1 if is_new else 0
+
+        async def zadd(self, key: str, mapping: dict[str, float]) -> int:
+            zset = self.zsets.setdefault(key, {})
+            added = 0
+            for member, score in mapping.items():
+                if member not in zset:
+                    added += 1
+                zset[member] = score
+            return added
+
+        async def zrangebyscore(
+            self, key: str, min_score: float | str, max_score: float
+        ) -> list[str]:
+            zset = self.zsets.get(key, {})
+            low = float("-inf") if min_score == "-inf" else float(min_score)
+            return [m for m, sc in zset.items() if low <= sc <= max_score]
+
+        async def zrem(self, key: str, *members: str) -> int:
+            zset = self.zsets.setdefault(key, {})
+            return sum(1 for m in members if zset.pop(m, None) is not None)
+
+        async def hdel(self, key: str, *fields: str) -> int:
+            bucket = self.hashes.setdefault(key, {})
+            return sum(1 for f in fields if bucket.pop(f, None) is not None)
+
         async def aclose(self) -> None:
             return None
 
@@ -851,11 +893,45 @@ async def test_redis_worker_queue_lua_scripts_and_credential_redaction() -> None
 
     broken_queue = RedisWorkerQueue(
         "redis://:secret-pw@redis:6379/0",
+        retry_attempts=2,
+        retry_delay_seconds=0.0,
         client=_FakeWorkerRedis(fail_eval=True),  # type: ignore[arg-type]
     )
     with pytest.raises(IngestionQueueError) as exc_info:
         await broken_queue.dequeue(lease_seconds=5.0)
     assert "secret-pw" not in str(exc_info.value)
+
+    recovering = _FakeWorkerRedis(fail_eval_once=True)
+    recovering_queue = RedisWorkerQueue(
+        "redis://127.0.0.1:6379/0",
+        worker_id="redis-w2",
+        retry_attempts=2,
+        retry_delay_seconds=0.0,
+        client=recovering,  # type: ignore[arg-type]
+    )
+    recovering.lists[recovering_queue.queue_key] = [msg.model_dump_json(by_alias=True)]
+    recovered_lease = await recovering_queue.dequeue(lease_seconds=10.0, now_epoch=200.0)
+    assert recovered_lease is not None and recovering.eval_calls == 2
+    assert await recovering_queue.ack(recovered_lease) is True
+
+    await recovering_queue.mark_jobs_canceled([msg.job_id], reason="delete")
+    assert await recovering_queue.is_job_canceled(msg.job_id) is True
+
+    await recovering_queue.publish_worker_heartbeat(
+        worker_id="stale-worker",
+        payload={"worker_id": "stale-worker", "status": "ready"},
+        now_epoch=100.0,
+        ttl_seconds=60.0,
+    )
+    await recovering_queue.publish_worker_heartbeat(
+        worker_id="redis-w2",
+        payload={"worker_id": "redis-w2", "status": "ready"},
+        now_epoch=200.0,
+        ttl_seconds=60.0,
+    )
+    assert "redis-w2" in recovering.zsets["orvia:rag:workers:alive"]
+    assert "stale-worker" not in recovering.zsets["orvia:rag:workers:alive"]
+    assert "stale-worker" not in recovering.hashes["orvia:rag:workers:state"]
 
 
 def test_heavy_worker_job_does_not_slow_down_chat_queries_and_subprocess_kill_recovers(
@@ -1061,3 +1137,140 @@ def test_heavy_worker_job_does_not_slow_down_chat_queries_and_subprocess_kill_re
         kill_engine.dispose()
     finally:
         shutil.rmtree(kill_dir, ignore_errors=True)
+
+
+async def test_worker_aborts_pre_canceled_and_midflight_canceled_jobs_cleanly(
+    tmp_path: Path,
+) -> None:
+    dsn = _sqlite_dsn(tmp_path / "worker_cancel.db")
+    run_upgrade(dsn)
+    engine = create_rag_engine(dsn)
+    repo = RelationalStoreRepository(create_session_factory(engine))
+    queue = InMemoryWorkerQueue()
+    cfg = repo.ensure_active_collection_config(
+        collection_name="orvia_chunks_v1",
+        config_version="v1",
+        embedding_model="BAAI/bge-m3",
+        embedding_dimension=1024,
+        chunk_size_tokens=512,
+        chunk_overlap_tokens=64,
+        prompt_version="prompt-v1",
+    )
+
+    # 1. Pre-canceled job (e.g. deleted while waiting in Redis queue) skips execution cleanly.
+    doc1, ver1 = str(uuid4()), str(uuid4())
+    pre_job, _ = repo.create_or_reuse_indexing_job(
+        idempotency_key=f"pre-cancel:{doc1}:{ver1}",
+        action="index",
+        document_id=doc1,
+        version_id=ver1,
+        school_id=str(uuid4()),
+        space_id=str(uuid4()),
+        collection_id=cfg.id,
+        request_id="req-pre-cancel",
+        max_attempts=3,
+    )
+    repo.cancel_active_jobs_for_document(document_id=doc1, reason="deleted_before_run")
+    await queue.mark_jobs_canceled([pre_job.id], reason="delete")
+
+    pre_msg = RagIngestQueueMessage(
+        job_id=pre_job.id,
+        idempotency_key=pre_job.idempotency_key,
+        request_id="req-pre-cancel",
+        action="index",
+        school_id=pre_job.school_id,
+        space_id=pre_job.space_id,
+        document_id=doc1,
+        version_id=ver1,
+        version_no=1,
+        collection_id=cfg.id,
+        storage_key=f"spaces/s1/{doc1}/v1.pdf",
+        mime_type="application/pdf",
+        checksum="e" * 64,
+        language_hint="fr",
+        enqueued_at=datetime.now(tz=UTC),
+    )
+    await queue.enqueue(pre_msg)
+
+    # 2. Mid-flight canceled job detected during lease heartbeat renewal aborts cleanly without DLQ.
+    doc2, ver2 = str(uuid4()), str(uuid4())
+    mid_job, _ = repo.create_or_reuse_indexing_job(
+        idempotency_key=f"mid-cancel:{doc2}:{ver2}",
+        action="index",
+        document_id=doc2,
+        version_id=ver2,
+        school_id=str(uuid4()),
+        space_id=str(uuid4()),
+        collection_id=cfg.id,
+        request_id="req-mid-cancel",
+        max_attempts=3,
+    )
+    mid_msg = RagIngestQueueMessage(
+        job_id=mid_job.id,
+        idempotency_key=mid_job.idempotency_key,
+        request_id="req-mid-cancel",
+        action="index",
+        school_id=mid_job.school_id,
+        space_id=mid_job.space_id,
+        document_id=doc2,
+        version_id=ver2,
+        version_no=1,
+        collection_id=cfg.id,
+        storage_key=f"spaces/s1/{doc2}/v1.pdf",
+        mime_type="application/pdf",
+        checksum="f" * 64,
+        language_hint="en",
+        enqueued_at=datetime.now(tz=UTC),
+    )
+    await queue.enqueue(mid_msg)
+
+    executed_jobs: list[str] = []
+    mid_started = asyncio.Event()
+    mid_aborted = asyncio.Event()
+
+    async def _slow_load_hook(message: RagIngestQueueMessage, ctx: StageExecutionContext) -> None:
+        executed_jobs.append(message.job_id)
+        assert ctx.language_hint == message.language_hint
+        mid_started.set()
+        try:
+            await asyncio.sleep(10.0)
+        finally:
+            mid_aborted.set()
+
+    settings = _make_settings(
+        tmp_path,
+        dsn=dsn,
+        concurrency=1,
+        lease_timeout_seconds=1.5,
+        lease_renew_interval_seconds=0.05,
+    )
+    processor = IndexingJobProcessor(
+        settings=settings,
+        repository=repo,
+        queue=queue,
+        handler=DefaultIndexingJobExecutor(stage_hooks={"load_document": _slow_load_hook}),
+    )
+
+    stop_event = asyncio.Event()
+    runner_task = asyncio.create_task(processor.run_until_stopped(stop_event))
+    await asyncio.wait_for(mid_started.wait(), timeout=5.0)
+
+    # Trigger RAGFlow-style DB + Redis cancellation while load_document is still running.
+    repo.cancel_active_jobs_for_document(document_id=doc2, reason="superseded_by_delete")
+    await queue.mark_jobs_canceled([mid_job.id], reason="delete")
+
+    await asyncio.wait_for(mid_aborted.wait(), timeout=5.0)
+    stop_event.set()
+    await runner_task
+
+    assert executed_jobs == [mid_job.id]
+    assert processor.jobs_canceled == 2
+    assert processor.jobs_dlq == 0
+    assert processor.jobs_retried == 0
+    assert await queue.processing_length() == 0
+    assert await queue.dead_letter_length() == 0
+    mid_row = repo.get_job(mid_job.id)
+    assert mid_row is not None
+    assert mid_row.status == "canceled"
+    assert mid_row.error_code == "RAG_JOB_CANCELED"
+    engine.dispose()

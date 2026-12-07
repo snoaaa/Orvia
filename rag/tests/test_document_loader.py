@@ -502,3 +502,66 @@ async def test_worker_pipeline_rejects_modified_file_to_dlq_and_cleans_temp_file
         assert list(temp_dir.iterdir()) == []
     finally:
         engine.dispose()
+
+
+async def test_s3_loader_retries_transient_errors_resets_digest_and_pools_client(
+    tmp_path: Path,
+) -> None:
+    payload = b"RAGFlow retryObjectOp pooled stream content " * 64
+    checksum = _sha256_hex(payload)
+    temp_dir = tmp_path / "retry_tmp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    attempts = 0
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        assert "authorization" in {k.lower() for k in request.headers}
+        if attempts == 1:
+            return httpx.Response(503, content=b"slow down partial bytes")
+        if attempts == 2:
+            raise httpx.ReadTimeout("simulated transient stream read timeout", request=request)
+        return httpx.Response(
+            200,
+            content=payload,
+            headers={"content-length": str(len(payload))},
+        )
+
+    transport = httpx.MockTransport(_handler)
+    async with httpx.AsyncClient(transport=transport) as client:
+        loader = ObjectStorageDocumentLoader(
+            mode="s3",
+            endpoint_url="http://127.0.0.1:9000",
+            bucket="orvia-documents",
+            access_key="orvia-rag-ro",
+            secret_key="readonly-secret",
+            temp_dir=temp_dir,
+            http_client=client,
+            s3_retry_attempts=3,
+            s3_retry_base_delay_seconds=0.0,
+        )
+        msg = _make_message(storage_key="spaces/s1/docs/retry.pdf", checksum=checksum)
+        async with loader.load_verified(msg) as loaded:
+            assert loaded.storage_mode == "s3"
+            assert loaded.size_bytes == len(payload)
+            assert loaded.sha256 == checksum
+            assert loaded.temp_path.read_bytes() == payload
+
+    assert attempts == 3
+    assert list(temp_dir.iterdir()) == []
+
+    # Owned client is pooled across calls and closed cleanly by aclose().
+    owned_loader = ObjectStorageDocumentLoader(
+        mode="s3",
+        endpoint_url="http://127.0.0.1:9000",
+        bucket="orvia-documents",
+        access_key="orvia-rag-ro",
+        secret_key="readonly-secret",
+        temp_dir=temp_dir,
+    )
+    client_one = owned_loader._get_s3_client()
+    client_two = owned_loader._get_s3_client()
+    assert client_one is client_two
+    assert not client_one.is_closed
+    await owned_loader.aclose()
+    assert client_one.is_closed
