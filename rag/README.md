@@ -148,6 +148,17 @@ orvia-rag-db downgrade --revision base
 
 ---
 
+## Phase B Evaluation Spikes & Locked Stack Decisions (`#208`–`#211`)
+
+Benchmark harnesses under `rag/eval/` run on isolated `2`-vCPU Linux containers using optional dependencies (`pip install -e ".[dev,eval,spikes]"`) so production containers stay lean until Phase D/E features roll out:
+
+- **Native PDF & Visual OCR (`#208`)**: `pdfplumber` (`MIT`, `0.046 s/page`, `72.85 MiB` RSS) + `RapidOCR PP-OCRv6_tiny` (`Apache-2.0`, `200 DPI`, `4.94 s/page`, `100%` French accents across scans & `JPEG`/`PNG`/`HEIC` photos; `Tesseract 5` fallback) — see [`docs/decisions/ocr.md`](../docs/decisions/ocr.md).
+- **Multilingual Embeddings (`#209`)**: `BAAI/bge-m3` INT8 ONNX (`1024`-d dense + native `sparse_linear`, `1.0000` `Recall@5` & `FR -> EN`, `1,383.9 MiB` RSS in persistent sidecar) — see [`docs/decisions/embeddings.md`](../docs/decisions/embeddings.md).
+- **Vector & Hybrid Search (`#210`)**: `Qdrant v1.13.6` (`dense` INT8 + `sparse` hybrid RRF, `5/5` authorized hits & `0` leaks, `p95 = 32.14 ms` narrow ACL, `286 MiB` RAM @ 100k chunks) — see [`docs/decisions/vector-store.md`](../docs/decisions/vector-store.md).
+- **End-to-End Thin Slice & Sizing (`#211`)**: `449.38 ms` local cold pipeline (`1.60 ms` Redis cache hit, `19.63 ms` Qdrant ACL search) within `8,000 ms` SLA and `$0.00010`–`$0.00025`/query via DeepSeek V4 Flash — see [`docs/decisions/thin-slice-e2e.md`](../docs/decisions/thin-slice-e2e.md) and [`docs/architecture-rag-pipeline.md`](../docs/architecture-rag-pipeline.md).
+
+---
+
 ## Quality Checks
 
 ```bash
