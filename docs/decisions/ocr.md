@@ -101,7 +101,7 @@ Measured compliance (`CitationZone` Pydantic validator enforcing finite values, 
 
 ## 5. Fallback Architecture (Implemented in `#228` & `#229`)
 
-1. **Native PDF (`#228`)**: Try **`pdfplumber`** (`MIT`) per page (`dedupe_chars`, `extract_words`, `extract_tables`, `0..1` normalization). If a page yields `0` extractable characters (scanned PDF) OR garbled font encodings / exception, automatically fall back:
-   - Try **`pypdf`** structural inspection if stream-level repair suffices for plain text, OR
-   - Rasterize that page via **`pypdfium2`** (`200 DPI`) and route cleanly through **`RapidOCR`** so scanned mixed PDFs are never silently indexed as blank.
+1. **Native PDF (`#228` — Implemented in [`rag/src/orvia_rag/indexing_pipeline/parsing_ocr/`](../../rag/src/orvia_rag/indexing_pipeline/parsing_ocr/))**:
+   - [`NativePdfExtractor`](../../rag/src/orvia_rag/indexing_pipeline/parsing_ocr/native_pdf.py) runs **`pdfplumber`** (`MIT`) per page (`dedupe_chars()`, lattice `find_tables()` with `>=2x2` table grid validation and non-duplicate word suppression, gutter-aware line clustering, font-scale/bold heading preservation, paragraph merging excluding cross-font merges, and `[0..1]` `CitationZone` clamping).
+   - Pages triggering triage (`no_text_layer`, `low_text_density` including image-dominant watermarked scans, or `broken_font_encoding` CID/replacement glyphs) set `needs_ocr=True` and automatically route through `PageOcrHandler` when attached; per-page or file-level `pdfplumber` failures fall back cleanly to **`pypdf`** (`BSD-3-Clause`), while encrypted/corrupted PDFs fail permanently (`RAG_PDF_ENCRYPTED` / `RAG_PDF_CORRUPTED`).
 2. **Visual OCR (`#229`)**: Run **`RapidOCR` (`PP-OCRv6_tiny`, `200 DPI`)**. If ONNX Runtime throws an unexpected inference error on a malformed page, fall back cleanly to **`Tesseract 5` (`fra+eng --psm 3`)** (kept optionally available via `tesseract-ocr-fra` / `tesseract-ocr-eng` or worker fallback flag, `38.18 s` per 20 pages). If mean line OCR confidence falls below the configured threshold (e.g. `< 0.70` on handwritten/dark camera captures), flag/route to the optional vision-model fallback (`#271`).
