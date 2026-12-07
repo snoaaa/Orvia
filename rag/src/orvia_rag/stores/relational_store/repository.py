@@ -486,6 +486,7 @@ class RelationalStoreRepository:
         refund_attempt: bool = False,
         status_callback_payloads: Sequence[Mapping[str, object]] | None = None,
         status_callback_request_id: str | None = None,
+        status_callback_now: datetime | None = None,
     ) -> bool:
         """Finalize an attempt (available, retrying, dead_letter, error) fenced to owner."""
         with session_scope(self._session_factory) as session:
@@ -537,7 +538,7 @@ class RelationalStoreRepository:
                     job=job,
                     payloads=status_callback_payloads,
                     request_id=status_callback_request_id,
-                    now=now,
+                    now=status_callback_now or now,
                 )
             session.flush()
             return True
@@ -908,6 +909,9 @@ class RelationalStoreRepository:
         collection_id: str,
         page_count: int,
         chunk_count: int,
+        embedding_model: str | None = None,
+        embedding_model_version: str | None = None,
+        embedding_dimension: int | None = None,
         counter_scope: str = "global",
     ) -> RagIndexRegistry:
         """Atomically activate an indexed version and supersede prior versions for the document."""
@@ -946,6 +950,12 @@ class RelationalStoreRepository:
             target.deleted = False
             target.page_count = page_count
             target.chunk_count = chunk_count
+            if embedding_model is not None:
+                target.embedding_model = embedding_model[:128]
+            if embedding_model_version is not None:
+                target.embedding_model_version = embedding_model_version[:64]
+            if embedding_dimension is not None:
+                target.embedding_dimension = embedding_dimension
             target.index_version = new_index_version
             target.last_error_code = None
             target.last_error_message = None
@@ -984,3 +994,92 @@ class RelationalStoreRepository:
             res = session.execute(stmt)
             raw_count = getattr(res, "rowcount", 0)
             return raw_count if isinstance(raw_count, int) else 0
+
+    def record_registry_embedding_metadata(
+        self,
+        *,
+        version_id: str,
+        collection_id: str,
+        embedding_model: str,
+        embedding_model_version: str,
+        embedding_dimension: int,
+    ) -> bool:
+        """Persist embedding model, version, and dimension on a registry row (#232)."""
+        with session_scope(self._session_factory) as session:
+            row = session.scalar(
+                select(RagIndexRegistry)
+                .where(
+                    RagIndexRegistry.version_id == version_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                )
+                .with_for_update()
+            )
+            if row is None:
+                return False
+            row.embedding_model = embedding_model[:128]
+            row.embedding_model_version = embedding_model_version[:64]
+            row.embedding_dimension = embedding_dimension
+            row.updated_at = utc_now()
+            session.flush()
+            return True
+
+    def detect_embedding_model_change(
+        self,
+        *,
+        collection_id: str,
+        embedding_model: str,
+        embedding_model_version: str,
+        embedding_dimension: int,
+    ) -> dict[str, object]:
+        """Compare active collection config & indexed rows against configured embedding specs."""
+        with session_scope(self._session_factory) as session:
+            cfg = session.get(RagCollectionConfig, collection_id)
+            config_changed = False
+            recorded_model: str | None = None
+            recorded_version: str | None = None
+            recorded_dim: int | None = None
+            if cfg is not None:
+                recorded_model = cfg.embedding_model
+                recorded_dim = cfg.embedding_dimension
+                raw_ver = (cfg.extra_params or {}).get("embedding_model_version")
+                recorded_version = str(raw_ver) if raw_ver is not None else None
+                config_changed = (
+                    cfg.embedding_model != embedding_model
+                    or cfg.embedding_dimension != embedding_dimension
+                    or (
+                        recorded_version is not None and recorded_version != embedding_model_version
+                    )
+                )
+
+            active_rows = list(
+                session.scalars(
+                    select(RagIndexRegistry).where(
+                        RagIndexRegistry.collection_id == collection_id,
+                        RagIndexRegistry.is_active.is_(True),
+                        RagIndexRegistry.deleted.is_(False),
+                    )
+                )
+            )
+            stale_version_ids: list[str] = []
+            for row in active_rows:
+                if row.embedding_model is None:
+                    continue
+                if (
+                    row.embedding_model != embedding_model
+                    or row.embedding_dimension != embedding_dimension
+                    or (
+                        row.embedding_model_version is not None
+                        and row.embedding_model_version != embedding_model_version
+                    )
+                ):
+                    stale_version_ids.append(row.version_id)
+
+            return {
+                "config_changed": config_changed,
+                "recorded_model": recorded_model,
+                "recorded_model_version": recorded_version,
+                "recorded_dimension": recorded_dim,
+                "active_entries_checked": len(active_rows),
+                "stale_version_ids": stale_version_ids,
+                "requires_reindex": config_changed or bool(stale_version_ids),
+            }

@@ -73,7 +73,7 @@ def test_alembic_upgrade_downgrade_repeatability_and_zero_drift(tmp_path: Path) 
 
     assert get_current_revision(dsn) is None
     head = get_head_revision()
-    assert head == "20261207_0002"
+    assert head == "20261207_0003"
 
     applied = run_upgrade(dsn)
     assert applied == head
@@ -327,12 +327,12 @@ def test_migrate_cli_emits_structured_json_logs_with_request_id(
     rc_up = migrate_main(["--dsn", dsn, "--request-id", "cli-req-214", "upgrade"])
     assert rc_up == 0
     out_up = capsys.readouterr()
-    assert "20261207_0002" in out_up.out
+    assert "20261207_0003" in out_up.out
 
     rc_cur = migrate_main(["--dsn", dsn, "--request-id", "cli-req-214", "current"])
     assert rc_cur == 0
     out_cur = capsys.readouterr()
-    assert "20261207_0002" in out_cur.out
+    assert "20261207_0003" in out_cur.out
 
     rc_sql = migrate_main(["--request-id", "cli-req-214", "sql"])
     assert rc_sql == 0

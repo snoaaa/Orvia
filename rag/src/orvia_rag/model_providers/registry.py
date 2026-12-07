@@ -28,6 +28,7 @@ from orvia_rag.model_providers.embedding.providers import (
     FakeEmbeddingProvider,
     FallbackEmbeddingClient,
     OllamaEmbeddingProvider,
+    OnnxBgeM3EmbeddingProvider,
     OpenAICompatibleEmbeddingProvider,
     TeiEmbeddingProvider,
 )
@@ -286,6 +287,14 @@ def create_default_provider_registry() -> ModelProviderRegistry:
     registry.register_embedding(
         "tei",
         lambda tgt, client, fb: TeiEmbeddingProvider(tgt, client, fallback_on_auth_error=fb),
+    )
+    registry.register_embedding(
+        "bge_m3_onnx",
+        lambda tgt, _client, _fb: OnnxBgeM3EmbeddingProvider(tgt),
+    )
+    registry.register_embedding(
+        "local_onnx",
+        lambda tgt, _client, _fb: OnnxBgeM3EmbeddingProvider(tgt),
     )
     registry.register_embedding("fake", lambda tgt, _client, _fb: FakeEmbeddingProvider(tgt))
 

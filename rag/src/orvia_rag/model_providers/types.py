@@ -240,10 +240,11 @@ class EmbeddingRequest(BaseModel):
 
 
 class EmbeddingResult(ProviderResponseMeta):
-    """Dense embedding vectors with dimension guarantee and token/cost accounting."""
+    """Dense (and optional sparse lexical) embedding vectors with dimension & cost accounting."""
 
     vectors: tuple[tuple[float, ...], ...]
     dimensions: int = Field(ge=1)
+    sparse_vectors: tuple[dict[int, float], ...] | None = None
 
 
 class RerankRequest(BaseModel):

@@ -23,3 +23,4 @@
    - `CachedEmbeddingProvider` deduplicates repeated strings within a batch, fetches all unique keys in one `MGET`, forwards only cache misses to the underlying `EmbeddingProvider`, stitches vectors back in original request order, and backfills freshly computed vectors with TTL.
    - Repeated inputs incur zero upstream calls (`tokens_in=0`, `cost_usd=0.0`) on cache hits.
    - `GET /internal/v1/metrics` and `GET /internal/v1/metrics/prometheus` expose live per-namespace hit rates and counters behind `/internal/v1` service authentication.
+   - `CachedEmbeddingProvider` (`#261`) also transparently caches optional sparse lexical vectors alongside dense vectors when returned by `BAAI/bge-m3` (`#232`), while preserving plain JSON dense arrays when sparse vectors are absent.

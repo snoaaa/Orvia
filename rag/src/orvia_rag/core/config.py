@@ -251,6 +251,10 @@ class RagSettings(BaseSettings):
     default_chunk_size_tokens: int = Field(default=512, ge=32, le=8192)
     default_chunk_overlap_tokens: int = Field(default=64, ge=0, le=4096)
     default_prompt_version: str = Field(default="prompt-v1", min_length=1)
+    embedding_device: Literal["auto", "cpu", "cuda"] = "cpu"
+    embedding_batch_size: int = Field(default=32, ge=1, le=256)
+    embedding_model_version: str = Field(default="v1", min_length=1, max_length=64)
+    embedding_sparse_enabled: bool = True
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
