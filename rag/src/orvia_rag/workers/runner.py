@@ -18,6 +18,7 @@ from sqlalchemy import Engine
 
 from orvia_rag.contracts import StoreHealthReport
 from orvia_rag.core import RagSettings, get_settings
+from orvia_rag.indexing_pipeline.chunking import DocumentChunker
 from orvia_rag.indexing_pipeline.loader import DocumentLoader, ObjectStorageDocumentLoader
 from orvia_rag.indexing_pipeline.parsing_ocr import DocumentParserService
 from orvia_rag.indexing_pipeline.worker import (
@@ -276,6 +277,7 @@ class WorkerRuntime:
             effective_handler = DefaultIndexingJobExecutor(
                 document_loader=loader,
                 document_parser=parser,
+                chunker=DocumentChunker.from_settings(self._settings),
             )
 
         processor = IndexingJobProcessor(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
@@ -15,11 +16,13 @@ from orvia_rag.indexing_pipeline.worker.models import (
 from orvia_rag.support.observability import get_logger
 
 if TYPE_CHECKING:
+    from orvia_rag.indexing_pipeline.chunking.chunker import DocumentChunker
     from orvia_rag.indexing_pipeline.loader.loader import DocumentLoader
     from orvia_rag.indexing_pipeline.parsing_ocr.language import PageLanguageDetector
     from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
 
 _logger = get_logger("orvia_rag.parsing.language")
+_chunk_logger = get_logger("orvia_rag.indexing.chunking")
 
 StageCallable = Callable[[RagIngestQueueMessage, StageExecutionContext], Awaitable[None]]
 
@@ -49,6 +52,7 @@ class DefaultIndexingJobExecutor:
         document_loader: DocumentLoader | None = None,
         document_parser: DocumentParserService | None = None,
         language_detector: PageLanguageDetector | None = None,
+        chunker: DocumentChunker | None = None,
         stage_hooks: Mapping[str, StageCallable] | None = None,
     ) -> None:
         self._loader = document_loader
@@ -59,6 +63,12 @@ class DefaultIndexingJobExecutor:
             from orvia_rag.indexing_pipeline.parsing_ocr.language import PageLanguageDetector
 
             self._language_detector = PageLanguageDetector()
+        if chunker is not None:
+            self._chunker: DocumentChunker | None = chunker
+        else:
+            from orvia_rag.indexing_pipeline.chunking.chunker import DocumentChunker
+
+            self._chunker = DocumentChunker()
         self._hooks: dict[str, StageCallable] = dict(stage_hooks or {})
 
     async def _default_parse_ocr(
@@ -110,6 +120,43 @@ class DefaultIndexingJobExecutor:
         )
         return None
 
+    async def _default_chunking(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if self._chunker is None or ctx.parse_result is None:
+            return None
+        doc_name = Path(message.storage_key).name or f"{message.document_id}.bin"
+        chunk_result = self._chunker.chunk_document(
+            ctx.parse_result,
+            document_id=message.document_id,
+            version_id=message.version_id,
+            school_id=message.school_id,
+            space_id=message.space_id,
+            document_name=doc_name,
+            version_number=message.version_no,
+            language_hint=message.language_hint,
+        )
+        ctx.set_chunk_result(chunk_result)
+        await ctx.checkpoint_progress(chunk_count=chunk_result.chunk_count)
+        _chunk_logger.info(
+            "Completed structure-aware document chunking",
+            extra={
+                "request_id": ctx.request_id,
+                "stage": "chunking",
+                "result": "ok",
+                "job_id": ctx.job_id,
+                "document_id": ctx.document_id,
+                "version_id": ctx.version_id,
+                "chunk_count": chunk_result.chunk_count,
+                "table_chunks_count": chunk_result.table_chunks_count,
+                "multi_page_chunks_count": chunk_result.multi_page_chunks_count,
+                "total_tokens": chunk_result.total_tokens,
+            },
+        )
+        return None
+
     async def _run_stage(
         self,
         stage_name: str,
@@ -124,6 +171,8 @@ class DefaultIndexingJobExecutor:
             hook = self._default_parse_ocr
         elif stage_name == "language_detection":
             hook = self._default_language_detection
+        elif stage_name == "chunking":
+            hook = self._default_chunking
         else:
             hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
@@ -169,6 +218,7 @@ class DefaultIndexingJobExecutor:
                 for stage_name in remaining_stages:
                     await self._run_stage(stage_name, message, ctx)
             finally:
+                ctx.set_chunk_result(None)
                 ctx.set_parse_result(None)
                 ctx.set_loaded_document(None)
 
