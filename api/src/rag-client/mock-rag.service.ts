@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { getRequestId, sanitizeRequestId } from '../common/observability/index.js';
 import { RagContractError } from './rag-contract.error.js';
 import type {
+  ContractErrorCode,
   RagAnswerResponse,
   RagHealthResponse,
   RagIngestAcceptedResponse,
@@ -11,7 +12,20 @@ import type {
   RagQueryRequest,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
+import {
+  sanitizeEchoedQuestionText,
+  SUPPORTED_CONTRACT_VERSION,
+  validateRagAnswerResponse,
+  validateRagIngestRequest,
+  validateRagQueryRequest,
+} from './rag-contract.validator.js';
 import type { RagService } from './rag-service.interface.js';
+
+export interface MockFaultSpec {
+  errorCode: ContractErrorCode;
+  message?: string;
+  retryable?: boolean;
+}
 
 const INSUFFICIENT_EVIDENCE_PATTERNS = [
   /not enough evidence/i,
@@ -21,47 +35,42 @@ const INSUFFICIENT_EVIDENCE_PATTERNS = [
   /unanswerable/i,
 ];
 
-function hasAccessScope(request: RagQueryRequest): boolean {
-  const f = request.accessFilter;
-  if (!f || !f.userId?.trim()) return false;
-  return Boolean(f.allowAllSchools || f.schoolIds.length > 0 || f.groupIds.length > 0 || f.roleNames.length > 0);
-}
-
 /**
- * Deterministic in-memory mock implementing `RagService` for local development without a live Python RAG process (#120, #217).
+ * Deterministic in-memory mock implementing `RagService` for local development without a live Python RAG process (#120, #217, #218).
  */
 @Injectable()
 export class MockRagService implements RagService {
   readonly providerName = 'mock' as const;
   private readonly jobs = new Map<string, RagIngestionJobStatus>();
+  private nextFault: MockFaultSpec | null = null;
+
+  /**
+   * Inject a one-shot simulated provider failure for contract/resilience tests (no-op in production).
+   */
+  setNextFault(fault: MockFaultSpec | null): void {
+    if (process.env.NODE_ENV === 'production') {
+      this.nextFault = null;
+      return;
+    }
+    this.nextFault = fault;
+  }
+
+  private consumeFaultIfArmed(requestId: string): void {
+    if (!this.nextFault) return;
+    const fault = this.nextFault;
+    this.nextFault = null;
+    throw new RagContractError({
+      errorCode: fault.errorCode,
+      message: fault.message ?? `Simulated mock RAG provider failure (${fault.errorCode})`,
+      requestId,
+      retryable: fault.retryable,
+    });
+  }
 
   async query(request: RagQueryRequest): Promise<RagAnswerResponse> {
-    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
-    const contractVersion = request.contractVersion ?? '1.0';
-    if (contractVersion !== '1.0') {
-      throw new RagContractError({
-        errorCode: 'CONTRACT_UNSUPPORTED_VERSION',
-        message: `Unsupported contractVersion '${contractVersion}' (expected 1.0)`,
-        requestId,
-        retryable: false,
-      });
-    }
-    if (!hasAccessScope(request)) {
-      throw new RagContractError({
-        errorCode: 'RAG_ACCESS_FILTER_REQUIRED',
-        message: 'accessFilter must include at least one permitted school, group, role, or allowAllSchools scope',
-        requestId,
-        retryable: false,
-      });
-    }
-    if (!request.question.trim()) {
-      throw new RagContractError({
-        errorCode: 'CONTRACT_VALIDATION_ERROR',
-        message: 'question cannot be blank',
-        requestId,
-        retryable: false,
-      });
-    }
+    const requestId = sanitizeRequestId(request?.requestId ?? getRequestId());
+    this.consumeFaultIfArmed(requestId);
+    validateRagQueryRequest(request, requestId);
 
     const now = new Date().toISOString();
     const shouldRefuse =
@@ -73,11 +82,11 @@ export class MockRagService implements RagService {
           ? 'I do not have enough verified evidence in your authorized documents to answer this question.'
           : 'Je ne dispose pas de suffisamment d’éléments vérifiés dans les documents autorisés pour répondre à cette question.';
 
-      return {
-        contractVersion: '1.0',
+      const refusalResponse: RagAnswerResponse = {
+        contractVersion: SUPPORTED_CONTRACT_VERSION,
         requestId,
-        id: request.messageId,
-        conversationId: request.conversationId,
+        id: request.messageId.toLowerCase(),
+        conversationId: request.conversationId.toLowerCase(),
         role: 'assistant',
         content: refusalText,
         modelUsed: 'mock-rag-v1',
@@ -103,24 +112,27 @@ export class MockRagService implements RagService {
         createdAt: now,
         updatedAt: now,
       };
+      validateRagAnswerResponse(refusalResponse, requestId);
+      return refusalResponse;
     }
 
-    const docId = request.preferredDocumentIds?.[0] ?? '00000000-0000-4000-8000-000000000101';
+    const docId = (request.preferredDocumentIds?.[0] ?? '00000000-0000-4000-8000-000000000101').toLowerCase();
     const versionId = '00000000-0000-4000-8000-000000000201';
+    const safeQuestionSnippet = sanitizeEchoedQuestionText(request.question.trim());
     const excerpt =
       request.language === 'en'
         ? 'Mock passage grounded in authorized school documents for development verification.'
         : 'Extrait simulé issu des documents scolaires autorisés pour la vérification locale.';
     const content =
       request.language === 'en'
-        ? `Based on your authorized documents [1], here is a mock grounded response for: "${request.question.trim()}".`
-        : `D’après vos documents autorisés [1], voici une réponse simulée pour : « ${request.question.trim()} ».`;
+        ? `Based on your authorized documents [1], here is a mock grounded response for: "${safeQuestionSnippet}".`
+        : `D’après vos documents autorisés [1], voici une réponse simulée pour : « ${safeQuestionSnippet} ».`;
 
-    return {
-      contractVersion: '1.0',
+    const groundedResponse: RagAnswerResponse = {
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
       requestId,
-      id: request.messageId,
-      conversationId: request.conversationId,
+      id: request.messageId.toLowerCase(),
+      conversationId: request.conversationId.toLowerCase(),
       role: 'assistant',
       content,
       modelUsed: 'mock-rag-v1',
@@ -159,15 +171,20 @@ export class MockRagService implements RagService {
       createdAt: now,
       updatedAt: now,
     };
+    validateRagAnswerResponse(groundedResponse, requestId);
+    return groundedResponse;
   }
 
   async triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse> {
-    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const requestId = sanitizeRequestId(request?.requestId ?? getRequestId());
+    this.consumeFaultIfArmed(requestId);
+    validateRagIngestRequest(request, requestId);
     const now = new Date().toISOString();
-    const existing = Array.from(this.jobs.values()).find((j) => j.idempotencyKey === request.idempotencyKey);
+    const cleanedKey = request.idempotencyKey.trim();
+    const existing = Array.from(this.jobs.values()).find((j) => j.idempotencyKey === cleanedKey);
     if (existing) {
       return {
-        contractVersion: '1.0',
+        contractVersion: SUPPORTED_CONTRACT_VERSION,
         requestId,
         jobId: existing.jobId,
         documentId: existing.documentId,
@@ -179,16 +196,21 @@ export class MockRagService implements RagService {
     }
 
     const jobId = randomUUID();
+    const docId = request.documentId.trim().toLowerCase();
+    const versionId = request.versionId.trim().toLowerCase();
+    const schoolId = request.schoolId.trim().toLowerCase();
+    const spaceId = request.spaceId.trim().toLowerCase();
+
     this.jobs.set(jobId, {
-      contractVersion: '1.0',
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
       requestId,
       jobId,
-      idempotencyKey: request.idempotencyKey,
+      idempotencyKey: cleanedKey,
       action: request.action,
-      documentId: request.documentId,
-      versionId: request.versionId,
-      schoolId: request.schoolId,
-      spaceId: request.spaceId,
+      documentId: docId,
+      versionId,
+      schoolId,
+      spaceId,
       collectionId: 'mock-collection',
       status: 'pending',
       attemptCount: 0,
@@ -201,11 +223,11 @@ export class MockRagService implements RagService {
     });
 
     return {
-      contractVersion: '1.0',
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
       requestId,
       jobId,
-      documentId: request.documentId,
-      versionId: request.versionId,
+      documentId: docId,
+      versionId,
       status: 'pending',
       deduplicated: false,
       acceptedAt: now,
@@ -214,36 +236,51 @@ export class MockRagService implements RagService {
 
   async getIngestJobStatus(jobId: string, requestId?: string): Promise<RagIngestionJobStatus> {
     const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
-    const job = this.jobs.get(jobId);
+    this.consumeFaultIfArmed(resolvedReqId);
+    const cleanedId = jobId.trim().replace(/^\/+/, '');
+    if (!cleanedId || cleanedId.includes('/')) {
+      throw new RagContractError({
+        errorCode: 'CONTRACT_VALIDATION_ERROR',
+        message: 'jobId must be a single path identifier',
+        requestId: resolvedReqId,
+        retryable: false,
+      });
+    }
+    const job = this.jobs.get(cleanedId);
     if (!job) {
       throw new RagContractError({
         errorCode: 'RAG_DOCUMENT_NOT_FOUND',
-        message: `Indexing job '${jobId}' not found`,
+        message: `Indexing job '${cleanedId}' not found`,
         requestId: resolvedReqId,
+        retryable: false,
       });
     }
     return { ...job, requestId: resolvedReqId };
   }
 
   async checkHealth(requestId?: string): Promise<RagHealthResponse> {
+    const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
+    this.consumeFaultIfArmed(resolvedReqId);
     return {
       status: 'ok',
       service: 'orvia-rag-mock',
       version: '1.0.0',
       environment: process.env.NODE_ENV ?? 'development',
       api_prefix: '/internal/v1',
-      contract_version: '1.0',
-      request_id: sanitizeRequestId(requestId ?? getRequestId()),
+      contract_version: SUPPORTED_CONTRACT_VERSION,
+      request_id: resolvedReqId,
     };
   }
 
   async getMetrics(requestId?: string): Promise<RagServiceMetricsResponse> {
+    const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
+    this.consumeFaultIfArmed(resolvedReqId);
     return {
       service: 'orvia-rag-mock',
       version: '1.0.0',
       environment: process.env.NODE_ENV ?? 'development',
-      contract_version: '1.0',
-      request_id: sanitizeRequestId(requestId ?? getRequestId()),
+      contract_version: SUPPORTED_CONTRACT_VERSION,
+      request_id: resolvedReqId,
       cache_enabled: false,
       caches: {},
     };
