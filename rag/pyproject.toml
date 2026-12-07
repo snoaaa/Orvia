@@ -34,6 +34,13 @@ eval = [
   "pillow-heif>=0.21.0,<2.0",
   "reportlab>=4.2.0,<6.0",
 ]
+spikes = [
+  "meilisearch>=0.40.0,<1.0",
+  "numpy>=2.0.0,<3.0",
+  "pgvector>=0.3.6,<1.0",
+  "psycopg[binary]>=3.2.0,<4.0",
+  "qdrant-client>=1.13.0,<1.14.0",
+]
 
 [project.scripts]
 orvia-rag = "orvia_rag.__main__:main"
