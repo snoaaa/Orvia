@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/storage.module.js';
 import { DocumentsDevController } from './controllers/documents-dev.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
+import { RagInternalCallbacksController } from './controllers/rag-internal-callbacks.controller.js';
+import { RagCallbackGuard } from './guards/rag-callback.guard.js';
 import { DocumentOutboxDispatcher, DocumentOutboxService, SpaceIndexingTriggerService } from './outbox/index.js';
 import { DocumentProcessingStatusService } from './services/document-processing-status.service.js';
 import { AntivirusService } from './services/antivirus.service.js';
@@ -13,7 +15,7 @@ import { ProcessingQueueService } from './services/processing-queue.service.js';
 
 @Module({
   imports: [StorageModule],
-  controllers: [DocumentsController, DocumentsDevController],
+  controllers: [DocumentsController, DocumentsDevController, RagInternalCallbacksController],
   providers: [
     DocumentsService,
     DocumentAccessService,
@@ -21,6 +23,7 @@ import { ProcessingQueueService } from './services/processing-queue.service.js';
     DocumentOutboxService,
     DocumentOutboxDispatcher,
     SpaceIndexingTriggerService,
+    RagCallbackGuard,
     AntivirusService,
     FileValidationService,
     ImageConversionService,

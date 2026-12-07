@@ -5,6 +5,7 @@ import { getRequestId, sanitizeRequestId } from '../../common/observability/inde
 export type DocumentLifecycleEventType =
   | 'version.uploaded'
   | 'version.replaced'
+  | 'version.retried'
   | 'document.deleted'
   | 'document.unpublished'
   | 'document.access_changed'
@@ -65,6 +66,7 @@ const MAX_IDEMPOTENCY_KEY_LENGTH = 128;
 const ACTION_BY_EVENT_TYPE: Record<DocumentLifecycleEventType, RagIngestAction> = {
   'version.uploaded': 'index',
   'version.replaced': 'reindex',
+  'version.retried': 'index',
   'document.deleted': 'delete',
   'document.unpublished': 'delete',
   'document.access_changed': 'update_access',
@@ -130,6 +132,9 @@ export function buildIdempotencyKey(params: {
     case 'version.uploaded':
     case 'version.replaced':
       raw = `${params.eventType}:${params.documentId ?? params.spaceId}:${params.versionId ?? params.eventId}`;
+      break;
+    case 'version.retried':
+      raw = `version.retried:${params.eventId}:${params.versionId ?? params.documentId ?? params.spaceId}`;
       break;
     case 'document.deleted':
     case 'document.unpublished':

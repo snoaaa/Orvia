@@ -10,3 +10,4 @@ export * from './document-access-rule.entity.js';
 export * from './document-processing-status.entity.js';
 export * from './document-access-options.entity.js';
 export * from './space-indexing-trigger-result.entity.js';
+export * from './retry-version-result.entity.js';
