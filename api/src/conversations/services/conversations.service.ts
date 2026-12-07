@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +8,7 @@ import { schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
 import { emitStructuredStageLog, getRequestId, summarizeTextForLog } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
+import { RAG_SERVICE, type RagService } from '../../rag-client/index.js';
 import type {
   AskQuestionDto,
   CreateConversationDto,
@@ -65,7 +66,12 @@ export class ConversationsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() @Inject(RAG_SERVICE) private readonly ragService?: RagService,
   ) {}
+
+  getConfiguredRagProvider(): string {
+    return this.ragService?.providerName ?? 'mock';
+  }
 
   private getShareSecret(): string {
     return (

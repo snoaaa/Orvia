@@ -1,0 +1,369 @@
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  emitStructuredStageLog,
+  getRequestId,
+  sanitizeRequestId,
+} from '../common/observability/index.js';
+import type { RagConfig } from '../config/rag.config.js';
+import { RagCircuitBreaker } from './circuit-breaker.js';
+import {
+  CIRCUIT_BREAKER_TRIP_CODES,
+  mapTransportErrorToRagError,
+  mapUpstreamErrorResponse,
+  RagContractError,
+} from './rag-contract.error.js';
+import type {
+  RagAnswerResponse,
+  RagHealthResponse,
+  RagIngestAcceptedResponse,
+  RagIngestionJobStatus,
+  RagIngestRequestPayload,
+  RagQueryRequest,
+  RagServiceMetricsResponse,
+} from './rag-client.types.js';
+import type { RagService } from './rag-service.interface.js';
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+const RETRYABLE_HTTP_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+function computeBackoffMs(attempt: number, baseMs: number, maxMs: number): number {
+  if (baseMs <= 0) return 0;
+  const exponential = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt - 1));
+  // Bounded deterministic-friendly jitter [0.85x, 1.0x] bounded within maxMs.
+  const jittered = Math.round(exponential * (0.85 + Math.random() * 0.15));
+  return Math.min(maxMs, Math.max(0, jittered));
+}
+
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref?.();
+  });
+}
+
+/**
+ * Production HTTP client calling the Python FastAPI internal `/internal/v1` service (#217).
+ * Features per-call timeouts, exponential-backoff retries strictly for safe/idempotent calls,
+ * circuit-breaker fail-fast protection, service-token + `X-Request-Id` propagation, and
+ * 1:1 `ContractErrorCode` mapping so chat endpoints never hang or switch implementation manually.
+ */
+@Injectable()
+export class HttpRagClient implements RagService {
+  readonly providerName = 'real' as const;
+  private readonly logger = new Logger(HttpRagClient.name);
+  private readonly breaker: RagCircuitBreaker;
+  private readonly fetchImpl: FetchLike;
+
+  constructor(
+    @Optional() private readonly configService?: ConfigService,
+    @Optional() fetchImpl?: FetchLike,
+    @Optional() circuitBreaker?: RagCircuitBreaker,
+  ) {
+    this.fetchImpl = fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
+    const rag = this.resolveRagConfig();
+    this.breaker =
+      circuitBreaker ??
+      new RagCircuitBreaker({
+        enabled: rag.client.circuitBreaker.enabled,
+        failureThreshold: rag.client.circuitBreaker.failureThreshold,
+        openDurationMs: rag.client.circuitBreaker.openDurationMs,
+        halfOpenMaxProbes: rag.client.circuitBreaker.halfOpenMaxProbes,
+      });
+  }
+
+  getCircuitBreakerState() {
+    return this.breaker.getSnapshot();
+  }
+
+  resetCircuitBreaker(): void {
+    this.breaker.reset();
+  }
+
+  private resolveRagConfig(): Pick<RagConfig, 'url' | 'serviceToken' | 'contractVersion' | 'provider' | 'client'> {
+    const cfg = this.configService?.get<RagConfig>('rag');
+    if (cfg) return cfg;
+    const rawUrl = process.env.RAG_URL?.trim().replace(/\/+$/, '') || null;
+    return {
+      url: rawUrl,
+      serviceToken: process.env.RAG_SERVICE_TOKEN?.trim() || null,
+      contractVersion: process.env.RAG_CONTRACT_VERSION?.trim() || '1.0',
+      provider: process.env.RAG_PROVIDER === 'real' ? 'real' : 'mock',
+      client: {
+        provider: process.env.RAG_PROVIDER === 'real' ? 'real' : 'mock',
+        timeouts: {
+          queryMs: 8000,
+          ingestMs: 5000,
+          healthMs: 2000,
+          metricsMs: 2000,
+        },
+        retries: {
+          maxRetries: 2,
+          baseBackoffMs: 150,
+          maxBackoffMs: 2000,
+        },
+        circuitBreaker: {
+          enabled: true,
+          failureThreshold: 5,
+          openDurationMs: 15_000,
+          halfOpenMaxProbes: 1,
+        },
+      },
+    };
+  }
+
+  async query(request: RagQueryRequest): Promise<RagAnswerResponse> {
+    const config = this.resolveRagConfig();
+    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const body = {
+      ...request,
+      contractVersion: request.contractVersion ?? config.contractVersion,
+      requestId,
+    };
+
+    const answer = await this.executeCall<RagAnswerResponse>({
+      operation: 'query',
+      method: 'POST',
+      path: '/internal/v1/query',
+      body,
+      requestId,
+      timeoutMs: config.client.timeouts.queryMs,
+      // Query triggers non-idempotent LLM calls: fail fast without blind retry duplication.
+      safeToRetry: false,
+      config,
+    });
+
+    if (answer.notEnoughEvidence && answer.citations?.length > 0) {
+      throw new RagContractError({
+        errorCode: 'RAG_INTERNAL_ERROR',
+        message: 'RAG returned citations alongside notEnoughEvidence=true',
+        requestId,
+        retryable: false,
+      });
+    }
+    return answer;
+  }
+
+  async triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse> {
+    const config = this.resolveRagConfig();
+    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const body = {
+      ...request,
+      contractVersion: request.contractVersion ?? config.contractVersion,
+      requestId,
+    };
+
+    return this.executeCall<RagIngestAcceptedResponse>({
+      operation: 'ingest',
+      method: 'POST',
+      path: '/internal/v1/ingest',
+      body,
+      requestId,
+      timeoutMs: config.client.timeouts.ingestMs,
+      // /internal/v1/ingest enforces idempotencyKey deduplication server-side -> safe to retry.
+      safeToRetry: true,
+      config,
+    });
+  }
+
+  async getIngestJobStatus(jobId: string, requestId?: string): Promise<RagIngestionJobStatus> {
+    const config = this.resolveRagConfig();
+    const cleanedId = jobId.trim().replace(/^\/+/, '');
+    if (!cleanedId || cleanedId.includes('/')) {
+      throw new RagContractError({
+        errorCode: 'CONTRACT_VALIDATION_ERROR',
+        message: 'jobId must be a single path identifier',
+        requestId: sanitizeRequestId(requestId ?? getRequestId()),
+        retryable: false,
+      });
+    }
+    return this.executeCall<RagIngestionJobStatus>({
+      operation: 'getIngestJobStatus',
+      method: 'GET',
+      path: `/internal/v1/ingest/jobs/${encodeURIComponent(cleanedId)}`,
+      requestId: sanitizeRequestId(requestId ?? getRequestId()),
+      timeoutMs: config.client.timeouts.ingestMs,
+      safeToRetry: true,
+      config,
+    });
+  }
+
+  async checkHealth(requestId?: string): Promise<RagHealthResponse> {
+    const config = this.resolveRagConfig();
+    return this.executeCall<RagHealthResponse>({
+      operation: 'health',
+      method: 'GET',
+      path: '/internal/v1/health',
+      requestId: sanitizeRequestId(requestId ?? getRequestId()),
+      timeoutMs: config.client.timeouts.healthMs,
+      safeToRetry: true,
+      config,
+    });
+  }
+
+  async getMetrics(requestId?: string): Promise<RagServiceMetricsResponse> {
+    const config = this.resolveRagConfig();
+    return this.executeCall<RagServiceMetricsResponse>({
+      operation: 'metrics',
+      method: 'GET',
+      path: '/internal/v1/metrics',
+      requestId: sanitizeRequestId(requestId ?? getRequestId()),
+      timeoutMs: config.client.timeouts.metricsMs,
+      safeToRetry: true,
+      config,
+    });
+  }
+
+  private async executeCall<T>(params: {
+    operation: string;
+    method: 'GET' | 'POST';
+    path: string;
+    body?: unknown;
+    requestId: string;
+    timeoutMs: number;
+    safeToRetry: boolean;
+    config: Pick<RagConfig, 'url' | 'serviceToken' | 'contractVersion' | 'provider' | 'client'>;
+  }): Promise<T> {
+    const { operation, method, path, body, requestId, timeoutMs, safeToRetry, config } = params;
+    const baseUrl = config.url?.trim().replace(/\/+$/, '');
+    const token = config.serviceToken?.trim();
+
+    if (!baseUrl || !token) {
+      throw new RagContractError({
+        errorCode: 'RAG_STORE_UNAVAILABLE',
+        message: !baseUrl ? 'RAG_URL is not configured.' : 'RAG_SERVICE_TOKEN is not configured.',
+        requestId,
+        retryable: false,
+      });
+    }
+
+    const endpoint = `${baseUrl}${path}`;
+    const maxAttempts = safeToRetry ? 1 + Math.max(0, config.client.retries.maxRetries) : 1;
+    let lastError: RagContractError | null = null;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const wasHalfOpen = this.breaker.acquirePermit(requestId);
+      const started = Date.now();
+      const timeoutController = new AbortController();
+      const timeoutHandle = setTimeout(() => timeoutController.abort(), timeoutMs);
+      timeoutHandle.unref?.();
+
+      try {
+        const headers: Record<string, string> = {
+          Authorization: `Bearer ${token}`,
+          'X-Request-Id': requestId,
+          'X-Orvia-Contract-Version': config.contractVersion,
+        };
+        if (body !== undefined) {
+          headers['Content-Type'] = 'application/json';
+        }
+
+        const response = await this.fetchImpl(endpoint, {
+          method,
+          headers,
+          body: body !== undefined ? JSON.stringify(body) : undefined,
+          signal: timeoutController.signal,
+        });
+
+        const parsedBody = await response.json().catch(() => null);
+        if (response.ok) {
+          this.breaker.recordSuccess(wasHalfOpen);
+          emitStructuredStageLog(this.logger, {
+            stage: 'rag_client_call',
+            durationMs: Date.now() - started,
+            result: 'ok',
+            requestId,
+            message: `RAG ${operation} succeeded`,
+            meta: {
+              operation,
+              method,
+              path,
+              attempt,
+              statusCode: response.status,
+              circuitState: this.breaker.getSnapshot().state,
+            },
+          });
+          return parsedBody as T;
+        }
+
+        const contractErr = mapUpstreamErrorResponse(response.status, parsedBody, requestId);
+        const countsForBreaker =
+          CIRCUIT_BREAKER_TRIP_CODES.has(contractErr.errorCode) || response.status >= 500 || response.status === 429;
+        this.breaker.recordFailure(wasHalfOpen, countsForBreaker);
+        lastError = contractErr;
+
+        const canRetry =
+          safeToRetry &&
+          attempt < maxAttempts &&
+          (RETRYABLE_HTTP_STATUS.has(response.status) || contractErr.retryable);
+        emitStructuredStageLog(this.logger, {
+          stage: 'rag_client_call',
+          durationMs: Date.now() - started,
+          result: 'failed',
+          level: 'warn',
+          requestId,
+          message: `RAG ${operation} failed with HTTP ${response.status}`,
+          meta: {
+            operation,
+            method,
+            path,
+            attempt,
+            statusCode: response.status,
+            errorCode: contractErr.errorCode,
+            retrying: canRetry,
+            circuitState: this.breaker.getSnapshot().state,
+          },
+        });
+
+        if (!canRetry) {
+          throw contractErr;
+        }
+      } catch (err) {
+        if (err instanceof RagContractError && err === lastError) {
+          throw err;
+        }
+
+        const mapped = mapTransportErrorToRagError(err, requestId, operation);
+        const countsForBreaker = CIRCUIT_BREAKER_TRIP_CODES.has(mapped.errorCode);
+        this.breaker.recordFailure(wasHalfOpen, countsForBreaker);
+        lastError = mapped;
+
+        const canRetry = safeToRetry && attempt < maxAttempts && mapped.retryable;
+        emitStructuredStageLog(this.logger, {
+          stage: 'rag_client_call',
+          durationMs: Date.now() - started,
+          result: 'error',
+          level: 'warn',
+          requestId,
+          message: `RAG ${operation} transport failure`,
+          meta: {
+            operation,
+            method,
+            path,
+            attempt,
+            errorCode: mapped.errorCode,
+            retrying: canRetry,
+            circuitState: this.breaker.getSnapshot().state,
+          },
+        });
+
+        if (!canRetry) {
+          throw mapped;
+        }
+      } finally {
+        clearTimeout(timeoutHandle);
+      }
+
+      const delayMs = computeBackoffMs(
+        attempt,
+        config.client.retries.baseBackoffMs,
+        config.client.retries.maxBackoffMs,
+      );
+      await sleep(delayMs);
+    }
+
+    throw lastError!;
+  }
+}
