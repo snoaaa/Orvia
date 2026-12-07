@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
+
+if TYPE_CHECKING:
+    from orvia_rag.support.cache.store import CacheStore
 
 from orvia_rag.model_providers.base import (
     EmbeddingProvider,
@@ -164,7 +167,12 @@ class ModelProviderRegistry:
         return FallbackQueryRewriterClient(chain_config, entries)
 
     def build_embedding_client(
-        self, chain_config: ModelRoleChainConfig, http_client: httpx.AsyncClient
+        self,
+        chain_config: ModelRoleChainConfig,
+        http_client: httpx.AsyncClient,
+        *,
+        embedding_cache: CacheStore | None = None,
+        embedding_cache_ttl_seconds: int | None = None,
     ) -> FallbackEmbeddingClient:
         entries = self._build_entries(
             role="embedding",
@@ -172,6 +180,20 @@ class ModelProviderRegistry:
             registry=self._embedding,
             http_client=http_client,
         )
+        if embedding_cache is not None:
+            from orvia_rag.support.cache.embedding_cache import CachedEmbeddingProvider
+
+            entries = tuple(
+                ProviderEntry(
+                    target=entry.target,
+                    provider=CachedEmbeddingProvider(
+                        entry.provider,
+                        cache=embedding_cache,
+                        ttl_seconds=embedding_cache_ttl_seconds,
+                    ),
+                )
+                for entry in entries
+            )
         return FallbackEmbeddingClient(chain_config, entries)
 
     def build_reranker_client(
@@ -323,6 +345,8 @@ def build_model_router(
     http_client: httpx.AsyncClient | None = None,
     default_temperature: float = 0.1,
     default_max_tokens: int = 1024,
+    embedding_cache_store: CacheStore | None = None,
+    embedding_cache_ttl_seconds: int | None = None,
 ) -> ModelRouter:
     """Instantiate all 4 model role fallback clients from configuration."""
     resolved_registry = registry or create_default_provider_registry()
@@ -336,7 +360,12 @@ def build_model_router(
         query_rewriter=resolved_registry.build_query_rewriter_client(
             suite_config.query_rewriter, client
         ),
-        embedding=resolved_registry.build_embedding_client(suite_config.embedding, client),
+        embedding=resolved_registry.build_embedding_client(
+            suite_config.embedding,
+            client,
+            embedding_cache=embedding_cache_store,
+            embedding_cache_ttl_seconds=embedding_cache_ttl_seconds,
+        ),
         reranker=resolved_registry.build_reranker_client(suite_config.reranker, client),
         owned_client=owned_client,
         default_temperature=default_temperature,
