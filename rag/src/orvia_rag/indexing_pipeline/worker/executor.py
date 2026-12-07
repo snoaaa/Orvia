@@ -15,6 +15,7 @@ from orvia_rag.indexing_pipeline.worker.models import (
 
 if TYPE_CHECKING:
     from orvia_rag.indexing_pipeline.loader.loader import DocumentLoader
+    from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
 
 StageCallable = Callable[[RagIngestQueueMessage, StageExecutionContext], Awaitable[None]]
 
@@ -42,10 +43,30 @@ class DefaultIndexingJobExecutor:
         self,
         *,
         document_loader: DocumentLoader | None = None,
+        document_parser: DocumentParserService | None = None,
         stage_hooks: Mapping[str, StageCallable] | None = None,
     ) -> None:
         self._loader = document_loader
+        self._parser = document_parser
         self._hooks: dict[str, StageCallable] = dict(stage_hooks or {})
+
+    async def _default_parse_ocr(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if self._parser is None or ctx.loaded_document is None:
+            return None
+        parse_result = await self._parser.parse_file(
+            ctx.loaded_document.temp_path,
+            mime_type=ctx.loaded_document.mime_type or message.mime_type,
+            language_hint=message.language_hint,
+        )
+        ctx.set_parse_result(parse_result)
+        await ctx.report_page_count(parse_result.page_count)
+        if parse_result.mean_ocr_confidence is not None:
+            await ctx.checkpoint_progress(ocr_confidence=parse_result.mean_ocr_confidence)
+        return None
 
     async def _run_stage(
         self,
@@ -55,7 +76,12 @@ class DefaultIndexingJobExecutor:
     ) -> None:
         if await ctx.check_canceled():
             raise JobCanceledError(ctx.job_id)
-        hook = self._hooks.get(stage_name, _noop_stage)
+        if stage_name in self._hooks:
+            hook = self._hooks[stage_name]
+        elif stage_name == "parse_ocr":
+            hook = self._default_parse_ocr
+        else:
+            hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
             await hook(message, ctx)
 
@@ -99,6 +125,7 @@ class DefaultIndexingJobExecutor:
                 for stage_name in remaining_stages:
                     await self._run_stage(stage_name, message, ctx)
             finally:
+                ctx.set_parse_result(None)
                 ctx.set_loaded_document(None)
 
         return JobExecutionResult(

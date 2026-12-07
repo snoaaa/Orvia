@@ -19,6 +19,7 @@ from sqlalchemy import Engine
 from orvia_rag.contracts import StoreHealthReport
 from orvia_rag.core import RagSettings, get_settings
 from orvia_rag.indexing_pipeline.loader import DocumentLoader, ObjectStorageDocumentLoader
+from orvia_rag.indexing_pipeline.parsing_ocr import DocumentParserService
 from orvia_rag.indexing_pipeline.worker import (
     DefaultIndexingJobExecutor,
     IndexingJobHandler,
@@ -73,6 +74,7 @@ class WorkerRuntime:
         job_queue: WorkerQueue | None = None,
         job_handler: IndexingJobHandler | None = None,
         document_loader: DocumentLoader | None = None,
+        document_parser: DocumentParserService | None = None,
         status_reporter: IndexingStatusReporter | None = None,
         enable_job_processing: bool | None = None,
     ) -> None:
@@ -82,6 +84,7 @@ class WorkerRuntime:
         self._job_queue = job_queue
         self._job_handler = job_handler
         self._document_loader = document_loader
+        self._document_parser = document_parser
         self._status_reporter = status_reporter
         self._enable_job_processing = (
             enable_job_processing
@@ -252,7 +255,11 @@ class WorkerRuntime:
             if loader is None:
                 owned_loader = ObjectStorageDocumentLoader.from_settings(self._settings)
                 loader = owned_loader
-            effective_handler = DefaultIndexingJobExecutor(document_loader=loader)
+            parser = self._document_parser or DocumentParserService.from_settings(self._settings)
+            effective_handler = DefaultIndexingJobExecutor(
+                document_loader=loader,
+                document_parser=parser,
+            )
 
         processor = IndexingJobProcessor(
             settings=self._settings,
@@ -369,6 +376,7 @@ async def run_worker_service(
     job_queue: WorkerQueue | None = None,
     job_handler: IndexingJobHandler | None = None,
     document_loader: DocumentLoader | None = None,
+    document_parser: DocumentParserService | None = None,
     status_reporter: IndexingStatusReporter | None = None,
     enable_job_processing: bool | None = None,
 ) -> None:
@@ -382,6 +390,7 @@ async def run_worker_service(
         job_queue=job_queue,
         job_handler=job_handler,
         document_loader=document_loader,
+        document_parser=document_parser,
         status_reporter=status_reporter,
         enable_job_processing=enable_job_processing,
     )

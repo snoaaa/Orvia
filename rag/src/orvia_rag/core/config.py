@@ -186,6 +186,14 @@ class RagSettings(BaseSettings):
     loader_timeout_seconds: float = Field(default=60.0, gt=0.1, le=3600.0)
     loader_temp_dir: Path | None = None
 
+    # Native PDF parsing & OCR routing thresholds (#228).
+    pdf_min_chars_for_native_page: int = Field(default=20, ge=0, le=1000)
+    pdf_min_words_for_native_page: int = Field(default=3, ge=0, le=200)
+    pdf_broken_glyph_ratio_threshold: float = Field(default=0.25, ge=0.05, le=1.0)
+    pdf_heading_font_scale_ratio: float = Field(default=1.15, ge=1.0, le=3.0)
+    pdf_image_dominant_area_ratio: float = Field(default=0.40, ge=0.1, le=1.0)
+    pdf_image_dominant_max_chars: int = Field(default=80, ge=0, le=1000)
+
     # Ingestion trigger & Redis queue settings (#225, #226).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
     ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)

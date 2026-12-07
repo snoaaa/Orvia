@@ -13,6 +13,7 @@ from pydantic import Field, field_validator
 
 if TYPE_CHECKING:
     from orvia_rag.indexing_pipeline.loader.models import LoadedDocument
+    from orvia_rag.indexing_pipeline.parsing_ocr.models import DocumentParseResult, ExtractedPage
 
 from orvia_rag.contracts import (
     SUPPORTED_CONTRACT_VERSION,
@@ -204,6 +205,8 @@ class StageExecutionContext:
         self.chunk_count = 0
         self.ocr_confidence: float | None = None
         self.loaded_document: LoadedDocument | None = None
+        self.parse_result: DocumentParseResult | None = None
+        self.parsed_pages: list[ExtractedPage] | None = None
         self.stage_timings_ms: dict[str, float] = {
             k: float(v) for k, v in (initial_stage_timings_ms or {}).items()
         }
@@ -215,6 +218,11 @@ class StageExecutionContext:
     def set_loaded_document(self, doc: LoadedDocument | None) -> None:
         """Attach or clear the verified temporary file descriptor for downstream stages."""
         self.loaded_document = doc
+
+    def set_parse_result(self, result: DocumentParseResult | None) -> None:
+        """Attach or clear parsed page/block extraction outputs for downstream stages."""
+        self.parse_result = result
+        self.parsed_pages = result.pages if result is not None else None
 
     async def check_canceled(self) -> bool:
         """Return True when the job has been marked canceled (RAGFlow has_canceled parity)."""
