@@ -15,6 +15,7 @@ REQUIRED_DERIVED_TABLES: frozenset[str] = frozenset(
         "rag_index_counters",
         "rag_index_registry",
         "rag_indexing_jobs",
+        "rag_reindex_runs",
         "rag_status_callbacks",
     }
 )

@@ -178,7 +178,7 @@ export class DocumentsService {
    * a transactional `version.retried` outbox event for the RAG worker.
    */
   async retryDocumentVersion(versionId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
-    return this.executeVersionRetry(versionId, actor);
+    return this.executeVersionRetry(versionId, actor, { requireErrorStatus: true });
   }
 
   /**
@@ -189,10 +189,38 @@ export class DocumentsService {
     if (!doc.currentVersionId) {
       throw new NotFoundException(`Document with ID ${documentId} has no uploaded version to retry`);
     }
-    return this.executeVersionRetry(doc.currentVersionId, actor);
+    return this.executeVersionRetry(doc.currentVersionId, actor, { requireErrorStatus: true });
   }
 
-  private async executeVersionRetry(versionId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
+  /**
+   * Admin on-demand reindex of any active document version regardless of status (#238).
+   */
+  async reindexDocumentVersion(versionId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
+    return this.executeVersionRetry(versionId, actor, {
+      requireErrorStatus: false,
+      actionOverride: 'reindex',
+    });
+  }
+
+  /**
+   * Admin on-demand reindex of a document's current version (#238).
+   */
+  async reindexCurrentDocumentVersion(documentId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
+    const doc = await this.findDocumentInScope(documentId, actor, 'documents:manage');
+    if (!doc.currentVersionId) {
+      throw new NotFoundException(`Document with ID ${documentId} has no uploaded version to reindex`);
+    }
+    return this.executeVersionRetry(doc.currentVersionId, actor, {
+      requireErrorStatus: false,
+      actionOverride: 'reindex',
+    });
+  }
+
+  private async executeVersionRetry(
+    versionId: string,
+    actor: AuthenticatedUser,
+    options: { requireErrorStatus: boolean; actionOverride?: 'index' | 'reindex' } = { requireErrorStatus: true },
+  ): Promise<RetryVersionResultEntity> {
     const result = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<Array<{ id: string; documentId: string; status: string }>>`
         SELECT id, document_id AS documentId, status FROM document_versions WHERE id = ${versionId} FOR UPDATE`;
@@ -231,9 +259,10 @@ export class DocumentsService {
       if (version.document.space.school?.status?.toLowerCase() === 'deactivated') {
         throw new BadRequestException('Cannot retry document processing in a deactivated school');
       }
-      if (version.status !== 'error') {
+      if (options.requireErrorStatus && version.status !== 'error') {
         throw new ConflictException(`Only versions in 'error' status can be retried (current status: '${version.status}')`);
       }
+      const previousStatus = version.status;
 
       const now = new Date();
       await tx.documentVersion.update({
@@ -264,7 +293,8 @@ export class DocumentsService {
       let outboxEventId: string | null = null;
       if (this.outbox) {
         const outboxRow = await this.outbox.recordLifecycleEvent(tx, {
-          eventType: 'version.retried',
+          eventType: options.actionOverride === 'reindex' ? 'version.replaced' : 'version.retried',
+          actionOverride: options.actionOverride,
           schoolId: version.document.space.schoolId,
           spaceId: version.document.spaceId,
           documentId: version.documentId,
@@ -285,7 +315,7 @@ export class DocumentsService {
       return new RetryVersionResultEntity({
         documentId: version.documentId,
         versionId: version.id,
-        from: 'error',
+        from: previousStatus,
         status: 'pending',
         statusChangedAt: now,
         processingJobId,

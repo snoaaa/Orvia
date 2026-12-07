@@ -120,17 +120,27 @@ class IndexingTriggerService:
         payload: RagIngestRequest,
         *,
         request_id: str,
+        target_collection_id: str | None = None,
     ) -> tuple[RagIndexingJob, bool]:
-        collection = self._repository.ensure_active_collection_config(
-            collection_name=self._settings.default_collection_name,
-            config_version=self._settings.default_collection_config_version,
-            embedding_model=self._settings.embedding.primary.model_name,
-            embedding_dimension=self._settings.default_embedding_dimension,
-            chunk_size_tokens=self._settings.default_chunk_size_tokens,
-            chunk_overlap_tokens=self._settings.default_chunk_overlap_tokens,
-            prompt_version=self._settings.default_prompt_version,
-            rerank_model=self._settings.reranker.primary.model_name,
-        )
+        if target_collection_id is not None:
+            resolved_cfg = self._repository.get_collection_config(target_collection_id)
+            if resolved_cfg is None:
+                raise ContractError(
+                    ContractErrorCode.CONTRACT_VALIDATION_ERROR,
+                    f"Unknown target collection config '{target_collection_id}'.",
+                )
+            collection = resolved_cfg
+        else:
+            collection = self._repository.ensure_active_collection_config(
+                collection_name=self._settings.default_collection_name,
+                config_version=self._settings.default_collection_config_version,
+                embedding_model=self._settings.embedding.primary.model_name,
+                embedding_dimension=self._settings.default_embedding_dimension,
+                chunk_size_tokens=self._settings.default_chunk_size_tokens,
+                chunk_overlap_tokens=self._settings.default_chunk_overlap_tokens,
+                prompt_version=self._settings.default_prompt_version,
+                rerank_model=self._settings.reranker.primary.model_name,
+            )
         job, created = self._repository.create_or_reuse_indexing_job(
             idempotency_key=payload.idempotency_key,
             action=payload.action,
@@ -252,6 +262,8 @@ class IndexingTriggerService:
         payload: RagIngestRequest,
         *,
         request_id: str | None = None,
+        target_collection_id: str | None = None,
+        suppress_cancel: bool = False,
     ) -> RagIngestAcceptedResponse:
         """Idempotently persist an indexing job, enqueue it once, and return 202 metadata."""
         started_at = time.perf_counter()
@@ -265,6 +277,8 @@ class IndexingTriggerService:
                     payload,
                     effective_request_id=effective_request_id,
                     started_at=started_at,
+                    target_collection_id=target_collection_id,
+                    suppress_cancel=suppress_cancel,
                 )
 
     async def _submit_locked(
@@ -273,12 +287,15 @@ class IndexingTriggerService:
         *,
         effective_request_id: str,
         started_at: float,
+        target_collection_id: str | None = None,
+        suppress_cancel: bool = False,
     ) -> RagIngestAcceptedResponse:
         try:
             job, created = await asyncio.to_thread(
                 self._persist_job_sync,
                 payload,
                 request_id=effective_request_id,
+                target_collection_id=target_collection_id,
             )
         except ContractError:
             raise
@@ -366,7 +383,11 @@ class IndexingTriggerService:
                     retryable=True,
                 ) from exc
 
-        if created and payload.action in {"index", "reindex", "delete", "update_access"}:
+        if (
+            not suppress_cancel
+            and created
+            and payload.action in {"index", "reindex", "delete", "update_access"}
+        ):
             await self._cancel_obsolete_jobs(
                 payload=payload,
                 new_job_id=job.id,

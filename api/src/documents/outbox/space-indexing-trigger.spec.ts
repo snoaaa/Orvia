@@ -193,4 +193,104 @@ describe('SpaceIndexingTriggerService (#224)', () => {
     );
     expect(dispatcher.notifyPendingEvents).toHaveBeenCalledTimes(1);
   });
+
+  describe('collection and school-wide admin reindex (#238)', () => {
+    it('enforces PLATFORM_ADMIN vs SCHOOL_ADMIN scope and delegates with MockRagService', async () => {
+      const { MockRagService } = await import('../../rag-client/mock-rag.service.js');
+      const ragService = new MockRagService();
+      const adminService = new SpaceIndexingTriggerService(
+        prisma as unknown as PrismaService,
+        outbox as unknown as DocumentOutboxService,
+        dispatcher as unknown as DocumentOutboxDispatcher,
+        undefined,
+        ragService,
+      );
+
+      prisma.document.findMany.mockResolvedValueOnce([
+        {
+          id: '11111111-1111-4111-8111-111111111111',
+          spaceId: '22222222-2222-4222-8222-222222222222',
+          space: { schoolId: '33333333-3333-4333-8333-333333333333', language: 'fr' },
+          currentVersion: {
+            id: '44444444-4444-4444-8444-444444444444',
+            versionNo: 1,
+            storageKey: 'schools/s1/spaces/sp1/doc1/v1.pdf',
+            mimeType: 'application/pdf',
+            checksum: 'e'.repeat(64),
+          },
+          versions: [],
+          access: [{ targetType: 'school', targetId: '33333333-3333-4333-8333-333333333333' }],
+        },
+      ]);
+
+      const platformAdmin = {
+        id: '55555555-5555-4555-8555-555555555555',
+        email: 'root@orvia.edu',
+        fullName: 'Root Admin',
+        status: 'ACTIVE',
+        isPlatformAdmin: true,
+        role: 'PLATFORM_ADMIN',
+        roles: ['PLATFORM_ADMIN'],
+        permissions: ['*'],
+        schoolId: '',
+        schoolIds: [],
+        sessionId: 'sess-root',
+        assignments: [{ role: 'PLATFORM_ADMIN', scope: 'platform', schoolId: '', schoolStatus: 'active', groupId: null, permissions: ['*'] }],
+      } as AuthenticatedUser;
+
+      const schoolAdmin = {
+        id: '66666666-6666-4666-8666-666666666666',
+        email: 'admin@s1.edu',
+        fullName: 'School Admin',
+        status: 'ACTIVE',
+        isPlatformAdmin: false,
+        role: 'SCHOOL_ADMIN',
+        roles: ['SCHOOL_ADMIN'],
+        permissions: ['documents:manage'],
+        schoolId: '33333333-3333-4333-8333-333333333333',
+        schoolIds: ['33333333-3333-4333-8333-333333333333'],
+        sessionId: 'sess-sa',
+        assignments: [
+          {
+            role: 'SCHOOL_ADMIN',
+            scope: 'school',
+            schoolId: '33333333-3333-4333-8333-333333333333',
+            schoolStatus: 'active',
+            groupId: null,
+            permissions: ['documents:manage'],
+          },
+        ],
+      } as AuthenticatedUser;
+
+      await expect(adminService.triggerCollectionReindex(manager(), { schoolId: 'school-1' })).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+      await expect(adminService.triggerCollectionReindex(schoolAdmin, {})).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(
+        adminService.triggerCollectionReindex(schoolAdmin, {
+          schoolId: '33333333-3333-4333-8333-333333333333',
+          buildMode: 'blue_green',
+        }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      const paAccepted = await adminService.triggerCollectionReindex(platformAdmin, {
+        embeddingModel: 'bge-m3',
+        chunkSizeTokens: 256,
+        chunkOverlapTokens: 32,
+      });
+      expect(paAccepted.buildMode).toBe('blue_green');
+      expect(paAccepted.totalJobs).toBe(1);
+
+      await expect(adminService.getCollectionReindexStatus(paAccepted.reindexId, schoolAdmin)).rejects.toBeInstanceOf(
+        ForbiddenException,
+      );
+
+      prisma.document.findMany.mockResolvedValueOnce([]);
+      const saAccepted = await adminService.triggerCollectionReindex(schoolAdmin, {
+        schoolId: '33333333-3333-4333-8333-333333333333',
+      });
+      expect(saAccepted.buildMode).toBe('in_place');
+      expect(saAccepted.schoolId).toBe('33333333-3333-4333-8333-333333333333');
+    });
+  });
 });

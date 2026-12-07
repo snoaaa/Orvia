@@ -235,3 +235,96 @@ export interface RagServiceMetricsResponse {
   cache_enabled: boolean;
   caches: Record<string, RagCacheNamespaceMetrics>;
 }
+
+export type RagReindexScope = 'version' | 'document' | 'space' | 'collection';
+export type RagReindexBuildMode = 'in_place' | 'blue_green';
+export type RagReindexStatus =
+  | 'queued'
+  | 'running'
+  | 'ready_to_cutover'
+  | 'cutting_over'
+  | 'completed'
+  | 'failed'
+  | 'canceled';
+
+export interface RagReindexItemPayload {
+  documentId: string;
+  versionId: string;
+  versionNo: number;
+  schoolId: string;
+  spaceId: string;
+  storageKey: string;
+  mimeType: string;
+  checksum: string;
+  languageHint?: RagLanguage | null;
+  accessRules: RagAccessRuleSnapshot[];
+}
+
+export interface RagReindexRequestPayload {
+  contractVersion?: string;
+  requestId?: string | null;
+  idempotencyKey: string;
+  scope: RagReindexScope;
+  buildMode?: RagReindexBuildMode | null;
+  schoolId?: string | null;
+  spaceId?: string | null;
+  requestedByUserId: string;
+  requestedByRole: string;
+  targetCollectionName?: string | null;
+  configVersion?: string | null;
+  embeddingModel?: string | null;
+  embeddingModelVersion?: string | null;
+  embeddingDimension?: number | null;
+  chunkSizeTokens?: number | null;
+  chunkOverlapTokens?: number | null;
+  promptVersion?: string | null;
+  autoCutover?: boolean;
+  deleteOldCollection?: boolean;
+  items: RagReindexItemPayload[];
+}
+
+export interface RagReindexAcceptedResponse {
+  contractVersion: string;
+  requestId?: string | null;
+  reindexId: string;
+  scope: RagReindexScope;
+  buildMode: RagReindexBuildMode;
+  status: RagReindexStatus;
+  schoolId?: string | null;
+  spaceId?: string | null;
+  sourceCollectionName: string;
+  targetCollectionName: string;
+  totalJobs: number;
+  jobIds: string[];
+  deduplicated: boolean;
+  createdAt: string;
+}
+
+export interface RagReindexStatusResponse {
+  contractVersion: string;
+  requestId?: string | null;
+  reindexId: string;
+  scope: RagReindexScope;
+  buildMode: RagReindexBuildMode;
+  status: RagReindexStatus;
+  schoolId?: string | null;
+  spaceId?: string | null;
+  sourceCollectionName: string;
+  targetCollectionName: string;
+  activeCollectionName: string;
+  totalJobs: number;
+  pendingJobs: number;
+  runningJobs: number;
+  completedJobs: number;
+  failedJobs: number;
+  canceledJobs: number;
+  progressPercent: number;
+  cutoverCompleted: boolean;
+  oldCollectionDeleted: boolean;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  cutoverAt?: string | null;
+  finishedAt?: string | null;
+}

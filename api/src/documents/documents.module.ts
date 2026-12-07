@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { RagClientModule } from '../rag-client/rag-client.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { DocumentsDevController } from './controllers/documents-dev.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
@@ -14,7 +15,7 @@ import { ImageConversionService } from './services/image-conversion.service.js';
 import { ProcessingQueueService } from './services/processing-queue.service.js';
 
 @Module({
-  imports: [StorageModule],
+  imports: [StorageModule, RagClientModule],
   controllers: [DocumentsController, DocumentsDevController, RagInternalCallbacksController],
   providers: [
     DocumentsService,

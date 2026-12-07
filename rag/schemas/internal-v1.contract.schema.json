@@ -871,6 +871,703 @@
       "title": "RagQueryRequest",
       "type": "object"
     },
+    "RagReindexAcceptedResponse": {
+      "additionalProperties": false,
+      "description": "Immediate 202 Accepted response when an admin reindex batch is queued (#238).",
+      "properties": {
+        "buildMode": {
+          "enum": [
+            "in_place",
+            "blue_green"
+          ],
+          "title": "Buildmode",
+          "type": "string"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "deduplicated": {
+          "default": false,
+          "title": "Deduplicated",
+          "type": "boolean"
+        },
+        "jobIds": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Jobids",
+          "type": "array"
+        },
+        "reindexId": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Reindexid",
+          "type": "string"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "schoolId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schoolid"
+        },
+        "scope": {
+          "enum": [
+            "version",
+            "document",
+            "space",
+            "collection"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sourceCollectionName": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Sourcecollectionname",
+          "type": "string"
+        },
+        "spaceId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spaceid"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "ready_to_cutover",
+            "cutting_over",
+            "completed",
+            "failed",
+            "canceled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "targetCollectionName": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Targetcollectionname",
+          "type": "string"
+        },
+        "totalJobs": {
+          "minimum": 0,
+          "title": "Totaljobs",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "reindexId",
+        "scope",
+        "buildMode",
+        "status",
+        "sourceCollectionName",
+        "targetCollectionName",
+        "totalJobs",
+        "createdAt"
+      ],
+      "title": "RagReindexAcceptedResponse",
+      "type": "object"
+    },
+    "RagReindexItem": {
+      "additionalProperties": false,
+      "description": "Single document version item supplied to a scoped reindex request (#238).",
+      "properties": {
+        "accessRules": {
+          "items": {
+            "$ref": "#/$defs/AccessRuleSnapshot"
+          },
+          "maxItems": 200,
+          "title": "Accessrules",
+          "type": "array"
+        },
+        "checksum": {
+          "maxLength": 64,
+          "minLength": 64,
+          "pattern": "^[a-fA-F0-9]{64}$",
+          "title": "Checksum",
+          "type": "string"
+        },
+        "documentId": {
+          "format": "uuid",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "languageHint": {
+          "anyOf": [
+            {
+              "enum": [
+                "fr",
+                "en"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Languagehint"
+        },
+        "mimeType": {
+          "maxLength": 255,
+          "pattern": "^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$",
+          "title": "Mimetype",
+          "type": "string"
+        },
+        "schoolId": {
+          "format": "uuid",
+          "title": "Schoolid",
+          "type": "string"
+        },
+        "spaceId": {
+          "format": "uuid",
+          "title": "Spaceid",
+          "type": "string"
+        },
+        "storageKey": {
+          "maxLength": 512,
+          "minLength": 1,
+          "title": "Storagekey",
+          "type": "string"
+        },
+        "versionId": {
+          "format": "uuid",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "versionNo": {
+          "minimum": 1,
+          "title": "Versionno",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "documentId",
+        "versionId",
+        "versionNo",
+        "schoolId",
+        "spaceId",
+        "storageKey",
+        "mimeType",
+        "checksum"
+      ],
+      "title": "RagReindexItem",
+      "type": "object"
+    },
+    "RagReindexRequest": {
+      "additionalProperties": false,
+      "description": "Admin-initiated reindex request for a version, document, space, or collection (#238).",
+      "properties": {
+        "autoCutover": {
+          "default": true,
+          "title": "Autocutover",
+          "type": "boolean"
+        },
+        "buildMode": {
+          "anyOf": [
+            {
+              "enum": [
+                "in_place",
+                "blue_green"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Buildmode"
+        },
+        "chunkOverlapTokens": {
+          "anyOf": [
+            {
+              "maximum": 4096,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunkoverlaptokens"
+        },
+        "chunkSizeTokens": {
+          "anyOf": [
+            {
+              "maximum": 8192,
+              "minimum": 32,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunksizetokens"
+        },
+        "configVersion": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Configversion"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "deleteOldCollection": {
+          "default": true,
+          "title": "Deleteoldcollection",
+          "type": "boolean"
+        },
+        "embeddingDimension": {
+          "anyOf": [
+            {
+              "maximum": 16384,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embeddingdimension"
+        },
+        "embeddingModel": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embeddingmodel"
+        },
+        "embeddingModelVersion": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Embeddingmodelversion"
+        },
+        "idempotencyKey": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Idempotencykey",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/RagReindexItem"
+          },
+          "maxItems": 5000,
+          "title": "Items",
+          "type": "array"
+        },
+        "promptVersion": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Promptversion"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "requestedByRole": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Requestedbyrole",
+          "type": "string"
+        },
+        "requestedByUserId": {
+          "format": "uuid",
+          "title": "Requestedbyuserid",
+          "type": "string"
+        },
+        "schoolId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schoolid"
+        },
+        "scope": {
+          "default": "collection",
+          "enum": [
+            "version",
+            "document",
+            "space",
+            "collection"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "spaceId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spaceid"
+        },
+        "targetCollectionName": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Targetcollectionname"
+        }
+      },
+      "required": [
+        "idempotencyKey",
+        "requestedByUserId",
+        "requestedByRole"
+      ],
+      "title": "RagReindexRequest",
+      "type": "object"
+    },
+    "RagReindexStatusResponse": {
+      "additionalProperties": false,
+      "description": "Live progress and cutover status for an admin reindex operation (#238).",
+      "properties": {
+        "activeCollectionName": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Activecollectionname",
+          "type": "string"
+        },
+        "buildMode": {
+          "enum": [
+            "in_place",
+            "blue_green"
+          ],
+          "title": "Buildmode",
+          "type": "string"
+        },
+        "canceledJobs": {
+          "minimum": 0,
+          "title": "Canceledjobs",
+          "type": "integer"
+        },
+        "completedJobs": {
+          "minimum": 0,
+          "title": "Completedjobs",
+          "type": "integer"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "cutoverAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Cutoverat"
+        },
+        "cutoverCompleted": {
+          "title": "Cutovercompleted",
+          "type": "boolean"
+        },
+        "errorCode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Errorcode"
+        },
+        "errorMessage": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Errormessage"
+        },
+        "failedJobs": {
+          "minimum": 0,
+          "title": "Failedjobs",
+          "type": "integer"
+        },
+        "finishedAt": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Finishedat"
+        },
+        "oldCollectionDeleted": {
+          "title": "Oldcollectiondeleted",
+          "type": "boolean"
+        },
+        "pendingJobs": {
+          "minimum": 0,
+          "title": "Pendingjobs",
+          "type": "integer"
+        },
+        "progressPercent": {
+          "maximum": 100.0,
+          "minimum": 0.0,
+          "title": "Progresspercent",
+          "type": "number"
+        },
+        "reindexId": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Reindexid",
+          "type": "string"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "runningJobs": {
+          "minimum": 0,
+          "title": "Runningjobs",
+          "type": "integer"
+        },
+        "schoolId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Schoolid"
+        },
+        "scope": {
+          "enum": [
+            "version",
+            "document",
+            "space",
+            "collection"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "sourceCollectionName": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Sourcecollectionname",
+          "type": "string"
+        },
+        "spaceId": {
+          "anyOf": [
+            {
+              "format": "uuid",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Spaceid"
+        },
+        "status": {
+          "enum": [
+            "queued",
+            "running",
+            "ready_to_cutover",
+            "cutting_over",
+            "completed",
+            "failed",
+            "canceled"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "targetCollectionName": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Targetcollectionname",
+          "type": "string"
+        },
+        "totalJobs": {
+          "minimum": 0,
+          "title": "Totaljobs",
+          "type": "integer"
+        },
+        "updatedAt": {
+          "format": "date-time",
+          "title": "Updatedat",
+          "type": "string"
+        }
+      },
+      "required": [
+        "reindexId",
+        "scope",
+        "buildMode",
+        "status",
+        "sourceCollectionName",
+        "targetCollectionName",
+        "activeCollectionName",
+        "totalJobs",
+        "pendingJobs",
+        "runningJobs",
+        "completedJobs",
+        "failedJobs",
+        "canceledJobs",
+        "progressPercent",
+        "cutoverCompleted",
+        "oldCollectionDeleted",
+        "createdAt",
+        "updatedAt"
+      ],
+      "title": "RagReindexStatusResponse",
+      "type": "object"
+    },
     "RagRequestMetricsPayload": {
       "additionalProperties": false,
       "description": "Performance, token, citation, and cost telemetry for rag_request_metrics (#264).",

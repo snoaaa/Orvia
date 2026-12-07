@@ -20,6 +20,9 @@ import type {
   RagIngestionJobStatus,
   RagIngestRequestPayload,
   RagQueryRequest,
+  RagReindexAcceptedResponse,
+  RagReindexRequestPayload,
+  RagReindexStatusResponse,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 import type { RagService } from './rag-service.interface.js';
@@ -199,6 +202,94 @@ export class HttpRagClient implements RagService {
       requestId: sanitizeRequestId(requestId ?? getRequestId()),
       timeoutMs: config.client.timeouts.ingestMs,
       safeToRetry: true,
+      config,
+    });
+  }
+
+  private validateReindexPathId(reindexId: string, requestId?: string): { cleanedId: string; resolvedReqId: string } {
+    const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
+    const cleanedId = reindexId.trim().replace(/^\/+/, '');
+    if (!cleanedId || cleanedId.includes('/')) {
+      throw new RagContractError({
+        errorCode: 'CONTRACT_VALIDATION_ERROR',
+        message: 'reindexId must be a single path identifier',
+        requestId: resolvedReqId,
+        retryable: false,
+      });
+    }
+    return { cleanedId, resolvedReqId };
+  }
+
+  async triggerReindex(request: RagReindexRequestPayload): Promise<RagReindexAcceptedResponse> {
+    const config = this.resolveRagConfig();
+    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const contractVersion = request.contractVersion ?? config.contractVersion;
+    const scopePath =
+      request.scope === 'document' || request.scope === 'version'
+        ? 'version'
+        : request.scope === 'space'
+          ? 'space'
+          : 'collection';
+
+    return this.executeCall<RagReindexAcceptedResponse>({
+      operation: `reindex_${scopePath}`,
+      method: 'POST',
+      path: `/internal/v1/reindex/${scopePath}`,
+      body: {
+        ...request,
+        contractVersion,
+        requestId,
+      },
+      requestId,
+      contractVersionHeader: contractVersion,
+      timeoutMs: config.client.timeouts.ingestMs,
+      safeToRetry: true,
+      config,
+    });
+  }
+
+  async getReindexStatus(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse> {
+    const config = this.resolveRagConfig();
+    const { cleanedId, resolvedReqId } = this.validateReindexPathId(reindexId, requestId);
+    return this.executeCall<RagReindexStatusResponse>({
+      operation: 'getReindexStatus',
+      method: 'GET',
+      path: `/internal/v1/reindex/${encodeURIComponent(cleanedId)}`,
+      requestId: resolvedReqId,
+      timeoutMs: config.client.timeouts.ingestMs,
+      safeToRetry: true,
+      config,
+    });
+  }
+
+  async cutoverReindex(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse> {
+    const config = this.resolveRagConfig();
+    const { cleanedId, resolvedReqId } = this.validateReindexPathId(reindexId, requestId);
+    return this.executeCall<RagReindexStatusResponse>({
+      operation: 'cutoverReindex',
+      method: 'POST',
+      path: `/internal/v1/reindex/${encodeURIComponent(cleanedId)}/cutover`,
+      body: {},
+      requestId: resolvedReqId,
+      contractVersionHeader: config.contractVersion,
+      timeoutMs: config.client.timeouts.ingestMs,
+      safeToRetry: false,
+      config,
+    });
+  }
+
+  async cancelReindex(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse> {
+    const config = this.resolveRagConfig();
+    const { cleanedId, resolvedReqId } = this.validateReindexPathId(reindexId, requestId);
+    return this.executeCall<RagReindexStatusResponse>({
+      operation: 'cancelReindex',
+      method: 'POST',
+      path: `/internal/v1/reindex/${encodeURIComponent(cleanedId)}/cancel`,
+      body: {},
+      requestId: resolvedReqId,
+      contractVersionHeader: config.contractVersion,
+      timeoutMs: config.client.timeouts.ingestMs,
+      safeToRetry: false,
       config,
     });
   }

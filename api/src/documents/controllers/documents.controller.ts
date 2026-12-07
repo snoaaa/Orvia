@@ -19,7 +19,7 @@ import {
 import type { Request, Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { CurrentUser, RequirePermission } from '../../auth/decorators/auth.decorators.js';
+import { CurrentUser, RequirePermission, RequireRole } from '../../auth/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import {
   AddDocumentAccessDto,
@@ -28,6 +28,7 @@ import {
   ListDocumentsQueryDto,
   ListSpacesQueryDto,
   ReplaceDocumentAccessDto,
+  TriggerCollectionReindexDto,
   TriggerSpaceIndexingDto,
   UpdateDocumentDto,
   UpdateSpaceDto,
@@ -221,6 +222,81 @@ export class DocumentsController {
     return this.spaceIndexingTriggerService.triggerSpace(id, actor, dto);
   }
 
+  @Post('collection/reindex')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @RequireRole('PLATFORM_ADMIN', 'SCHOOL_ADMIN')
+  @ApiOperation({
+    summary: 'Trigger background collection or school-wide RAG reindexing (#238)',
+    description:
+      'Starts a non-interrupting reindex job: PLATFORM_ADMIN may trigger a full platform blue/green collection rebuild; ' +
+      'SCHOOL_ADMIN may reindex only their own school. Staff and students are forbidden.',
+  })
+  @ApiBody({ type: TriggerCollectionReindexDto, required: false })
+  @ApiResponse({ status: 202, description: 'Collection reindex queued' })
+  @ApiResponse({ status: 403, description: 'Only PLATFORM_ADMIN or SCHOOL_ADMIN in scope may trigger reindexing' })
+  async triggerCollectionReindex(
+    @Body() dto: TriggerCollectionReindexDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.spaceIndexingTriggerService.triggerCollectionReindex(actor, dto);
+  }
+
+  @Get('collection/reindex/:reindexId')
+  @RequireRole('PLATFORM_ADMIN', 'SCHOOL_ADMIN')
+  @ApiOperation({
+    summary: 'Inspect progress and cutover state of a collection reindex run (#238)',
+  })
+  @ApiParam({ name: 'reindexId', description: 'Reindex run UUID' })
+  @ApiResponse({ status: 200, description: 'Live reindex status and progress counts' })
+  @ApiResponse({ status: 403, description: 'Forbidden' })
+  async getCollectionReindexStatus(
+    @Param('reindexId', new ParseUUIDPipe()) reindexId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.spaceIndexingTriggerService.getCollectionReindexStatus(reindexId, actor);
+  }
+
+  @Post('collection/reindex/:reindexId/cutover')
+  @HttpCode(HttpStatus.OK)
+  @RequireRole('PLATFORM_ADMIN')
+  @ApiOperation({
+    summary: 'Switch live RAG collection alias to a completed shadow build (#238)',
+  })
+  async cutoverCollectionReindex(
+    @Param('reindexId', new ParseUUIDPipe()) reindexId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.spaceIndexingTriggerService.cutoverCollectionReindex(reindexId, actor);
+  }
+
+  @Post('collection/reindex/:reindexId/cancel')
+  @HttpCode(HttpStatus.OK)
+  @RequireRole('PLATFORM_ADMIN', 'SCHOOL_ADMIN')
+  @ApiOperation({
+    summary: 'Cancel an active reindex run and drop any inactive shadow collection (#238)',
+  })
+  async cancelCollectionReindex(
+    @Param('reindexId', new ParseUUIDPipe()) reindexId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.spaceIndexingTriggerService.cancelCollectionReindex(reindexId, actor);
+  }
+
+  @Post('versions/:versionId/reindex')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @RequireRole('PLATFORM_ADMIN', 'SCHOOL_ADMIN')
+  @ApiOperation({
+    summary: 'Reindex any active document version on demand (admin only, #238)',
+  })
+  @ApiParam({ name: 'versionId', description: 'Document version UUID' })
+  @ApiResponse({ status: 202, description: 'Version reindex queued', type: RetryVersionResultEntity })
+  async reindexDocumentVersion(
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<RetryVersionResultEntity> {
+    return this.documentsService.reindexDocumentVersion(versionId, actor);
+  }
+
   @Post('versions/:versionId/retry')
   @HttpCode(HttpStatus.ACCEPTED)
   @RequirePermission('documents:manage')
@@ -299,6 +375,21 @@ export class DocumentsController {
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<RetryVersionResultEntity> {
     return this.documentsService.retryCurrentDocumentVersion(id, actor);
+  }
+
+  @Post(':id/reindex')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @RequireRole('PLATFORM_ADMIN', 'SCHOOL_ADMIN')
+  @ApiOperation({
+    summary: "Reindex a document's current version on demand (admin only, #238)",
+  })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 202, description: 'Document reindex queued', type: RetryVersionResultEntity })
+  async reindexDocument(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<RetryVersionResultEntity> {
+    return this.documentsService.reindexCurrentDocumentVersion(id, actor);
   }
 
   @Get(':id/access')

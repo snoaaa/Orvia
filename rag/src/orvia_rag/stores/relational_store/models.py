@@ -262,3 +262,52 @@ class RagStatusCallbackOutbox(RagRelationalBase):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )
+
+
+class RagReindexRun(RagRelationalBase):
+    """Tracks document/space/collection reindex batches and blue/green cutovers (#238)."""
+
+    __tablename__ = "rag_reindex_runs"
+    __table_args__ = (
+        Index("ix_rag_reindex_runs_status_created", "status", "created_at"),
+        Index("ix_rag_reindex_runs_school_id", "school_id"),
+        CheckConstraint("expected_total_jobs >= 0", name="reindex_expected_jobs_nonnegative"),
+        _MYSQL_TABLE_OPTS,
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid4()))
+    idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    scope: Mapped[str] = mapped_column(String(32), nullable=False)
+    build_mode: Mapped[str] = mapped_column(String(32), nullable=False, default="in_place")
+    school_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    space_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_collection_id: Mapped[str | None] = mapped_column(
+        String(64),
+        ForeignKey("rag_collection_configs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    target_collection_id: Mapped[str | None] = mapped_column(
+        String(64),
+        ForeignKey("rag_collection_configs.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    alias_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="queued")
+    auto_cutover: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    delete_old_collection: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    old_collection_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    job_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    expected_total_jobs: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    requested_by_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    requested_by_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    cutover_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )

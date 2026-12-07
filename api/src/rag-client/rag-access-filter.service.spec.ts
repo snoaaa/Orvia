@@ -246,6 +246,10 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
       query: querySpy,
       triggerIngest: vi.fn(),
       getIngestJobStatus: vi.fn(),
+      triggerReindex: vi.fn(),
+      getReindexStatus: vi.fn(),
+      cutoverReindex: vi.fn(),
+      cancelReindex: vi.fn(),
       checkHealth: vi.fn(),
       getMetrics: vi.fn(),
     };

@@ -1,11 +1,14 @@
 import {
   BadRequestException,
+  ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   NotFoundException,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
   Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -14,7 +17,14 @@ import { assertSchoolAccess } from '../../auth/utils/school-scope.util.js';
 import { emitStructuredStageLog, getRequestId, sanitizeRequestId } from '../../common/observability/index.js';
 import type { RagConfig } from '../../config/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import type { SpaceIndexingScope, TriggerSpaceIndexingDto } from '../dto/index.js';
+import {
+  RAG_SERVICE,
+  type RagReindexAcceptedResponse,
+  type RagReindexItemPayload,
+  type RagReindexStatusResponse,
+  type RagService,
+} from '../../rag-client/index.js';
+import type { SpaceIndexingScope, TriggerCollectionReindexDto, TriggerSpaceIndexingDto } from '../dto/index.js';
 import { SpaceIndexingTriggerResultEntity } from '../entities/index.js';
 import { determineInitialProcessingStep } from '../utils/magic-bytes.util.js';
 import { DocumentOutboxDispatcher } from './document-outbox.dispatcher.js';
@@ -33,6 +43,7 @@ export class SpaceIndexingTriggerService implements OnApplicationBootstrap, OnMo
     private readonly outbox: DocumentOutboxService,
     @Optional() private readonly outboxDispatcher?: DocumentOutboxDispatcher,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() @Inject(RAG_SERVICE) private readonly ragService?: RagService,
   ) {}
 
   private getSweepSettings() {
@@ -457,5 +468,160 @@ export class SpaceIndexingTriggerService implements OnApplicationBootstrap, OnMo
     }
 
     return totalTriggered;
+  }
+
+  private resolveAdminRole(actor: AuthenticatedUser): 'PLATFORM_ADMIN' | 'SCHOOL_ADMIN' {
+    if (actor.isPlatformAdmin || actor.assignments?.some((a) => a.scope === 'platform')) {
+      return 'PLATFORM_ADMIN';
+    }
+    const hasSchoolAdmin =
+      actor.role?.toUpperCase() === 'SCHOOL_ADMIN' ||
+      actor.roles?.some((r) => r.toUpperCase() === 'SCHOOL_ADMIN') ||
+      actor.assignments?.some((a) => a.role?.toUpperCase() === 'SCHOOL_ADMIN');
+    if (hasSchoolAdmin) {
+      return 'SCHOOL_ADMIN';
+    }
+    throw new ForbiddenException('Only PLATFORM_ADMIN or SCHOOL_ADMIN can manage collection reindexing');
+  }
+
+  private requireRagService(): RagService {
+    if (!this.ragService) {
+      throw new ServiceUnavailableException('RAG service client is not configured');
+    }
+    return this.ragService;
+  }
+
+  /**
+   * Triggers background collection or school-wide rebuild on RAG without interrupting chat queries (#238).
+   * PLATFORM_ADMIN may rebuild the entire platform collection (blue/green); SCHOOL_ADMIN is restricted to their school.
+   */
+  async triggerCollectionReindex(
+    actor: AuthenticatedUser,
+    dto?: TriggerCollectionReindexDto,
+  ): Promise<RagReindexAcceptedResponse> {
+    const adminRole = this.resolveAdminRole(actor);
+    const schoolId = dto?.schoolId?.trim() || undefined;
+    if (adminRole !== 'PLATFORM_ADMIN') {
+      if (!schoolId) {
+        throw new ForbiddenException('SCHOOL_ADMIN must specify schoolId; full-collection rebuild requires PLATFORM_ADMIN');
+      }
+      assertSchoolAccess(actor, 'documents:manage', schoolId);
+      if (dto?.buildMode === 'blue_green') {
+        throw new ForbiddenException('Blue/green whole-collection rebuild requires PLATFORM_ADMIN');
+      }
+    } else if (schoolId) {
+      assertSchoolAccess(actor, 'documents:manage', schoolId);
+    }
+
+    const requestId = sanitizeRequestId(getRequestId());
+    const docs = await this.prisma.document.findMany({
+      where: {
+        deletedAt: null,
+        space: {
+          deletedAt: null,
+          ...(schoolId ? { schoolId } : {}),
+          school: { status: { not: 'deactivated' } },
+        },
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        spaceId: true,
+        space: { select: { schoolId: true, language: true } },
+        currentVersion: {
+          select: { id: true, versionNo: true, storageKey: true, mimeType: true, checksum: true },
+        },
+        versions: {
+          orderBy: { versionNo: 'desc' },
+          take: 1,
+          select: { id: true, versionNo: true, storageKey: true, mimeType: true, checksum: true },
+        },
+        access: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { targetType: true, targetId: true },
+        },
+      },
+    });
+
+    const items: RagReindexItemPayload[] = [];
+    for (const doc of docs) {
+      const ver = doc.currentVersion ?? doc.versions?.[0] ?? null;
+      if (!ver) continue;
+      items.push({
+        documentId: doc.id,
+        versionId: ver.id,
+        versionNo: ver.versionNo,
+        schoolId: doc.space.schoolId,
+        spaceId: doc.spaceId,
+        storageKey: ver.storageKey,
+        mimeType: ver.mimeType,
+        checksum: ver.checksum,
+        languageHint: normalizeLanguageHint(doc.space.language),
+        accessRules: doc.access.map((r) => ({
+          type: r.targetType as RagAccessTargetType,
+          targetId: r.targetId,
+        })),
+      });
+    }
+
+    const rag = this.requireRagService();
+    return rag.triggerReindex({
+      requestId,
+      idempotencyKey: dto?.idempotencyKey?.trim() || `collection:${randomUUID()}`,
+      scope: 'collection',
+      buildMode: dto?.buildMode ?? (adminRole === 'PLATFORM_ADMIN' && !schoolId ? 'blue_green' : 'in_place'),
+      schoolId: schoolId ?? null,
+      requestedByUserId: actor.id,
+      requestedByRole: adminRole,
+      targetCollectionName: dto?.targetCollectionName ?? null,
+      configVersion: dto?.configVersion ?? null,
+      embeddingModel: dto?.embeddingModel ?? null,
+      embeddingModelVersion: dto?.embeddingModelVersion ?? null,
+      embeddingDimension: dto?.embeddingDimension ?? null,
+      chunkSizeTokens: dto?.chunkSizeTokens ?? null,
+      chunkOverlapTokens: dto?.chunkOverlapTokens ?? null,
+      promptVersion: dto?.promptVersion ?? null,
+      autoCutover: dto?.autoCutover ?? true,
+      deleteOldCollection: dto?.deleteOldCollection ?? true,
+      items,
+    });
+  }
+
+  async getCollectionReindexStatus(
+    reindexId: string,
+    actor: AuthenticatedUser,
+  ): Promise<RagReindexStatusResponse> {
+    const adminRole = this.resolveAdminRole(actor);
+    const rag = this.requireRagService();
+    const status = await rag.getReindexStatus(reindexId, sanitizeRequestId(getRequestId()));
+    if (adminRole !== 'PLATFORM_ADMIN') {
+      if (!status.schoolId) {
+        throw new ForbiddenException('Global collection reindex status requires PLATFORM_ADMIN');
+      }
+      assertSchoolAccess(actor, 'documents:manage', status.schoolId);
+    }
+    return status;
+  }
+
+  async cutoverCollectionReindex(
+    reindexId: string,
+    actor: AuthenticatedUser,
+  ): Promise<RagReindexStatusResponse> {
+    const adminRole = this.resolveAdminRole(actor);
+    if (adminRole !== 'PLATFORM_ADMIN') {
+      throw new ForbiddenException('Collection cutover requires PLATFORM_ADMIN');
+    }
+    return this.requireRagService().cutoverReindex(reindexId, sanitizeRequestId(getRequestId()));
+  }
+
+  async cancelCollectionReindex(
+    reindexId: string,
+    actor: AuthenticatedUser,
+  ): Promise<RagReindexStatusResponse> {
+    const status = await this.getCollectionReindexStatus(reindexId, actor);
+    if (this.resolveAdminRole(actor) !== 'PLATFORM_ADMIN' && !status.schoolId) {
+      throw new ForbiddenException('Global reindex cancellation requires PLATFORM_ADMIN');
+    }
+    return this.requireRagService().cancelReindex(reindexId, sanitizeRequestId(getRequestId()));
   }
 }

@@ -15,6 +15,7 @@ from orvia_rag.stores.relational_store.models import (
     RagIndexCounter,
     RagIndexingJob,
     RagIndexRegistry,
+    RagReindexRun,
     RagStatusCallbackOutbox,
     utc_now,
 )
@@ -1166,3 +1167,247 @@ class RelationalStoreRepository:
                 "stale_version_ids": stale_version_ids,
                 "requires_reindex": config_changed or bool(stale_version_ids),
             }
+
+    def get_collection_config(self, collection_id: str) -> RagCollectionConfig | None:
+        """Fetch a collection configuration row by primary key."""
+        with session_scope(self._session_factory) as session:
+            return session.get(RagCollectionConfig, collection_id)
+
+    def get_collection_config_by_name(self, collection_name: str) -> RagCollectionConfig | None:
+        """Fetch a collection configuration row by unique Qdrant collection name."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(RagCollectionConfig).where(
+                    RagCollectionConfig.collection_name == collection_name
+                )
+            )
+
+    def activate_collection_config(
+        self,
+        collection_id: str,
+        *,
+        counter_scope: str = "global",
+    ) -> RagCollectionConfig:
+        """Atomically promote collection_id to active while retiring prior configs (#238)."""
+        with session_scope(self._session_factory) as session:
+            self._increment_counter(session, counter_scope)
+            target = session.scalar(
+                select(RagCollectionConfig)
+                .where(RagCollectionConfig.id == collection_id)
+                .with_for_update()
+            )
+            if target is None:
+                raise KeyError(f"Unknown collection configuration '{collection_id}'")
+            now = utc_now()
+            session.execute(
+                update(RagCollectionConfig)
+                .where(RagCollectionConfig.id != collection_id)
+                .values(is_active=False, updated_at=now)
+            )
+            target.is_active = True
+            target.updated_at = now
+            session.flush()
+            return target
+
+    def mark_collection_entries_deleted(
+        self,
+        collection_id: str,
+        *,
+        counter_scope: str = "global",
+    ) -> int:
+        """Mark all registry rows in an obsolete collection deleted after cutover (#238)."""
+        with session_scope(self._session_factory) as session:
+            self._increment_counter(session, counter_scope)
+            res = session.execute(
+                update(RagIndexRegistry)
+                .where(
+                    RagIndexRegistry.collection_id == collection_id,
+                    RagIndexRegistry.deleted.is_(False),
+                )
+                .values(deleted=True, is_active=False, index_state="deleted", updated_at=utc_now())
+            )
+            raw_count = getattr(res, "rowcount", 0)
+            return raw_count if isinstance(raw_count, int) else 0
+
+    def list_active_indexed_entries(
+        self,
+        *,
+        school_id: str | None = None,
+        space_id: str | None = None,
+        document_id: str | None = None,
+        version_id: str | None = None,
+        collection_id: str | None = None,
+    ) -> list[RagIndexRegistry]:
+        """List non-deleted active registry entries scoped by school/space/doc/collection."""
+        with session_scope(self._session_factory) as session:
+            stmt = select(RagIndexRegistry).where(
+                RagIndexRegistry.deleted.is_(False),
+                RagIndexRegistry.is_active.is_(True),
+            )
+            if school_id is not None:
+                stmt = stmt.where(RagIndexRegistry.school_id == school_id)
+            if space_id is not None:
+                stmt = stmt.where(RagIndexRegistry.space_id == space_id)
+            if document_id is not None:
+                stmt = stmt.where(RagIndexRegistry.document_id == document_id)
+            if version_id is not None:
+                stmt = stmt.where(RagIndexRegistry.version_id == version_id)
+            if collection_id is not None:
+                stmt = stmt.where(RagIndexRegistry.collection_id == collection_id)
+            return list(session.scalars(stmt.order_by(RagIndexRegistry.created_at.asc())))
+
+    def create_or_reuse_reindex_run(
+        self,
+        *,
+        scope: str,
+        build_mode: str,
+        source_collection_id: str | None,
+        target_collection_id: str | None,
+        alias_name: str | None = None,
+        school_id: str | None = None,
+        space_id: str | None = None,
+        job_ids: Sequence[str] = (),
+        expected_total_jobs: int = 0,
+        auto_cutover: bool = True,
+        delete_old_collection: bool = True,
+        status: str = "queued",
+        idempotency_key: str | None = None,
+        request_id: str | None = None,
+        requested_by_user_id: str | None = None,
+        requested_by_role: str | None = None,
+    ) -> tuple[RagReindexRun, bool]:
+        """Create a reindex run ledger row idempotently or return the existing row (#238)."""
+        with session_scope(self._session_factory) as session:
+            if idempotency_key:
+                existing = session.scalar(
+                    select(RagReindexRun).where(RagReindexRun.idempotency_key == idempotency_key)
+                )
+                if existing is not None:
+                    return existing, False
+            cleaned_req = (request_id or get_request_id() or "").strip()[:128] or None
+            row = RagReindexRun(
+                id=str(uuid4()),
+                idempotency_key=idempotency_key,
+                request_id=cleaned_req,
+                scope=scope,
+                build_mode=build_mode,
+                school_id=school_id,
+                space_id=space_id,
+                source_collection_id=source_collection_id,
+                target_collection_id=target_collection_id,
+                alias_name=alias_name,
+                status=status,
+                auto_cutover=auto_cutover,
+                delete_old_collection=delete_old_collection,
+                old_collection_deleted=False,
+                job_ids=list(job_ids),
+                expected_total_jobs=max(0, expected_total_jobs),
+                requested_by_user_id=requested_by_user_id,
+                requested_by_role=requested_by_role,
+            )
+            try:
+                with session.begin_nested():
+                    session.add(row)
+                    session.flush()
+                return row, True
+            except IntegrityError:
+                if not idempotency_key:
+                    raise
+                raced = session.scalar(
+                    select(RagReindexRun).where(RagReindexRun.idempotency_key == idempotency_key)
+                )
+                if raced is None:
+                    raise
+                return raced, False
+
+    def get_reindex_run(self, reindex_id: str) -> RagReindexRun | None:
+        """Fetch a persisted reindex run by id."""
+        with session_scope(self._session_factory) as session:
+            return session.get(RagReindexRun, reindex_id)
+
+    def get_reindex_run_by_idempotency_key(self, idempotency_key: str) -> RagReindexRun | None:
+        """Fetch an existing reindex run by scoped idempotency key."""
+        with session_scope(self._session_factory) as session:
+            return session.scalar(
+                select(RagReindexRun).where(RagReindexRun.idempotency_key == idempotency_key)
+            )
+
+    def list_active_blue_green_runs(self) -> list[RagReindexRun]:
+        """Return non-terminal blue/green reindex runs awaiting completion or cutover."""
+        with session_scope(self._session_factory) as session:
+            return list(
+                session.scalars(
+                    select(RagReindexRun).where(
+                        RagReindexRun.build_mode == "blue_green",
+                        RagReindexRun.status.in_(
+                            ("queued", "running", "ready_to_cutover", "cutting_over")
+                        ),
+                    )
+                )
+            )
+
+    def update_reindex_run(
+        self,
+        reindex_id: str,
+        *,
+        status: str | None = None,
+        job_ids: Sequence[str] | None = None,
+        expected_total_jobs: int | None = None,
+        old_collection_deleted: bool | None = None,
+        cutover_at: datetime | None = None,
+        finished_at: datetime | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+    ) -> RagReindexRun:
+        """Update tracked job IDs, status, cutover timestamps, or errors on a reindex run."""
+        with session_scope(self._session_factory) as session:
+            row = session.scalar(
+                select(RagReindexRun).where(RagReindexRun.id == reindex_id).with_for_update()
+            )
+            if row is None:
+                raise KeyError(f"Unknown reindex run '{reindex_id}'")
+            if status is not None:
+                row.status = status
+            if job_ids is not None:
+                row.job_ids = list(job_ids)
+            if expected_total_jobs is not None:
+                row.expected_total_jobs = max(0, expected_total_jobs)
+            if old_collection_deleted is not None:
+                row.old_collection_deleted = old_collection_deleted
+            if cutover_at is not None:
+                row.cutover_at = _as_utc(cutover_at)
+            if finished_at is not None:
+                row.finished_at = _as_utc(finished_at)
+            if error_code is not None:
+                row.error_code = error_code[:64]
+            if error_message is not None:
+                row.error_message = redact_credentials(error_message)[:2000]
+            row.updated_at = utc_now()
+            session.flush()
+            return row
+
+    def get_jobs_status_summary(self, job_ids: Sequence[str]) -> dict[str, int]:
+        """Count indexing jobs by status across a reindex batch (#238)."""
+        cleaned = [jid for jid in job_ids if jid]
+        counts: dict[str, int] = {
+            "pending": 0,
+            "running": 0,
+            "retrying": 0,
+            "available": 0,
+            "error": 0,
+            "dead_letter": 0,
+            "canceled": 0,
+        }
+        if not cleaned:
+            return counts
+        with session_scope(self._session_factory) as session:
+            rows = list(
+                session.execute(
+                    select(RagIndexingJob.status, func.count())
+                    .where(RagIndexingJob.id.in_(cleaned))
+                    .group_by(RagIndexingJob.status)
+                )
+            )
+            for status_val, cnt in rows:
+                counts[str(status_val)] = int(cnt)
+        return counts

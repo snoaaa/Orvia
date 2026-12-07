@@ -55,6 +55,7 @@ def build_version_filter(
     document_id: str | None = None,
     version_id: str | None = None,
     space_id: str | None = None,
+    index_version: int | None = None,
     deleted: bool | None = None,
     is_active: bool | None = None,
     exclude_version_id: str | None = None,
@@ -72,6 +73,10 @@ def build_version_filter(
         )
     if space_id is not None:
         must.append(models.FieldCondition(key="space_id", match=models.MatchValue(value=space_id)))
+    if index_version is not None:
+        must.append(
+            models.FieldCondition(key="index_version", match=models.MatchValue(value=index_version))
+        )
     if deleted is not None:
         must.append(models.FieldCondition(key="deleted", match=models.MatchValue(value=deleted)))
     if is_active is not None:
@@ -356,6 +361,7 @@ class QdrantVectorStore:
         document_id: str | None = None,
         version_id: str | None = None,
         space_id: str | None = None,
+        index_version: int | None = None,
         exclude_version_id: str | None = None,
         deleted: bool | None = None,
         is_active: bool | None = None,
@@ -365,6 +371,7 @@ class QdrantVectorStore:
             document_id=document_id,
             version_id=version_id,
             space_id=space_id,
+            index_version=index_version,
             exclude_version_id=exclude_version_id,
             deleted=deleted,
             is_active=is_active,
@@ -389,6 +396,7 @@ class QdrantVectorStore:
         document_id: str | None = None,
         version_id: str | None = None,
         space_id: str | None = None,
+        index_version: int | None = None,
         exclude_version_id: str | None = None,
     ) -> None:
         """Atomically update payload metadata matching filter without re-embedding."""
@@ -396,6 +404,7 @@ class QdrantVectorStore:
             document_id=document_id,
             version_id=version_id,
             space_id=space_id,
+            index_version=index_version,
             exclude_version_id=exclude_version_id,
         )
         try:
@@ -463,3 +472,88 @@ class QdrantVectorStore:
             with_vectors=with_vectors,
         )
         return list(records)
+
+    async def delete_points_by_ids(
+        self,
+        collection_name: str,
+        point_ids: Sequence[str | int],
+    ) -> int:
+        """Hide and physically delete specific stale point IDs after re-chunking (#238)."""
+        ids = list(point_ids)
+        if not ids:
+            return 0
+        selector = models.PointIdsList(points=ids)
+        try:
+            await self._client.set_payload(
+                collection_name=collection_name,
+                payload={"deleted": True, "is_active": False},
+                points=selector,
+                wait=True,
+            )
+            await self._client.delete(
+                collection_name=collection_name,
+                points_selector=selector,
+                wait=True,
+            )
+            return len(ids)
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to delete specific points in '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
+    async def switch_alias(self, alias_name: str, collection_name: str) -> None:
+        """Atomically repoint a Qdrant alias to a newly built collection (#238)."""
+        cleaned_alias = alias_name.strip()
+        cleaned_col = collection_name.strip()
+        if not cleaned_alias or not cleaned_col:
+            raise ValueError("alias_name and collection_name must be non-empty")
+        if cleaned_alias == cleaned_col:
+            return None
+        try:
+            await self._client.update_collection_aliases(
+                change_aliases_operations=[
+                    models.CreateAliasOperation(
+                        create_alias=models.CreateAlias(
+                            collection_name=cleaned_col,
+                            alias_name=cleaned_alias,
+                        )
+                    )
+                ]
+            )
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to switch Qdrant alias '{cleaned_alias}' -> '{cleaned_col}': "
+                f"{type(exc).__name__}"
+            ) from exc
+
+    async def resolve_collection_or_alias(self, name: str) -> str | None:
+        """Return physical collection name for an alias or direct collection, else None."""
+        cleaned = name.strip()
+        if not cleaned:
+            return None
+        try:
+            aliases_resp = await self._client.get_aliases()
+            for desc in getattr(aliases_resp, "aliases", []):
+                if desc.alias_name == cleaned:
+                    return str(desc.collection_name)
+            if await self._client.collection_exists(cleaned):
+                return cleaned
+            return None
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to resolve collection or alias '{cleaned}': {type(exc).__name__}"
+            ) from exc
+
+    async def delete_collection(self, collection_name: str) -> bool:
+        """Delete an obsolete physical collection after blue/green cutover (#238)."""
+        try:
+            if not await self._client.collection_exists(collection_name):
+                self._ensured_dims.pop(collection_name, None)
+                return False
+            await self._client.delete_collection(collection_name=collection_name)
+            self._ensured_dims.pop(collection_name, None)
+            return True
+        except (UnexpectedResponse, OSError, ValueError) as exc:
+            raise VectorStoreWriteError(
+                f"Failed to delete collection '{collection_name}': {type(exc).__name__}"
+            ) from exc

@@ -8,4 +8,5 @@ export * from './upload-document.dto.js';
 export * from './add-document-access.dto.js';
 export * from './set-version-status.dto.js';
 export * from './trigger-space-indexing.dto.js';
+export * from './trigger-collection-reindex.dto.js';
 export * from './rag-version-status-callback.dto.js';
