@@ -2,18 +2,22 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
 import threading
 import time
 from collections import deque
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Protocol, cast
+from typing import Protocol, TypeVar, cast
 from uuid import uuid4
 
 import redis.asyncio as aioredis
 from pydantic import ValidationError
+from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import RedisError
+from redis.exceptions import TimeoutError as RedisTimeoutError
 
 from orvia_rag.indexing_pipeline.trigger.queue import (
     IngestionQueueError,
@@ -23,6 +27,7 @@ from orvia_rag.indexing_pipeline.worker.models import DeadLetterQueueEntry, Queu
 from orvia_rag.support.observability import get_logger, redact_credentials
 
 _logger = get_logger("orvia_rag.worker.queue")
+_T = TypeVar("_T")
 
 # Atomically move head of ready queue into processing hash + lease expiry ZSET.
 _DEQUEUE_WITH_LEASE_LUA = """
@@ -219,6 +224,25 @@ class WorkerQueue(Protocol):
         """Inspect dead-letter queue entries in FIFO order."""
         ...
 
+    async def is_job_canceled(self, job_id: str) -> bool:
+        """Return True when a Redis cancel marker is present for job_id."""
+        ...
+
+    async def mark_jobs_canceled(self, job_ids: Sequence[str], *, reason: str = "canceled") -> int:
+        """Publish fast Redis cancellation markers for obsolete/deleted jobs."""
+        ...
+
+    async def publish_worker_heartbeat(
+        self,
+        *,
+        worker_id: str,
+        payload: Mapping[str, object],
+        now_epoch: float | None = None,
+        ttl_seconds: float = 90.0,
+    ) -> None:
+        """Record worker telemetry & liveness in Redis (RAGFlow report_status parity)."""
+        ...
+
     async def aclose(self) -> None:
         """Close underlying connections."""
         ...
@@ -236,8 +260,13 @@ class RedisWorkerQueue:
         processing_zset_key: str = "orvia:rag:ingest:processing:leases",
         retry_zset_key: str = "orvia:rag:ingest:retry",
         dlq_key: str = "orvia:rag:ingest:dlq",
+        cancel_prefix: str = "orvia:rag:ingest:cancel:",
+        cancel_ttl_seconds: int = 604800,
+        worker_registry_key: str = "orvia:rag:workers",
         worker_id: str = "worker-local",
         timeout_seconds: float = 2.0,
+        retry_attempts: int = 2,
+        retry_delay_seconds: float = 0.02,
         client: aioredis.Redis | None = None,
     ) -> None:
         self._redis_url = (redis_url or "").strip() or None
@@ -246,8 +275,13 @@ class RedisWorkerQueue:
         self._processing_zset_key = processing_zset_key
         self._retry_zset_key = retry_zset_key
         self._dlq_key = dlq_key
+        self._cancel_prefix = cancel_prefix
+        self._cancel_ttl_seconds = cancel_ttl_seconds
+        self._worker_registry_key = worker_registry_key
         self._worker_id = worker_id
         self._timeout_seconds = timeout_seconds
+        self._retry_attempts = max(1, retry_attempts)
+        self._retry_delay_seconds = max(0.0, retry_delay_seconds)
         self._owns_client = client is None
         self._client: aioredis.Redis | None = client
 
@@ -275,13 +309,40 @@ class RedisWorkerQueue:
         assert self._client is not None
         return self._client
 
+    async def _reset_owned_client(self) -> None:
+        if not self._owns_client or self._client is None:
+            return
+        stale = self._client
+        self._client = None
+        with contextlib.suppress(RedisError, OSError, TimeoutError):
+            await stale.aclose()
+
+    async def _run_with_reconnect(
+        self,
+        op_name: str,
+        fn: Callable[[aioredis.Redis], Awaitable[_T]],
+    ) -> _T:
+        """Execute Redis worker operation with RAGFlow-style reconnect & bounded retry."""
+        for attempt in range(self._retry_attempts):
+            client = self._get_client()
+            try:
+                return await fn(client)
+            except (RedisConnectionError, RedisTimeoutError, OSError, TimeoutError) as exc:
+                await self._reset_owned_client()
+                if attempt + 1 >= self._retry_attempts:
+                    raise IngestionQueueError(f"{op_name}: {exc}") from exc
+                if self._retry_delay_seconds > 0:
+                    await asyncio.sleep(self._retry_delay_seconds)
+            except RedisError as exc:
+                raise IngestionQueueError(f"{op_name}: {exc}") from exc
+        raise IngestionQueueError(f"{op_name}: exhausted retry attempts")
+
     async def _eval_lua(self, script: str, numkeys: int, *keys_and_args: str | int) -> object:
-        client = self._get_client()
-        try:
-            str_args = [str(item) for item in keys_and_args]
-            return await cast(Awaitable[object], client.eval(script, numkeys, *str_args))
-        except (RedisError, OSError, TimeoutError) as exc:
-            raise IngestionQueueError(f"Redis worker queue operation failed: {exc}") from exc
+        str_args = [str(item) for item in keys_and_args]
+        return await self._run_with_reconnect(
+            "Redis worker queue operation failed",
+            lambda client: cast(Awaitable[object], client.eval(script, numkeys, *str_args)),
+        )
 
     async def dequeue(
         self,
@@ -480,40 +541,43 @@ class RedisWorkerQueue:
         return reclaimed
 
     async def queue_length(self) -> int:
-        client = self._get_client()
-        try:
-            return int(await cast(Awaitable[int], client.llen(self._queue_key)))
-        except (RedisError, OSError, TimeoutError) as exc:
-            raise IngestionQueueError(f"Failed to read Redis queue length: {exc}") from exc
+        return int(
+            await self._run_with_reconnect(
+                "Failed to read Redis queue length",
+                lambda client: cast(Awaitable[int], client.llen(self._queue_key)),
+            )
+        )
 
     async def processing_length(self) -> int:
-        client = self._get_client()
-        try:
-            return int(await cast(Awaitable[int], client.hlen(self._processing_hash_key)))
-        except (RedisError, OSError, TimeoutError) as exc:
-            raise IngestionQueueError(f"Failed to read Redis processing count: {exc}") from exc
+        return int(
+            await self._run_with_reconnect(
+                "Failed to read Redis processing count",
+                lambda client: cast(Awaitable[int], client.hlen(self._processing_hash_key)),
+            )
+        )
 
     async def retry_length(self) -> int:
-        client = self._get_client()
-        try:
-            return int(await cast(Awaitable[int], client.zcard(self._retry_zset_key)))
-        except (RedisError, OSError, TimeoutError) as exc:
-            raise IngestionQueueError(f"Failed to read Redis retry count: {exc}") from exc
+        return int(
+            await self._run_with_reconnect(
+                "Failed to read Redis retry count",
+                lambda client: cast(Awaitable[int], client.zcard(self._retry_zset_key)),
+            )
+        )
 
     async def dead_letter_length(self) -> int:
-        client = self._get_client()
-        try:
-            return int(await cast(Awaitable[int], client.llen(self._dlq_key)))
-        except (RedisError, OSError, TimeoutError) as exc:
-            raise IngestionQueueError(f"Failed to read Redis DLQ length: {exc}") from exc
+        return int(
+            await self._run_with_reconnect(
+                "Failed to read Redis DLQ length",
+                lambda client: cast(Awaitable[int], client.llen(self._dlq_key)),
+            )
+        )
 
     async def list_dead_letters(self, limit: int = 100) -> list[DeadLetterQueueEntry]:
-        client = self._get_client()
         stop_idx = max(0, limit - 1)
-        try:
-            items = await cast(Awaitable[list[str]], client.lrange(self._dlq_key, 0, stop_idx))
-        except (RedisError, OSError, TimeoutError) as exc:
-            raise IngestionQueueError(f"Failed to read Redis DLQ entries: {exc}") from exc
+        items = await self._run_with_reconnect(
+            "Failed to read Redis DLQ entries",
+            lambda client: cast(Awaitable[list[str]], client.lrange(self._dlq_key, 0, stop_idx)),
+        )
         entries: list[DeadLetterQueueEntry] = []
         for raw in items:
             try:
@@ -521,6 +585,73 @@ class RedisWorkerQueue:
             except ValidationError:
                 continue
         return entries
+
+    async def is_job_canceled(self, job_id: str) -> bool:
+        cleaned = job_id.strip()
+        if not cleaned:
+            return False
+        cancel_key = f"{self._cancel_prefix}{cleaned}"
+        exists = await self._run_with_reconnect(
+            "Failed to check job cancel marker in Redis",
+            lambda client: cast(Awaitable[int], client.exists(cancel_key)),
+        )
+        return int(exists) > 0
+
+    async def mark_jobs_canceled(self, job_ids: Sequence[str], *, reason: str = "canceled") -> int:
+        cleaned = [jid.strip() for jid in job_ids if jid and jid.strip()]
+        if not cleaned:
+            return 0
+        marker = (reason or "canceled").strip()[:128] or "canceled"
+        marked = 0
+        for job_id in dict.fromkeys(cleaned):
+            cancel_key = f"{self._cancel_prefix}{job_id}"
+
+            async def _set_marker(
+                client: aioredis.Redis,
+                *,
+                target_key: str = cancel_key,
+            ) -> object:
+                return await cast(
+                    Awaitable[object],
+                    client.set(target_key, marker, ex=self._cancel_ttl_seconds),
+                )
+
+            await self._run_with_reconnect(
+                "Failed to publish job cancel marker to Redis",
+                _set_marker,
+            )
+            marked += 1
+        return marked
+
+    async def publish_worker_heartbeat(
+        self,
+        *,
+        worker_id: str,
+        payload: Mapping[str, object],
+        now_epoch: float | None = None,
+        ttl_seconds: float = 90.0,
+    ) -> None:
+        cleaned_worker = worker_id.strip()
+        if not cleaned_worker:
+            return
+        current = time.time() if now_epoch is None else now_epoch
+        cutoff = current - max(1.0, ttl_seconds)
+        serialized = json.dumps(dict(payload), ensure_ascii=False, sort_keys=True)
+        alive_zset = f"{self._worker_registry_key}:alive"
+        state_hash = f"{self._worker_registry_key}:state"
+
+        async def _publish(client: aioredis.Redis) -> None:
+            await cast(Awaitable[int], client.hset(state_hash, cleaned_worker, serialized))
+            await cast(Awaitable[int], client.zadd(alive_zset, {cleaned_worker: current}))
+            stale = await cast(
+                Awaitable[list[str]],
+                client.zrangebyscore(alive_zset, "-inf", cutoff),
+            )
+            if stale:
+                await cast(Awaitable[int], client.zrem(alive_zset, *stale))
+                await cast(Awaitable[int], client.hdel(state_hash, *stale))
+
+        await self._run_with_reconnect("Failed to publish worker heartbeat to Redis", _publish)
 
     async def aclose(self) -> None:
         if self._owns_client and self._client is not None:
@@ -543,6 +674,8 @@ class InMemoryWorkerQueue:
         self._worker_id = worker_id
         self._lock = threading.Lock()
         self._enqueued_job_ids: set[str] = set()
+        self._canceled_jobs: dict[str, str] = {}
+        self._worker_heartbeats: dict[str, tuple[float, dict[str, object]]] = {}
         self._ready: deque[str] = deque()
         self._processing_items: dict[str, str] = {}
         self._processing_deadlines: dict[str, float] = {}
@@ -719,6 +852,46 @@ class InMemoryWorkerQueue:
     async def list_dead_letters(self, limit: int = 100) -> list[DeadLetterQueueEntry]:
         with self._lock:
             return list(self._dlq_entries)[: max(0, limit)]
+
+    async def is_job_canceled(self, job_id: str) -> bool:
+        cleaned = job_id.strip()
+        with self._lock:
+            return cleaned in self._canceled_jobs
+
+    async def mark_jobs_canceled(self, job_ids: Sequence[str], *, reason: str = "canceled") -> int:
+        marker = (reason or "canceled").strip()[:128] or "canceled"
+        marked = 0
+        with self._lock:
+            for job_id in job_ids:
+                cleaned = job_id.strip()
+                if cleaned:
+                    self._canceled_jobs[cleaned] = marker
+                    marked += 1
+        return marked
+
+    async def publish_worker_heartbeat(
+        self,
+        *,
+        worker_id: str,
+        payload: Mapping[str, object],
+        now_epoch: float | None = None,
+        ttl_seconds: float = 90.0,
+    ) -> None:
+        cleaned = worker_id.strip()
+        if not cleaned:
+            return
+        current = time.time() if now_epoch is None else now_epoch
+        cutoff = current - max(1.0, ttl_seconds)
+        with self._lock:
+            self._worker_heartbeats[cleaned] = (current, dict(payload))
+            stale = [wid for wid, (ts, _) in self._worker_heartbeats.items() if ts <= cutoff]
+            for wid in stale:
+                self._worker_heartbeats.pop(wid, None)
+
+    def snapshot_worker_heartbeats(self) -> dict[str, dict[str, object]]:
+        """Inspect registered in-memory worker heartbeats (test helper)."""
+        with self._lock:
+            return {wid: dict(payload) for wid, (_, payload) in self._worker_heartbeats.items()}
 
     def snapshot_dead_letters(self) -> list[DeadLetterQueueEntry]:
         """Inspect DLQ envelopes in FIFO order (test helper)."""

@@ -65,6 +65,16 @@ class PermanentJobError(JobProcessingError):
         super().__init__(message, error_code=error_code)
 
 
+class JobCanceledError(JobProcessingError):
+    """Raised when an active job is canceled by deletion or a superseding upload."""
+
+    def __init__(self, job_id: str) -> None:
+        super().__init__(
+            f"Indexing job '{job_id}' was canceled",
+            error_code="RAG_JOB_CANCELED",
+        )
+
+
 class JobTimeoutError(RetryableJobError):
     """Raised when an indexing job exceeds its page-scaled execution deadline."""
 
@@ -168,8 +178,10 @@ class StageExecutionContext:
         document_id: str,
         version_id: str,
         initial_page_count: int = 0,
+        language_hint: Literal["fr", "en"] | None = None,
         initial_stage_timings_ms: Mapping[str, float] | None = None,
         on_page_count_update: Callable[[int], float] | None = None,
+        on_check_canceled: Callable[[], Awaitable[bool]] | None = None,
         on_progress: Callable[
             [dict[str, float], int | None, int | None, float | None],
             Awaitable[bool],
@@ -183,6 +195,7 @@ class StageExecutionContext:
         self.max_attempts = max_attempts
         self.document_id = document_id
         self.version_id = version_id
+        self.language_hint = language_hint
         self.page_count = max(0, initial_page_count)
         self.chunk_count = 0
         self.ocr_confidence: float | None = None
@@ -190,16 +203,26 @@ class StageExecutionContext:
             k: float(v) for k, v in (initial_stage_timings_ms or {}).items()
         }
         self._on_page_count_update = on_page_count_update
+        self._on_check_canceled = on_check_canceled
         self._on_progress = on_progress
 
+    async def check_canceled(self) -> bool:
+        """Return True when the job has been marked canceled (RAGFlow has_canceled parity)."""
+        if self._on_check_canceled is None:
+            return False
+        return await self._on_check_canceled()
+
     def log_extra(self) -> dict[str, object]:
-        return {
+        extra: dict[str, object] = {
             "job_id": self.job_id,
             "worker_id": self.worker_id,
             "attempt": self.attempt,
             "document_id": self.document_id,
             "version_id": self.version_id,
         }
+        if self.language_hint is not None:
+            extra["language_hint"] = self.language_hint
+        return extra
 
     async def report_page_count(self, page_count: int) -> float | None:
         """Update discovered page count, extend active deadline, and checkpoint to DB."""

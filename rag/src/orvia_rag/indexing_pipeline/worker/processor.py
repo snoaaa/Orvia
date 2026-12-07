@@ -21,6 +21,7 @@ from orvia_rag.indexing_pipeline.worker.executor import (
 )
 from orvia_rag.indexing_pipeline.worker.models import (
     DeadLetterQueueEntry,
+    JobCanceledError,
     JobExecutionResult,
     JobProcessingError,
     JobTimeoutError,
@@ -67,6 +68,7 @@ class IndexingJobProcessor:
         self.jobs_retried = 0
         self.jobs_dlq = 0
         self.jobs_skipped_terminal = 0
+        self.jobs_canceled = 0
         self.jobs_requeued_on_shutdown = 0
         self.leases_reclaimed = 0
         self.retries_promoted = 0
@@ -219,6 +221,18 @@ class IndexingJobProcessor:
         finally:
             await self.drain_active_jobs()
 
+    async def _is_job_canceled(self, job_id: str) -> bool:
+        """Check Redis cancel marker with DB fallback (RAGFlow defaultCancelCheck parity)."""
+        try:
+            if await self._queue.is_job_canceled(job_id):
+                return True
+        except IngestionQueueError:
+            pass
+        try:
+            return await asyncio.to_thread(self._repository.is_job_canceled, job_id)
+        except (SQLAlchemyError, OSError):
+            return False
+
     async def _renew_lease_loop(
         self,
         lease: QueuedJobLease,
@@ -226,11 +240,19 @@ class IndexingJobProcessor:
         job_id: str,
         claimed_attempt: int,
         lease_stolen: asyncio.Event,
+        job_canceled: asyncio.Event,
     ) -> None:
         interval = self._settings.worker_lease_renew_interval_seconds
-        while not lease_stolen.is_set() and not self._force_cancel_event.is_set():
+        while (
+            not lease_stolen.is_set()
+            and not job_canceled.is_set()
+            and not self._force_cancel_event.is_set()
+        ):
             await asyncio.sleep(interval)
             if self._force_cancel_event.is_set():
+                break
+            if await self._is_job_canceled(job_id):
+                job_canceled.set()
                 break
             try:
                 q_ok = await self._queue.renew_lease(
@@ -244,7 +266,10 @@ class IndexingJobProcessor:
                     expected_attempt=claimed_attempt,
                 )
                 if not q_ok or not db_ok:
-                    lease_stolen.set()
+                    if await self._is_job_canceled(job_id):
+                        job_canceled.set()
+                    else:
+                        lease_stolen.set()
                     break
             except (IngestionQueueError, SQLAlchemyError, OSError):
                 # Transient renewal failures only abort if the lease itself expires.
@@ -258,15 +283,16 @@ class IndexingJobProcessor:
         ctx: StageExecutionContext,
         initial_timeout: float,
         claimed_attempt: int,
-    ) -> tuple[JobExecutionResult | None, Exception | None, bool, bool]:
-        """Run handler with dynamic page-scaled deadline, heartbeat renewal, and shutdown check.
+    ) -> tuple[JobExecutionResult | None, Exception | None, bool, bool, bool]:
+        """Run handler with dynamic page-scaled deadline, heartbeat renewal, and cancellation.
 
-        Returns `(result, failure_exc, shutdown_interrupted, lease_lost)`.
+        Returns `(result, failure_exc, shutdown_interrupted, lease_lost, canceled_midflight)`.
         """
         started_monotonic = time.monotonic()
         deadline_monotonic = started_monotonic + initial_timeout
         deadline_changed = asyncio.Event()
         lease_stolen = asyncio.Event()
+        job_canceled = asyncio.Event()
 
         def _on_page_count_update(new_pages: int) -> float:
             nonlocal deadline_monotonic
@@ -289,20 +315,27 @@ class IndexingJobProcessor:
                 job_id=attempt_msg.job_id,
                 claimed_attempt=claimed_attempt,
                 lease_stolen=lease_stolen,
+                job_canceled=job_canceled,
             )
         )
         exec_task = asyncio.create_task(self._handler.execute(attempt_msg, ctx))
         force_waiter = asyncio.create_task(self._force_cancel_event.wait())
         stolen_waiter = asyncio.create_task(lease_stolen.wait())
+        canceled_waiter = asyncio.create_task(job_canceled.wait())
 
         timed_out_seconds: float | None = None
         shutdown_interrupted = False
         lease_lost = False
+        canceled_midflight = False
 
         try:
             while not exec_task.done():
                 if self._force_cancel_event.is_set():
                     shutdown_interrupted = True
+                    exec_task.cancel()
+                    break
+                if job_canceled.is_set():
+                    canceled_midflight = True
                     exec_task.cancel()
                     break
                 if lease_stolen.is_set():
@@ -320,7 +353,14 @@ class IndexingJobProcessor:
                 change_waiter = asyncio.create_task(deadline_changed.wait())
                 try:
                     await asyncio.wait(
-                        {exec_task, force_waiter, stolen_waiter, sleep_waiter, change_waiter},
+                        {
+                            exec_task,
+                            force_waiter,
+                            stolen_waiter,
+                            canceled_waiter,
+                            sleep_waiter,
+                            change_waiter,
+                        },
                         return_when=asyncio.FIRST_COMPLETED,
                     )
                 finally:
@@ -332,11 +372,15 @@ class IndexingJobProcessor:
             if shutdown_interrupted:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await exec_task
-                return None, None, True, False
+                return None, None, True, False, False
+            if canceled_midflight:
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await exec_task
+                return None, None, False, False, True
             if lease_lost:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await exec_task
-                return None, None, False, True
+                return None, None, False, True, False
             if timed_out_seconds is not None:
                 with contextlib.suppress(asyncio.CancelledError, Exception):
                     await exec_task
@@ -345,19 +389,26 @@ class IndexingJobProcessor:
                     JobTimeoutError(timed_out_seconds, ctx.page_count),
                     False,
                     False,
+                    False,
                 )
 
             try:
-                return exec_task.result(), None, False, False
+                return exec_task.result(), None, False, False, False
             except asyncio.CancelledError:
-                return None, None, True, False
+                return None, None, True, False, False
             except Exception as exc:
-                return None, exc, False, False
+                return None, exc, False, False, False
         finally:
-            for bg in (force_waiter, stolen_waiter, renew_task):
+            for bg in (force_waiter, stolen_waiter, canceled_waiter, renew_task):
                 if not bg.done():
                     bg.cancel()
-            await asyncio.gather(force_waiter, stolen_waiter, renew_task, return_exceptions=True)
+            await asyncio.gather(
+                force_waiter,
+                stolen_waiter,
+                canceled_waiter,
+                renew_task,
+                return_exceptions=True,
+            )
 
     async def _run_leased_job(self, lease: QueuedJobLease) -> None:
         msg = lease.message
@@ -367,6 +418,26 @@ class IndexingJobProcessor:
         )
 
         with bind_request_id(req_id):
+            if await self._is_job_canceled(msg.job_id):
+                with contextlib.suppress(SQLAlchemyError, OSError):
+                    await asyncio.to_thread(self._repository.cancel_job_if_active, msg.job_id)
+                await self._queue.ack(lease)
+                self.jobs_canceled += 1
+                _logger.info(
+                    "Skipped already canceled indexing job %s",
+                    msg.job_id,
+                    extra={
+                        "request_id": req_id,
+                        "worker_id": self._settings.worker_id,
+                        "job_id": msg.job_id,
+                        "document_id": msg.document_id,
+                        "version_id": msg.version_id,
+                        "stage": "worker_cancel",
+                        "result": "ok",
+                    },
+                )
+                return
+
             try:
                 job, outcome = await asyncio.to_thread(
                     self._repository.try_claim_indexing_job,
@@ -393,7 +464,10 @@ class IndexingJobProcessor:
                 return
 
             if outcome in {"not_found", "terminal"}:
-                self.jobs_skipped_terminal += 1
+                if job is not None and job.status == "canceled":
+                    self.jobs_canceled += 1
+                else:
+                    self.jobs_skipped_terminal += 1
                 await self._queue.ack(lease)
                 return
 
@@ -448,6 +522,9 @@ class IndexingJobProcessor:
                 except (SQLAlchemyError, OSError):
                     return False
 
+            async def _check_canceled(target_job_id: str = msg.job_id) -> bool:
+                return await self._is_job_canceled(target_job_id)
+
             ctx = StageExecutionContext(
                 job_id=msg.job_id,
                 request_id=req_id,
@@ -457,7 +534,9 @@ class IndexingJobProcessor:
                 document_id=msg.document_id,
                 version_id=msg.version_id,
                 initial_page_count=initial_pages,
+                language_hint=msg.language_hint,
                 initial_stage_timings_ms=dict(job.stage_timings_ms or {}),
+                on_check_canceled=_check_canceled,
                 on_progress=_on_progress,
             )
 
@@ -466,6 +545,7 @@ class IndexingJobProcessor:
                 failure_exc,
                 shutdown_interrupted,
                 lease_lost,
+                canceled_midflight,
             ) = await self._run_handler_supervised(
                 lease=lease,
                 attempt_msg=attempt_msg,
@@ -474,7 +554,24 @@ class IndexingJobProcessor:
                 claimed_attempt=claimed_attempt,
             )
 
+            if canceled_midflight or isinstance(failure_exc, JobCanceledError):
+                await self._finalize_cancellation(
+                    lease=lease,
+                    msg=msg,
+                    ctx=ctx,
+                    claimed_attempt=claimed_attempt,
+                )
+                return
+
             if lease_lost:
+                if await self._is_job_canceled(msg.job_id):
+                    await self._finalize_cancellation(
+                        lease=lease,
+                        msg=msg,
+                        ctx=ctx,
+                        claimed_attempt=claimed_attempt,
+                    )
+                    return
                 _logger.warning(
                     "Worker lost lease for job %s; deferring to replacement owner",
                     msg.job_id,
@@ -587,6 +684,43 @@ class IndexingJobProcessor:
                 "dlq_key": self._queue.dlq_key,
                 "stage": "worker_dlq",
                 "result": "failed",
+            },
+        )
+
+    async def _finalize_cancellation(
+        self,
+        *,
+        lease: QueuedJobLease,
+        msg: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+        claimed_attempt: int,
+    ) -> None:
+        with contextlib.suppress(SQLAlchemyError, OSError):
+            await asyncio.to_thread(
+                self._repository.finish_job_attempt,
+                msg.job_id,
+                worker_id=self._settings.worker_id,
+                expected_attempt=claimed_attempt,
+                status="canceled",
+                stage_timings_ms=ctx.stage_timings_ms,
+                page_count=ctx.page_count,
+                chunk_count=ctx.chunk_count,
+                ocr_confidence=ctx.ocr_confidence,
+                error_code="RAG_JOB_CANCELED",
+                error_message="Job canceled by superseding version or document delete",
+                clear_worker_lease=True,
+            )
+            await asyncio.to_thread(self._repository.cancel_job_if_active, msg.job_id)
+        await self._queue.ack(lease)
+        self.jobs_canceled += 1
+        _logger.info(
+            "Aborted canceled indexing job %s cleanly without DLQ/retry",
+            msg.job_id,
+            extra={
+                **ctx.log_extra(),
+                "request_id": ctx.request_id,
+                "stage": "worker_cancel",
+                "result": "ok",
             },
         )
 

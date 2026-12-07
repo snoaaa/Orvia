@@ -7,6 +7,7 @@ from orvia_rag.indexing_pipeline.worker.executor import (
 )
 from orvia_rag.indexing_pipeline.worker.models import (
     DeadLetterQueueEntry,
+    JobCanceledError,
     JobExecutionResult,
     JobProcessingError,
     JobTimeoutError,
@@ -30,6 +31,7 @@ __all__ = [
     "InMemoryWorkerQueue",
     "IndexingJobHandler",
     "IndexingJobProcessor",
+    "JobCanceledError",
     "JobExecutionResult",
     "JobProcessingError",
     "JobTimeoutError",

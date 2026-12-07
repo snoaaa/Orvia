@@ -90,12 +90,15 @@ class _RecoveringQueue(InMemoryIngestionQueue):
 
 
 class _FakeAsyncRedis:
-    """Minimal async Redis stub executing the trigger Lua SET-NX + RPUSH semantics."""
+    """Minimal async Redis stub executing the trigger Lua SET-NX + RPUSH & cancel markers."""
 
-    def __init__(self, *, fail_eval: bool = False) -> None:
+    def __init__(self, *, fail_eval: bool = False, fail_eval_once: bool = False) -> None:
         self.dedup_keys: dict[str, tuple[str, int]] = {}
+        self.cancel_keys: dict[str, tuple[str, int]] = {}
         self.lists: dict[str, list[str]] = {}
         self.fail_eval = fail_eval
+        self.fail_eval_once = fail_eval_once
+        self.eval_calls = 0
         self.closed = False
 
     async def eval(
@@ -110,13 +113,21 @@ class _FakeAsyncRedis:
     ) -> int:
         assert numkeys == 2
         assert "SET" in script and "RPUSH" in script
-        if self.fail_eval:
+        self.eval_calls += 1
+        if self.fail_eval or (self.fail_eval_once and self.eval_calls == 1):
             raise RedisConnectionError("connect error redis://:secret-pw@redis:6379/0")
         if dedup_key in self.dedup_keys:
             return 0
         self.dedup_keys[dedup_key] = (marker, int(ttl_seconds))
         self.lists.setdefault(queue_key, []).append(payload_json)
         return 1
+
+    async def set(self, key: str, value: str, *, ex: int = 0) -> bool:
+        self.cancel_keys[key] = (value, ex)
+        return True
+
+    async def exists(self, key: str) -> int:
+        return 1 if key in self.cancel_keys else 0
 
     async def llen(self, queue_key: str) -> int:
         return len(self.lists.get(queue_key, []))
@@ -472,3 +483,111 @@ def test_ingest_never_requeues_already_claimed_or_completed_job(tmp_path: Path) 
     assert replay.json()["jobId"] == job_id
     assert replay.json()["deduplicated"] is True
     assert len(queue.snapshot_items()) == 0
+
+
+async def test_delete_and_reindex_cancel_obsolete_jobs_in_db_and_redis(tmp_path: Path) -> None:
+    # 1. Verify RedisIngestionQueue retries transient disconnect and writes cancel markers.
+    recovering_redis = _FakeAsyncRedis(fail_eval_once=True)
+    redis_queue = RedisIngestionQueue(
+        "redis://127.0.0.1:6379/0",
+        retry_attempts=2,
+        retry_delay_seconds=0.0,
+        client=recovering_redis,  # type: ignore[arg-type]
+    )
+    msg = RagIngestQueueMessage(
+        job_id="job-retry-redis-1",
+        idempotency_key="ingest:retry-redis:1",
+        request_id="req-retry-redis-1",
+        action="index",
+        school_id=str(uuid4()),
+        space_id=str(uuid4()),
+        document_id=str(uuid4()),
+        version_id=str(uuid4()),
+        version_no=1,
+        collection_id="col-1",
+        storage_key="spaces/s1/v1.pdf",
+        mime_type="application/pdf",
+        checksum="c" * 64,
+        language_hint="fr",
+        enqueued_at="2026-12-06T12:00:00Z",  # type: ignore[arg-type]
+    )
+    assert await redis_queue.enqueue(msg) is True
+    assert recovering_redis.eval_calls == 2
+    assert msg.language_hint == "fr"
+    assert await redis_queue.mark_jobs_canceled(["job-retry-redis-1"], reason="delete") == 1
+    assert await redis_queue.is_job_canceled("job-retry-redis-1") is True
+    assert await redis_queue.is_job_canceled("job-unknown") is False
+
+    # 2. Verify newer version reindex supersedes prior version, and delete cancels all active jobs.
+    (tmp_path / "cancel_flow").mkdir(parents=True, exist_ok=True)
+    app, repo, queue = _build_test_app(tmp_path / "cancel_flow")
+    doc_id = str(uuid4())
+    school_id = str(uuid4())
+    space_id = str(uuid4())
+    ver1 = str(uuid4())
+    ver2 = str(uuid4())
+
+    with TestClient(app) as client:
+        v1_res = client.post(
+            "/internal/v1/ingest",
+            json=_valid_ingest_payload(
+                documentId=doc_id,
+                schoolId=school_id,
+                spaceId=space_id,
+                versionId=ver1,
+                versionNo=1,
+                idempotencyKey=f"ingest:{doc_id}:{ver1}:1",
+            ),
+            headers=_AUTH_HEADERS,
+        )
+        assert v1_res.status_code == 202
+        v1_job_id = v1_res.json()["jobId"]
+
+        v2_res = client.post(
+            "/internal/v1/ingest",
+            json=_valid_ingest_payload(
+                action="reindex",
+                documentId=doc_id,
+                schoolId=school_id,
+                spaceId=space_id,
+                versionId=ver2,
+                versionNo=2,
+                idempotencyKey=f"ingest:{doc_id}:{ver2}:2",
+            ),
+            headers=_AUTH_HEADERS,
+        )
+        assert v2_res.status_code == 202
+        v2_job_id = v2_res.json()["jobId"]
+
+        # v1 was superseded by v2; v2 stays pending.
+        v1_job = repo.get_job(v1_job_id)
+        v2_job = repo.get_job(v2_job_id)
+        assert v1_job is not None and v1_job.status == "canceled"
+        assert v1_job.error_code == "RAG_JOB_CANCELED"
+        assert repo.is_job_canceled(v1_job_id) is True
+        assert await queue.is_job_canceled(v1_job_id) is True
+        assert v2_job is not None and v2_job.status == "pending"
+        assert await queue.is_job_canceled(v2_job_id) is False
+
+        del_res = client.post(
+            "/internal/v1/ingest",
+            json=_valid_ingest_payload(
+                action="delete",
+                documentId=doc_id,
+                schoolId=school_id,
+                spaceId=space_id,
+                versionId=ver2,
+                versionNo=2,
+                idempotencyKey=f"delete:{doc_id}:2",
+            ),
+            headers=_AUTH_HEADERS,
+        )
+        assert del_res.status_code == 202
+        del_job_id = del_res.json()["jobId"]
+
+        v2_after_delete = repo.get_job(v2_job_id)
+        del_job = repo.get_job(del_job_id)
+        assert v2_after_delete is not None and v2_after_delete.status == "canceled"
+        assert await queue.is_job_canceled(v2_job_id) is True
+        assert del_job is not None and del_job.status == "pending"
+        assert await queue.is_job_canceled(del_job_id) is False
