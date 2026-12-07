@@ -1,5 +1,12 @@
 """Query Preprocessor (optional) box: follow-up rewrite, expansion, decomposition (#240-#242)."""
 
+from orvia_rag.query_pipeline.query_preprocessor.decomposer import (
+    QuestionDecomposer,
+    SubQueryCandidateHit,
+    needs_decomposition,
+    retrieve_and_merge_subqueries,
+    split_compound_question,
+)
 from orvia_rag.query_pipeline.query_preprocessor.expander import (
     QueryExpander,
     blend_weighted_dense_vectors,
@@ -8,7 +15,10 @@ from orvia_rag.query_pipeline.query_preprocessor.expander import (
     fold_accents,
 )
 from orvia_rag.query_pipeline.query_preprocessor.models import (
+    DecompositionMethod,
     ExpansionMode,
+    PreprocessedQuery,
+    QueryDecompositionOutcome,
     QueryExpansionOutcome,
     QueryRewriteOutcome,
     WeightedQueryTerm,
@@ -19,15 +29,23 @@ from orvia_rag.query_pipeline.query_preprocessor.rewriter import (
 )
 
 __all__ = [
+    "DecompositionMethod",
     "ExpansionMode",
     "FollowUpQueryRewriter",
+    "PreprocessedQuery",
+    "QueryDecompositionOutcome",
     "QueryExpander",
     "QueryExpansionOutcome",
     "QueryRewriteOutcome",
+    "QuestionDecomposer",
+    "SubQueryCandidateHit",
     "WeightedQueryTerm",
     "blend_weighted_dense_vectors",
     "blend_weighted_sparse_vectors",
     "extract_rule_expansions",
     "fold_accents",
+    "needs_decomposition",
     "needs_query_rewrite",
+    "retrieve_and_merge_subqueries",
+    "split_compound_question",
 ]

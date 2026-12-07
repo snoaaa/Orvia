@@ -9,8 +9,10 @@ from typing import TYPE_CHECKING, Protocol
 from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.query_preprocessor.decomposer import QuestionDecomposer
     from orvia_rag.query_pipeline.query_preprocessor.expander import QueryExpander
     from orvia_rag.query_pipeline.query_preprocessor.models import (
+        QueryDecompositionOutcome,
         QueryExpansionOutcome,
         QueryRewriteOutcome,
     )
@@ -425,9 +427,10 @@ class CollectionResolver:
 def build_query_metadata_parameters(
     rewrite: QueryRewriteOutcome | None,
     expansion: QueryExpansionOutcome | None = None,
+    decomposition: QueryDecompositionOutcome | None = None,
 ) -> dict[str, object] | None:
-    """Serialize preprocessing metadata (rewrite + expansion) for response.parameters."""
-    if rewrite is None and expansion is None:
+    """Serialize preprocessing metadata (rewrite, expansion, decomposition) for parameters."""
+    if rewrite is None and expansion is None and decomposition is None:
         return None
     params: dict[str, object] = {}
     if rewrite is not None:
@@ -454,6 +457,11 @@ def build_query_metadata_parameters(
             params["expandedTerms"] = list(expansion.expanded_terms)
             params["expansionOriginalWeight"] = expansion.original_weight
             params["expansionTermWeight"] = expansion.term_weight
+    if decomposition is not None:
+        params["queryDecomposed"] = decomposition.was_decomposed
+        params["subQuestions"] = list(decomposition.sub_questions)
+        if decomposition.was_decomposed:
+            params["decompositionMethod"] = decomposition.method
     return params
 
 
@@ -469,12 +477,14 @@ class QueryRequestReceiver:
         pipeline_runner: QueryPipelineRunner | None = None,
         query_rewriter: FollowUpQueryRewriter | None = None,
         query_expander: QueryExpander | None = None,
+        question_decomposer: QuestionDecomposer | None = None,
     ) -> None:
         self._settings = settings
         self._resolver = collection_resolver or CollectionResolver(settings, repository=repository)
         self._pipeline_runner = pipeline_runner
         self._query_rewriter = query_rewriter
         self._query_expander = query_expander
+        self._question_decomposer = question_decomposer
 
     def set_query_rewriter(self, query_rewriter: FollowUpQueryRewriter | None) -> None:
         """Bind or replace the active follow-up query rewriter (e.g., on lifespan startup)."""
@@ -483,6 +493,10 @@ class QueryRequestReceiver:
     def set_query_expander(self, query_expander: QueryExpander | None) -> None:
         """Bind or replace the active query expander (e.g., on lifespan startup)."""
         self._query_expander = query_expander
+
+    def set_question_decomposer(self, question_decomposer: QuestionDecomposer | None) -> None:
+        """Bind or replace the active question decomposer (e.g., on lifespan startup)."""
+        self._question_decomposer = question_decomposer
 
     def prepare_request(
         self,
@@ -593,9 +607,18 @@ class QueryRequestReceiver:
                 )
             ctx = ctx.with_expansion(expansion_outcome)
 
+        if self._question_decomposer is not None:
+            with ctx.timer.measure("query_decompose"):
+                decomp_outcome = await self._question_decomposer.decompose(
+                    ctx.effective_query,
+                    request=ctx.request,
+                )
+            ctx = ctx.with_decomposition(decomp_outcome)
+
         meta_params = build_query_metadata_parameters(
             ctx.rewrite_outcome,
             ctx.expansion_outcome,
+            ctx.decomposition_outcome,
         )
         if self._pipeline_runner is not None:
             response = await self._pipeline_runner.execute(ctx)
