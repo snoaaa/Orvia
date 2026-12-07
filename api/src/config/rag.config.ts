@@ -1,5 +1,34 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
+export type RagProviderMode = 'mock' | 'real';
+
+export interface RagClientTimeoutsConfig {
+  queryMs: number;
+  ingestMs: number;
+  healthMs: number;
+  metricsMs: number;
+}
+
+export interface RagClientRetryConfig {
+  maxRetries: number;
+  baseBackoffMs: number;
+  maxBackoffMs: number;
+}
+
+export interface RagCircuitBreakerConfig {
+  enabled: boolean;
+  failureThreshold: number;
+  openDurationMs: number;
+  halfOpenMaxProbes: number;
+}
+
+export interface RagClientConfig {
+  provider: RagProviderMode;
+  timeouts: RagClientTimeoutsConfig;
+  retries: RagClientRetryConfig;
+  circuitBreaker: RagCircuitBreakerConfig;
+}
+
 export interface RagOutboxConfig {
   enabled: boolean;
   batchSize: number;
@@ -25,8 +54,17 @@ export interface RagConfig {
   callbackToken: string | null;
   callbackTokenPrevious: string | null;
   contractVersion: string;
+  provider: RagProviderMode;
+  client: RagClientConfig;
   outbox: RagOutboxConfig;
   spaceTrigger: RagSpaceTriggerConfig;
+}
+
+function parseProviderMode(raw: string | undefined): RagProviderMode {
+  const cleaned = raw?.trim().toLowerCase();
+  if (!cleaned || cleaned === 'mock') return 'mock';
+  if (cleaned === 'real') return 'real';
+  throw new Error(`RAG_PROVIDER must be 'mock' or 'real' (got '${raw}')`);
 }
 
 function constantTimeEquals(a: string, b: string): boolean {
@@ -74,9 +112,12 @@ export const ragConfig = (): { rag: RagConfig } => {
   const enabled = enabledEnv === 'false' ? false : enabledEnv === 'true' ? true : Boolean(url);
   const sweepEnv = process.env.RAG_SPACE_REINDEX_SWEEP_ENABLED?.trim().toLowerCase();
   const scheduledSweepEnabled = sweepEnv === 'true';
+  const provider = parseProviderMode(process.env.RAG_PROVIDER);
+  const circuitBreakerEnv = process.env.RAG_CIRCUIT_BREAKER_ENABLED?.trim().toLowerCase();
+  const circuitBreakerEnabled = circuitBreakerEnv !== 'false';
 
-  if (isProduction && enabled && (!url || !serviceToken)) {
-    throw new Error('RAG_URL and RAG_SERVICE_TOKEN must be configured in production when RAG outbox dispatch is enabled.');
+  if (isProduction && (enabled || provider === 'real') && (!url || !serviceToken)) {
+    throw new Error('RAG_URL and RAG_SERVICE_TOKEN must be configured in production when RAG client or outbox dispatch is enabled.');
   }
   if (
     serviceToken &&
@@ -93,6 +134,27 @@ export const ragConfig = (): { rag: RagConfig } => {
       callbackToken,
       callbackTokenPrevious,
       contractVersion,
+      provider,
+      client: {
+        provider,
+        timeouts: {
+          queryMs: parsePositiveInt(process.env.RAG_QUERY_TIMEOUT_MS, 8000, 50),
+          ingestMs: parsePositiveInt(process.env.RAG_INGEST_TIMEOUT_MS, 5000, 50),
+          healthMs: parsePositiveInt(process.env.RAG_HEALTH_TIMEOUT_MS, 2000, 50),
+          metricsMs: parsePositiveInt(process.env.RAG_METRICS_TIMEOUT_MS, 2000, 50),
+        },
+        retries: {
+          maxRetries: parsePositiveInt(process.env.RAG_CLIENT_MAX_RETRIES, 2, 0),
+          baseBackoffMs: parsePositiveInt(process.env.RAG_CLIENT_BASE_BACKOFF_MS, 150, 0),
+          maxBackoffMs: parsePositiveInt(process.env.RAG_CLIENT_MAX_BACKOFF_MS, 2000, 10),
+        },
+        circuitBreaker: {
+          enabled: circuitBreakerEnabled,
+          failureThreshold: parsePositiveInt(process.env.RAG_CIRCUIT_BREAKER_FAILURE_THRESHOLD, 5, 1),
+          openDurationMs: parsePositiveInt(process.env.RAG_CIRCUIT_BREAKER_OPEN_MS, 15_000, 50),
+          halfOpenMaxProbes: parsePositiveInt(process.env.RAG_CIRCUIT_BREAKER_HALF_OPEN_PROBES, 1, 1),
+        },
+      },
       outbox: {
         enabled,
         batchSize: parsePositiveInt(process.env.RAG_OUTBOX_BATCH_SIZE, 20),
