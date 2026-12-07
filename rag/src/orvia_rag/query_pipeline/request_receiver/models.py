@@ -13,7 +13,10 @@ from typing import TYPE_CHECKING, Literal
 from orvia_rag.contracts import AccessFilter, RagQueryRequest
 
 if TYPE_CHECKING:
-    from orvia_rag.query_pipeline.query_preprocessor.models import QueryRewriteOutcome
+    from orvia_rag.query_pipeline.query_preprocessor.models import (
+        QueryExpansionOutcome,
+        QueryRewriteOutcome,
+    )
 
 CollectionResolutionSource = Literal[
     "space_map",
@@ -98,6 +101,7 @@ class PreparedQueryContext:
     collection: ResolvedCollection | None
     timer: QueryTimer
     rewrite_outcome: QueryRewriteOutcome | None = None
+    expansion_outcome: QueryExpansionOutcome | None = None
 
     @property
     def effective_query(self) -> str:
@@ -117,4 +121,19 @@ class PreparedQueryContext:
             collection=self.collection,
             timer=self.timer,
             rewrite_outcome=outcome,
+            expansion_outcome=self.expansion_outcome,
+        )
+
+    def with_expansion(self, outcome: QueryExpansionOutcome) -> PreparedQueryContext:
+        """Return a copy of PreparedQueryContext enriched with query expansion metadata."""
+        return PreparedQueryContext(
+            request_id=self.request_id,
+            request=self.request,
+            access_filter_sha256=self.access_filter_sha256,
+            has_access=self.has_access,
+            empty_access_reason=self.empty_access_reason,
+            collection=self.collection,
+            timer=self.timer,
+            rewrite_outcome=self.rewrite_outcome,
+            expansion_outcome=outcome,
         )

@@ -77,6 +77,7 @@ export interface RagQueryRequest {
   recentTurns?: RagConversationTurn[];
   rollingSummary?: string | null;
   preferredDocumentIds?: string[];
+  expandQuery?: boolean | null;
   trace?: boolean;
   stream?: boolean;
 }
