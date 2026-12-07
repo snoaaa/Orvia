@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import random
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -55,6 +56,7 @@ class IndexingJobProcessor:
         queue: WorkerQueue,
         handler: IndexingJobHandler | None = None,
         status_reporter: IndexingStatusReporter | None = None,
+        on_job_terminal: Callable[[RagIngestQueueMessage], Awaitable[None]] | None = None,
     ) -> None:
         self._settings = settings
         self._repository = repository
@@ -65,6 +67,7 @@ class IndexingJobProcessor:
             if status_reporter is not None
             else IndexingStatusReporter.from_settings(settings, repository=repository)
         )
+        self._on_job_terminal = on_job_terminal
         self._semaphore = asyncio.Semaphore(settings.worker_concurrency)
         self._active_tasks: set[asyncio.Task[None]] = set()
         self._force_cancel_event = asyncio.Event()
@@ -832,6 +835,16 @@ class IndexingJobProcessor:
         self.jobs_completed += 1
         if self._status_reporter is not None and cb_payloads:
             await self._status_reporter.flush_job(msg.job_id)
+        if self._on_job_terminal is not None:
+            try:
+                await self._on_job_terminal(msg)
+            except Exception as exc:
+                _logger.warning(
+                    "Post-job terminal hook failed for %s: %s",
+                    msg.job_id,
+                    redact_credentials(str(exc)),
+                    extra={**ctx.log_extra(), "request_id": ctx.request_id, "stage": "worker_hook"},
+                )
         _logger.info(
             "Completed indexing job %s (attempt=%s, pages=%s, chunks=%s)",
             msg.job_id,
@@ -987,6 +1000,16 @@ class IndexingJobProcessor:
             self.jobs_dlq += 1
         if self._status_reporter is not None and cb_payloads:
             await self._status_reporter.flush_job(msg.job_id)
+        if self._on_job_terminal is not None:
+            try:
+                await self._on_job_terminal(msg)
+            except Exception as exc:
+                _logger.warning(
+                    "Post-job terminal DLQ hook failed for %s: %s",
+                    msg.job_id,
+                    redact_credentials(str(exc)),
+                    extra={**ctx.log_extra(), "request_id": ctx.request_id, "stage": "worker_hook"},
+                )
         _logger.warning(
             "Moved job %s to dead-letter queue after %s attempts (%s)",
             msg.job_id,

@@ -26,6 +26,10 @@ from orvia_rag.contracts.ingestion import (
     AccessRuleSnapshot,
     RagIngestAcceptedResponse,
     RagIngestRequest,
+    RagReindexAcceptedResponse,
+    RagReindexItem,
+    RagReindexRequest,
+    RagReindexStatusResponse,
     RagVersionStatusCallback,
 )
 
@@ -46,6 +50,10 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     RagIngestAcceptedResponse,
     RagIngestRequest,
     RagQueryRequest,
+    RagReindexAcceptedResponse,
+    RagReindexItem,
+    RagReindexRequest,
+    RagReindexStatusResponse,
     RagRequestMetricsPayload,
     RagTracePayload,
     RagVersionStatusCallback,

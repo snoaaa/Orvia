@@ -6,6 +6,9 @@ import type {
   RagIngestionJobStatus,
   RagIngestRequestPayload,
   RagQueryRequest,
+  RagReindexAcceptedResponse,
+  RagReindexRequestPayload,
+  RagReindexStatusResponse,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 
@@ -23,6 +26,14 @@ export interface RagService {
   triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse>;
 
   getIngestJobStatus(jobId: string, requestId?: string): Promise<RagIngestionJobStatus>;
+
+  triggerReindex(request: RagReindexRequestPayload): Promise<RagReindexAcceptedResponse>;
+
+  getReindexStatus(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse>;
+
+  cutoverReindex(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse>;
+
+  cancelReindex(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse>;
 
   checkHealth(requestId?: string): Promise<RagHealthResponse>;
 

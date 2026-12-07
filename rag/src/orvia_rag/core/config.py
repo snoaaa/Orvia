@@ -256,8 +256,9 @@ class RagSettings(BaseSettings):
     embedding_model_version: str = Field(default="v1", min_length=1, max_length=64)
     embedding_sparse_enabled: bool = True
 
-    # Vector Store & Qdrant Index Writer settings (#210, #233).
+    # Vector Store & Qdrant Index Writer settings (#210, #233, #238).
     vector_store_api_key: SecretStr | None = Field(default=None, repr=False)
+    vector_collection_alias: str | None = None
     vector_upsert_batch_size: int = Field(default=64, ge=1, le=512)
     vector_quantization_enabled: bool = True
     vector_quantization_always_ram: bool = True

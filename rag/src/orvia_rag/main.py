@@ -1,8 +1,10 @@
 """FastAPI application factory for the internal Orvia RAG service."""
 
+from __future__ import annotations
+
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
 from fastapi import FastAPI
@@ -14,6 +16,12 @@ from orvia_rag.core import (
     ServiceAuthMiddleware,
     get_settings,
     register_exception_handlers,
+)
+from orvia_rag.indexing_pipeline.reindex import (
+    CollectionReindexService,
+)
+from orvia_rag.indexing_pipeline.reindex import (
+    router as reindex_router,
 )
 from orvia_rag.indexing_pipeline.trigger import (
     IndexingTriggerService,
@@ -37,6 +45,9 @@ from orvia_rag.stores import (
     StoreProbe,
     VectorStoreProbe,
 )
+
+if TYPE_CHECKING:
+    from orvia_rag.stores import QdrantVectorStore
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
 from orvia_rag.support.cache import (
     CacheRegistry,
@@ -91,6 +102,7 @@ def create_app(
     probes: Sequence[StoreProbe] | None = None,
     ingestion_repository: RelationalStoreRepository | None = None,
     ingestion_queue: IngestionQueue | None = None,
+    reindex_vector_store: QdrantVectorStore | None = None,
     cache_registry: CacheRegistry | None = None,
     embedding_cache_store: CacheStore | None = None,
 ) -> FastAPI:
@@ -127,6 +139,17 @@ def create_app(
     effective_cache_registry.metrics_for(effective_settings.cache_embedding_namespace)
     owned_embedding_cache: CacheStore | None = None
     active_embedding_cache = embedding_cache_store
+    owned_vector_store: QdrantVectorStore | None = None
+    effective_vector_store = reindex_vector_store
+    if effective_vector_store is None and (effective_settings.vector_store_url or "").strip():
+        try:
+            from orvia_rag.stores import QdrantVectorStore as _QdrantVectorStore
+
+            owned_vector_store = _QdrantVectorStore.from_settings(effective_settings)
+            effective_vector_store = owned_vector_store
+        except ValueError:
+            owned_vector_store = None
+            effective_vector_store = None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -167,6 +190,8 @@ def create_app(
                 await owned_embedding_cache.aclose()
             if owned_queue is not None:
                 await owned_queue.aclose()
+            if owned_vector_store is not None:
+                await owned_vector_store.aclose()
             if owned_engine is not None:
                 owned_engine.dispose()
             _logger.info(
@@ -207,6 +232,18 @@ def create_app(
             settings=effective_settings,
             repository=effective_repo,
             queue=effective_queue,
+        )
+        if effective_repo is not None
+        else None
+    )
+    app.state.reindex_vector_store = effective_vector_store
+    app.state.reindex_service = (
+        CollectionReindexService(
+            settings=effective_settings,
+            repository=effective_repo,
+            queue=effective_queue,
+            trigger_service=app.state.ingestion_trigger,
+            vector_store=effective_vector_store,
         )
         if effective_repo is not None
         else None
@@ -253,6 +290,7 @@ def create_app(
     app.include_router(request_receiver_router, prefix=effective_settings.api_prefix)
     app.include_router(contracts_router, prefix=effective_settings.api_prefix)
     app.include_router(ingestion_trigger_router, prefix=effective_settings.api_prefix)
+    app.include_router(reindex_router, prefix=effective_settings.api_prefix)
     return app
 
 

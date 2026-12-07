@@ -246,6 +246,10 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
       query: querySpy,
       triggerIngest: vi.fn(),
       getIngestJobStatus: vi.fn(),
+      triggerReindex: vi.fn(),
+      getReindexStatus: vi.fn(),
+      cutoverReindex: vi.fn(),
+      cancelReindex: vi.fn(),
       checkHealth: vi.fn(),
       getMetrics: vi.fn(),
     };
@@ -361,5 +365,58 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
     expect(ctx.accessFilter.schoolIds).toEqual([schoolA]);
     // Critical security check: STUDENT role from School B must NOT bleed into School A query!
     expect(ctx.accessFilter.roleNames).toEqual(['PARENT_GUEST']);
+  });
+
+  it('includes roleIds for authorized schools in accessFilter and filter hash while excluding other schools', async () => {
+    const schoolA = randomUUID();
+    const schoolB = randomUUID();
+    const roleGuestId = randomUUID();
+    const roleStudentId = randomUUID();
+    const spaceA = randomUUID();
+
+    const userWithRoleIds = makeActor({
+      assignments: [
+        {
+          role: 'PARENT_GUEST',
+          roleId: roleGuestId.toUpperCase(),
+          scope: 'school',
+          schoolId: schoolA,
+          groupId: null,
+          permissions: ['spaces:read'],
+        },
+        {
+          role: 'STUDENT',
+          roleId: roleStudentId,
+          scope: 'school',
+          schoolId: schoolB,
+          groupId: null,
+          permissions: ['spaces:read'],
+        },
+      ],
+      roles: ['PARENT_GUEST', 'STUDENT'],
+      permissions: ['spaces:read'],
+      schoolIds: [schoolA, schoolB],
+    });
+
+    const mockPrisma = {
+      group: { findMany: vi.fn().mockResolvedValueOnce([]) },
+      space: { findMany: vi.fn().mockResolvedValueOnce([{ id: spaceA, schoolId: schoolA, language: 'fr' }]) },
+      message: { findMany: vi.fn().mockResolvedValueOnce([]) },
+    };
+
+    const service = new RagAccessFilterService(mockPrisma as unknown as PrismaService);
+    const ctx = await service.buildUserQueryContext({
+      actor: userWithRoleIds,
+      conversationId: randomUUID(),
+      conversationSpaceId: spaceA,
+      messageId: randomUUID(),
+      question: 'Documents accessibles par roleId ?',
+    });
+
+    expect(ctx.hasAccess).toBe(true);
+    expect(ctx.accessFilter.roleNames).toEqual(['PARENT_GUEST']);
+    expect(ctx.accessFilter.roleIds).toEqual([roleGuestId.toLowerCase()]);
+    expect(ctx.accessFilterSha256).toBe(hashRagAccessFilter(ctx.accessFilter, ctx.authorizedSpaceIds));
+    expect(() => validateRagQueryRequest(ctx.queryRequest!, ctx.requestId)).not.toThrow();
   });
 });

@@ -10,6 +10,8 @@ from uuid import uuid4
 
 import httpx
 import pytest
+from pydantic import SecretStr
+from sqlalchemy import Engine
 
 from orvia_rag.contracts import RagVersionStatusCallback
 from orvia_rag.core.backend_client import BackendCallbackClient
@@ -37,16 +39,16 @@ from orvia_rag.support.observability import JsonLogFormatter, sanitize_status_er
 
 def _build_repo_and_settings(
     tmp_path: Path,
-) -> tuple[RelationalStoreRepository, RagSettings, object]:
+) -> tuple[RelationalStoreRepository, RagSettings, Engine]:
     db_path = tmp_path / "status_cb.db"
     dsn = f"sqlite:///{db_path.as_posix()}"
     run_upgrade(dsn)
     engine = create_rag_engine(dsn)
     repo = RelationalStoreRepository(create_session_factory(engine))
     settings = RagSettings(
-        service_tokens=["inbound-service-token-1234"],  # type: ignore[arg-type]
+        service_tokens=[SecretStr("inbound-service-token-1234")],
         backend_callback_url="http://127.0.0.1:3000",
-        backend_callback_token="outbound-callback-secret-5678",  # type: ignore[arg-type]
+        backend_callback_token=SecretStr("outbound-callback-secret-5678"),
         backend_callback_timeout_seconds=2.0,
         backend_callback_retry_base_delay_seconds=1.0,
         backend_callback_retry_max_delay_seconds=16.0,

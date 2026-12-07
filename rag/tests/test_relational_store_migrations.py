@@ -73,7 +73,7 @@ def test_alembic_upgrade_downgrade_repeatability_and_zero_drift(tmp_path: Path) 
 
     assert get_current_revision(dsn) is None
     head = get_head_revision()
-    assert head == "20261207_0003"
+    assert head == "20261207_0004"
 
     applied = run_upgrade(dsn)
     assert applied == head
@@ -90,6 +90,7 @@ def test_alembic_upgrade_downgrade_repeatability_and_zero_drift(tmp_path: Path) 
             "rag_index_counters",
             "rag_index_registry",
             "rag_indexing_jobs",
+            "rag_reindex_runs",
             "rag_status_callbacks",
         }
         assert FORBIDDEN_BACKEND_TABLES.isdisjoint(tables)
@@ -129,6 +130,7 @@ def test_render_offline_mysql_upgrade_sql_contains_derived_tables_only() -> None
     assert "CREATE TABLE rag_index_registry" in ddl
     assert "CREATE TABLE rag_indexing_jobs" in ddl
     assert "CREATE TABLE rag_status_callbacks" in ddl
+    assert "CREATE TABLE rag_reindex_runs" in ddl
     assert "uq_rag_registry_version_collection" in ddl
     assert "ck_rag_collection_configs_embedding_dimension_positive" in ddl
     assert "ck_rag_collection_configs_ck_" not in ddl
@@ -151,6 +153,7 @@ def test_repository_configs_counters_jobs_and_atomic_version_activation(tmp_path
             "rag_index_counters",
             "rag_index_registry",
             "rag_indexing_jobs",
+            "rag_reindex_runs",
             "rag_status_callbacks",
         }
 
@@ -327,12 +330,12 @@ def test_migrate_cli_emits_structured_json_logs_with_request_id(
     rc_up = migrate_main(["--dsn", dsn, "--request-id", "cli-req-214", "upgrade"])
     assert rc_up == 0
     out_up = capsys.readouterr()
-    assert "20261207_0003" in out_up.out
+    assert "20261207_0004" in out_up.out
 
     rc_cur = migrate_main(["--dsn", dsn, "--request-id", "cli-req-214", "current"])
     assert rc_cur == 0
     out_cur = capsys.readouterr()
-    assert "20261207_0003" in out_cur.out
+    assert "20261207_0004" in out_cur.out
 
     rc_sql = migrate_main(["--request-id", "cli-req-214", "sql"])
     assert rc_sql == 0
@@ -384,7 +387,7 @@ async def test_relational_store_probe_optional_schema_verification(tmp_path: Pat
     with pytest.raises(RuntimeError, match="missing required tables"):
         verify_derived_schema_tables(dsn)
     run_upgrade(dsn)
-    assert verify_derived_schema_tables(dsn) == 5
+    assert verify_derived_schema_tables(dsn) == 6
     run_downgrade(dsn, revision="base")
     with pytest.raises(RuntimeError, match="missing required tables"):
         verify_derived_schema_tables(dsn)

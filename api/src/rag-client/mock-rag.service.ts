@@ -10,6 +10,10 @@ import type {
   RagIngestionJobStatus,
   RagIngestRequestPayload,
   RagQueryRequest,
+  RagReindexAcceptedResponse,
+  RagReindexBuildMode,
+  RagReindexRequestPayload,
+  RagReindexStatusResponse,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 import {
@@ -42,6 +46,10 @@ const INSUFFICIENT_EVIDENCE_PATTERNS = [
 export class MockRagService implements RagService {
   readonly providerName = 'mock' as const;
   private readonly jobs = new Map<string, RagIngestionJobStatus>();
+  private readonly reindexRuns = new Map<
+    string,
+    { idempotencyKey: string; accepted: RagReindexAcceptedResponse; status: RagReindexStatusResponse }
+  >();
   private nextFault: MockFaultSpec | null = null;
 
   /**
@@ -256,6 +264,156 @@ export class MockRagService implements RagService {
       });
     }
     return { ...job, requestId: resolvedReqId };
+  }
+
+  async triggerReindex(request: RagReindexRequestPayload): Promise<RagReindexAcceptedResponse> {
+    const requestId = sanitizeRequestId(request?.requestId ?? getRequestId());
+    this.consumeFaultIfArmed(requestId);
+
+    const role = request.requestedByRole?.trim().toUpperCase();
+    if (role !== 'PLATFORM_ADMIN' && role !== 'SCHOOL_ADMIN') {
+      throw new RagContractError({
+        errorCode: 'RAG_FORBIDDEN',
+        message: 'Only PLATFORM_ADMIN or SCHOOL_ADMIN administrators can trigger reindexing.',
+        requestId,
+        retryable: false,
+      });
+    }
+    if (role === 'SCHOOL_ADMIN' && !request.schoolId) {
+      throw new RagContractError({
+        errorCode: 'RAG_FORBIDDEN',
+        message: 'SCHOOL_ADMIN reindex requests must specify schoolId.',
+        requestId,
+        retryable: false,
+      });
+    }
+
+    const scopedKey = `${request.scope}:${request.idempotencyKey.trim()}`;
+    const existing = Array.from(this.reindexRuns.values()).find((r) => r.idempotencyKey === scopedKey);
+    if (existing) {
+      return { ...existing.accepted, deduplicated: true, requestId };
+    }
+
+    const reindexId = randomUUID();
+    const now = new Date().toISOString();
+    const buildMode: RagReindexBuildMode =
+      request.buildMode ?? (request.scope === 'collection' && !request.schoolId ? 'blue_green' : 'in_place');
+    const sourceCollectionName = 'orvia_chunks_v1';
+    const targetCollectionName =
+      buildMode === 'blue_green'
+        ? (request.targetCollectionName?.trim() || `orvia_chunks_v2_${reindexId.slice(0, 6)}`)
+        : sourceCollectionName;
+    const jobIds = request.items.map(() => randomUUID());
+
+    const accepted: RagReindexAcceptedResponse = {
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
+      requestId,
+      reindexId,
+      scope: request.scope,
+      buildMode,
+      status: 'completed',
+      schoolId: request.schoolId ?? null,
+      spaceId: request.spaceId ?? null,
+      sourceCollectionName,
+      targetCollectionName,
+      totalJobs: jobIds.length,
+      jobIds,
+      deduplicated: false,
+      createdAt: now,
+    };
+    const statusObj: RagReindexStatusResponse = {
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
+      requestId,
+      reindexId,
+      scope: request.scope,
+      buildMode,
+      status: buildMode === 'blue_green' && request.autoCutover === false ? 'ready_to_cutover' : 'completed',
+      schoolId: request.schoolId ?? null,
+      spaceId: request.spaceId ?? null,
+      sourceCollectionName,
+      targetCollectionName,
+      activeCollectionName:
+        buildMode === 'blue_green' && request.autoCutover === false ? sourceCollectionName : targetCollectionName,
+      totalJobs: jobIds.length,
+      pendingJobs: 0,
+      runningJobs: 0,
+      completedJobs: jobIds.length,
+      failedJobs: 0,
+      canceledJobs: 0,
+      progressPercent: 100,
+      cutoverCompleted: buildMode === 'blue_green' && request.autoCutover !== false,
+      oldCollectionDeleted:
+        buildMode === 'blue_green' && request.autoCutover !== false && request.deleteOldCollection !== false,
+      createdAt: now,
+      updatedAt: now,
+      cutoverAt: buildMode === 'blue_green' && request.autoCutover !== false ? now : null,
+      finishedAt: buildMode === 'blue_green' && request.autoCutover === false ? null : now,
+    };
+    this.reindexRuns.set(reindexId, { idempotencyKey: scopedKey, accepted, status: statusObj });
+    return accepted;
+  }
+
+  async getReindexStatus(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse> {
+    const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
+    this.consumeFaultIfArmed(resolvedReqId);
+    const entry = this.reindexRuns.get(reindexId.trim());
+    if (!entry) {
+      throw new RagContractError({
+        errorCode: 'RAG_DOCUMENT_NOT_FOUND',
+        message: `Reindex run '${reindexId}' not found`,
+        requestId: resolvedReqId,
+        retryable: false,
+      });
+    }
+    return { ...entry.status, requestId: resolvedReqId };
+  }
+
+  async cutoverReindex(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse> {
+    const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
+    const entry = this.reindexRuns.get(reindexId.trim());
+    if (!entry) {
+      throw new RagContractError({
+        errorCode: 'RAG_DOCUMENT_NOT_FOUND',
+        message: `Reindex run '${reindexId}' not found`,
+        requestId: resolvedReqId,
+        retryable: false,
+      });
+    }
+    const now = new Date().toISOString();
+    entry.status = {
+      ...entry.status,
+      status: 'completed',
+      activeCollectionName: entry.status.targetCollectionName,
+      cutoverCompleted: true,
+      oldCollectionDeleted: true,
+      cutoverAt: now,
+      finishedAt: now,
+      updatedAt: now,
+      requestId: resolvedReqId,
+    };
+    return entry.status;
+  }
+
+  async cancelReindex(reindexId: string, requestId?: string): Promise<RagReindexStatusResponse> {
+    const resolvedReqId = sanitizeRequestId(requestId ?? getRequestId());
+    const entry = this.reindexRuns.get(reindexId.trim());
+    if (!entry) {
+      throw new RagContractError({
+        errorCode: 'RAG_DOCUMENT_NOT_FOUND',
+        message: `Reindex run '${reindexId}' not found`,
+        requestId: resolvedReqId,
+        retryable: false,
+      });
+    }
+    const now = new Date().toISOString();
+    entry.status = {
+      ...entry.status,
+      status: 'canceled',
+      finishedAt: now,
+      updatedAt: now,
+      requestId: resolvedReqId,
+    };
+    return entry.status;
   }
 
   async checkHealth(requestId?: string): Promise<RagHealthResponse> {

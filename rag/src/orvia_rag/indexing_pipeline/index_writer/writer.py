@@ -18,6 +18,7 @@ from orvia_rag.indexing_pipeline.index_writer.models import (
     extract_access_metadata,
 )
 from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
+from orvia_rag.stores.relational_store.models import RagCollectionConfig
 from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
 from orvia_rag.stores.vector_store.qdrant_store import QdrantVectorStore, VectorStoreWriteError
 from orvia_rag.support.observability import get_logger, get_request_id
@@ -156,11 +157,21 @@ class VectorIndexWriterService:
             sparse_enabled=settings.embedding_sparse_enabled,
         )
 
-    def _resolve_collection_name(self) -> str:
-        if self._repository is not None:
-            active_cfg = self._repository.get_active_collection_config()
-            if active_cfg is not None:
-                return active_cfg.collection_name
+    def _resolve_collection_config(
+        self, collection_id: str | None = None
+    ) -> RagCollectionConfig | None:
+        if self._repository is None:
+            return None
+        if collection_id:
+            cfg = self._repository.get_collection_config(collection_id)
+            if cfg is not None:
+                return cfg
+        return self._repository.get_active_collection_config()
+
+    def _resolve_collection_name(self, collection_id: str | None = None) -> str:
+        cfg = self._resolve_collection_config(collection_id)
+        if cfg is not None:
+            return cfg.collection_name
         return self._default_collection_name
 
     def _candidate_collection_names(self, preferred: str | None = None) -> tuple[str, ...]:
@@ -248,7 +259,13 @@ class VectorIndexWriterService:
         """Stage points (deleted=True, is_active=False), verify exact count, then activate."""
         started = time.perf_counter()
         chunks = embedding_result.items
-        collection_name = self._resolve_collection_name()
+        target_cfg = self._resolve_collection_config(message.collection_id)
+        collection_name = (
+            target_cfg.collection_name
+            if target_cfg is not None
+            else self._resolve_collection_name(message.collection_id)
+        )
+        is_shadow_collection = target_cfg is not None and not target_cfg.is_active
         sparse_active = self._sparse_enabled and embedding_result.sparse_source != "none"
 
         access = self._resolve_access_metadata(message.access_rules)
@@ -271,14 +288,18 @@ class VectorIndexWriterService:
             sparse_enabled=sparse_active,
         )
 
-        # Phase 1: Stage points with deleted=True, is_active=False so partial writes stay invisible.
+        # Phase 1: Allocate index_version & stage points with deleted=True, is_active=False
+        # so partial writes stay invisible and re-chunked same-version updates count cleanly.
+        target_index_version = (
+            self._repository.next_index_version() if self._repository is not None else 1
+        )
         staged_points = [
             build_qdrant_point(
                 embedded,
                 access=access,
                 deleted=True,
                 is_active=False,
-                index_version=0,
+                index_version=target_index_version,
                 sparse_enabled=sparse_active,
             )
             for embedded in chunks
@@ -292,10 +313,11 @@ class VectorIndexWriterService:
         doc_id = message.document_id.lower()
         ver_id = message.version_id.lower()
 
-        # Phase 2: Verify exact staged chunk count inside Qdrant before promoting.
+        # Phase 2: Verify exact staged chunk count for this index_version before promoting.
         staged_count = await self._store.count_points(
             collection_name,
             version_id=ver_id,
+            index_version=target_index_version,
         )
         if staged_count != len(staged_points):
             raise VectorStoreWriteError(
@@ -304,13 +326,11 @@ class VectorIndexWriterService:
                 error_code="RAG_VECTOR_COUNT_MISMATCH",
             )
 
-        # Phase 3: Allocate index_version & atomically promote in Qdrant, then MySQL registry.
-        target_index_version = (
-            self._repository.next_index_version() if self._repository is not None else 1
-        )
+        # Phase 3: Atomically promote this write's points in Qdrant, then MySQL registry.
         await self._store.set_payload_by_filter(
             collection_name,
             version_id=ver_id,
+            index_version=target_index_version,
             payload={
                 "deleted": False,
                 "is_active": True,
@@ -320,6 +340,7 @@ class VectorIndexWriterService:
         active_count = await self._store.count_points(
             collection_name,
             version_id=ver_id,
+            index_version=target_index_version,
             deleted=False,
             is_active=True,
         )
@@ -327,6 +348,7 @@ class VectorIndexWriterService:
             await self._store.set_payload_by_filter(
                 collection_name,
                 version_id=ver_id,
+                index_version=target_index_version,
                 payload={"deleted": True, "is_active": False},
             )
             raise VectorStoreWriteError(
@@ -358,19 +380,39 @@ class VectorIndexWriterService:
                 await self._store.set_payload_by_filter(
                     collection_name,
                     version_id=ver_id,
+                    index_version=target_index_version,
                     payload={"deleted": True, "is_active": False},
                 )
                 raise
 
-        # Phase 4 (#236): New version is verified live — retire & physically purge prior versions.
+        # Phase 4 (#236, #238): New version is verified live — retire & physically purge prior
+        # versions (plus stale chunk IDs of the same version when re-chunked during reindex).
+        # Shadow/inactive collections during a blue/green rebuild must NOT touch other collections.
         removed_old = 0
-        for candidate_col in self._candidate_collection_names(collection_name):
+        target_collections = (
+            (collection_name,)
+            if is_shadow_collection
+            else self._candidate_collection_names(collection_name)
+        )
+        for candidate_col in target_collections:
             if await self._store.collection_exists(candidate_col):
                 removed_old += await self._purge_points_safely(
                     candidate_col,
                     document_id=doc_id,
                     exclude_version_id=ver_id,
                 )
+
+        new_point_ids = {embedded.chunk.chunk_id for embedded in chunks}
+        existing_same_ver = await self._store.scroll_points(
+            collection_name,
+            version_id=ver_id,
+            limit=max(256, len(new_point_ids) + 512),
+        )
+        stale_same_ver_ids = [pt.id for pt in existing_same_ver if str(pt.id) not in new_point_ids]
+        if stale_same_ver_ids:
+            removed_old += await self._store.delete_points_by_ids(
+                collection_name, stale_same_ver_ids
+            )
 
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
         _logger.info(

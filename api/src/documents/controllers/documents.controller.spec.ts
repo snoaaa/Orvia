@@ -57,10 +57,18 @@ describe('DocumentsController', () => {
       getProcessingStatus: vi.fn(),
       retryDocumentVersion: vi.fn(),
       retryCurrentDocumentVersion: vi.fn(),
+      reindexDocumentVersion: vi.fn(),
+      reindexCurrentDocumentVersion: vi.fn(),
     };
 
     mockDocumentAccessService = { listRules: vi.fn(), addRules: vi.fn(), replaceRules: vi.fn(), removeRule: vi.fn() };
-    mockSpaceIndexingTrigger = { triggerSpace: vi.fn() };
+    mockSpaceIndexingTrigger = {
+      triggerSpace: vi.fn(),
+      triggerCollectionReindex: vi.fn(),
+      getCollectionReindexStatus: vi.fn(),
+      cutoverCollectionReindex: vi.fn(),
+      cancelCollectionReindex: vi.fn(),
+    };
 
     controller = new DocumentsController(
       mockDocumentsService as unknown as DocumentsService,
@@ -270,6 +278,30 @@ describe('DocumentsController', () => {
 
       expect(await controller.retryDocument('doc-1', mockActor)).toBe(expected);
       expect(mockDocumentsService.retryCurrentDocumentVersion).toHaveBeenCalledWith('doc-1', mockActor);
+    });
+
+    it('delegates admin reindex endpoints for document, version & collection (#238)', async () => {
+      const retryRes = { documentId: 'doc-1', versionId: 'ver-1', status: 'pending' };
+      const colRes = { reindexId: 'r-1', scope: 'collection', buildMode: 'blue_green', totalJobs: 3 };
+      const statusRes = { reindexId: 'r-1', status: 'completed', progressPercent: 100 };
+
+      mockDocumentsService.reindexDocumentVersion.mockResolvedValueOnce(retryRes);
+      mockDocumentsService.reindexCurrentDocumentVersion.mockResolvedValueOnce(retryRes);
+      mockSpaceIndexingTrigger.triggerCollectionReindex.mockResolvedValueOnce(colRes);
+      mockSpaceIndexingTrigger.getCollectionReindexStatus.mockResolvedValueOnce(statusRes);
+      mockSpaceIndexingTrigger.cutoverCollectionReindex.mockResolvedValueOnce(statusRes);
+      mockSpaceIndexingTrigger.cancelCollectionReindex.mockResolvedValueOnce(statusRes);
+
+      expect(await controller.reindexDocumentVersion('ver-1', mockActor)).toBe(retryRes);
+      expect(await controller.reindexDocument('doc-1', mockActor)).toBe(retryRes);
+      expect(await controller.triggerCollectionReindex({ buildMode: 'blue_green' }, mockActor)).toBe(colRes);
+      expect(await controller.getCollectionReindexStatus('r-1', mockActor)).toBe(statusRes);
+      expect(await controller.cutoverCollectionReindex('r-1', mockActor)).toBe(statusRes);
+      expect(await controller.cancelCollectionReindex('r-1', mockActor)).toBe(statusRes);
+
+      // Verify @RequireRole('PLATFORM_ADMIN', 'SCHOOL_ADMIN') metadata blocks staff/students.
+      const requiredRoles = Reflect.getMetadata('auth:requiredRoles', DocumentsController.prototype.triggerCollectionReindex);
+      expect(requiredRoles).toEqual(['PLATFORM_ADMIN', 'SCHOOL_ADMIN']);
     });
   });
 

@@ -68,11 +68,15 @@ export function hashRagAccessFilter(
   accessFilter: RagAccessFilter,
   spaceIds: readonly string[],
 ): string {
+  const normalizedRoleIds = Array.isArray(accessFilter.roleIds)
+    ? [...new Set(accessFilter.roleIds.map((id) => id.trim().toLowerCase()))].sort()
+    : [];
   const canonical = {
     userId: accessFilter.userId.trim().toLowerCase(),
     allowAllSchools: Boolean(accessFilter.allowAllSchools),
     schoolIds: [...new Set(accessFilter.schoolIds.map((id) => id.trim().toLowerCase()))].sort(),
     roleNames: [...new Set(accessFilter.roleNames.map((r) => r.trim()))].sort(),
+    ...(normalizedRoleIds.length > 0 ? { roleIds: normalizedRoleIds } : {}),
     groupIds: [...new Set(accessFilter.groupIds.map((id) => id.trim().toLowerCase()))].sort(),
     spaceIds: [...new Set(spaceIds.map((id) => id.trim().toLowerCase()))].sort(),
   };
@@ -157,37 +161,42 @@ function resolvePermittedRoles(
   actor: AuthenticatedUser,
   ctx: VisibilityContext,
   scopedSchoolIds: readonly string[],
-): string[] {
-  if (ctx.all) {
-    const roles = actor.assignments
-      .map((a) => a.role.trim())
-      .filter((r) => r.length > 0);
-    return [...new Set(roles)].sort();
+): { roleNames: string[]; roleIds: string[] } {
+  let sourceAssignments = actor.assignments;
+  if (!ctx.all) {
+    const allowedTargetSchools = new Set(scopedSchoolIds.map((s) => s.toLowerCase()));
+    const permittedSchools = new Set<string>(
+      [...ctx.manageSchoolIds, ...ctx.grants.map((g) => g.schoolId)]
+        .map((s) => s.toLowerCase())
+        .filter((s) => allowedTargetSchools.size === 0 || allowedTargetSchools.has(s)),
+    );
+    const readableSchools = schoolsWithPermission(actor, 'spaces:read');
+    const manageSchools = schoolsWithPermission(actor, 'documents:manage');
+
+    sourceAssignments = actor.assignments.filter((assignment) => {
+      const schoolLower = assignment.schoolId?.toLowerCase();
+      if (!schoolLower || !permittedSchools.has(schoolLower)) return false;
+      return (
+        readableSchools === 'all' ||
+        readableSchools.map((s) => s.toLowerCase()).includes(schoolLower) ||
+        manageSchools === 'all' ||
+        manageSchools.map((s) => s.toLowerCase()).includes(schoolLower)
+      );
+    });
   }
 
-  const allowedTargetSchools = new Set(scopedSchoolIds.map((s) => s.toLowerCase()));
-  const permittedSchools = new Set<string>(
-    [...ctx.manageSchoolIds, ...ctx.grants.map((g) => g.schoolId)]
-      .map((s) => s.toLowerCase())
-      .filter((s) => allowedTargetSchools.size === 0 || allowedTargetSchools.has(s)),
-  );
-  const readableSchools = schoolsWithPermission(actor, 'spaces:read');
-  const manageSchools = schoolsWithPermission(actor, 'documents:manage');
+  const roleNames = [
+    ...new Set(sourceAssignments.map((a) => a.role.trim()).filter((r) => r.length > 0)),
+  ].sort();
+  const roleIds = [
+    ...new Set(
+      sourceAssignments
+        .map((a) => a.roleId?.trim().toLowerCase() ?? '')
+        .filter((id) => id.length > 0),
+    ),
+  ].sort();
 
-  const roles: string[] = [];
-  for (const assignment of actor.assignments) {
-    const schoolLower = assignment.schoolId?.toLowerCase();
-    if (!schoolLower || !permittedSchools.has(schoolLower)) continue;
-    const canRead =
-      readableSchools === 'all' ||
-      readableSchools.map((s) => s.toLowerCase()).includes(schoolLower) ||
-      manageSchools === 'all' ||
-      manageSchools.map((s) => s.toLowerCase()).includes(schoolLower);
-    if (!canRead) continue;
-    const cleaned = assignment.role.trim();
-    if (cleaned) roles.push(cleaned);
-  }
-  return [...new Set(roles)].sort();
+  return { roleNames, roleIds };
 }
 
 function condenseTurnsIntoSummary(turns: readonly RagConversationTurn[]): string | null {
@@ -271,10 +280,12 @@ export class RagAccessFilterService {
     const authorizedSpaces = authorizedSpacesAll.slice(0, QUESTION_MAX_SPACES);
 
     if (authorizedSpaces.length === 0) {
+      const noSpaceRoles = resolvePermittedRoles(input.actor, ctx, []);
       const noSpaceFilter: RagAccessFilter = {
         userId: input.actor.id.trim().toLowerCase(),
         schoolIds: ctx.all ? [] : [...new Set([...ctx.manageSchoolIds, ...ctx.grants.map((g) => g.schoolId)])].sort(),
-        roleNames: resolvePermittedRoles(input.actor, ctx, []),
+        roleNames: noSpaceRoles.roleNames,
+        ...(noSpaceRoles.roleIds.length > 0 ? { roleIds: noSpaceRoles.roleIds } : {}),
         groupIds: [],
         allowAllSchools: ctx.all,
       };
@@ -307,12 +318,17 @@ export class RagAccessFilterService {
       ...new Set(authorizedSpaces.map((s) => s.schoolId.toLowerCase())),
     ].sort();
     const activeGroupIds = await this.loadActiveGroupIds(input.actor, ctx, authorizedSchoolIds);
-    const permittedRoleNames = resolvePermittedRoles(input.actor, ctx, authorizedSchoolIds);
+    const { roleNames: permittedRoleNames, roleIds: permittedRoleIds } = resolvePermittedRoles(
+      input.actor,
+      ctx,
+      authorizedSchoolIds,
+    );
 
     const accessFilter: RagAccessFilter = {
       userId: input.actor.id.trim().toLowerCase(),
       schoolIds: authorizedSchoolIds,
       roleNames: permittedRoleNames,
+      ...(permittedRoleIds.length > 0 ? { roleIds: permittedRoleIds } : {}),
       groupIds: activeGroupIds,
       allowAllSchools: ctx.all,
     };

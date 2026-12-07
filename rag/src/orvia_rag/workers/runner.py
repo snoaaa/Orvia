@@ -23,6 +23,8 @@ from orvia_rag.indexing_pipeline.chunking import DocumentChunker
 from orvia_rag.indexing_pipeline.index_writer import VectorIndexWriterService
 from orvia_rag.indexing_pipeline.loader import DocumentLoader, ObjectStorageDocumentLoader
 from orvia_rag.indexing_pipeline.parsing_ocr import DocumentParserService
+from orvia_rag.indexing_pipeline.reindex import CollectionReindexService
+from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
 from orvia_rag.indexing_pipeline.worker import (
     DefaultIndexingJobExecutor,
     IndexingJobHandler,
@@ -318,12 +320,23 @@ class WorkerRuntime:
                 repository=repo,
             )
 
+        reindex_coordinator = CollectionReindexService(
+            settings=self._settings,
+            repository=repo,
+            vector_store=self._owned_vector_store,
+        )
+
+        async def _on_terminal(msg: RagIngestQueueMessage) -> None:
+            if msg.action == "reindex":
+                await reindex_coordinator.advance_active_blue_green_runs(request_id=msg.request_id)
+
         processor = IndexingJobProcessor(
             settings=self._settings,
             repository=repo,
             queue=queue,
             handler=effective_handler,
             status_reporter=self._status_reporter,
+            on_job_terminal=_on_terminal,
         )
         return processor, owned_engine, owned_queue, owned_loader
 

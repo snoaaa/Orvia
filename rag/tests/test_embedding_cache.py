@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from redis.exceptions import ConnectionError as RedisConnectionError
 
 from orvia_rag.core.config import RagSettings
@@ -327,7 +328,7 @@ async def test_model_router_wiring_and_metrics_endpoints() -> None:
         await router.aclose()
 
     settings = RagSettings(
-        service_tokens=["test-rag-token"],  # type: ignore[arg-type]
+        service_tokens=[SecretStr("test-rag-token")],
         cache_enabled=True,
         cache_embedding_namespace="emb:v1",
     )

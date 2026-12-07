@@ -137,8 +137,22 @@ class DefaultIndexingJobExecutor:
     ) -> None:
         if self._chunker is None or ctx.parse_result is None:
             return None
+        active_chunker = self._chunker
+        if self._repository is not None:
+            cfg = self._repository.get_collection_config(message.collection_id)
+            if cfg is not None and (
+                cfg.chunk_size_tokens != self._chunker.chunk_size_tokens
+                or cfg.chunk_overlap_tokens != self._chunker.chunk_overlap_tokens
+            ):
+                active_chunker = type(self._chunker)(
+                    chunk_size_tokens=cfg.chunk_size_tokens,
+                    chunk_overlap_tokens=cfg.chunk_overlap_tokens,
+                    min_chunk_tokens=self._chunker.min_chunk_tokens,
+                    merge_across_pages=self._chunker.merge_across_pages,
+                    token_counter=self._chunker._count_tokens,
+                )
         doc_name = Path(message.storage_key).name or f"{message.document_id}.bin"
-        chunk_result = self._chunker.chunk_document(
+        chunk_result = active_chunker.chunk_document(
             ctx.parse_result,
             document_id=message.document_id,
             version_id=message.version_id,
