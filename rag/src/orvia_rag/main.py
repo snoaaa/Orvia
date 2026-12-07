@@ -30,6 +30,7 @@ from orvia_rag.indexing_pipeline.trigger import (
 )
 from orvia_rag.indexing_pipeline.trigger import router as ingestion_trigger_router
 from orvia_rag.model_providers import build_model_router
+from orvia_rag.query_pipeline.query_embedding import QueryEmbeddingService
 from orvia_rag.query_pipeline.query_preprocessor import (
     FollowUpQueryRewriter,
     QueryExpander,
@@ -178,6 +179,10 @@ def create_app(
             default_max_tokens=effective_settings.generation_max_tokens,
             embedding_cache_store=active_embedding_cache,
             embedding_cache_ttl_seconds=effective_settings.cache_embedding_ttl_seconds,
+        )
+        app.state.query_embedder = QueryEmbeddingService.from_settings(
+            effective_settings,
+            embedding_client=app.state.model_router.embedding,
         )
         if query_receiver is None:
             app.state.query_receiver.set_query_rewriter(
