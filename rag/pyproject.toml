@@ -34,6 +34,14 @@ eval = [
   "pillow-heif>=0.21.0,<2.0",
   "reportlab>=4.2.0,<6.0",
 ]
+spikes = [
+  "fastembed>=0.9.0,<1.0",
+  "huggingface-hub>=0.25.0,<2.0",
+  "numpy>=2.0.0,<3.0",
+  "onnxruntime>=1.20.0,<2.0",
+  "psutil>=6.0.0,<8.0",
+  "tokenizers>=0.20.0,<1.0",
+]
 
 [project.scripts]
 orvia-rag = "orvia_rag.__main__:main"
