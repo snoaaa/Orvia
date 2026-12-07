@@ -169,6 +169,7 @@ class RagSettings(BaseSettings):
     # Ingestion trigger & Redis queue settings (#225).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
     ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)
+    ingest_cancel_prefix: str = Field(default="orvia:rag:ingest:cancel:", min_length=1)
     ingest_dedup_ttl_seconds: int = Field(default=604800, ge=60, le=31_536_000)
     ingest_job_max_attempts: int = Field(default=3, ge=1, le=20)
     default_collection_name: str = Field(default="orvia_chunks_v1", min_length=1)
@@ -354,7 +355,7 @@ class RagSettings(BaseSettings):
                 "default_chunk_overlap_tokens must be strictly less than default_chunk_size_tokens"
             )
 
-        for field_name in ("ingest_queue_key", "ingest_dedup_prefix"):
+        for field_name in ("ingest_queue_key", "ingest_dedup_prefix", "ingest_cancel_prefix"):
             raw_val = getattr(self, field_name).strip()
             if not raw_val or any(ch.isspace() for ch in raw_val):
                 raise ValueError(f"{field_name} must be non-empty and contain no whitespace")

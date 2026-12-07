@@ -7,6 +7,7 @@ import contextlib
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from typing import Literal
 
 from pydantic import Field
 from sqlalchemy.exc import SQLAlchemyError
@@ -163,6 +164,64 @@ class IndexingTriggerService:
             )
         return job, created
 
+    async def _cancel_obsolete_jobs(
+        self,
+        *,
+        payload: RagIngestRequest,
+        new_job_id: str,
+        effective_request_id: str,
+    ) -> list[str]:
+        """Cancel prior active document/version jobs using RAGFlow DB + Redis cancel pattern."""
+        is_delete = payload.action == "delete"
+        actions: tuple[str, ...] = (
+            ("index", "reindex", "update_access") if is_delete else ("index", "reindex")
+        )
+        exclude_version_id = None if is_delete else payload.version_id
+        reason = (
+            "Canceled by document deletion request"
+            if is_delete
+            else "Superseded by newer document version ingestion"
+        )
+        try:
+            canceled_ids = await asyncio.to_thread(
+                self._repository.cancel_active_jobs_for_document,
+                document_id=payload.document_id,
+                exclude_job_id=new_job_id,
+                exclude_version_id=exclude_version_id,
+                actions=actions,
+                reason=reason,
+            )
+        except (SQLAlchemyError, ValueError, OSError) as exc:
+            _logger.warning(
+                "Failed to cancel superseded indexing jobs in DB: %s",
+                redact_credentials(type(exc).__name__),
+                extra={
+                    "request_id": effective_request_id,
+                    "stage": "ingestion_cancel",
+                    "job_id": new_job_id,
+                    "document_id": payload.document_id,
+                    "result": "warning",
+                },
+            )
+            return []
+
+        if canceled_ids:
+            try:
+                await self._queue.mark_jobs_canceled(canceled_ids, reason=payload.action)
+            except IngestionQueueError as exc:
+                _logger.warning(
+                    "Failed to publish Redis cancel marker (DB cancel remains active): %s",
+                    redact_credentials(str(exc)),
+                    extra={
+                        "request_id": effective_request_id,
+                        "stage": "ingestion_cancel",
+                        "job_id": new_job_id,
+                        "document_id": payload.document_id,
+                        "result": "warning",
+                    },
+                )
+        return canceled_ids
+
     async def submit(
         self,
         payload: RagIngestRequest,
@@ -221,6 +280,10 @@ class IndexingTriggerService:
                 retryable=True,
             ) from exc
 
+        raw_language_hint = getattr(payload, "language_hint", None)
+        language_hint: Literal["fr", "en"] | None = (
+            raw_language_hint if raw_language_hint in {"fr", "en"} else None
+        )
         queue_message = RagIngestQueueMessage(
             contract_version=SUPPORTED_CONTRACT_VERSION,
             job_id=job.id,
@@ -237,6 +300,7 @@ class IndexingTriggerService:
             mime_type=payload.mime_type,
             checksum=payload.checksum,
             access_rules=payload.access_rules,
+            language_hint=language_hint,
             attempt=0,
             max_attempts=job.max_attempts,
             enqueued_at=_as_utc(job.created_at),
@@ -276,6 +340,13 @@ class IndexingTriggerService:
                     "Ingestion queue is temporarily unavailable.",
                     retryable=True,
                 ) from exc
+
+        if created and payload.action in {"index", "reindex", "delete"}:
+            await self._cancel_obsolete_jobs(
+                payload=payload,
+                new_job_id=job.id,
+                effective_request_id=effective_request_id,
+            )
 
         if created and payload.action in {"index", "reindex"}:
             try:
