@@ -912,6 +912,7 @@ class RelationalStoreRepository:
         embedding_model: str | None = None,
         embedding_model_version: str | None = None,
         embedding_dimension: int | None = None,
+        index_version_override: int | None = None,
         counter_scope: str = "global",
     ) -> RagIndexRegistry:
         """Atomically activate an indexed version and supersede prior versions for the document."""
@@ -919,7 +920,11 @@ class RelationalStoreRepository:
             raise ValueError("page_count and chunk_count must be non-negative")
         with session_scope(self._session_factory) as session:
             # Canonical lock ordering: counter row first, then registry rows to prevent deadlocks.
-            new_index_version = self._increment_counter(session, counter_scope)
+            new_index_version = (
+                index_version_override
+                if index_version_override is not None
+                else self._increment_counter(session, counter_scope)
+            )
             target = session.scalar(
                 select(RagIndexRegistry)
                 .where(
