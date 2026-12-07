@@ -37,6 +37,8 @@ _REWRITE_SYSTEM_PROMPT = (
     "You are a bilingual (French/English) RAG query rewriting assistant. "
     "Rewrite follow-up user questions into a clear standalone retrieval query preserving exact "
     "domain terms, document titles, course codes, and acronyms. "
+    "Always write standalone_query and search_queries in the user's language "
+    "(matching Preferred language or the Current question). "
     "Return ONLY valid JSON with keys: "
     '"standalone_query" (string), '
     '"search_queries" (non-empty array of 1..5 concise retrieval queries), '

@@ -8,9 +8,12 @@ import time
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from orvia_rag.contracts import AccessFilter, RagQueryRequest
+
+if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.query_preprocessor.models import QueryRewriteOutcome
 
 CollectionResolutionSource = Literal[
     "space_map",
@@ -94,3 +97,24 @@ class PreparedQueryContext:
     empty_access_reason: str | None
     collection: ResolvedCollection | None
     timer: QueryTimer
+    rewrite_outcome: QueryRewriteOutcome | None = None
+
+    @property
+    def effective_query(self) -> str:
+        """Return standalone rewritten query when available, else original question."""
+        if self.rewrite_outcome is not None:
+            return self.rewrite_outcome.rewritten_query
+        return self.request.question
+
+    def with_rewrite(self, outcome: QueryRewriteOutcome) -> PreparedQueryContext:
+        """Return a copy of PreparedQueryContext enriched with rewrite metadata."""
+        return PreparedQueryContext(
+            request_id=self.request_id,
+            request=self.request,
+            access_filter_sha256=self.access_filter_sha256,
+            has_access=self.has_access,
+            empty_access_reason=self.empty_access_reason,
+            collection=self.collection,
+            timer=self.timer,
+            rewrite_outcome=outcome,
+        )

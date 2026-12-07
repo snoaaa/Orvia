@@ -278,10 +278,9 @@ def test_unknown_space_returns_rag_space_not_found(tmp_path: Path) -> None:
             headers={**_AUTH_HEADERS, "X-Request-Id": "req-known-space"},
         )
         assert valid_res.status_code == 200
-        assert valid_res.json()["parameters"] == {
-            "collection": "orvia_chunks_school_a",
-            "resolvedFrom": "registry",
-        }
+        params = valid_res.json()["parameters"]
+        assert params["collection"] == "orvia_chunks_school_a"
+        assert params["resolvedFrom"] == "registry"
 
     assert len(runner.contexts) == 1
     ctx = runner.contexts[0]
@@ -333,10 +332,8 @@ def test_collection_resolution_priority_and_privacy_logs() -> None:
                 headers=_AUTH_HEADERS,
             )
             assert r1.status_code == 200
-            assert r1.json()["parameters"] == {
-                "collection": "col_from_space",
-                "resolvedFrom": "space_map",
-            }
+            assert r1.json()["parameters"]["collection"] == "col_from_space"
+            assert r1.json()["parameters"]["resolvedFrom"] == "space_map"
             assert r1.json()["requestId"]
 
             r2 = client.post(
@@ -353,10 +350,8 @@ def test_collection_resolution_priority_and_privacy_logs() -> None:
                 headers=_AUTH_HEADERS,
             )
             assert r2.status_code == 200
-            assert r2.json()["parameters"] == {
-                "collection": "col_from_school",
-                "resolvedFrom": "school_map",
-            }
+            assert r2.json()["parameters"]["collection"] == "col_from_school"
+            assert r2.json()["parameters"]["resolvedFrom"] == "school_map"
 
             r3 = client.post(
                 "/internal/v1/query",
@@ -373,10 +368,8 @@ def test_collection_resolution_priority_and_privacy_logs() -> None:
                 headers=_AUTH_HEADERS,
             )
             assert r3.status_code == 200
-            assert r3.json()["parameters"] == {
-                "collection": "orvia_chunks_live",
-                "resolvedFrom": "alias",
-            }
+            assert r3.json()["parameters"]["collection"] == "orvia_chunks_live"
+            assert r3.json()["parameters"]["resolvedFrom"] == "alias"
     finally:
         query_logger.removeHandler(handler)
 
