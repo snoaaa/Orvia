@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/storage.module.js';
 import { DocumentsDevController } from './controllers/documents-dev.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
+import { DocumentOutboxDispatcher, DocumentOutboxService } from './outbox/index.js';
 import { DocumentProcessingStatusService } from './services/document-processing-status.service.js';
 import { AntivirusService } from './services/antivirus.service.js';
 import { DocumentAccessService } from './services/document-access.service.js';
@@ -13,7 +14,27 @@ import { ProcessingQueueService } from './services/processing-queue.service.js';
 @Module({
   imports: [StorageModule],
   controllers: [DocumentsController, DocumentsDevController],
-  providers: [DocumentsService, DocumentAccessService, DocumentProcessingStatusService, AntivirusService, FileValidationService, ImageConversionService, ProcessingQueueService],
-  exports: [DocumentsService, DocumentProcessingStatusService, AntivirusService, FileValidationService, ImageConversionService, ProcessingQueueService, StorageModule],
+  providers: [
+    DocumentsService,
+    DocumentAccessService,
+    DocumentProcessingStatusService,
+    DocumentOutboxService,
+    DocumentOutboxDispatcher,
+    AntivirusService,
+    FileValidationService,
+    ImageConversionService,
+    ProcessingQueueService,
+  ],
+  exports: [
+    DocumentsService,
+    DocumentProcessingStatusService,
+    DocumentOutboxService,
+    DocumentOutboxDispatcher,
+    AntivirusService,
+    FileValidationService,
+    ImageConversionService,
+    ProcessingQueueService,
+    StorageModule,
+  ],
 })
 export class DocumentsModule {}

@@ -4,6 +4,7 @@ import type { AuditService } from '../../audit/services/audit.service.js';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import type { PrismaService } from '../../database/prisma.service.js';
 import type { DocumentAccessTargetDto } from '../dto/index.js';
+import type { DocumentOutboxDispatcher, DocumentOutboxService } from '../outbox/index.js';
 import { audienceChange } from '../utils/document-audience.util.js';
 import { DocumentAccessService } from './document-access.service.js';
 
@@ -44,7 +45,19 @@ describe('DocumentAccessService (#109, #110)', () => {
     $transaction: vi.fn(),
   };
   const audit = { record: vi.fn() };
-  const service = new DocumentAccessService(prisma as unknown as PrismaService, audit as unknown as AuditService);
+  const outbox = {
+    loadDocumentLifecycleContext: vi.fn(),
+    recordLifecycleEvent: vi.fn(),
+  };
+  const outboxDispatcher = {
+    notifyPendingEvents: vi.fn(),
+  };
+  const service = new DocumentAccessService(
+    prisma as unknown as PrismaService,
+    audit as unknown as AuditService,
+    outbox as unknown as DocumentOutboxService,
+    outboxDispatcher as unknown as DocumentOutboxDispatcher,
+  );
   const add = (rules: DocumentAccessTargetDto[], actor = manager()) => service.addRules('doc-1', { rules }, actor);
   const replace = (rules: DocumentAccessTargetDto[], actor = manager()) => service.replaceRules('doc-1', { rules }, actor);
   const rows = () => prisma.documentAccess.createMany.mock.calls.flatMap(([args]) => args.data);
@@ -77,6 +90,24 @@ describe('DocumentAccessService (#109, #110)', () => {
     prisma.user.findMany.mockResolvedValue([{ id: 'user-parent' }]);
     vi.mocked(audienceChange).mockResolvedValue({ lost: [], gained: [] });
     prisma.documentVersion.count.mockResolvedValue(1); // the document has an available version
+    outbox.loadDocumentLifecycleContext.mockResolvedValue({
+      version: {
+        id: 'ver-1',
+        versionNo: 2,
+        storageKey: 'spaces/space-1/documents/doc-1/v2.pdf',
+        mimeType: 'application/pdf',
+        checksum: 'a'.repeat(64),
+      },
+      accessRules: [],
+    });
+    outbox.recordLifecycleEvent.mockResolvedValue({ id: 'outbox-1' });
+    outboxDispatcher.notifyPendingEvents.mockResolvedValue({
+      claimed: 0,
+      processed: 0,
+      retried: 0,
+      deadLettered: 0,
+      deferredForOrder: 0,
+    });
   });
 
   describe('adding (#109)', () => {
@@ -365,6 +396,47 @@ describe('DocumentAccessService (#109, #110)', () => {
       await expect(service.removeRule('doc-1', 'r1', manager())).rejects.toBeInstanceOf(ForbiddenException);
       await add([{ type: 'school', id: 'school-b' }], manager('platform'));
       expect(created()).toEqual([expect.objectContaining({ schoolId: 'school-b', targetId: 'school-b' })]);
+    });
+  });
+
+  describe('transactional outbox events (#223)', () => {
+    it('records document.access_changed in tx when adding rules', async () => {
+      await add([{ type: 'school', id: 'school-a' }]);
+      expect(outbox.recordLifecycleEvent).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({
+          eventType: 'document.access_changed',
+          schoolId: 'school-a',
+          spaceId: 'space-1',
+          documentId: 'doc-1',
+          versionId: 'ver-1',
+          versionNo: 2,
+          accessRules: [{ type: 'school', targetId: 'school-a' }],
+        }),
+      );
+      expect(outboxDispatcher.notifyPendingEvents).toHaveBeenCalledTimes(1);
+    });
+
+    it('records document.unpublished in tx when replaceRules removes all rules', async () => {
+      current = [stored('r1', 'school', 'school-a')];
+      await replace([]);
+      expect(outbox.recordLifecycleEvent).toHaveBeenCalledWith(
+        prisma,
+        expect.objectContaining({
+          eventType: 'document.unpublished',
+          schoolId: 'school-a',
+          spaceId: 'space-1',
+          documentId: 'doc-1',
+          accessRules: [],
+        }),
+      );
+    });
+
+    it('does not write an outbox event when rules are unchanged', async () => {
+      current = [stored('r1', 'school', 'school-a')];
+      await replace([{ type: 'school', id: 'school-a' }]);
+      expect(outbox.recordLifecycleEvent).not.toHaveBeenCalled();
+      expect(outboxDispatcher.notifyPendingEvents).not.toHaveBeenCalled();
     });
   });
 });

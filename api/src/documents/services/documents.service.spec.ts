@@ -12,6 +12,7 @@ import type { FileValidationService } from './file-validation.service.js';
 import type { ImageConversionService } from './image-conversion.service.js';
 import type { ProcessingQueueService } from './processing-queue.service.js';
 import type { AuditService } from '../../audit/services/audit.service.js';
+import type { DocumentOutboxDispatcher, DocumentOutboxService } from '../outbox/index.js';
 
 describe('DocumentsService', () => {
   let service: DocumentsService;
@@ -21,6 +22,8 @@ describe('DocumentsService', () => {
   let mockProcessingQueueService: any;
   let mockImageConversionService: any;
   let mockAudit: any;
+  let mockOutbox: any;
+  let mockOutboxDispatcher: any;
 
   const platformAdmin: AuthenticatedUser = {
     id: 'user-platform-admin',
@@ -169,6 +172,9 @@ describe('DocumentsService', () => {
           updatedAt: new Date(),
         })),
       },
+      documentAccess: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
       auditEvent: {
         findMany: vi.fn().mockResolvedValue([]),
       },
@@ -228,6 +234,31 @@ describe('DocumentsService', () => {
       record: vi.fn().mockResolvedValue({}),
     };
 
+    mockOutbox = {
+      loadDocumentLifecycleContext: vi.fn().mockResolvedValue({
+        version: {
+          id: 'ver-1',
+          versionNo: 1,
+          storageKey: 'spaces/space-1/documents/doc-1/v1.pdf',
+          mimeType: 'application/pdf',
+          checksum: 'a'.repeat(64),
+        },
+        accessRules: [],
+      }),
+      recordLifecycleEvent: vi.fn().mockResolvedValue({ id: 'outbox-1' }),
+      recordSpaceDeletedEvents: vi.fn().mockResolvedValue([]),
+    };
+
+    mockOutboxDispatcher = {
+      notifyPendingEvents: vi.fn().mockResolvedValue({
+        claimed: 0,
+        processed: 0,
+        retried: 0,
+        deadLettered: 0,
+        deferredForOrder: 0,
+      }),
+    };
+
     service = new DocumentsService(
       mockPrisma as unknown as PrismaService,
       mockFileValidationService as unknown as FileValidationService,
@@ -235,6 +266,8 @@ describe('DocumentsService', () => {
       mockProcessingQueueService as unknown as ProcessingQueueService,
       mockImageConversionService as unknown as ImageConversionService,
       mockAudit as unknown as AuditService,
+      mockOutbox as unknown as DocumentOutboxService,
+      mockOutboxDispatcher as unknown as DocumentOutboxDispatcher,
     );
   });
 
@@ -2697,6 +2730,19 @@ describe('DocumentsService', () => {
             title: 'Operating Systems',
             versionsCount: 3,
           }),
+        }),
+        expect.anything(),
+      );
+
+      expect(mockOutbox.recordLifecycleEvent).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          eventType: 'document.deleted',
+          schoolId: 'school-1',
+          spaceId: 'space-1',
+          documentId: 'doc-1',
+          versionId: 'ver-1',
+          versionNo: 1,
         }),
       );
 
