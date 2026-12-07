@@ -8,7 +8,7 @@ from typing import Any
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import UnexpectedResponse
 
-from orvia_rag.contracts import AccessFilter
+from orvia_rag.contracts import AccessFilter, ContractError, ContractErrorCode
 from orvia_rag.core.config import RagSettings
 from orvia_rag.indexing_pipeline.worker.models import PermanentJobError, RetryableJobError
 from orvia_rag.support.observability import get_logger, redact_credentials
@@ -158,6 +158,38 @@ def build_access_qdrant_filter(
         must.append(models.Filter(should=grants))
 
     return models.Filter(must=must)
+
+
+def build_retrieval_qdrant_filter(
+    *,
+    access_filter: AccessFilter,
+    space_ids: Sequence[str] | None = None,
+    document_ids: Sequence[str] | None = None,
+    languages: Sequence[str] | None = None,
+    require_published: bool = True,
+) -> models.Filter:
+    """Build a pre-search Qdrant Filter combining mandatory ACLs and optional scope filters."""
+    base_filter = build_access_qdrant_filter(
+        access_filter=access_filter,
+        space_ids=space_ids,
+        require_published=require_published,
+    )
+    must: list[models.Condition] = (
+        list(base_filter.must)
+        if isinstance(base_filter.must, list)
+        else ([base_filter.must] if base_filter.must is not None else [])
+    )
+    cleaned_docs = list(dict.fromkeys(d.strip().lower() for d in (document_ids or ()) if d.strip()))
+    if cleaned_docs:
+        must.append(
+            models.FieldCondition(key="document_id", match=models.MatchAny(any=cleaned_docs))
+        )
+    cleaned_langs = list(
+        dict.fromkeys(lang.strip().lower() for lang in (languages or ()) if lang.strip())
+    )
+    if cleaned_langs:
+        must.append(models.FieldCondition(key="language", match=models.MatchAny(any=cleaned_langs)))
+    return models.Filter(must=must, must_not=base_filter.must_not)
 
 
 class QdrantVectorStore:
@@ -563,4 +595,72 @@ class QdrantVectorStore:
         except (UnexpectedResponse, OSError, ValueError) as exc:
             raise VectorStoreWriteError(
                 f"Failed to delete collection '{collection_name}': {type(exc).__name__}"
+            ) from exc
+
+    async def query_dense(
+        self,
+        collection_name: str,
+        *,
+        query_vector: Sequence[float],
+        query_filter: models.Filter,
+        limit: int = 30,
+        search_params: models.SearchParams | None = None,
+    ) -> list[models.ScoredPoint]:
+        """Run nearest-neighbor dense search with ACL filter enforced inside Qdrant (#244)."""
+        try:
+            if not await self._client.collection_exists(collection_name):
+                return []
+            res = await self._client.query_points(
+                collection_name=collection_name,
+                query=list(query_vector),
+                using="dense",
+                query_filter=query_filter,
+                limit=max(1, int(limit)),
+                with_payload=True,
+                with_vectors=False,
+                search_params=search_params,
+            )
+            return list(res.points)
+        except (UnexpectedResponse, OSError, TimeoutError, ValueError) as exc:
+            raise ContractError(
+                ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                f"Vector store dense search failed for '{collection_name}': "
+                f"{redact_credentials(type(exc).__name__)}",
+                retryable=True,
+            ) from exc
+
+    async def query_sparse(
+        self,
+        collection_name: str,
+        *,
+        indices: Sequence[int],
+        values: Sequence[float],
+        query_filter: models.Filter,
+        limit: int = 30,
+    ) -> list[models.ScoredPoint]:
+        """Run sparse vector search with ACL filter enforced inside Qdrant (#245)."""
+        if not indices or not values:
+            return []
+        try:
+            if not await self._client.collection_exists(collection_name):
+                return []
+            res = await self._client.query_points(
+                collection_name=collection_name,
+                query=models.SparseVector(
+                    indices=[int(i) for i in indices],
+                    values=[float(v) for v in values],
+                ),
+                using="sparse",
+                query_filter=query_filter,
+                limit=max(1, int(limit)),
+                with_payload=True,
+                with_vectors=False,
+            )
+            return list(res.points)
+        except (UnexpectedResponse, OSError, TimeoutError, ValueError) as exc:
+            raise ContractError(
+                ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                f"Vector store sparse search failed for '{collection_name}': "
+                f"{redact_credentials(type(exc).__name__)}",
+                retryable=True,
             ) from exc

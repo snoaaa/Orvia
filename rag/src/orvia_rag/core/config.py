@@ -283,6 +283,9 @@ class RagSettings(BaseSettings):
     query_decomposition_max_sub_questions: int = Field(default=3, ge=2, le=6)
     query_decomposition_use_model: bool = False
     query_decomposition_timeout_seconds: float = Field(default=2.5, gt=0.1, le=30.0)
+    retrieval_dense_top_k: int = Field(default=30, ge=1, le=200)
+    retrieval_sparse_top_k: int = Field(default=30, ge=1, le=200)
+    retrieval_timeout_seconds: float = Field(default=5.0, gt=0.1, le=30.0)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
