@@ -1,3 +1,15 @@
 """Retrieval (dense + sparse + fusion) box with in-search ACL filters (#244-#246)."""
 
-__all__: list[str] = []
+from orvia_rag.query_pipeline.retrieval.dense import DenseRetriever
+from orvia_rag.query_pipeline.retrieval.models import (
+    RetrievalChannel,
+    RetrievalChannelResult,
+    RetrievedChunkCandidate,
+)
+
+__all__ = [
+    "DenseRetriever",
+    "RetrievalChannel",
+    "RetrievalChannelResult",
+    "RetrievedChunkCandidate",
+]
