@@ -31,6 +31,8 @@ from orvia_rag.indexing_pipeline.trigger import (
 from orvia_rag.indexing_pipeline.trigger import router as ingestion_trigger_router
 from orvia_rag.model_providers import build_model_router
 from orvia_rag.query_pipeline.request_receiver import (
+    QueryPipelineRunner,
+    QueryRequestReceiver,
     contracts_router,
 )
 from orvia_rag.query_pipeline.request_receiver import (
@@ -105,6 +107,8 @@ def create_app(
     reindex_vector_store: QdrantVectorStore | None = None,
     cache_registry: CacheRegistry | None = None,
     embedding_cache_store: CacheStore | None = None,
+    query_receiver: QueryRequestReceiver | None = None,
+    query_runner: QueryPipelineRunner | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI instance for the internal RAG service."""
     effective_settings = settings or get_settings()
@@ -237,6 +241,11 @@ def create_app(
         else None
     )
     app.state.reindex_vector_store = effective_vector_store
+    app.state.query_receiver = query_receiver or QueryRequestReceiver(
+        effective_settings,
+        repository=effective_repo,
+        pipeline_runner=query_runner,
+    )
     app.state.reindex_service = (
         CollectionReindexService(
             settings=effective_settings,

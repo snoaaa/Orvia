@@ -1,0 +1,524 @@
+"""Query request receiver, collection resolution, and mandatory ACL gate (#239)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from typing import Protocol
+
+from sqlalchemy.exc import SQLAlchemyError
+
+from orvia_rag.contracts import (
+    SUPPORTED_CONTRACT_VERSION,
+    ContractError,
+    ContractErrorCode,
+    ContractErrorDetail,
+    RagAnswerResponse,
+    RagQueryRequest,
+    RagRequestMetricsPayload,
+    RagTracePayload,
+)
+from orvia_rag.core.config import RagSettings
+from orvia_rag.query_pipeline.request_receiver.models import (
+    CollectionResolutionSource,
+    PreparedQueryContext,
+    QueryTimer,
+    ResolvedCollection,
+    hash_access_filter,
+)
+from orvia_rag.stores.relational_store.models import RagCollectionConfig
+from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
+from orvia_rag.support.observability import (
+    get_logger,
+    get_request_id,
+    redact_credentials,
+    sanitize_request_id,
+    text_fingerprint,
+)
+
+_logger = get_logger("orvia_rag.query.request_receiver")
+
+
+class QueryPipelineRunner(Protocol):
+    """Downstream query execution interface invoked only after ACL & collection resolution."""
+
+    async def execute(self, context: PreparedQueryContext) -> RagAnswerResponse: ...
+
+
+def has_effective_access_scope(request: RagQueryRequest) -> tuple[bool, str | None]:
+    """Verify the request carries a non-empty authorization scope before any search (#239)."""
+    af = request.access_filter
+    if not af.has_any_scope():
+        return False, "empty_access_filter"
+    if not af.allow_all_schools and not af.school_ids:
+        return False, "no_school_scope"
+    return True, None
+
+
+def build_empty_access_answer(
+    request: RagQueryRequest,
+    *,
+    request_id: str,
+    timer: QueryTimer,
+    reason: str | None = None,
+) -> RagAnswerResponse:
+    """Return canonical insufficient-evidence refusal when caller lacks document access."""
+    now = datetime.now(tz=UTC)
+    content = (
+        "You do not currently have access to any published documents in the selected scope, "
+        "so no search could be performed."
+        if request.language == "en"
+        else "Vous n'avez actuellement accès à aucun document publié dans le périmètre "
+        "sélectionné ; aucune recherche n'a été effectuée."
+    )
+    total_ms = timer.total_ms()
+    trace_payload = (
+        RagTracePayload(
+            config_version=None,
+            collection=None,
+            retrieved_chunk_ids=[],
+            reranked_chunk_ids=[],
+            final_context_tokens=0,
+            stage_timings_ms=dict(timer.stage_timings_ms),
+        )
+        if request.trace
+        else None
+    )
+    params = {"emptyAccessReason": reason} if reason else None
+    return RagAnswerResponse(
+        contract_version=SUPPORTED_CONTRACT_VERSION,
+        request_id=request_id,
+        id=request.message_id,
+        conversation_id=request.conversation_id,
+        role="assistant",
+        content=content,
+        model_used="policy-no-access",
+        parameters=params,
+        status="done",
+        not_enough_evidence=True,
+        citations=[],
+        retrieved_passages=[],
+        metrics=RagRequestMetricsPayload(
+            model_used="policy-no-access",
+            latency_total_ms=total_ms,
+            retrieval_ms=0.0,
+            rerank_ms=0.0,
+            generation_ms=0.0,
+            tokens_in=0,
+            tokens_out=0,
+            cost=0.0,
+            chunks_retrieved=0,
+            chunks_used=0,
+            citations_valid=0,
+            citations_invalid=0,
+            insufficient_evidence=True,
+            status="success",
+        ),
+        trace=trace_payload,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def build_unconfigured_pipeline_answer(context: PreparedQueryContext) -> RagAnswerResponse:
+    """Fallback valid response when downstream retrieval/generation stages are not wired yet."""
+    now = datetime.now(tz=UTC)
+    req = context.request
+    col = context.collection
+    content = (
+        "Retrieval pipeline is not configured yet for this service instance."
+        if req.language == "en"
+        else "Le pipeline de recherche n'est pas encore configuré pour cette instance."
+    )
+    total_ms = context.timer.total_ms()
+    trace_payload = (
+        RagTracePayload(
+            config_version=col.config_version if col else None,
+            collection=col.collection_name if col else None,
+            retrieved_chunk_ids=[],
+            reranked_chunk_ids=[],
+            final_context_tokens=0,
+            stage_timings_ms=dict(context.timer.stage_timings_ms),
+        )
+        if req.trace
+        else None
+    )
+    return RagAnswerResponse(
+        contract_version=SUPPORTED_CONTRACT_VERSION,
+        request_id=context.request_id,
+        id=req.message_id,
+        conversation_id=req.conversation_id,
+        role="assistant",
+        content=content,
+        model_used="retrieval-unconfigured",
+        status="done",
+        not_enough_evidence=True,
+        citations=[],
+        retrieved_passages=[],
+        metrics=RagRequestMetricsPayload(
+            model_used="retrieval-unconfigured",
+            latency_total_ms=total_ms,
+            retrieval_ms=0.0,
+            rerank_ms=0.0,
+            generation_ms=0.0,
+            tokens_in=0,
+            tokens_out=0,
+            cost=0.0,
+            chunks_retrieved=0,
+            chunks_used=0,
+            citations_valid=0,
+            citations_invalid=0,
+            insufficient_evidence=True,
+            status="success",
+        ),
+        trace=trace_payload,
+        created_at=now,
+        updated_at=now,
+    )
+
+
+def _extract_str_map(raw: object) -> dict[str, str]:
+    if not isinstance(raw, Mapping):
+        return {}
+    out: dict[str, str] = {}
+    for k, v in raw.items():
+        ks = str(k).strip().lower()
+        vs = str(v).strip()
+        if ks and vs:
+            out[ks] = vs
+    return out
+
+
+def _extract_known_spaces(raw: object) -> set[str] | None:
+    if raw is None:
+        return None
+    if isinstance(raw, (list, tuple, set, frozenset)):
+        return {str(item).strip().lower() for item in raw if str(item).strip()}
+    return None
+
+
+class CollectionResolver:
+    """Resolves the target Qdrant collection from space/school config & derived registry (#239)."""
+
+    def __init__(
+        self,
+        settings: RagSettings,
+        *,
+        repository: RelationalStoreRepository | None = None,
+    ) -> None:
+        self._settings = settings
+        self._repository = repository
+
+    def _build_from_config(
+        self,
+        collection_name: str,
+        *,
+        cfg: RagCollectionConfig | None,
+        resolved_from: CollectionResolutionSource,
+        collection_names: tuple[str, ...] | None = None,
+        space_collections: dict[str, str] | None = None,
+    ) -> ResolvedCollection:
+        extra = (cfg.extra_params if cfg is not None else None) or {}
+        emb_model = (
+            cfg.embedding_model if cfg is not None else self._settings.embedding.primary.model_name
+        )
+        emb_ver = str(
+            extra.get("embedding_model_version") or self._settings.embedding_model_version
+        )
+        emb_dim = (
+            int(cfg.embedding_dimension)
+            if cfg is not None
+            else self._settings.default_embedding_dimension
+        )
+        cfg_ver = (
+            cfg.config_version
+            if cfg is not None
+            else self._settings.default_collection_config_version
+        )
+        rerank_model = (
+            cfg.rerank_model
+            if cfg is not None and cfg.rerank_model
+            else self._settings.reranker.primary.model_name
+        )
+        names = collection_names or (collection_name,)
+        return ResolvedCollection(
+            collection_name=collection_name,
+            collection_names=names,
+            config_version=cfg_ver,
+            embedding_model=emb_model,
+            embedding_model_version=emb_ver,
+            embedding_dimension=emb_dim,
+            rerank_model=rerank_model,
+            resolved_from=resolved_from,
+            space_collections=space_collections or {},
+        )
+
+    def resolve(self, request: RagQueryRequest) -> ResolvedCollection:
+        """Resolve target collection(s) for a validated request and reject unknown spaces."""
+        active_cfg: RagCollectionConfig | None = None
+        if self._repository is not None:
+            try:
+                active_cfg = self._repository.get_active_collection_config()
+            except SQLAlchemyError as exc:
+                raise ContractError(
+                    ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                    "Relational store unavailable while resolving collection: "
+                    f"{redact_credentials(type(exc).__name__)}",
+                    retryable=True,
+                ) from exc
+
+        extra = (active_cfg.extra_params if active_cfg is not None else None) or {}
+        space_map: dict[str, str] = {
+            **_extract_str_map(extra.get("space_collection_map")),
+            **self._settings.space_collection_map,
+        }
+        school_map: dict[str, str] = {
+            **_extract_str_map(extra.get("school_collection_map")),
+            **self._settings.school_collection_map,
+        }
+        known_spaces = (
+            set(self._settings.known_space_ids)
+            if self._settings.known_space_ids is not None
+            else _extract_known_spaces(extra.get("known_space_ids"))
+        )
+
+        requested_spaces = [s.strip().lower() for s in request.space_ids if s.strip()]
+        space_collections: dict[str, str] = {}
+        resolved_configs: list[RagCollectionConfig] = []
+        unmapped_spaces: list[str] = []
+
+        for space_id in requested_spaces:
+            mapped_col = space_map.get(space_id)
+            if mapped_col:
+                space_collections[space_id] = mapped_col
+                if self._repository is not None:
+                    try:
+                        cfg_for_col = self._repository.get_collection_config_by_name(mapped_col)
+                    except SQLAlchemyError as exc:
+                        raise ContractError(
+                            ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                            "Relational store unavailable while loading collection "
+                            f"'{mapped_col}'.",
+                            retryable=True,
+                        ) from exc
+                    if cfg_for_col is not None:
+                        resolved_configs.append(cfg_for_col)
+            else:
+                unmapped_spaces.append(space_id)
+
+        if unmapped_spaces:
+            if known_spaces is not None:
+                for space_id in unmapped_spaces:
+                    if space_id not in known_spaces:
+                        raise ContractError(
+                            ContractErrorCode.RAG_SPACE_NOT_FOUND,
+                            f"Unknown space '{space_id}' is not registered in this RAG service.",
+                            details=[
+                                ContractErrorDetail(
+                                    field="spaceIds",
+                                    code="space_not_found",
+                                    reason=f"Space '{space_id}' was not found.",
+                                )
+                            ],
+                        )
+
+            if self._repository is not None:
+                try:
+                    registry_summary = self._repository.resolve_spaces_registry(unmapped_spaces)
+                except SQLAlchemyError as exc:
+                    raise ContractError(
+                        ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                        "Relational store unavailable while verifying requested spaces.",
+                        retryable=True,
+                    ) from exc
+
+                for space_id in unmapped_spaces:
+                    seen_any, space_cfg = registry_summary.get(space_id, (False, None))
+                    if not seen_any and known_spaces is None:
+                        raise ContractError(
+                            ContractErrorCode.RAG_SPACE_NOT_FOUND,
+                            f"Unknown space '{space_id}' has no indexed collection mapping.",
+                            details=[
+                                ContractErrorDetail(
+                                    field="spaceIds",
+                                    code="space_not_found",
+                                    reason=f"Space '{space_id}' was not found.",
+                                )
+                            ],
+                        )
+                    if space_cfg is not None:
+                        space_collections[space_id] = space_cfg.collection_name
+                        resolved_configs.append(space_cfg)
+
+        if space_collections:
+            ordered_cols = tuple(dict.fromkeys(space_collections.values()))
+            primary_col = ordered_cols[0]
+            primary_cfg = next(
+                (c for c in resolved_configs if c.collection_name == primary_col),
+                active_cfg,
+            )
+            source: CollectionResolutionSource = (
+                "space_map" if any(s in space_map for s in requested_spaces) else "registry"
+            )
+            return self._build_from_config(
+                primary_col,
+                cfg=primary_cfg,
+                resolved_from=source,
+                collection_names=ordered_cols,
+                space_collections=space_collections,
+            )
+
+        for school_id in request.access_filter.school_ids:
+            mapped_school_col = school_map.get(school_id.strip().lower())
+            if mapped_school_col:
+                school_cfg = active_cfg
+                if self._repository is not None:
+                    try:
+                        found_cfg = self._repository.get_collection_config_by_name(
+                            mapped_school_col
+                        )
+                    except SQLAlchemyError as exc:
+                        raise ContractError(
+                            ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                            "Relational store unavailable while resolving school collection.",
+                            retryable=True,
+                        ) from exc
+                    if found_cfg is not None:
+                        school_cfg = found_cfg
+                return self._build_from_config(
+                    mapped_school_col,
+                    cfg=school_cfg,
+                    resolved_from="school_map",
+                )
+
+        if active_cfg is not None:
+            return self._build_from_config(
+                active_cfg.collection_name,
+                cfg=active_cfg,
+                resolved_from="active_config",
+            )
+
+        alias = (self._settings.vector_collection_alias or "").strip()
+        if alias:
+            return self._build_from_config(alias, cfg=None, resolved_from="alias")
+
+        return self._build_from_config(
+            self._settings.default_collection_name,
+            cfg=None,
+            resolved_from="default",
+        )
+
+
+class QueryRequestReceiver:
+    """Validates query requests, enforces mandatory ACLs, and resolves collections (#239)."""
+
+    def __init__(
+        self,
+        settings: RagSettings,
+        *,
+        repository: RelationalStoreRepository | None = None,
+        collection_resolver: CollectionResolver | None = None,
+        pipeline_runner: QueryPipelineRunner | None = None,
+    ) -> None:
+        self._settings = settings
+        self._resolver = collection_resolver or CollectionResolver(settings, repository=repository)
+        self._pipeline_runner = pipeline_runner
+
+    def prepare_request(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+    ) -> PreparedQueryContext:
+        """Create request correlation + timers, enforce non-empty ACL, and resolve collection."""
+        timer = QueryTimer()
+        resolved_request_id = sanitize_request_id(
+            request_id or payload.request_id or get_request_id()
+        )
+        normalized_request = (
+            payload
+            if payload.request_id == resolved_request_id
+            else payload.model_copy(update={"request_id": resolved_request_id})
+        )
+        filter_hash = hash_access_filter(
+            normalized_request.access_filter,
+            normalized_request.space_ids,
+        )
+        question_sha256, question_length = text_fingerprint(normalized_request.question)
+
+        with timer.measure("request_receive"):
+            has_access, empty_reason = has_effective_access_scope(normalized_request)
+
+        if not has_access:
+            _logger.info(
+                "Rejected search early due to empty access filter",
+                extra={
+                    "request_id": resolved_request_id,
+                    "stage": "query_request_receive",
+                    "result": "empty_access",
+                    "reason": empty_reason,
+                    "access_filter_sha256": filter_hash,
+                    "question_sha256": question_sha256,
+                    "question_length": question_length,
+                    "space_count": len(normalized_request.space_ids),
+                    "duration_ms": timer.total_ms(),
+                },
+            )
+            return PreparedQueryContext(
+                request_id=resolved_request_id,
+                request=normalized_request,
+                access_filter_sha256=filter_hash,
+                has_access=False,
+                empty_access_reason=empty_reason,
+                collection=None,
+                timer=timer,
+            )
+
+        with timer.measure("collection_resolve"):
+            collection = self._resolver.resolve(normalized_request)
+
+        _logger.info(
+            "Accepted RAG query request and resolved collection",
+            extra={
+                "request_id": resolved_request_id,
+                "stage": "query_request_receive",
+                "result": "ok",
+                "collection": collection.collection_name,
+                "resolved_from": collection.resolved_from,
+                "config_version": collection.config_version,
+                "access_filter_sha256": filter_hash,
+                "question_sha256": question_sha256,
+                "question_length": question_length,
+                "space_count": len(normalized_request.space_ids),
+                "language": normalized_request.language,
+                "duration_ms": timer.total_ms(),
+            },
+        )
+        return PreparedQueryContext(
+            request_id=resolved_request_id,
+            request=normalized_request,
+            access_filter_sha256=filter_hash,
+            has_access=True,
+            empty_access_reason=None,
+            collection=collection,
+            timer=timer,
+        )
+
+    async def handle_query(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+    ) -> RagAnswerResponse:
+        """Validate, enforce ACL gate, resolve collection, and execute downstream pipeline."""
+        ctx = self.prepare_request(payload, request_id=request_id)
+        if not ctx.has_access:
+            return build_empty_access_answer(
+                ctx.request,
+                request_id=ctx.request_id,
+                timer=ctx.timer,
+                reason=ctx.empty_access_reason,
+            )
+        if self._pipeline_runner is not None:
+            return await self._pipeline_runner.execute(ctx)
+        return build_unconfigured_pipeline_answer(ctx)

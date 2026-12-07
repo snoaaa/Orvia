@@ -1168,6 +1168,51 @@ class RelationalStoreRepository:
                 "requires_reindex": config_changed or bool(stale_version_ids),
             }
 
+    def resolve_spaces_registry(
+        self,
+        space_ids: Sequence[str],
+    ) -> dict[str, tuple[bool, RagCollectionConfig | None]]:
+        """Look up registry presence and active collection config per space_id (#239)."""
+        cleaned = list(dict.fromkeys(s.strip().lower() for s in space_ids if s.strip()))
+        if not cleaned:
+            return {}
+        with session_scope(self._session_factory) as session:
+            rows = list(
+                session.scalars(
+                    select(RagIndexRegistry)
+                    .where(RagIndexRegistry.space_id.in_(cleaned))
+                    .order_by(
+                        RagIndexRegistry.is_active.desc(),
+                        RagIndexRegistry.deleted.asc(),
+                        RagIndexRegistry.updated_at.desc(),
+                    )
+                )
+            )
+            collection_ids = {row.collection_id for row in rows if row.collection_id}
+            configs_by_id: dict[str, RagCollectionConfig] = {}
+            if collection_ids:
+                for cfg in session.scalars(
+                    select(RagCollectionConfig).where(RagCollectionConfig.id.in_(collection_ids))
+                ):
+                    configs_by_id[cfg.id] = cfg
+
+            result: dict[str, tuple[bool, RagCollectionConfig | None]] = {
+                sid: (False, None) for sid in cleaned
+            }
+            for row in rows:
+                sid = row.space_id.lower()
+                seen_any, existing_cfg = result.get(sid, (False, None))
+                if not seen_any:
+                    resolved_cfg: RagCollectionConfig | None = (
+                        configs_by_id.get(row.collection_id)
+                        if (row.is_active and not row.deleted)
+                        else None
+                    )
+                    result[sid] = (True, resolved_cfg)
+                elif existing_cfg is None and row.is_active and not row.deleted:
+                    result[sid] = (True, configs_by_id.get(row.collection_id))
+            return result
+
     def get_collection_config(self, collection_id: str) -> RagCollectionConfig | None:
         """Fetch a collection configuration row by primary key."""
         with session_scope(self._session_factory) as session:

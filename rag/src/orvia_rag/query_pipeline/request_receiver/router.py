@@ -1,22 +1,59 @@
-"""Request Receiver routes under /internal/v1 (liveness and store readiness)."""
+"""Request Receiver routes under /internal/v1 (liveness, readiness, and query entry)."""
 
 from typing import cast
 
-from fastapi import APIRouter, Request, status
+from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from orvia_rag.contracts import (
     CacheNamespaceMetricsResponse,
+    ContractError,
+    ContractErrorCode,
     HealthResponse,
+    RagAnswerResponse,
+    RagQueryRequest,
     ReadinessResponse,
     ServiceMetricsResponse,
 )
 from orvia_rag.core.config import RagSettings
+from orvia_rag.core.exception_handlers import validate_contract_version_header
+from orvia_rag.query_pipeline.request_receiver.service import QueryRequestReceiver
 from orvia_rag.stores import ReadinessRegistry
 from orvia_rag.support.cache import CacheRegistry
 from orvia_rag.support.observability import get_request_id
 
 router = APIRouter(tags=["internal-health"])
+
+
+def _get_query_receiver(request: Request) -> QueryRequestReceiver:
+    receiver = cast(
+        QueryRequestReceiver | None,
+        getattr(request.app.state, "query_receiver", None),
+    )
+    if receiver is None:
+        raise ContractError(
+            ContractErrorCode.RAG_STORE_UNAVAILABLE,
+            "Query receiver service is not configured.",
+            retryable=True,
+        )
+    return receiver
+
+
+@router.post(
+    "/query",
+    response_model=RagAnswerResponse,
+    response_model_by_alias=True,
+    dependencies=[Depends(validate_contract_version_header)],
+    tags=["internal-query"],
+    summary="Receive an authenticated backend query, enforce ACLs, and resolve collection",
+)
+async def submit_query(
+    payload: RagQueryRequest,
+    request: Request,
+) -> RagAnswerResponse:
+    """Validate RagQueryRequest, enforce non-empty ACL scope, resolve collection, and run query."""
+    receiver = _get_query_receiver(request)
+    return await receiver.handle_query(payload, request_id=get_request_id())
 
 
 @router.get("/health", response_model=HealthResponse)
