@@ -1,0 +1,2103 @@
+[
+  {
+    "id": "q-001",
+    "question": "Quel est le seuil de retard à partir duquel il faut passer au secrétariat ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Plus de 15 minutes de retard.",
+    "expectedCitations": [
+      {
+        "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+        "filename": "doc_fr_reglement_interieur.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "plus de 15 minutes de retard",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0606
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-002",
+    "question": "Combien d'absences non justifiées entraînent une convocation pédagogique ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Trois absences non justifiées sur un même semestre.",
+    "expectedCitations": [
+      {
+        "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+        "filename": "doc_fr_reglement_interieur.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "Trois absences non justifiées",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1889,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-003",
+    "question": "Vers quel endroit faut-il évacuer en cas d'alarme générale ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Vers le point de rassemblement Esplanade Sud-A.",
+    "expectedCitations": [
+      {
+        "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+        "filename": "doc_fr_reglement_interieur.pdf",
+        "pageOrImageId": "page-3",
+        "expectedExcerpt": "Esplanade Sud-A",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-004",
+    "question": "Quelles sont les deux dates du paiement fractionné des frais de scolarité ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Le 15 septembre et le 10 janvier.",
+    "expectedCitations": [
+      {
+        "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+        "filename": "doc_fr_tarifs_scolarite.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "15 septembre et le 10 janvier",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.171,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-005",
+    "question": "Quel est le pourcentage de remboursement en cas d'annulation avant le 31 août ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "90% de l'acompte initial remboursé sous 21 jours ouvrés.",
+    "expectedCitations": [
+      {
+        "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+        "filename": "doc_fr_tarifs_scolarite.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "remboursement de 90%",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-006",
+    "question": "Quelles calculatrices sont autorisées pendant les examens écrits ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Les modèles non programmables CASIO FX-92 et TI-Collège Plus.",
+    "expectedCitations": [
+      {
+        "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+        "filename": "doc_fr_calendrier_examens.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "CASIO FX-92 et TI-Collège Plus",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1889,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-007",
+    "question": "Combien de temps avant l'épreuve ferment les portes des amphithéâtres ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "10 minutes avant l'ouverture officielle des sujets.",
+    "expectedCitations": [
+      {
+        "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+        "filename": "doc_fr_calendrier_examens.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "10 minutes avant",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-008",
+    "question": "Quels sont les horaires d'ouverture des laboratoires informatiques ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "De 07h30 à 21h00 du lundi au samedi.",
+    "expectedCitations": [
+      {
+        "documentId": "64dd258f-60ad-5a19-89d9-3f4f7c1bd44c",
+        "filename": "doc_fr_charte_informatique.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "07h30 à 21h00",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-009",
+    "question": "Quelle est la durée maximale quotidienne sur les stations GPU S-404 ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "4 heures par jour sur réservation.",
+    "expectedCitations": [
+      {
+        "documentId": "64dd258f-60ad-5a19-89d9-3f4f7c1bd44c",
+        "filename": "doc_fr_charte_informatique.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "4 heures par jour",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.171,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-010",
+    "question": "How many ECTS credits must a student pass each year?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "60 ECTS credits per academic year.",
+    "expectedCitations": [
+      {
+        "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+        "filename": "doc_en_academic_handbook.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "validate 60 ECTS credits",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-011",
+    "question": "What is the minimum internship length in the final year?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "At least 16 consecutive weeks.",
+    "expectedCitations": [
+      {
+        "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+        "filename": "doc_en_academic_handbook.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "16 consecutive weeks",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-012",
+    "question": "What happens to uncited synthetic text in graded reports?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "It violates POL-AI-402 and triggers mandatory oral verification.",
+    "expectedCitations": [
+      {
+        "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+        "filename": "doc_en_academic_handbook.pdf",
+        "pageOrImageId": "page-3",
+        "expectedExcerpt": "triggers mandatory oral verification",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-013",
+    "question": "Where should halogenated solvents be disposed in the workshop?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "In red HDPE drums inside cabinet CAB-H2 below 22 Celsius.",
+    "expectedCitations": [
+      {
+        "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+        "filename": "doc_en_safety_lab_sop.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "red HDPE drums",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-014",
+    "question": "How often do inter-building electric shuttles depart?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Every 20 minutes from Main Gate East between 07:00 and 19:40.",
+    "expectedCitations": [
+      {
+        "documentId": "44234f9d-b44d-5e00-b7ea-6d4052dd3f54",
+        "filename": "doc_bi_exchange_guide.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "every 20 minutes",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.171,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-015",
+    "question": "What percentage of a mobility grant is wired upon arrival?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "70% upon arrival registration and 30% after learning agreement proof.",
+    "expectedCitations": [
+      {
+        "documentId": "2f037c49-d1d7-50c6-8041-b63af81fcaf7",
+        "filename": "doc_en_scholarship_fellowship.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "70% of the awarded grant",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-016",
+    "question": "Which Orvia grading range corresponds to an ECTS grade C?",
+    "language": "en",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "12.0 to 13.9 on the Orvia scale.",
+    "expectedCitations": [
+      {
+        "documentId": "44234f9d-b44d-5e00-b7ea-6d4052dd3f54",
+        "filename": "doc_bi_exchange_guide.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "12.0 to 13.9",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-017",
+    "question": "Comment se déroulent l'inscription, le retrait du badge et la remise du certificat médical ?",
+    "language": "fr",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "Il faut déposer le certificat médical avant le 10 octobre à l'infirmerie B-104 et retirer son badge au guichet B-102.",
+    "expectedCitations": [
+      {
+        "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+        "filename": "scan_fr_procedure_inscription.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "10 octobre",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-018",
+    "question": "Quelles règles s'appliquent aux téléphones en cours et en examen ?",
+    "language": "fr",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "Ils restent en mode silencieux en cours et éteints en examen ; leur usage en examen entraîne 3 jours d'exclusion.",
+    "expectedCitations": [
+      {
+        "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+        "filename": "doc_fr_reglement_interieur.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "mode silencieux",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-019",
+    "question": "Explain the minimum grade and practical lab requirement to pass a core engineering module.",
+    "language": "en",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "A student needs at least 10.0/20 overall and 50% in continuous practical laboratory work.",
+    "expectedCitations": [
+      {
+        "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+        "filename": "doc_en_academic_handbook.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "10.0/20 and at least 50%",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.171,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-020",
+    "question": "Comment sont versées les bourses de mobilité et quel est le plafond mensuel ?",
+    "language": "fr",
+    "category": "multi_sentence",
+    "difficulty": "hard",
+    "expectedAnswer": "La bourse est plafonnée à 650 EUR/mois sur 5 mois maximum, versée à 70% à l'arrivée puis 30% après attestation.",
+    "expectedCitations": [
+      {
+        "documentId": "2f037c49-d1d7-50c6-8041-b63af81fcaf7",
+        "filename": "doc_en_scholarship_fellowship.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "capped at 650 EUR",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-021",
+    "question": "Quelles sont les conditions de renouvellement de mot de passe et d'inactivité sur les postes ?",
+    "language": "fr",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "Renouvellement tous les 90 jours avec au moins 14 caractères et déconnexion après 15 minutes d'inactivité.",
+    "expectedCitations": [
+      {
+        "documentId": "64dd258f-60ad-5a19-89d9-3f4f7c1bd44c",
+        "filename": "doc_fr_charte_informatique.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "tous les 90 jours",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-022",
+    "question": "What safety steps apply before opening volatile solvents and during workshop incidents?",
+    "language": "en",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "Check fume hood velocity >= 0.50 m/s, use safety shower valve V-204 if needed, and log incidents within 30 minutes.",
+    "expectedCitations": [
+      {
+        "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+        "filename": "doc_en_safety_lab_sop.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "0.50 m/s",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-023",
+    "question": "Quels sont les campus reliés par le programme bilatéral et leurs langues ?",
+    "language": "fr",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "Campus Nord Lyon (français) et Campus Sud Yaoundé (français/anglais).",
+    "expectedCitations": [
+      {
+        "documentId": "44234f9d-b44d-5e00-b7ea-6d4052dd3f54",
+        "filename": "doc_bi_exchange_guide.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "Campus Nord Lyon",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-024",
+    "question": "How do overdue library fines and borrowing durations differ between students and staff?",
+    "language": "en",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "Students borrow 5 books for 14 days and staff 12 books for 30 days; fines are 0.50 EUR/day after 48 hours grace.",
+    "expectedCitations": [
+      {
+        "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+        "filename": "scan_en_library_rules.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "0.50 EUR per item",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-025",
+    "question": "Que prévoit la note PFE sur la longueur du rapport et le jury ?",
+    "language": "fr",
+    "category": "multi_sentence",
+    "difficulty": "hard",
+    "expectedAnswer": "Le rapport compte 40 à 60 pages hors annexes et est évalué par un jury de 3 membres.",
+    "expectedCitations": [
+      {
+        "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+        "filename": "scan_fr_note_stage_pfe.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "40 et 60 pages",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_6_deleted_source_excluded"
+    ]
+  },
+  {
+    "id": "q-026",
+    "question": "How must external vendors enter Server Room Rack Bay A and when does maintenance run?",
+    "language": "en",
+    "category": "multi_sentence",
+    "difficulty": "medium",
+    "expectedAnswer": "External vendors need a SEC-LVL-3 escort inside Rack Bay A; maintenance happens Sundays 02:00-05:00 UTC.",
+    "expectedCitations": [
+      {
+        "documentId": "b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f",
+        "filename": "photo_en_server_room_access.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "SEC-LVL-3",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-027",
+    "question": "Quel est le niveau minimal de moyenne générale exigé pour la bourse MOB-EU-88 ?",
+    "language": "fr",
+    "category": "cross_language",
+    "difficulty": "medium",
+    "expectedAnswer": "Une moyenne cumulative d'au moins 14.5/20 et les relevés avant le 30 avril.",
+    "expectedCitations": [
+      {
+        "documentId": "2f037c49-d1d7-50c6-8041-b63af81fcaf7",
+        "filename": "doc_en_scholarship_fellowship.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "at least 14.5/20",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-028",
+    "question": "Dans quel délai un incident en atelier chimie doit-il être déclaré ?",
+    "language": "fr",
+    "category": "cross_language",
+    "difficulty": "easy",
+    "expectedAnswer": "Dans un délai maximal de 30 minutes après l'incident.",
+    "expectedCitations": [
+      {
+        "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+        "filename": "doc_en_safety_lab_sop.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "within 30 minutes",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-029",
+    "question": "Combien de livres un étudiant peut-il emprunter à la bibliothèque centrale ?",
+    "language": "fr",
+    "category": "cross_language",
+    "difficulty": "medium",
+    "expectedAnswer": "5 livres maximum pour une durée de 14 jours.",
+    "expectedCitations": [
+      {
+        "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+        "filename": "scan_en_library_rules.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "5 books maximum",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.1517,
+          "width": 0.8758,
+          "height": 0.0958
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-030",
+    "question": "Quels équipements doivent revenir avant 17h30 au casier K-05 ?",
+    "language": "fr",
+    "category": "cross_language",
+    "difficulty": "medium",
+    "expectedAnswer": "La caméra thermique CAM-IR-09 et le sonomètre SPL-210.",
+    "expectedCitations": [
+      {
+        "documentId": "31b244f8-f86c-5472-8118-fb9062cc743d",
+        "filename": "scan_en_equipment_checkout.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "CAM-IR-09",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-031",
+    "question": "Quels sont les horaires du psychologue à l'annexe santé ?",
+    "language": "fr",
+    "category": "cross_language",
+    "difficulty": "easy",
+    "expectedAnswer": "Les mardis et jeudis de 13h30 à 18h00 sur ticket anonyme.",
+    "expectedCitations": [
+      {
+        "documentId": "7b3790ba-3582-588e-8765-37ef6aaabae6",
+        "filename": "photo_en_clinic_hours.png",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "Tuesdays and Thursdays",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1744,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-032",
+    "question": "What is the appeal deadline after official exam results are published?",
+    "language": "en",
+    "category": "cross_language",
+    "difficulty": "easy",
+    "expectedAnswer": "Within 72 hours under procedure EXAM-PROC-09.",
+    "expectedCitations": [
+      {
+        "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+        "filename": "doc_fr_calendrier_examens.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "72 heures",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0606
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-033",
+    "question": "What annual tuition fee applies to Engineering Cycle B and what reduction do scholarship holders get?",
+    "language": "en",
+    "category": "cross_language",
+    "difficulty": "medium",
+    "expectedAnswer": "5600 EUR annual fee with a 35% scholarship reduction.",
+    "expectedCitations": [
+      {
+        "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+        "filename": "doc_fr_tarifs_scolarite.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "5600 EUR",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.2376,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-034",
+    "question": "What is the internal fire emergency phone extension in Building C?",
+    "language": "en",
+    "category": "cross_language",
+    "difficulty": "easy",
+    "expectedAnswer": "PC-Secours ext. 4411, evacuating to Parking Nord Zone Z3.",
+    "expectedCitations": [
+      {
+        "documentId": "84471d86-c9e0-518a-a009-6f1bd1ff8b3b",
+        "filename": "scan_fr_securite_incendie.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "ext. 4411",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-035",
+    "question": "When does the summer library inventory closure take place and where is the book drop?",
+    "language": "en",
+    "category": "cross_language",
+    "difficulty": "medium",
+    "expectedAnswer": "Closed August 24 to 28; automated book drop stays open 24/7 at Porte B.",
+    "expectedCitations": [
+      {
+        "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+        "filename": "photo_fr_avis_bibliotheque.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "24 au 28 août",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-036",
+    "question": "What is the maximum luggage weight allowed on inter-campus shuttles?",
+    "language": "en",
+    "category": "cross_language",
+    "difficulty": "easy",
+    "expectedAnswer": "15 kg maximum per passenger under NAV-ORV-55.",
+    "expectedCitations": [
+      {
+        "documentId": "995a92a2-6ce5-5ee2-86b6-0567ddc48cec",
+        "filename": "scan_fr_reglement_transport.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "15 kg maximum",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-037",
+    "question": "Quel est le code officiel du règlement intérieur 2026-2027 ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "CODE-REG-2026.",
+    "expectedCitations": [
+      {
+        "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+        "filename": "doc_fr_reglement_interieur.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "CODE-REG-2026",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0606
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-038",
+    "question": "Quelle est la référence comptable des tarifs de scolarité ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "REF-FIN-104.",
+    "expectedCitations": [
+      {
+        "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+        "filename": "doc_fr_tarifs_scolarite.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "REF-FIN-104",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-039",
+    "question": "Quel est le code de la procédure de révision des notes d'examen ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "EXAM-PROC-09.",
+    "expectedCitations": [
+      {
+        "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+        "filename": "doc_fr_calendrier_examens.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "EXAM-PROC-09",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0606
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-040",
+    "question": "Quel identifiant VLAN est attribué au Wi-Fi étudiant du campus ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "WIFI-ETU-2026.",
+    "expectedCitations": [
+      {
+        "documentId": "64dd258f-60ad-5a19-89d9-3f4f7c1bd44c",
+        "filename": "doc_fr_charte_informatique.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "WIFI-ETU-2026",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-041",
+    "question": "Which policy code governs academic integrity and AI citations?",
+    "language": "en",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "POL-AI-402.",
+    "expectedCitations": [
+      {
+        "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+        "filename": "doc_en_academic_handbook.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "POL-AI-402",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-042",
+    "question": "What is the label on the chemical safety shower shutoff valve?",
+    "language": "en",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "Valve V-204.",
+    "expectedCitations": [
+      {
+        "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+        "filename": "doc_en_safety_lab_sop.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "V-204",
+        "expectedZoneHint": {
+          "x": 0.084,
+          "y": 0.1188,
+          "width": 0.84,
+          "height": 0.0428
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "q-043",
+    "question": "Which eyewear standard protects the laser enclosure in the workshop?",
+    "language": "en",
+    "category": "exact_code_number",
+    "difficulty": "medium",
+    "expectedAnswer": "EN-207 OD4 wavelength glasses.",
+    "expectedCitations": [
+      {
+        "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+        "filename": "doc_en_safety_lab_sop.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "EN-207",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.2376,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-044",
+    "question": "Quel est le code du formulaire d'inscription scanné ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "INS-SCAN-301.",
+    "expectedCitations": [
+      {
+        "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+        "filename": "scan_fr_procedure_inscription.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "INS-SCAN-301",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-045",
+    "question": "Which interlock code protects the Bantam CNC Mill?",
+    "language": "en",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "CNC-LOCK-04.",
+    "expectedCitations": [
+      {
+        "documentId": "d2e6b190-c437-5c85-a992-ead94dc0c345",
+        "filename": "photo_en_workshop_notice.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "CNC-LOCK-04",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-046",
+    "question": "What confidential desk code is assigned to the Campus Health Annex?",
+    "language": "en",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "MED-ANON-19 (emergency line ext. 9110).",
+    "expectedCitations": [
+      {
+        "documentId": "7b3790ba-3582-588e-8765-37ef6aaabae6",
+        "filename": "photo_en_clinic_hours.png",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "MED-ANON-19",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-047",
+    "question": "Quel est le code de délibération figurant sur le barème des jurys ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "JURY-2026-S1.",
+    "expectedCitations": [
+      {
+        "documentId": "4734738f-0248-59f7-9f74-bf063fdd6f63",
+        "filename": "photo_fr_tableau_notes.png",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "JURY-2026-S1",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-048",
+    "question": "Quel est le code de l'avis d'inventaire estival de la bibliothèque ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "BIB-ETE-81.",
+    "expectedCitations": [
+      {
+        "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+        "filename": "photo_fr_avis_bibliotheque.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "BIB-ETE-81",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-049",
+    "question": "Quelle sanction correspond au Niveau 2 dans le tableau disciplinaire ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "easy",
+    "expectedAnswer": "Exclusion temporaire de 3 jours pour usage du téléphone en examen.",
+    "expectedCitations": [
+      {
+        "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+        "filename": "doc_fr_reglement_interieur.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "Exclusion temporaire 3 jours",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.1853,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-050",
+    "question": "Quel est le montant annuel et le taux de réduction boursier pour le Cycle Master Spécialisé C ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "6400 EUR avec 25% de réduction boursier.",
+    "expectedCitations": [
+      {
+        "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+        "filename": "doc_fr_tarifs_scolarite.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "6400 EUR",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.2376,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-051",
+    "question": "Où et quand ont lieu les partiels du Semestre 2 et les rattrapages ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "Partiels S2 du 18 au 26 mai 2027 en Amphithéâtre Curie ; rattrapages du 23 au 28 juin 2027 en salles E-101 à E-108.",
+    "expectedCitations": [
+      {
+        "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+        "filename": "doc_fr_calendrier_examens.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "Amphithéâtre Curie",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.1853,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-052",
+    "question": "What PPE and standard code are required at the Robotics Solder Bay?",
+    "language": "en",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "ESD grounded wrist strap complying with standard LAB-ESD-12.",
+    "expectedCitations": [
+      {
+        "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+        "filename": "doc_en_safety_lab_sop.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "LAB-ESD-12",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.2376,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-053",
+    "question": "Quel code campus correspond à Yaoundé et à Lyon ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "easy",
+    "expectedAnswer": "CMP-LYON-01 pour Campus Nord Lyon et CMP-YAO-02 pour Campus Sud Yaoundé.",
+    "expectedCitations": [
+      {
+        "documentId": "44234f9d-b44d-5e00-b7ea-6d4052dd3f54",
+        "filename": "doc_bi_exchange_guide.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "CMP-LYON-01",
+        "expectedZoneHint": {
+          "x": 0.0874,
+          "y": 0.2376,
+          "width": 0.7979,
+          "height": 0.1045
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-054",
+    "question": "À quel service faut-il remettre l'attestation d'assurance lors de l'étape 1 ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "À la Scolarité Guichet A.",
+    "expectedCitations": [
+      {
+        "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+        "filename": "scan_fr_procedure_inscription.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "Scolarité Guichet A",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.2007,
+          "width": 0.8758,
+          "height": 0.0958
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-055",
+    "question": "Quelle est l'issue prioritaire d'évacuation pour le 2e étage du Bâtiment C ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "L'escalier Secours Nord.",
+    "expectedCitations": [
+      {
+        "documentId": "84471d86-c9e0-518a-a009-6f1bd1ff8b3b",
+        "filename": "scan_fr_securite_incendie.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "Escalier Secours Nord",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.1517,
+          "width": 0.8758,
+          "height": 0.0958
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-056",
+    "question": "For how many days may staff members borrow library books?",
+    "language": "en",
+    "category": "table",
+    "difficulty": "easy",
+    "expectedAnswer": "Up to 12 books for 30 days.",
+    "expectedCitations": [
+      {
+        "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+        "filename": "scan_en_library_rules.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "12 books maximum",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.1517,
+          "width": 0.8758,
+          "height": 0.0958
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-057",
+    "question": "À quelle heure part la première et la dernière navette de la ligne N1 Express ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "Premier départ à 07:15 Gare Centrale et dernier départ à 18:30 Campus Nord.",
+    "expectedCitations": [
+      {
+        "documentId": "995a92a2-6ce5-5ee2-86b6-0567ddc48cec",
+        "filename": "scan_fr_reglement_transport.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "07:15 Gare Centrale",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.1517,
+          "width": 0.8758,
+          "height": 0.0718
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-058",
+    "question": "Quels allergènes sont signalés le mercredi et le vendredi au restaurant universitaire ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "Mercredi : Gluten et Lactose ; Vendredi : Arachides et Soja.",
+    "expectedCitations": [
+      {
+        "documentId": "abddf318-a408-53a5-a0ec-15b758f1a0de",
+        "filename": "photo_fr_affiche_cantina.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "Gluten, Lactose",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1806,
+          "width": 0.8483,
+          "height": 0.105
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-059",
+    "question": "Quelle moyenne faut-il obtenir pour décrocher la mention Bien ?",
+    "language": "fr",
+    "category": "table",
+    "difficulty": "easy",
+    "expectedAnswer": "Entre 14.0 et 15.9/20.",
+    "expectedCitations": [
+      {
+        "documentId": "4734738f-0248-59f7-9f74-bf063fdd6f63",
+        "filename": "photo_fr_tableau_notes.png",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "14.0 à 15.9/20",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.2006,
+          "width": 0.8483,
+          "height": 0.105
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-060",
+    "question": "Which CNC mill alloy limit appears in the FabLab poster table?",
+    "language": "en",
+    "category": "table",
+    "difficulty": "medium",
+    "expectedAnswer": "Aluminum 6061 max on the Bantam CNC Mill.",
+    "expectedCitations": [
+      {
+        "documentId": "d2e6b190-c437-5c85-a992-ead94dc0c345",
+        "filename": "photo_en_workshop_notice.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "Aluminum 6061 max",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.2006,
+          "width": 0.8483,
+          "height": 0.0788
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "q-061",
+    "question": "Quand expire le dépôt du certificat médical pour l'inscription scannée ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "Le 10 octobre au plus tard.",
+    "expectedCitations": [
+      {
+        "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+        "filename": "scan_fr_procedure_inscription.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "10 octobre",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-062",
+    "question": "Dans quel bureau retire-t-on le badge étudiant ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Au guichet B-102 avec une pièce d'identité valide.",
+    "expectedCitations": [
+      {
+        "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+        "filename": "scan_fr_procedure_inscription.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "guichet B-102",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.146,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-063",
+    "question": "Quand les extincteurs CO2 du Bâtiment C sont-ils contrôlés ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "Le premier lundi de chaque mois par l'équipe technique.",
+    "expectedCitations": [
+      {
+        "documentId": "84471d86-c9e0-518a-a009-6f1bd1ff8b3b",
+        "filename": "scan_fr_securite_incendie.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "premier lundi de chaque mois",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-064",
+    "question": "What safety gear is mandatory for historical theses in Archive Room R-012?",
+    "language": "en",
+    "category": "scanned_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "Cotton gloves for bound manuscripts, which must stay on reading desks.",
+    "expectedCitations": [
+      {
+        "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+        "filename": "scan_en_library_rules.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "cotton gloves",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-065",
+    "question": "À quelle heure et quelle date maximale doit être déposé le mémoire de fin d'études ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Le 15 juin à 18h00 précises (dossier PFE-CONF-22).",
+    "expectedCitations": [
+      {
+        "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+        "filename": "scan_fr_note_stage_pfe.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "15 juin à 18h00",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.146,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_6_deleted_source_excluded"
+    ]
+  },
+  {
+    "id": "q-066",
+    "question": "Qui siège dans le jury de soutenance du stage de fin d'études ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "3 membres : tuteur académique, maître de stage entreprise et rapporteur externe.",
+    "expectedCitations": [
+      {
+        "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+        "filename": "scan_fr_note_stage_pfe.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "exactement 3 membres",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_6_deleted_source_excluded"
+    ]
+  },
+  {
+    "id": "q-067",
+    "question": "What acoustic instrument code can be borrowed from locker room K-05?",
+    "language": "en",
+    "category": "scanned_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Acoustic decibel meter SPL-210, returnable before 17:30.",
+    "expectedCitations": [
+      {
+        "documentId": "31b244f8-f86c-5472-8118-fb9062cc743d",
+        "filename": "scan_en_equipment_checkout.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "SPL-210",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-068",
+    "question": "Quelle est la fréquence de contrôle des pièces boursiers dans le dossier d'inscription ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "hard",
+    "expectedAnswer": "La notification conditionnelle doit être jointe avant le premier versement du 15 septembre.",
+    "expectedCitations": [
+      {
+        "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+        "filename": "scan_fr_procedure_inscription.pdf",
+        "pageOrImageId": "page-2",
+        "expectedExcerpt": "notification conditionnelle",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-069",
+    "question": "Où se trouve la sortie prioritaire du rez-de-chaussée du Bâtiment C ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Sortie Est Jardin.",
+    "expectedCitations": [
+      {
+        "documentId": "84471d86-c9e0-518a-a009-6f1bd1ff8b3b",
+        "filename": "scan_fr_securite_incendie.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "Sortie Est Jardin",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.1517,
+          "width": 0.8758,
+          "height": 0.0958
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-070",
+    "question": "Quand la navette N2 Sud effectue-t-elle son dernier départ ?",
+    "language": "fr",
+    "category": "scanned_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "À 19:15 vers Résidence B.",
+    "expectedCitations": [
+      {
+        "documentId": "995a92a2-6ce5-5ee2-86b6-0567ddc48cec",
+        "filename": "scan_fr_reglement_transport.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "19:15 Résidence B",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.1517,
+          "width": 0.8758,
+          "height": 0.0718
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-071",
+    "question": "Quel est le prix du repas pour un étudiant boursier au restaurant universitaire ?",
+    "language": "fr",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "1.00 EUR (contre 3.30 EUR tarif standard).",
+    "expectedCitations": [
+      {
+        "documentId": "abddf318-a408-53a5-a0ec-15b758f1a0de",
+        "filename": "photo_fr_affiche_cantina.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "1.00 EUR",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-072",
+    "question": "Quelles sont les heures d'ouverture du restaurant universitaire ?",
+    "language": "fr",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Service continu de 11:30 à 14:15.",
+    "expectedCitations": [
+      {
+        "documentId": "abddf318-a408-53a5-a0ec-15b758f1a0de",
+        "filename": "photo_fr_affiche_cantina.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "11:30 à 14:15",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-073",
+    "question": "Quelle note plancher empêche la compensation semestrielle ?",
+    "language": "fr",
+    "category": "photo_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "Aucune note ne doit être inférieure à 9.0/20.",
+    "expectedCitations": [
+      {
+        "documentId": "4734738f-0248-59f7-9f74-bf063fdd6f63",
+        "filename": "photo_fr_tableau_notes.png",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "inférieure à 9.0/20",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-074",
+    "question": "What filament diameter and nozzle temperature are configured for unattended PLA prints?",
+    "language": "en",
+    "category": "photo_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "1.75 mm PLA filament at 210 Celsius for up to 6 hours.",
+    "expectedCitations": [
+      {
+        "documentId": "d2e6b190-c437-5c85-a992-ead94dc0c345",
+        "filename": "photo_en_workshop_notice.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "1.75 mm PLA",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-075",
+    "question": "What are the daily nurse triage hours at the Campus Health Annex?",
+    "language": "en",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Daily from 08:00 to 17:00.",
+    "expectedCitations": [
+      {
+        "documentId": "7b3790ba-3582-588e-8765-37ef6aaabae6",
+        "filename": "photo_en_clinic_hours.png",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "08:00 to 17:00",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-076",
+    "question": "Jusqu'à quelle date les prêts estivaux de la bibliothèque sont-ils prolongés ?",
+    "language": "fr",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Jusqu'au 15 septembre.",
+    "expectedCitations": [
+      {
+        "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+        "filename": "photo_fr_avis_bibliotheque.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "15 septembre",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1206,
+          "width": 0.85,
+          "height": 0.06
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "q-077",
+    "question": "Où déposer un livre pendant la fermeture d'inventaire du 24 au 28 août ?",
+    "language": "fr",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Dans la boîte de retour automatique Porte B ouverte 24h/24.",
+    "expectedCitations": [
+      {
+        "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+        "filename": "photo_fr_avis_bibliotheque.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "Porte B",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1944,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-078",
+    "question": "What temperature corridor must Rack Bay A keep in the server room?",
+    "language": "en",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Between 18 C and 24 C.",
+    "expectedCitations": [
+      {
+        "documentId": "b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f",
+        "filename": "photo_en_server_room_access.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "18 C and 24 C",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1744,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-079",
+    "question": "When is scheduled server maintenance performed according to the HEIC notice?",
+    "language": "en",
+    "category": "photo_ocr",
+    "difficulty": "easy",
+    "expectedAnswer": "Sundays from 02:00 to 05:00 UTC.",
+    "expectedCitations": [
+      {
+        "documentId": "b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f",
+        "filename": "photo_en_server_room_access.heic",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "Sundays from 02:00 to 05:00 UTC",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1744,
+          "width": 0.85,
+          "height": 0.04
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-080",
+    "question": "Quel plat est garanti sans allergène majeur au menu de la cantine ?",
+    "language": "fr",
+    "category": "photo_ocr",
+    "difficulty": "medium",
+    "expectedAnswer": "Le poulet rôti & riz du lundi.",
+    "expectedCitations": [
+      {
+        "documentId": "abddf318-a408-53a5-a0ec-15b758f1a0de",
+        "filename": "photo_fr_affiche_cantina.jpg",
+        "pageOrImageId": "image-1",
+        "expectedExcerpt": "Poulet rôti",
+        "expectedZoneHint": {
+          "x": 0.075,
+          "y": 0.1806,
+          "width": 0.8483,
+          "height": 0.105
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats"
+    ]
+  },
+  {
+    "id": "q-081",
+    "question": "Quel est le code dossier de la note de cadrage PFE ?",
+    "language": "fr",
+    "category": "exact_code_number",
+    "difficulty": "easy",
+    "expectedAnswer": "PFE-CONF-22 (document ultérieurement supprimé dans le scénario d'exclusion).",
+    "expectedCitations": [
+      {
+        "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+        "filename": "scan_fr_note_stage_pfe.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "PFE-CONF-22",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_6_deleted_source_excluded"
+    ]
+  },
+  {
+    "id": "q-082",
+    "question": "Combien de pages doit comporter le mémoire PFE hors annexes ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Entre 40 et 60 pages hors annexes.",
+    "expectedCitations": [
+      {
+        "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+        "filename": "scan_fr_note_stage_pfe.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "40 et 60 pages",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.0969,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_6_deleted_source_excluded"
+    ]
+  },
+  {
+    "id": "q-083",
+    "question": "Quand a lieu le dépôt numérique final du mémoire PFE ?",
+    "language": "fr",
+    "category": "easy_lookup",
+    "difficulty": "easy",
+    "expectedAnswer": "Le 15 juin à 18h00 précises.",
+    "expectedCitations": [
+      {
+        "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+        "filename": "scan_fr_note_stage_pfe.pdf",
+        "pageOrImageId": "page-1",
+        "expectedExcerpt": "15 juin à 18h00",
+        "expectedZoneHint": {
+          "x": 0.0613,
+          "y": 0.146,
+          "width": 0.8774,
+          "height": 0.0365
+        }
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_6_deleted_source_excluded"
+    ]
+  }
+]

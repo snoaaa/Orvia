@@ -209,3 +209,53 @@ class RagIndexingJob(RagRelationalBase):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
     )
+
+
+class RagStatusCallbackOutbox(RagRelationalBase):
+    """Durable FIFO per-job outbox guaranteeing in-order status delivery (#234)."""
+
+    __tablename__ = "rag_status_callbacks"
+    __table_args__ = (
+        UniqueConstraint(
+            "job_id",
+            "sequence_no",
+            name="uq_rag_status_cb_job_seq",
+        ),
+        Index(
+            "ix_rag_status_callbacks_delivery_due",
+            "delivery_state",
+            "next_retry_at",
+        ),
+        Index("ix_rag_status_callbacks_version_id", "version_id"),
+        CheckConstraint("sequence_no >= 1", name="cb_sequence_positive"),
+        CheckConstraint("attempt_count >= 0", name="cb_attempts_nonnegative"),
+        _MYSQL_TABLE_OPTS,
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True, default=lambda: str(uuid4()))
+    job_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("rag_indexing_jobs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    document_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    version_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
+    is_terminal: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    delivery_state: Mapped[str] = mapped_column(String(32), nullable=False, default="pending")
+    attempt_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_retry_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now
+    )

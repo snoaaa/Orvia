@@ -151,6 +151,11 @@ class RagSettings(BaseSettings):
     backend_callback_token: SecretStr | None = Field(default=None, repr=False)
     backend_callback_url: str | None = None
     backend_callback_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
+    backend_callback_max_attempts: int = Field(default=8, ge=1, le=50)
+    backend_callback_retry_base_delay_seconds: float = Field(default=1.0, ge=0.0, le=300.0)
+    backend_callback_retry_max_delay_seconds: float = Field(default=60.0, ge=0.0, le=3600.0)
+    backend_callback_retry_jitter_ratio: float = Field(default=0.2, ge=0.0, le=1.0)
+    backend_callback_batch_limit: int = Field(default=50, ge=1, le=500)
 
     # Store endpoints checked by /internal/v1/ready.
     relational_store_url: str | None = "mysql://127.0.0.1:3306/orvia_rag"
@@ -220,6 +225,13 @@ class RagSettings(BaseSettings):
     worker_job_per_page_timeout_seconds: float = Field(default=2.0, ge=0.0, le=600.0)
     worker_job_max_timeout_seconds: float = Field(default=1800.0, gt=0.05, le=86400.0)
     worker_shutdown_grace_seconds: float = Field(default=25.0, ge=0.0, le=600.0)
+
+    # Cache layer settings (#261, #262).
+    cache_enabled: bool = True
+    cache_key_prefix: str = Field(default="orvia:rag:cache", min_length=1)
+    cache_embedding_namespace: str = Field(default="emb:v1", min_length=1)
+    cache_embedding_ttl_seconds: int = Field(default=604_800, ge=1, le=31_536_000)
+    cache_redis_timeout_seconds: float = Field(default=1.0, gt=0.05, le=30.0)
 
     # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
     deepseek_api_key: SecretStr | None = Field(default=None, repr=False)
@@ -421,6 +433,8 @@ class RagSettings(BaseSettings):
             )
 
         for field_name in (
+            "cache_key_prefix",
+            "cache_embedding_namespace",
             "ingest_queue_key",
             "ingest_dedup_prefix",
             "ingest_cancel_prefix",
@@ -446,6 +460,14 @@ class RagSettings(BaseSettings):
         if self.worker_job_max_timeout_seconds < self.worker_job_base_timeout_seconds:
             raise ValueError(
                 "worker_job_max_timeout_seconds must be >= worker_job_base_timeout_seconds"
+            )
+        if (
+            self.backend_callback_retry_max_delay_seconds
+            < self.backend_callback_retry_base_delay_seconds
+        ):
+            raise ValueError(
+                "backend_callback_retry_max_delay_seconds must be >= "
+                "backend_callback_retry_base_delay_seconds"
             )
         if (
             self.object_storage_require_credentials

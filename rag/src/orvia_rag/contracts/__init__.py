@@ -35,8 +35,10 @@ from orvia_rag.contracts.errors import (
     ContractErrorResponse,
 )
 from orvia_rag.contracts.health import (
+    CacheNamespaceMetricsResponse,
     HealthResponse,
     ReadinessResponse,
+    ServiceMetricsResponse,
     StoreHealthReport,
     StoreStatus,
 )
@@ -60,6 +62,7 @@ __all__ = [
     "SUPPORTED_CONTRACT_VERSIONS",
     "AccessFilter",
     "AccessRuleSnapshot",
+    "CacheNamespaceMetricsResponse",
     "CitationZone",
     "ContractBaseModel",
     "ContractError",
@@ -87,6 +90,7 @@ __all__ = [
     "RagVersionStatusCallback",
     "ReadinessResponse",
     "RetrievedPassageRecord",
+    "ServiceMetricsResponse",
     "StoreHealthReport",
     "StoreStatus",
     "TrimmedNonEmptyStr",

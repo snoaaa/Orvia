@@ -24,13 +24,20 @@ from orvia_rag.indexing_pipeline.worker.queue import (
     RedisWorkerQueue,
     WorkerQueue,
 )
+from orvia_rag.indexing_pipeline.worker.status_reporter import (
+    STAGE_TO_BACKEND_STATUS,
+    IndexingStatusReporter,
+    compute_cumulative_duration_ms,
+)
 
 __all__ = [
+    "STAGE_TO_BACKEND_STATUS",
     "DeadLetterQueueEntry",
     "DefaultIndexingJobExecutor",
     "InMemoryWorkerQueue",
     "IndexingJobHandler",
     "IndexingJobProcessor",
+    "IndexingStatusReporter",
     "JobCanceledError",
     "JobExecutionResult",
     "JobProcessingError",
@@ -42,6 +49,7 @@ __all__ = [
     "StageCallable",
     "StageExecutionContext",
     "WorkerQueue",
+    "compute_cumulative_duration_ms",
     "compute_job_timeout_seconds",
     "compute_retry_delay_seconds",
 ]

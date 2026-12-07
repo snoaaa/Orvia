@@ -19,6 +19,7 @@ import {
   DocumentVersionUploaderEntity,
   PaginatedDocumentsEntity,
   PaginatedSpacesEntity,
+  RetryVersionResultEntity,
   SpaceEntity,
   ValidatedFileEntity,
 } from '../entities/index.js';
@@ -36,7 +37,12 @@ import { type AuditRequestContext, SYSTEM_AUDIT_CONTEXT } from '../../audit/util
 import { FileValidationService } from './file-validation.service.js';
 import { ImageConversionService } from './image-conversion.service.js';
 import { ProcessingQueueService } from './processing-queue.service.js';
-import { DocumentOutboxDispatcher, DocumentOutboxService, type RagAccessTargetType } from '../outbox/index.js';
+import {
+  DocumentOutboxDispatcher,
+  DocumentOutboxService,
+  normalizeLanguageHint,
+  type RagAccessTargetType,
+} from '../outbox/index.js';
 
 /** 403 message when a document of the reader's school is not published to them (#109). */
 const NOT_PUBLISHED_TO_YOU = 'This document is not published to your school, role, class, group or account';
@@ -164,6 +170,132 @@ export class DocumentsService {
           }),
       ),
     });
+  }
+
+  /**
+   * Retries processing for a failed document version by version UUID (#235).
+   * Atomically resets `error -> pending`, creates a fresh `ProcessingJob`, and enqueues
+   * a transactional `version.retried` outbox event for the RAG worker.
+   */
+  async retryDocumentVersion(versionId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
+    return this.executeVersionRetry(versionId, actor);
+  }
+
+  /**
+   * Retries processing for the current failed version of a document (#235).
+   */
+  async retryCurrentDocumentVersion(documentId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
+    const doc = await this.findDocumentInScope(documentId, actor, 'documents:manage');
+    if (!doc.currentVersionId) {
+      throw new NotFoundException(`Document with ID ${documentId} has no uploaded version to retry`);
+    }
+    return this.executeVersionRetry(doc.currentVersionId, actor);
+  }
+
+  private async executeVersionRetry(versionId: string, actor: AuthenticatedUser): Promise<RetryVersionResultEntity> {
+    const result = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string; documentId: string; status: string }>>`
+        SELECT id, document_id AS documentId, status FROM document_versions WHERE id = ${versionId} FOR UPDATE`;
+      if (locked.length === 0) {
+        throw new NotFoundException(`Document version ${versionId} not found`);
+      }
+
+      const version = await tx.documentVersion.findUnique({
+        where: { id: versionId },
+        include: {
+          document: {
+            include: {
+              space: {
+                select: {
+                  id: true,
+                  schoolId: true,
+                  language: true,
+                  deletedAt: true,
+                  school: { select: { status: true } },
+                },
+              },
+              access: {
+                orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+                select: { targetType: true, targetId: true },
+              },
+            },
+          },
+        },
+      });
+      if (!version || version.document.deletedAt !== null || version.document.space.deletedAt !== null) {
+        throw new NotFoundException(`Document version ${versionId} not found`);
+      }
+
+      assertSchoolAccess(actor, 'documents:manage', version.document.space.schoolId);
+
+      if (version.document.space.school?.status?.toLowerCase() === 'deactivated') {
+        throw new BadRequestException('Cannot retry document processing in a deactivated school');
+      }
+      if (version.status !== 'error') {
+        throw new ConflictException(`Only versions in 'error' status can be retried (current status: '${version.status}')`);
+      }
+
+      const now = new Date();
+      await tx.documentVersion.update({
+        where: { id: versionId },
+        data: {
+          status: 'pending',
+          statusError: null,
+          statusChangedAt: now,
+          pageCount: 0,
+        },
+      });
+
+      const processingJobId = randomUUID();
+      await tx.processingJob.create({
+        data: {
+          id: processingJobId,
+          versionId: version.id,
+          step: determineInitialProcessingStep(version.mimeType),
+          status: 'pending',
+          startedAt: now,
+          durationMs: 0,
+          ocrConfidence: 1.0,
+          pageCount: 0,
+          chunkCount: 0,
+        },
+      });
+
+      let outboxEventId: string | null = null;
+      if (this.outbox) {
+        const outboxRow = await this.outbox.recordLifecycleEvent(tx, {
+          eventType: 'version.retried',
+          schoolId: version.document.space.schoolId,
+          spaceId: version.document.spaceId,
+          documentId: version.documentId,
+          versionId: version.id,
+          versionNo: version.versionNo,
+          storageKey: version.storageKey,
+          mimeType: version.mimeType,
+          checksum: version.checksum,
+          languageHint: normalizeLanguageHint(version.document.space.language),
+          accessRules: version.document.access.map((rule) => ({
+            type: rule.targetType as RagAccessTargetType,
+            targetId: rule.targetId,
+          })),
+        });
+        outboxEventId = outboxRow.id;
+      }
+
+      return new RetryVersionResultEntity({
+        documentId: version.documentId,
+        versionId: version.id,
+        from: 'error',
+        status: 'pending',
+        statusChangedAt: now,
+        processingJobId,
+        outboxEventId,
+      });
+    });
+
+    void this.outboxDispatcher?.notifyPendingEvents();
+
+    return result;
   }
 
   /**

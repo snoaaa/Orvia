@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import delete, inspect, select, update
+from sqlalchemy import delete, func, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -15,6 +15,7 @@ from orvia_rag.stores.relational_store.models import (
     RagIndexCounter,
     RagIndexingJob,
     RagIndexRegistry,
+    RagStatusCallbackOutbox,
     utc_now,
 )
 from orvia_rag.support.observability import get_request_id, redact_credentials
@@ -26,6 +27,16 @@ def _as_utc(value: datetime | None) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+_CALLBACK_STATUS_RANK: dict[str, int] = {
+    "pending": 0,
+    "ocr": 1,
+    "segmentation": 2,
+    "indexing": 3,
+    "available": 4,
+    "error": 5,
+}
 
 
 class RelationalStoreRepository:
@@ -473,6 +484,8 @@ class RelationalStoreRepository:
         error_message: str | None = None,
         clear_worker_lease: bool = False,
         refund_attempt: bool = False,
+        status_callback_payloads: Sequence[Mapping[str, object]] | None = None,
+        status_callback_request_id: str | None = None,
     ) -> bool:
         """Finalize an attempt (available, retrying, dead_letter, error) fenced to owner."""
         with session_scope(self._session_factory) as session:
@@ -518,8 +531,236 @@ class RelationalStoreRepository:
                 if status in {"retrying", "dead_letter", "canceled"}:
                     job.worker_id = None
             job.updated_at = now
+            if status_callback_payloads:
+                self._enqueue_callbacks_in_session(
+                    session,
+                    job=job,
+                    payloads=status_callback_payloads,
+                    request_id=status_callback_request_id,
+                    now=now,
+                )
             session.flush()
             return True
+
+    def _enqueue_callbacks_in_session(
+        self,
+        session: Session,
+        *,
+        job: RagIndexingJob,
+        payloads: Sequence[Mapping[str, object]],
+        request_id: str | None = None,
+        now: datetime | None = None,
+    ) -> list[RagStatusCallbackOutbox]:
+        existing_rows = list(
+            session.scalars(
+                select(RagStatusCallbackOutbox)
+                .where(RagStatusCallbackOutbox.job_id == job.id)
+                .order_by(RagStatusCallbackOutbox.sequence_no.asc())
+            )
+        )
+        max_seq = existing_rows[-1].sequence_no if existing_rows else 0
+        has_terminal = any(row.is_terminal for row in existing_rows)
+        highest_non_terminal_rank = 0
+        for row in existing_rows:
+            if not row.is_terminal:
+                highest_non_terminal_rank = max(
+                    highest_non_terminal_rank,
+                    _CALLBACK_STATUS_RANK.get(row.status, 0),
+                )
+
+        ts = now or utc_now()
+        created_rows: list[RagStatusCallbackOutbox] = []
+        for raw_payload in payloads:
+            if has_terminal:
+                break
+            status_val = str(raw_payload.get("status", "")).strip()
+            rank = _CALLBACK_STATUS_RANK.get(status_val)
+            if rank is None:
+                raise ValueError(f"Unsupported callback status '{status_val}'")
+            is_terminal = status_val in {"available", "error"}
+            if not is_terminal and rank <= highest_non_terminal_rank:
+                continue
+
+            max_seq += 1
+            if is_terminal:
+                has_terminal = True
+            else:
+                highest_non_terminal_rank = rank
+
+            raw_req = raw_payload.get("requestId") or request_id or job.request_id
+            cleaned_req = str(raw_req).strip()[:128] if raw_req else None
+            row = RagStatusCallbackOutbox(
+                job_id=job.id,
+                sequence_no=max_seq,
+                request_id=cleaned_req,
+                document_id=str(raw_payload.get("documentId") or job.document_id),
+                version_id=str(raw_payload.get("versionId") or job.version_id),
+                status=status_val,
+                is_terminal=is_terminal,
+                payload_json=dict(raw_payload),
+                delivery_state="pending",
+                attempt_count=0,
+                next_retry_at=ts,
+                created_at=ts,
+                updated_at=ts,
+            )
+            session.add(row)
+            created_rows.append(row)
+
+        if created_rows:
+            session.flush()
+        return created_rows
+
+    def enqueue_status_callbacks(
+        self,
+        job_id: str,
+        payloads: Sequence[Mapping[str, object]],
+        *,
+        request_id: str | None = None,
+        now: datetime | None = None,
+    ) -> list[RagStatusCallbackOutbox]:
+        """Atomically append monotonic ordered status callbacks for a job (#234)."""
+        if not payloads:
+            return []
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if job is None:
+                return []
+            return self._enqueue_callbacks_in_session(
+                session,
+                job=job,
+                payloads=payloads,
+                request_id=request_id,
+                now=now,
+            )
+
+    def get_highest_callback_status(self, job_id: str) -> str | None:
+        """Return the highest-ranked callback status queued for a job, if any."""
+        with session_scope(self._session_factory) as session:
+            rows = list(
+                session.scalars(
+                    select(RagStatusCallbackOutbox)
+                    .where(RagStatusCallbackOutbox.job_id == job_id)
+                    .order_by(RagStatusCallbackOutbox.sequence_no.asc())
+                )
+            )
+            if not rows:
+                return None
+            return max(rows, key=lambda row: _CALLBACK_STATUS_RANK.get(row.status, 0)).status
+
+    def claim_next_pending_callback_for_job(
+        self,
+        job_id: str,
+        *,
+        now: datetime | None = None,
+    ) -> RagStatusCallbackOutbox | None:
+        """Return the earliest un-delivered callback for job_id only if its retry window is due."""
+        cutoff = _as_utc(now) or utc_now()
+        with session_scope(self._session_factory) as session:
+            head = session.scalar(
+                select(RagStatusCallbackOutbox)
+                .where(
+                    RagStatusCallbackOutbox.job_id == job_id,
+                    RagStatusCallbackOutbox.delivery_state == "pending",
+                )
+                .order_by(RagStatusCallbackOutbox.sequence_no.asc())
+                .limit(1)
+            )
+            if head is None:
+                return None
+            due_at = _as_utc(head.next_retry_at)
+            if due_at is not None and due_at > cutoff:
+                return None
+            return head
+
+    def list_job_ids_with_due_callbacks(
+        self,
+        *,
+        limit: int = 50,
+        now: datetime | None = None,
+    ) -> list[str]:
+        """List distinct jobs whose earliest pending (head-of-line) callback is due."""
+        cutoff = _as_utc(now) or utc_now()
+        head_seq_subq = (
+            select(
+                RagStatusCallbackOutbox.job_id.label("job_id"),
+                func.min(RagStatusCallbackOutbox.sequence_no).label("min_seq"),
+            )
+            .where(RagStatusCallbackOutbox.delivery_state == "pending")
+            .group_by(RagStatusCallbackOutbox.job_id)
+            .subquery()
+        )
+        with session_scope(self._session_factory) as session:
+            stmt = (
+                select(RagStatusCallbackOutbox.job_id)
+                .join(
+                    head_seq_subq,
+                    (RagStatusCallbackOutbox.job_id == head_seq_subq.c.job_id)
+                    & (RagStatusCallbackOutbox.sequence_no == head_seq_subq.c.min_seq),
+                )
+                .where(
+                    RagStatusCallbackOutbox.delivery_state == "pending",
+                    RagStatusCallbackOutbox.next_retry_at <= cutoff,
+                )
+                .order_by(RagStatusCallbackOutbox.next_retry_at.asc())
+                .limit(limit)
+            )
+            return list(session.scalars(stmt))
+
+    def record_callback_delivery_result(
+        self,
+        callback_id: str,
+        *,
+        delivered: bool,
+        permanent_failure: bool = False,
+        http_status: int | None = None,
+        error_message: str | None = None,
+        next_retry_at: datetime | None = None,
+        now: datetime | None = None,
+    ) -> RagStatusCallbackOutbox | None:
+        """Update attempt counters, delivery status, and next retry schedule for an outbox item."""
+        ts = _as_utc(now) or utc_now()
+        with session_scope(self._session_factory) as session:
+            row = session.scalar(
+                select(RagStatusCallbackOutbox)
+                .where(RagStatusCallbackOutbox.id == callback_id)
+                .with_for_update()
+            )
+            if row is None or row.delivery_state == "delivered":
+                return row
+            row.attempt_count += 1
+            row.last_http_status = http_status
+            row.updated_at = ts
+            if delivered:
+                row.delivery_state = "delivered"
+                row.delivered_at = ts
+                row.last_error = None
+            elif permanent_failure:
+                row.delivery_state = "failed"
+                row.last_error = (
+                    redact_credentials(error_message)[:512] if error_message is not None else None
+                )
+            else:
+                row.delivery_state = "pending"
+                row.last_error = (
+                    redact_credentials(error_message)[:512] if error_message is not None else None
+                )
+                row.next_retry_at = _as_utc(next_retry_at) or ts
+            session.flush()
+            return row
+
+    def list_callbacks_for_job(self, job_id: str) -> list[RagStatusCallbackOutbox]:
+        """Return all persisted callback outbox rows for a job in ascending sequence order."""
+        with session_scope(self._session_factory) as session:
+            return list(
+                session.scalars(
+                    select(RagStatusCallbackOutbox)
+                    .where(RagStatusCallbackOutbox.job_id == job_id)
+                    .order_by(RagStatusCallbackOutbox.sequence_no.asc())
+                )
+            )
 
     def mark_registry_error_if_inactive(
         self,
