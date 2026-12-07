@@ -30,6 +30,7 @@ from orvia_rag.indexing_pipeline.trigger import (
 )
 from orvia_rag.indexing_pipeline.trigger import router as ingestion_trigger_router
 from orvia_rag.model_providers import build_model_router
+from orvia_rag.query_pipeline.query_preprocessor import FollowUpQueryRewriter
 from orvia_rag.query_pipeline.request_receiver import (
     QueryPipelineRunner,
     QueryRequestReceiver,
@@ -174,6 +175,13 @@ def create_app(
             embedding_cache_store=active_embedding_cache,
             embedding_cache_ttl_seconds=effective_settings.cache_embedding_ttl_seconds,
         )
+        if query_receiver is None:
+            app.state.query_receiver.set_query_rewriter(
+                FollowUpQueryRewriter.from_settings(
+                    effective_settings,
+                    rewriter_client=app.state.model_router.query_rewriter,
+                )
+            )
         if probes is None:
             app.state.readiness_registry = ReadinessRegistry(
                 build_default_probes(effective_settings, http_client=http_client),

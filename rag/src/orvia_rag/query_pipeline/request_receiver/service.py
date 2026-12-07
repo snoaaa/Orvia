@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from sqlalchemy.exc import SQLAlchemyError
+
+if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.query_preprocessor.models import QueryRewriteOutcome
+    from orvia_rag.query_pipeline.query_preprocessor.rewriter import FollowUpQueryRewriter
 
 from orvia_rag.contracts import (
     SUPPORTED_CONTRACT_VERSION,
@@ -120,7 +124,11 @@ def build_empty_access_answer(
     )
 
 
-def build_unconfigured_pipeline_answer(context: PreparedQueryContext) -> RagAnswerResponse:
+def build_unconfigured_pipeline_answer(
+    context: PreparedQueryContext,
+    *,
+    parameters: dict[str, object] | None = None,
+) -> RagAnswerResponse:
     """Fallback valid response when downstream retrieval/generation stages are not wired yet."""
     now = datetime.now(tz=UTC)
     req = context.request
@@ -151,6 +159,7 @@ def build_unconfigured_pipeline_answer(context: PreparedQueryContext) -> RagAnsw
         role="assistant",
         content=content,
         model_used="retrieval-unconfigured",
+        parameters=parameters,
         status="done",
         not_enough_evidence=True,
         citations=[],
@@ -409,6 +418,29 @@ class CollectionResolver:
         )
 
 
+def build_query_metadata_parameters(
+    rewrite: QueryRewriteOutcome | None,
+) -> dict[str, object] | None:
+    """Serialize preprocessing metadata (original vs rewritten query) for response.parameters."""
+    if rewrite is None:
+        return None
+    params: dict[str, object] = {
+        "originalQuestion": rewrite.original_question,
+        "rewrittenQuery": rewrite.rewritten_query,
+        "queryRewritten": rewrite.was_rewritten,
+        "queryLanguage": rewrite.language,
+    }
+    if rewrite.skipped_reason:
+        params["rewriteSkippedReason"] = rewrite.skipped_reason
+    if rewrite.fallback_used:
+        params["rewriteFallback"] = True
+        if rewrite.fallback_reason:
+            params["rewriteFallbackReason"] = rewrite.fallback_reason
+    if rewrite.model_used:
+        params["rewriteModel"] = rewrite.model_used
+    return params
+
+
 class QueryRequestReceiver:
     """Validates query requests, enforces mandatory ACLs, and resolves collections (#239)."""
 
@@ -419,10 +451,16 @@ class QueryRequestReceiver:
         repository: RelationalStoreRepository | None = None,
         collection_resolver: CollectionResolver | None = None,
         pipeline_runner: QueryPipelineRunner | None = None,
+        query_rewriter: FollowUpQueryRewriter | None = None,
     ) -> None:
         self._settings = settings
         self._resolver = collection_resolver or CollectionResolver(settings, repository=repository)
         self._pipeline_runner = pipeline_runner
+        self._query_rewriter = query_rewriter
+
+    def set_query_rewriter(self, query_rewriter: FollowUpQueryRewriter | None) -> None:
+        """Bind or replace the active follow-up query rewriter (e.g., on lifespan startup)."""
+        self._query_rewriter = query_rewriter
 
     def prepare_request(
         self,
@@ -519,6 +557,30 @@ class QueryRequestReceiver:
                 timer=ctx.timer,
                 reason=ctx.empty_access_reason,
             )
+
+        if self._query_rewriter is not None:
+            with ctx.timer.measure("query_rewrite"):
+                rewrite_outcome = await self._query_rewriter.rewrite(ctx.request)
+            ctx = ctx.with_rewrite(rewrite_outcome)
+
+        meta_params = build_query_metadata_parameters(ctx.rewrite_outcome)
         if self._pipeline_runner is not None:
-            return await self._pipeline_runner.execute(ctx)
-        return build_unconfigured_pipeline_answer(ctx)
+            response = await self._pipeline_runner.execute(ctx)
+            updates: dict[str, object] = {}
+            if meta_params:
+                updates["parameters"] = {**meta_params, **(response.parameters or {})}
+            if ctx.request.trace:
+                col = ctx.collection
+                base_trace = response.trace or RagTracePayload(
+                    config_version=col.config_version if col else None,
+                    collection=col.collection_name if col else None,
+                )
+                merged_timings = {
+                    **ctx.timer.stage_timings_ms,
+                    **base_trace.stage_timings_ms,
+                }
+                updates["trace"] = base_trace.model_copy(
+                    update={"stage_timings_ms": merged_timings}
+                )
+            return response.model_copy(update=updates) if updates else response
+        return build_unconfigured_pipeline_answer(ctx, parameters=meta_params)
