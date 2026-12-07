@@ -610,3 +610,44 @@ model AuditChainHead {
 
   @@map("audit_chain_head")
 }
+
+enum DocumentOutboxStatus {
+  pending
+  processing
+  processed
+  dead_letter
+}
+
+/// Transactional outbox for document lifecycle events dispatched to the RAG service (#223).
+/// No foreign keys to documents/spaces on purpose: delete/cleanup events must outlive parent changes.
+model DocumentOutboxEvent {
+  id             String               @id @default(uuid())
+  eventType      String               @map("event_type") @db.VarChar(48)
+  action         String               @db.VarChar(24)
+  idempotencyKey String               @unique @map("idempotency_key") @db.VarChar(128)
+  requestId      String?              @map("request_id") @db.VarChar(128)
+  schoolId       String               @map("school_id")
+  spaceId        String               @map("space_id")
+  documentId     String?              @map("document_id")
+  versionId      String?              @map("version_id")
+  versionNo      Int?                 @map("version_no")
+  payload        Json
+  status         DocumentOutboxStatus @default(pending)
+  attempts       Int                  @default(0)
+  maxAttempts    Int                  @default(10) @map("max_attempts")
+  nextAttemptAt  DateTime             @default(now()) @map("next_attempt_at") @db.DateTime(3)
+  lockedAt       DateTime?            @map("locked_at") @db.DateTime(3)
+  lockedBy       String?              @map("locked_by") @db.VarChar(128)
+  processedAt    DateTime?            @map("processed_at") @db.DateTime(3)
+  lastError      String?              @map("last_error") @db.Text
+  createdAt      DateTime             @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.DateTime(3)
+
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([status, lockedAt])
+  @@index([documentId, createdAt])
+  @@index([spaceId, createdAt])
+  @@index([schoolId, createdAt])
+  @@index([eventType, createdAt])
+  @@map("document_outbox_events")
+}

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuditEvents } from '../../audit/builders/audit-events.builder.js';
 import type { RecordAuditEventInput } from '../../audit/dto/record-audit-event.input.js';
@@ -10,6 +10,7 @@ import { assertSchoolAccess } from '../../auth/utils/school-scope.util.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { AddDocumentAccessDto, DocumentAccessTargetDto, ReplaceDocumentAccessDto } from '../dto/index.js';
 import { DocumentAccessOptionEntity, DocumentAccessOptionsEntity, DocumentAccessRuleEntity } from '../entities/index.js';
+import { DocumentOutboxDispatcher, DocumentOutboxService } from '../outbox/index.js';
 import { audienceChange } from '../utils/document-audience.util.js';
 import type { DocumentAccessTargetType } from '../utils/document-visibility.util.js';
 
@@ -71,6 +72,8 @@ export class DocumentAccessService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly outbox: DocumentOutboxService,
+    @Optional() private readonly outboxDispatcher?: DocumentOutboxDispatcher,
   ) {}
 
   /** The rules of a document, oldest first. */
@@ -127,6 +130,7 @@ export class DocumentAccessService {
     const targets = await this.resolveTargets(doc.space.schoolId, dto.rules);
     await this.changeRules(
       doc.id,
+      doc.spaceId,
       doc.space.schoolId,
       (current) => {
         const existing = new Set(current.map(key));
@@ -163,6 +167,7 @@ export class DocumentAccessService {
     const wanted = new Set(targets.map(key));
     await this.changeRules(
       doc.id,
+      doc.spaceId,
       doc.space.schoolId,
       (current) => {
         const existing = new Set(current.map(key));
@@ -186,6 +191,7 @@ export class DocumentAccessService {
     const doc = await this.findManagedDocument(documentId, actor);
     await this.changeRules(
       doc.id,
+      doc.spaceId,
       doc.space.schoolId,
       (current) => {
         const rule = current.find((r) => r.id === ruleId);
@@ -206,11 +212,12 @@ export class DocumentAccessService {
    */
   private async changeRules(
     documentId: string,
+    spaceId: string,
     schoolId: string,
     decide: (current: StoredRule[]) => RulesChange,
     auditOf: (change: AppliedChange) => RecordAuditEventInput,
   ): Promise<AppliedChange> {
-    return this.prisma.$transaction(async (tx) => {
+    const applied = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM documents WHERE id = ${documentId} AND deleted_at IS NULL FOR UPDATE`;
       if (locked.length === 0) throw new NotFoundException(`Document with ID ${documentId} not found`);
@@ -244,10 +251,32 @@ export class DocumentAccessService {
       if (lost.length > 0) {
         await tx.offlineSelection.deleteMany({ where: { documentId, device: { userId: { in: lost } } } });
       }
-      const applied = { added: add, removed: remove };
-      await this.audit.record(auditOf(applied), tx);
-      return applied;
+
+      const lifecycle = await this.outbox.loadDocumentLifecycleContext(tx, documentId);
+      const isUnpublished = current.length > 0 && after.length === 0;
+      await this.outbox.recordLifecycleEvent(tx, {
+        eventType: isUnpublished ? 'document.unpublished' : 'document.access_changed',
+        schoolId,
+        spaceId,
+        documentId,
+        versionId: lifecycle.version?.id ?? null,
+        versionNo: lifecycle.version?.versionNo ?? null,
+        storageKey: lifecycle.version?.storageKey ?? null,
+        mimeType: lifecycle.version?.mimeType ?? null,
+        checksum: lifecycle.version?.checksum ?? null,
+        languageHint: lifecycle.languageHint ?? null,
+        accessRules: after.map((r) => ({ type: r.targetType, targetId: r.targetId })),
+      });
+
+      const result = { added: add, removed: remove };
+      await this.audit.record(auditOf(result), tx);
+      return result;
     });
+
+    if (applied.added.length > 0 || applied.removed.length > 0) {
+      void this.outboxDispatcher?.notifyPendingEvents();
+    }
+    return applied;
   }
 
   /** Loads a live document; 404 if missing or deleted, 403 unless `actor` manages documents in its school. */

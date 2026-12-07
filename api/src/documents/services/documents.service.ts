@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
@@ -36,6 +36,7 @@ import { type AuditRequestContext, SYSTEM_AUDIT_CONTEXT } from '../../audit/util
 import { FileValidationService } from './file-validation.service.js';
 import { ImageConversionService } from './image-conversion.service.js';
 import { ProcessingQueueService } from './processing-queue.service.js';
+import { DocumentOutboxDispatcher, DocumentOutboxService, type RagAccessTargetType } from '../outbox/index.js';
 
 /** 403 message when a document of the reader's school is not published to them (#109). */
 const NOT_PUBLISHED_TO_YOU = 'This document is not published to your school, role, class, group or account';
@@ -56,6 +57,8 @@ export class DocumentsService {
     private readonly processingQueueService: ProcessingQueueService,
     private readonly imageConversionService: ImageConversionService,
     private readonly audit: AuditService,
+    @Optional() private readonly outbox?: DocumentOutboxService,
+    @Optional() private readonly outboxDispatcher?: DocumentOutboxDispatcher,
   ) {}
 
   /**
@@ -191,7 +194,7 @@ export class DocumentsService {
   private async findDocumentInScope(id: string, actor: AuthenticatedUser, permission: string) {
     const doc = await this.prisma.document.findFirst({
       where: { id, ...ACTIVE_DOCUMENT },
-      include: { space: { select: { schoolId: true } } },
+      include: { space: { select: { schoolId: true, language: true } } },
     });
     if (!doc) {
       throw new NotFoundException(`Document with ID ${id} not found`);
@@ -313,29 +316,58 @@ export class DocumentsService {
   ): Promise<{ success: boolean; id: string; message: string }> {
     const doc = await this.findDocumentInScope(id, actor, 'documents:manage');
 
-    const versionsCount = await this.prisma.documentVersion.count({
-      where: { documentId: doc.id },
-    });
-
     const deletedAt = new Date();
-    await this.prisma.document.update({
-      where: { id: doc.id },
-      data: { deletedAt },
+    await this.prisma.$transaction(async (tx) => {
+      const lockedDoc = await tx.$queryRaw<Array<{ id: string; deletedAt: Date | null }>>`
+        SELECT id, deleted_at AS deletedAt FROM documents WHERE id = ${doc.id} FOR UPDATE
+      `;
+      if (lockedDoc.length === 0 || lockedDoc[0].deletedAt !== null) {
+        throw new NotFoundException(`Document with ID ${id} not found`);
+      }
+
+      const versionsCount = await tx.documentVersion.count({
+        where: { documentId: doc.id },
+      });
+      const lifecycle = await this.outbox?.loadDocumentLifecycleContext(tx, doc.id);
+
+      await tx.document.update({
+        where: { id: doc.id },
+        data: { deletedAt },
+      });
+
+      if (this.outbox) {
+        await this.outbox.recordLifecycleEvent(tx, {
+          eventType: 'document.deleted',
+          schoolId: doc.space.schoolId,
+          spaceId: doc.spaceId,
+          documentId: doc.id,
+          versionId: lifecycle?.version?.id ?? null,
+          versionNo: lifecycle?.version?.versionNo ?? null,
+          storageKey: lifecycle?.version?.storageKey ?? null,
+          mimeType: lifecycle?.version?.mimeType ?? null,
+          checksum: lifecycle?.version?.checksum ?? null,
+          languageHint: lifecycle?.languageHint ?? doc.space.language ?? null,
+          accessRules: [],
+        });
+      }
+
+      await this.audit.record(
+        AuditEvents.documentDeleted(
+          {
+            documentId: doc.id,
+            spaceId: doc.spaceId,
+            schoolId: doc.space.schoolId,
+            title: doc.title,
+            versionsCount,
+            actor: { userId: actor.id, role: actor.role, schoolId: actor.schoolId },
+          },
+          auditContext ?? SYSTEM_AUDIT_CONTEXT,
+        ),
+        tx,
+      );
     });
 
-    await this.audit.record(
-      AuditEvents.documentDeleted(
-        {
-          documentId: doc.id,
-          spaceId: doc.spaceId,
-          schoolId: doc.space.schoolId,
-          title: doc.title,
-          versionsCount,
-          actor: { userId: actor.id, role: actor.role, schoolId: actor.schoolId },
-        },
-        auditContext ?? SYSTEM_AUDIT_CONTEXT,
-      ),
-    );
+    void this.outboxDispatcher?.notifyPendingEvents();
 
     return {
       success: true,
@@ -461,6 +493,30 @@ export class DocumentsService {
             },
           });
 
+          if (this.outbox) {
+            const accessRules = await tx.documentAccess.findMany({
+              where: { documentId },
+              select: { targetType: true, targetId: true },
+              orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            });
+            await this.outbox.recordLifecycleEvent(tx, {
+              eventType: 'version.replaced',
+              schoolId: doc.space.schoolId,
+              spaceId: doc.spaceId,
+              documentId,
+              versionId,
+              versionNo,
+              storageKey: key,
+              mimeType: finalMimeType,
+              checksum: validated.checksum,
+              languageHint: doc.space.language ?? null,
+              accessRules: accessRules.map((rule) => ({
+                type: rule.targetType as RagAccessTargetType,
+                targetId: rule.targetId,
+              })),
+            });
+          }
+
           return {
             updatedDoc: docRecord,
             createdVersion: ver,
@@ -497,6 +553,8 @@ export class DocumentsService {
           auditContext ?? SYSTEM_AUDIT_CONTEXT,
         ),
       );
+
+      void this.outboxDispatcher?.notifyPendingEvents();
 
       return DocumentMapper.toEntity(updatedDoc, createdVersion);
     } catch (err) {
@@ -722,6 +780,14 @@ export class DocumentsService {
         throw new NotFoundException(`Space with ID ${id} not found`);
       }
 
+      if (this.outbox) {
+        await this.outbox.recordSpaceDeletedEvents(tx, {
+          spaceId: id,
+          schoolId: space.schoolId,
+          languageHint: space.language ?? null,
+        });
+      }
+
       await this.audit.record(
         AuditEvents.spaceDeleted(
           {
@@ -736,6 +802,8 @@ export class DocumentsService {
         tx,
       );
     });
+
+    void this.outboxDispatcher?.notifyPendingEvents();
   }
 
   /** Clear 409 in the normal case; the unique index (school_id, name) still decides under concurrency. */
@@ -833,7 +901,7 @@ export class DocumentsService {
   ): Promise<DocumentEntity> {
     const space = await this.prisma.space.findFirst({
       where: { id: spaceId, ...ACTIVE_SPACE },
-      select: { id: true, schoolId: true },
+      select: { id: true, schoolId: true, language: true },
     });
     if (!space) {
       throw new NotFoundException(`Space with ID ${spaceId} not found`);
@@ -881,8 +949,8 @@ export class DocumentsService {
     // 3. Perform DB transaction
     try {
       const { createdDoc, createdVersion } = await this.prisma.$transaction(async (tx) => {
-        const lockedSpace = await tx.$queryRaw<Array<{ id: string; deletedAt: Date | null }>>`
-          SELECT id, deleted_at AS deletedAt FROM spaces WHERE id = ${spaceId} FOR UPDATE
+        const lockedSpace = await tx.$queryRaw<Array<{ id: string; deletedAt: Date | null; language?: string }>>`
+          SELECT id, deleted_at AS deletedAt, language FROM spaces WHERE id = ${spaceId} FOR UPDATE
         `;
         if (lockedSpace.length === 0 || lockedSpace[0].deletedAt !== null) {
           throw new NotFoundException(`Space with ID ${spaceId} not found`);
@@ -927,6 +995,22 @@ export class DocumentsService {
         // #111: the first version is the current one.
         await tx.document.update({ where: { id: documentId }, data: { currentVersionId: versionId } });
 
+        if (this.outbox) {
+          await this.outbox.recordLifecycleEvent(tx, {
+            eventType: 'version.uploaded',
+            schoolId: space.schoolId,
+            spaceId,
+            documentId,
+            versionId,
+            versionNo,
+            storageKey,
+            mimeType: validated.mimeType,
+            checksum: validated.checksum,
+            languageHint: lockedSpace[0].language ?? space.language ?? null,
+            accessRules: [],
+          });
+        }
+
         return { createdDoc: { ...doc, currentVersionId: versionId }, createdVersion: ver };
       });
 
@@ -958,6 +1042,8 @@ export class DocumentsService {
         ),
       );
 
+      void this.outboxDispatcher?.notifyPendingEvents();
+
       return DocumentMapper.toEntity(createdDoc, createdVersion);
     } catch (err) {
       // Clean up written file from storage if DB transaction failed
@@ -986,7 +1072,7 @@ export class DocumentsService {
   ): Promise<DocumentEntity> {
     const space = await this.prisma.space.findFirst({
       where: { id: spaceId, ...ACTIVE_SPACE },
-      select: { id: true, schoolId: true },
+      select: { id: true, schoolId: true, language: true },
     });
     if (!space) {
       throw new NotFoundException(`Space with ID ${spaceId} not found`);
@@ -1083,6 +1169,22 @@ export class DocumentsService {
         // #111: the first version is the current one.
         await tx.document.update({ where: { id: documentId }, data: { currentVersionId: versionId } });
 
+        if (this.outbox) {
+          await this.outbox.recordLifecycleEvent(tx, {
+            eventType: 'version.uploaded',
+            schoolId: space.schoolId,
+            spaceId,
+            documentId,
+            versionId,
+            versionNo,
+            storageKey,
+            mimeType: prepared.mimeType,
+            checksum: validated.checksum,
+            languageHint: space.language ?? null,
+            accessRules: [],
+          });
+        }
+
         return { createdDoc: { ...doc, currentVersionId: versionId }, createdVersion: ver };
       });
 
@@ -1113,6 +1215,8 @@ export class DocumentsService {
           auditContext ?? SYSTEM_AUDIT_CONTEXT,
         ),
       );
+
+      void this.outboxDispatcher?.notifyPendingEvents();
 
       return DocumentMapper.toEntity(createdDoc, createdVersion);
     } catch (err) {

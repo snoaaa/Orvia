@@ -28,6 +28,7 @@ import {
   ListDocumentsQueryDto,
   ListSpacesQueryDto,
   ReplaceDocumentAccessDto,
+  TriggerSpaceIndexingDto,
   UpdateDocumentDto,
   UpdateSpaceDto,
   UploadDocumentDto,
@@ -41,9 +42,11 @@ import {
   PaginatedDocumentsEntity,
   PaginatedSpacesEntity,
   SpaceEntity,
+  SpaceIndexingTriggerResultEntity,
   ValidatedFileEntity,
 } from '../entities/index.js';
 import type { UploadedFile as IUploadedFile } from '../interfaces/index.js';
+import { SpaceIndexingTriggerService } from '../outbox/index.js';
 import { DocumentAccessService } from '../services/document-access.service.js';
 import { DocumentsService } from '../services/documents.service.js';
 import { RangeNotSatisfiableException } from '../utils/http-range.util.js';
@@ -58,6 +61,7 @@ export class DocumentsController {
   constructor(
     private readonly documentsService: DocumentsService,
     private readonly documentAccessService: DocumentAccessService,
+    private readonly spaceIndexingTriggerService: SpaceIndexingTriggerService,
   ) {}
 
   @Get()
@@ -190,6 +194,30 @@ export class DocumentsController {
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<void> {
     await this.documentsService.deleteSpace(id, actor, auditContextFromRequest(req));
+  }
+
+  @Post('spaces/:id/reindex')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @RequirePermission('documents:manage')
+  @ApiOperation({
+    summary: 'Trigger RAG indexing for a whole document space (§5.2, #224)',
+    description:
+      'Queues indexing/reindexing requests via the transactional outbox for eligible active documents in the space. ' +
+      'Resets triggered versions to status `pending`, forwards storage keys, checksums, space language hint, and access ' +
+      'snapshots without transmitting file contents. When RAG is down, outbox retry retains pending events without losing them.',
+  })
+  @ApiParam({ name: 'id', description: 'Space UUID' })
+  @ApiBody({ type: TriggerSpaceIndexingDto, required: false })
+  @ApiResponse({ status: 202, description: 'Space indexing request queued', type: SpaceIndexingTriggerResultEntity })
+  @ApiResponse({ status: 400, description: 'Invalid UUID, invalid trigger body, or deactivated school' })
+  @ApiResponse({ status: 403, description: 'Missing documents:manage, or space belongs to another school' })
+  @ApiResponse({ status: 404, description: 'Space not found or deleted' })
+  async triggerSpaceIndexing(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: TriggerSpaceIndexingDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<SpaceIndexingTriggerResultEntity> {
+    return this.spaceIndexingTriggerService.triggerSpace(id, actor, dto);
   }
 
   @Get(':id')

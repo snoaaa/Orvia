@@ -1,0 +1,352 @@
+name: orvia-rag-local
+
+x-rag-environment: &rag-environment
+  RAG_APP_ENV: ${RAG_APP_ENV:-local}
+  RAG_SERVICE_NAME: ${RAG_SERVICE_NAME:-orvia-rag}
+  RAG_SERVICE_VERSION: ${RAG_SERVICE_VERSION:-0.1.0}
+  RAG_LOG_LEVEL: ${RAG_LOG_LEVEL:-INFO}
+  RAG_HOST: 0.0.0.0
+  RAG_ALLOW_WILDCARD_BIND: "true"
+  RAG_PORT: 8090
+  RAG_API_PREFIX: /internal/v1
+  RAG_CONTRACT_VERSION: "1.0"
+  RAG_READINESS_TIMEOUT_SECONDS: ${RAG_READINESS_TIMEOUT_SECONDS:-2.0}
+  RAG_SERVICE_TOKEN: ${RAG_SERVICE_TOKEN:?Set RAG_SERVICE_TOKEN in .env (see .env.example)}
+  RAG_BACKEND_CALLBACK_TOKEN: ${RAG_BACKEND_CALLBACK_TOKEN:?Set RAG_BACKEND_CALLBACK_TOKEN in .env (see .env.example)}
+  RAG_BACKEND_CALLBACK_URL: ${RAG_BACKEND_CALLBACK_URL:-http://host.docker.internal:3000}
+  RAG_RELATIONAL_STORE_URL: mysql://${MYSQL_RAG_USER:-orvia_rag_user}:${MYSQL_RAG_PASSWORD:?Set MYSQL_RAG_PASSWORD in .env (see .env.example)}@mysql-rag:3306/${MYSQL_RAG_DATABASE:-orvia_rag}
+  RAG_RELATIONAL_STORE_VERIFY_SCHEMA: "true"
+  RAG_VECTOR_STORE_URL: http://qdrant:6333
+  RAG_VECTOR_STORE_HEALTH_PATH: /healthz
+  RAG_REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (see .env.example)}@redis:6379/0
+  RAG_OBJECT_STORAGE_MODE: ${RAG_OBJECT_STORAGE_MODE:-s3}
+  RAG_OBJECT_STORAGE_URL: http://minio:9000
+  RAG_OBJECT_STORAGE_HEALTH_PATH: /minio/health/live
+  RAG_OBJECT_STORAGE_ROOT: /data/api-storage
+  RAG_OBJECT_STORAGE_BUCKET: ${MINIO_BUCKET:-orvia-documents}
+  RAG_OBJECT_STORAGE_ACCESS_KEY: ${RAG_OBJECT_STORAGE_ACCESS_KEY:-orvia-rag-ro}
+  RAG_OBJECT_STORAGE_SECRET_KEY: ${RAG_OBJECT_STORAGE_SECRET_KEY:?Set RAG_OBJECT_STORAGE_SECRET_KEY in .env (see .env.example)}
+  RAG_OBJECT_STORAGE_REGION: ${RAG_OBJECT_STORAGE_REGION:-us-east-1}
+  RAG_OBJECT_STORAGE_REQUIRE_CREDENTIALS: ${RAG_OBJECT_STORAGE_REQUIRE_CREDENTIALS:-true}
+  RAG_CLAMAV_ENABLED: ${RAG_CLAMAV_ENABLED:-true}
+  RAG_CLAMAV_HOST: clamav
+  RAG_CLAMAV_PORT: 3310
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  RAG_GENERATION_TEMPERATURE: ${RAG_GENERATION_TEMPERATURE:-0.1}
+  RAG_GENERATION_MAX_TOKENS: ${RAG_GENERATION_MAX_TOKENS:-1024}
+  RAG_GENERATION_FAST_MODE: ${RAG_GENERATION_FAST_MODE:-true}
+
+x-rag-depends-on: &rag-depends-on
+  mysql-rag:
+    condition: service_healthy
+  rag-migrate:
+    condition: service_completed_successfully
+  redis:
+    condition: service_healthy
+  qdrant:
+    condition: service_healthy
+  minio:
+    condition: service_healthy
+  minio-init:
+    condition: service_completed_successfully
+  clamav:
+    condition: service_healthy
+
+services:
+  mysql-rag:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_RAG_DATABASE:-orvia_rag}
+      MYSQL_USER: ${MYSQL_RAG_USER:-orvia_rag_user}
+      MYSQL_PASSWORD: ${MYSQL_RAG_PASSWORD:?Set MYSQL_RAG_PASSWORD in .env (see .env.example)}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_RAG_ROOT_PASSWORD:?Set MYSQL_RAG_ROOT_PASSWORD in .env (see .env.example)}
+    ports:
+      - "127.0.0.1:${MYSQL_RAG_PORT:-3307}:3306"
+    volumes:
+      - mysql_rag_data:/var/lib/mysql
+    networks:
+      - rag_internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u\"$$MYSQL_USER\" -e \"SELECT 1\" \"$$MYSQL_DATABASE\" >/dev/null 2>&1",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 768M
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      [
+        "sh",
+        "-eu",
+        "-c",
+        "exec redis-server --appendonly yes --save 60 1000 --requirepass \"$$REDIS_PASSWORD\"",
+      ]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env (see .env.example)}
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - rag_internal
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli -h 127.0.0.1 ping | grep -qx PONG",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${QDRANT_HTTP_PORT:-6333}:6333"
+      - "127.0.0.1:${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - rag_internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-ec",
+          "exec 3<>/dev/tcp/127.0.0.1/6333; printf 'GET /healthz HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; IFS= read -r status <&3; [[ \"$$status\" == *\"200\"* ]]",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-orvia-minio-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env (see .env.example)}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/data
+    networks:
+      - rag_internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bash",
+          "-ec",
+          "exec 3<>/dev/tcp/127.0.0.1/9000; printf 'GET /minio/health/live HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; IFS= read -r status <&3; [[ \"$$status\" == *\"200\"* ]]",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+
+  minio-init:
+    image: cgr.dev/chainguard/minio:latest
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - rag_internal
+    environment:
+      HOME: /tmp
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-orvia-minio-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD in .env (see .env.example)}
+      MINIO_BUCKET: ${MINIO_BUCKET:-orvia-documents}
+      RAG_OBJECT_STORAGE_ACCESS_KEY: ${RAG_OBJECT_STORAGE_ACCESS_KEY:-orvia-rag-ro}
+      RAG_OBJECT_STORAGE_SECRET_KEY: ${RAG_OBJECT_STORAGE_SECRET_KEY:?Set RAG_OBJECT_STORAGE_SECRET_KEY in .env (see .env.example)}
+    entrypoint: ["/bin/sh", "-eu", "-c"]
+    command:
+      - |
+        MC="mc --config-dir /tmp/.mc"
+        $$MC alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        $$MC mb --ignore-existing "local/$$MINIO_BUCKET"
+        cat >/tmp/orvia-rag-readonly-policy.json <<EOF
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetBucketLocation",
+                "s3:ListBucket"
+              ],
+              "Resource": [
+                "arn:aws:s3:::$${MINIO_BUCKET}"
+              ]
+            },
+            {
+              "Effect": "Allow",
+              "Action": [
+                "s3:GetObject"
+              ],
+              "Resource": [
+                "arn:aws:s3:::$${MINIO_BUCKET}/*"
+              ]
+            }
+          ]
+        }
+        EOF
+        $$MC admin policy create local orvia-rag-readonly /tmp/orvia-rag-readonly-policy.json
+        $$MC admin user add local "$$RAG_OBJECT_STORAGE_ACCESS_KEY" "$$RAG_OBJECT_STORAGE_SECRET_KEY"
+        $$MC admin policy attach local orvia-rag-readonly --user "$$RAG_OBJECT_STORAGE_ACCESS_KEY"
+        echo "MinIO bucket '$${MINIO_BUCKET}' and read-only user '$${RAG_OBJECT_STORAGE_ACCESS_KEY}' configured."
+    deploy:
+      resources:
+        limits:
+          cpus: "0.25"
+          memory: 128M
+
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${CLAMAV_PORT:-3310}:3310"
+    volumes:
+      - clamav_data:/var/lib/clamav
+    networks:
+      - rag_internal
+    healthcheck:
+      test: ["CMD-SHELL", "clamdcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 90s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 2560M
+
+  rag-migrate:
+    build:
+      context: ./rag
+      dockerfile: Dockerfile
+      target: runtime
+    image: orvia-rag:local
+    restart: "no"
+    depends_on:
+      mysql-rag:
+        condition: service_healthy
+    networks:
+      - rag_internal
+    environment:
+      RAG_RELATIONAL_STORE_URL: mysql://${MYSQL_RAG_USER:-orvia_rag_user}:${MYSQL_RAG_PASSWORD:?Set MYSQL_RAG_PASSWORD in .env (see .env.example)}@mysql-rag:3306/${MYSQL_RAG_DATABASE:-orvia_rag}
+      RAG_LOG_LEVEL: ${RAG_LOG_LEVEL:-INFO}
+    command: ["orvia-rag-db", "upgrade"]
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+
+  rag:
+    build:
+      context: ./rag
+      dockerfile: Dockerfile
+      target: runtime
+    image: orvia-rag:local
+    restart: unless-stopped
+    depends_on: *rag-depends-on
+    environment:
+      <<: *rag-environment
+    ports:
+      - "127.0.0.1:${RAG_PORT:-8090}:8090"
+    volumes:
+      - ./api/storage:/data/api-storage:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - rag_internal
+    healthcheck:
+      test: ["CMD", "python", "-m", "orvia_rag.healthcheck", "--ready"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+  rag-worker:
+    build:
+      context: ./rag
+      dockerfile: Dockerfile
+      target: runtime
+    image: orvia-rag:local
+    restart: unless-stopped
+    depends_on: *rag-depends-on
+    command: ["python", "-m", "orvia_rag.workers"]
+    environment:
+      <<: *rag-environment
+      RAG_WORKER_ID: ${RAG_WORKER_ID:-rag-worker-1}
+      RAG_WORKER_POLL_INTERVAL_SECONDS: ${RAG_WORKER_POLL_INTERVAL_SECONDS:-10.0}
+      RAG_WORKER_HEARTBEAT_PATH: /tmp/orvia-rag-worker-heartbeat.json
+      RAG_WORKER_HEARTBEAT_MAX_AGE_SECONDS: ${RAG_WORKER_HEARTBEAT_MAX_AGE_SECONDS:-45.0}
+    volumes:
+      - ./api/storage:/data/api-storage:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    networks:
+      - rag_internal
+    healthcheck:
+      test: ["CMD", "python", "-m", "orvia_rag.workers.healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+volumes:
+  mysql_rag_data:
+  redis_data:
+  qdrant_data:
+  minio_data:
+  clamav_data:
+
+networks:
+  rag_internal:
+    driver: bridge

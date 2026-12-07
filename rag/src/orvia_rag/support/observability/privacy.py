@@ -11,7 +11,7 @@ _SERVICE_HEADER_RE = re.compile(
 )
 _SK_TOKEN_RE = re.compile(r"\bsk-[A-Za-z0-9_-]{8,}\b")
 _KV_SECRET_RE = re.compile(
-    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api[-_]?key)\s*[=:]\s*)([^\s&;,'\"]+)"
+    r"(?i)\b((?:RAG_SERVICE_TOKEN(?:_PREVIOUS)?|RAG_BACKEND_CALLBACK_TOKEN|RAG_OBJECT_STORAGE_SECRET_KEY|RAG_DEEPSEEK_API_KEY|DEEPSEEK_API_KEY|MINIO_ROOT_PASSWORD|MYSQL_RAG_PASSWORD|MYSQL_RAG_ROOT_PASSWORD|REDIS_PASSWORD|JWT_ACCESS_SECRET|password|passwd|pwd|token|secret|api[-_]?key|secret[-_]?key)\s*[=:]\s*)([^\s&;,'\"]+)"
 )
 _JSON_SECRET_RE = re.compile(
     r'(?i)("?(?:password|passwd|pwd|token|secret|authorization|apiKey|api_key)"?\s*:\s*")([^"]+)(")'
@@ -60,6 +60,15 @@ SENSITIVE_SECRET_FIELDS: frozenset[str] = frozenset(
         "serviceToken",
         "backend_callback_token",
         "backendCallbackToken",
+        "secret_key",
+        "secretKey",
+        "object_storage_secret_key",
+        "objectStorageSecretKey",
+        "aws_secret_access_key",
+        "minio_root_password",
+        "mysql_password",
+        "mysql_root_password",
+        "redis_password",
     }
 )
 
