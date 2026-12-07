@@ -20,7 +20,21 @@ from orvia_rag.indexing_pipeline.parsing_ocr.models import (
     UnsupportedDocumentFormatError,
 )
 from orvia_rag.indexing_pipeline.parsing_ocr.native_pdf import NativePdfExtractor
+from orvia_rag.indexing_pipeline.parsing_ocr.ocr_engine import (
+    VisualOcrExtractor,
+    get_cached_rapidocr,
+    parse_tesseract_tsv,
+)
 from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
+from orvia_rag.indexing_pipeline.parsing_ocr.preprocess import (
+    ImagePreprocessingResult,
+    VisualExtractionError,
+    estimate_skew_angle_degrees,
+    load_image_with_exif_and_heic,
+    map_quad_to_original_zone,
+    prepare_image_for_ocr,
+    rasterize_pdf_pages_rgb,
+)
 
 __all__ = [
     "BlockType",
@@ -30,14 +44,24 @@ __all__ = [
     "ExtractedBlock",
     "ExtractedPage",
     "ExtractionSource",
+    "ImagePreprocessingResult",
     "NativePdfExtractor",
     "OcrRouteReason",
     "PageOcrHandler",
     "PdfExtractionError",
     "UnsupportedDocumentFormatError",
+    "VisualExtractionError",
+    "VisualOcrExtractor",
+    "estimate_skew_angle_degrees",
+    "get_cached_rapidocr",
+    "load_image_with_exif_and_heic",
+    "map_quad_to_original_zone",
     "merge_lines_into_blocks",
     "normalize_bbox_to_citation_zone",
+    "parse_tesseract_tsv",
     "point_in_bbox",
+    "prepare_image_for_ocr",
+    "rasterize_pdf_pages_rgb",
     "sort_blocks_reading_order",
     "union_zones",
 ]
