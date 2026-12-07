@@ -8,7 +8,13 @@ import { schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
 import { emitStructuredStageLog, getRequestId, summarizeTextForLog } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
-import { RAG_SERVICE, type RagService } from '../../rag-client/index.js';
+import {
+  RAG_SERVICE,
+  RagAccessFilterService,
+  type BuiltUserRagQueryContext,
+  type RagAnswerResponse,
+  type RagService,
+} from '../../rag-client/index.js';
 import type {
   AskQuestionDto,
   CreateConversationDto,
@@ -67,6 +73,7 @@ export class ConversationsService {
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
     @Optional() @Inject(RAG_SERVICE) private readonly ragService?: RagService,
+    @Optional() private readonly ragAccessFilterService?: RagAccessFilterService,
   ) {}
 
   getConfiguredRagProvider(): string {
@@ -325,6 +332,84 @@ export class ConversationsService {
       },
     });
     return pending;
+  }
+
+  /**
+   * Builds a strictly server-side RAG query context for `actor` inside one owned conversation (#219).
+   * Enforces conversation ownership (404 otherwise), resolves active/published/visible spaces, schools,
+   * roles, and groups via `RagAccessFilterService`, and attaches conversation language, turns, and summary.
+   */
+  async prepareRagQueryContext(
+    conversationId: string,
+    dto: AskQuestionDto,
+    actor: AuthenticatedUser,
+    options?: {
+      messageId?: string;
+      excludeMessageIds?: readonly string[];
+      trace?: boolean;
+      preferredDocumentIds?: readonly string[];
+    },
+  ): Promise<BuiltUserRagQueryContext> {
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, userId: actor.id, deletedAt: null },
+      select: { id: true, spaceId: true, space: { select: { language: true } } },
+    });
+    if (!conversation) {
+      throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
+    }
+
+    const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
+    return filterService.buildUserQueryContext({
+      actor,
+      conversationId: conversation.id,
+      conversationSpaceId: conversation.spaceId,
+      messageId: options?.messageId ?? randomUUID(),
+      question: dto.question,
+      requestedSpaceIds: dto.spaceIds,
+      requestId: getRequestId(),
+      preferredDocumentIds: options?.preferredDocumentIds,
+      fallbackLanguage: conversation.space?.language === 'en' ? 'en' : 'fr',
+      excludeMessageIds: options?.excludeMessageIds,
+      trace: options?.trace,
+    });
+  }
+
+  /**
+   * Executes a server-scoped RAG query (#219):
+   * - Never lets client body widen school/role/group/space scope.
+   * - Short-circuits immediately with an empty-access refusal and ZERO RAG retrieval calls if empty filter.
+   */
+  async queryRagWithUserContext(
+    conversationId: string,
+    dto: AskQuestionDto,
+    actor: AuthenticatedUser,
+    options?: {
+      messageId?: string;
+      excludeMessageIds?: readonly string[];
+      trace?: boolean;
+      preferredDocumentIds?: readonly string[];
+    },
+  ): Promise<{ context: BuiltUserRagQueryContext; answer: RagAnswerResponse }> {
+    const resolvedMessageId = options?.messageId ?? randomUUID();
+    const context = await this.prepareRagQueryContext(conversationId, dto, actor, {
+      ...options,
+      messageId: resolvedMessageId,
+    });
+    const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
+
+    if (!context.hasAccess || !context.queryRequest) {
+      return {
+        context,
+        answer: filterService.createEmptyAccessResponse(context, conversationId, resolvedMessageId),
+      };
+    }
+
+    if (!this.ragService) {
+      throw new BadRequestException('RAG_SERVICE is not configured on ConversationsService');
+    }
+
+    const answer = await this.ragService.query(context.queryRequest);
+    return { context, answer };
   }
 
   /**

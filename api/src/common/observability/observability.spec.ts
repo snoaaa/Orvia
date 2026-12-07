@@ -71,6 +71,12 @@ describe('Backend structured logging & request correlation (#220)', () => {
     const safeFields = sanitizeLogFields({
       question: rawQuestion,
       excerpt: rawExcerpt,
+      accessFilter: {
+        userId: 'user-secret',
+        schoolIds: ['school-a'],
+        roleNames: ['STUDENT'],
+        groupIds: ['group-secret'],
+      },
       password: 'Password123!',
       token: 'tok-secret-value',
       nested: {
@@ -82,6 +88,10 @@ describe('Backend structured logging & request correlation (#220)', () => {
 
     expect(safeFields.question).toBeUndefined();
     expect(safeFields.excerpt).toBeUndefined();
+    expect(safeFields.accessFilter).toBeUndefined();
+    expect(typeof safeFields.accessFilterSha256).toBe('string');
+    expect(JSON.stringify(safeFields)).not.toContain('group-secret');
+    expect(JSON.stringify(safeFields)).not.toContain('school-a');
     expect(safeFields.questionSha256).toBe(qSha);
     expect(safeFields.questionLength).toBe(qLen);
     expect(safeFields.excerptSha256).toBe(eSha);

@@ -34,6 +34,8 @@ export const SENSITIVE_TEXT_FIELDS = new Set<string>([
   'answer',
   'rollingSummary',
   'rolling_summary',
+  'accessFilter',
+  'access_filter',
 ]);
 
 export const SENSITIVE_SECRET_FIELDS = new Set<string>([

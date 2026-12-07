@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { RagConfig } from '../config/rag.config.js';
 import { HttpRagClient } from './http-rag.client.js';
 import { MockRagService } from './mock-rag.service.js';
+import { RagAccessFilterService } from './rag-access-filter.service.js';
 import { RAG_SERVICE, type RagService } from './rag-service.interface.js';
 
 export function selectRagService(
@@ -24,6 +25,7 @@ export function selectRagService(
   providers: [
     MockRagService,
     HttpRagClient,
+    RagAccessFilterService,
     {
       provide: RAG_SERVICE,
       inject: [{ token: ConfigService, optional: true }, MockRagService, HttpRagClient],
@@ -34,6 +36,6 @@ export function selectRagService(
       ): RagService => selectRagService(configService, mockRag, httpRag),
     },
   ],
-  exports: [RAG_SERVICE, MockRagService, HttpRagClient],
+  exports: [RAG_SERVICE, MockRagService, HttpRagClient, RagAccessFilterService],
 })
 export class RagClientModule {}
