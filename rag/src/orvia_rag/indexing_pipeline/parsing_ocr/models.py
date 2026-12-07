@@ -102,6 +102,8 @@ class DocumentParseResult:
     vision_tokens_in: int = 0
     vision_tokens_out: int = 0
     vision_budget_exhausted: bool = False
+    primary_language: DetectedPageLanguage | None = None
+    language_counts: dict[str, int] = field(default_factory=dict)
     elapsed_ms: float = 0.0
 
 
