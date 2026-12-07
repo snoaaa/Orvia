@@ -1,9 +1,10 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../auth/types/authenticated-user.js';
 import { schoolsWithPermission } from '../auth/utils/school-scope.util.js';
 import { emitStructuredStageLog, getRequestId, sanitizeRequestId } from '../common/observability/index.js';
+import { QUESTION_MAX_SPACES } from '../conversations/dto/ask-question.dto.js';
 import { PrismaService } from '../database/prisma.service.js';
 import { normalizeLanguageHint } from '../documents/outbox/document-outbox.types.js';
 import { ACTIVE_DOCUMENT, ACTIVE_SPACE } from '../documents/utils/active-space.util.js';
@@ -152,7 +153,11 @@ function buildReadableDocumentsWhere(
   return branches.length === 1 ? branches[0] : { OR: branches };
 }
 
-function resolvePermittedRoles(actor: AuthenticatedUser, ctx: VisibilityContext): string[] {
+function resolvePermittedRoles(
+  actor: AuthenticatedUser,
+  ctx: VisibilityContext,
+  scopedSchoolIds: readonly string[],
+): string[] {
   if (ctx.all) {
     const roles = actor.assignments
       .map((a) => a.role.trim())
@@ -160,10 +165,12 @@ function resolvePermittedRoles(actor: AuthenticatedUser, ctx: VisibilityContext)
     return [...new Set(roles)].sort();
   }
 
-  const permittedSchools = new Set<string>([
-    ...ctx.manageSchoolIds.map((s) => s.toLowerCase()),
-    ...ctx.grants.map((g) => g.schoolId.toLowerCase()),
-  ]);
+  const allowedTargetSchools = new Set(scopedSchoolIds.map((s) => s.toLowerCase()));
+  const permittedSchools = new Set<string>(
+    [...ctx.manageSchoolIds, ...ctx.grants.map((g) => g.schoolId)]
+      .map((s) => s.toLowerCase())
+      .filter((s) => allowedTargetSchools.size === 0 || allowedTargetSchools.has(s)),
+  );
   const readableSchools = schoolsWithPermission(actor, 'spaces:read');
   const manageSchools = schoolsWithPermission(actor, 'documents:manage');
 
@@ -215,6 +222,9 @@ export class RagAccessFilterService {
   constructor(@Optional() private readonly prisma?: PrismaService) {}
 
   async buildUserQueryContext(input: BuildUserRagQueryInput): Promise<BuiltUserRagQueryContext> {
+    if (!input.question.trim()) {
+      throw new BadRequestException('Question cannot be blank');
+    }
     const startedAt = performance.now();
     const requestId = sanitizeRequestId(input.requestId ?? getRequestId());
     const contractVersion = input.contractVersion ?? '1.0';
@@ -257,16 +267,15 @@ export class RagAccessFilterService {
       };
     }
 
-    const activeGroupIds = await this.loadActiveGroupIds(input.actor, ctx);
-    const permittedRoleNames = resolvePermittedRoles(input.actor, ctx);
-    const authorizedSpaces = await this.loadAuthorizedPublishedSpaces(input.actor, ctx, candidateSpaces);
+    const authorizedSpacesAll = await this.loadAuthorizedPublishedSpaces(input.actor, ctx, candidateSpaces);
+    const authorizedSpaces = authorizedSpacesAll.slice(0, QUESTION_MAX_SPACES);
 
     if (authorizedSpaces.length === 0) {
       const noSpaceFilter: RagAccessFilter = {
         userId: input.actor.id.trim().toLowerCase(),
         schoolIds: ctx.all ? [] : [...new Set([...ctx.manageSchoolIds, ...ctx.grants.map((g) => g.schoolId)])].sort(),
-        roleNames: permittedRoleNames,
-        groupIds: activeGroupIds,
+        roleNames: resolvePermittedRoles(input.actor, ctx, []),
+        groupIds: [],
         allowAllSchools: ctx.all,
       };
       const filterHash = hashRagAccessFilter(noSpaceFilter, []);
@@ -297,6 +306,8 @@ export class RagAccessFilterService {
     const authorizedSchoolIds = [
       ...new Set(authorizedSpaces.map((s) => s.schoolId.toLowerCase())),
     ].sort();
+    const activeGroupIds = await this.loadActiveGroupIds(input.actor, ctx, authorizedSchoolIds);
+    const permittedRoleNames = resolvePermittedRoles(input.actor, ctx, authorizedSchoolIds);
 
     const accessFilter: RagAccessFilter = {
       userId: input.actor.id.trim().toLowerCase(),
@@ -380,23 +391,41 @@ export class RagAccessFilterService {
     return convSpace ? [convSpace] : [];
   }
 
-  private async loadActiveGroupIds(actor: AuthenticatedUser, ctx: VisibilityContext): Promise<string[]> {
+  private async loadActiveGroupIds(
+    actor: AuthenticatedUser,
+    ctx: VisibilityContext,
+    scopedSchoolIds: readonly string[],
+  ): Promise<string[]> {
+    const allowedSchools = new Set(scopedSchoolIds.map((s) => s.trim().toLowerCase()));
     const assignmentGroups = [
-      ...new Set(actor.assignments.map((a) => a.groupId?.trim().toLowerCase()).filter((g): g is string => Boolean(g))),
+      ...new Set(
+        actor.assignments
+          .filter(
+            (a) =>
+              ctx.all ||
+              allowedSchools.size === 0 ||
+              allowedSchools.has(a.schoolId?.trim().toLowerCase() ?? ''),
+          )
+          .map((a) => a.groupId?.trim().toLowerCase())
+          .filter((g): g is string => Boolean(g)),
+      ),
     ];
     if (!this.prisma) {
       return assignmentGroups.sort();
     }
 
-    const activeSchoolIds = actor.schoolIds.map((s) => s.trim().toLowerCase()).filter(Boolean);
-    if (!ctx.all && activeSchoolIds.length === 0) {
+    const filterSchoolIds =
+      scopedSchoolIds.length > 0
+        ? [...new Set(scopedSchoolIds.map((s) => s.trim().toLowerCase()))]
+        : actor.schoolIds.map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (!ctx.all && filterSchoolIds.length === 0) {
       return [];
     }
 
     const rows = await this.prisma.group.findMany({
       where: {
         deletedAt: null,
-        ...(ctx.all ? {} : { schoolId: { in: activeSchoolIds } }),
+        ...(ctx.all && scopedSchoolIds.length === 0 ? {} : { schoolId: { in: filterSchoolIds } }),
         OR: [
           { members: { some: { userId: actor.id } } },
           ...(assignmentGroups.length > 0 ? [{ id: { in: assignmentGroups } }] : []),

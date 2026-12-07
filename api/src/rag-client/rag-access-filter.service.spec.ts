@@ -314,4 +314,50 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
     expect(okRes.answer.notEnoughEvidence).toBe(false);
     expect(okRes.answer.citations).toHaveLength(1);
   });
+
+  it('prevents cross-school role bleed when a multi-school user searches within one school space', async () => {
+    const schoolA = randomUUID();
+    const schoolB = randomUUID();
+    const spaceA = randomUUID();
+    const multiSchoolUser = makeActor({
+      schoolIds: [schoolA, schoolB],
+      roles: ['PARENT_GUEST', 'STUDENT'],
+      assignments: [
+        {
+          role: 'PARENT_GUEST',
+          scope: 'school',
+          schoolId: schoolA,
+          groupId: null,
+          permissions: ['spaces:read', 'conversations:read', 'messages:send'],
+        },
+        {
+          role: 'STUDENT',
+          scope: 'school',
+          schoolId: schoolB,
+          groupId: null,
+          permissions: ['spaces:read', 'conversations:read', 'messages:send'],
+        },
+      ],
+    });
+
+    const mockPrisma = {
+      group: { findMany: vi.fn().mockResolvedValueOnce([]) },
+      space: { findMany: vi.fn().mockResolvedValueOnce([{ id: spaceA, schoolId: schoolA, language: 'fr' }]) },
+      message: { findMany: vi.fn().mockResolvedValueOnce([]) },
+    };
+
+    const service = new RagAccessFilterService(mockPrisma as unknown as PrismaService);
+    const ctx = await service.buildUserQueryContext({
+      actor: multiSchoolUser,
+      conversationId: randomUUID(),
+      conversationSpaceId: spaceA,
+      messageId: randomUUID(),
+      question: 'Documents partagés ?',
+    });
+
+    expect(ctx.hasAccess).toBe(true);
+    expect(ctx.accessFilter.schoolIds).toEqual([schoolA]);
+    // Critical security check: STUDENT role from School B must NOT bleed into School A query!
+    expect(ctx.accessFilter.roleNames).toEqual(['PARENT_GUEST']);
+  });
 });
