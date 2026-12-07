@@ -143,7 +143,14 @@ def build_access_qdrant_filter(
             grants.append(
                 models.FieldCondition(key="role_names", match=models.MatchAny(any=caller_roles))
             )
-        caller_role_ids = [r.strip().lower() for r in (role_ids or ()) if r.strip()]
+        caller_role_ids = list(
+            dict.fromkeys(
+                [
+                    *(r.strip().lower() for r in access_filter.role_ids if r.strip()),
+                    *(r.strip().lower() for r in (role_ids or ()) if r.strip()),
+                ]
+            )
+        )
         if caller_role_ids:
             grants.append(
                 models.FieldCondition(key="role_ids", match=models.MatchAny(any=caller_role_ids))

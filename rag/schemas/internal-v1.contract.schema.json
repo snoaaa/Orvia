@@ -18,6 +18,15 @@
           "title": "Groupids",
           "type": "array"
         },
+        "roleIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Roleids",
+          "type": "array"
+        },
         "roleNames": {
           "items": {
             "minLength": 1,

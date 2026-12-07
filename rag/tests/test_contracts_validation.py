@@ -186,17 +186,23 @@ def test_rag_query_request_rejects_invalid_questions_spaces_version_and_extras()
 def test_access_filter_dedupes_and_checks_scope() -> None:
     uid = str(uuid4())
     sid = str(uuid4())
+    rid = str(uuid4())
     acl = AccessFilter.model_validate(
         {
             "userId": uid,
             "schoolIds": [sid.upper(), sid.lower()],
             "roleNames": ["teacher", "teacher"],
+            "roleIds": [rid.upper(), rid.lower()],
             "groupIds": [],
         }
     )
     assert acl.school_ids == [sid]
     assert acl.role_names == ["teacher"]
+    assert acl.role_ids == [rid]
     assert acl.has_any_scope() is True
+
+    role_id_only = AccessFilter.model_validate({"userId": uid, "roleIds": [rid]})
+    assert role_id_only.has_any_scope() is True
 
     empty_acl = AccessFilter.model_validate({"userId": uid})
     assert empty_acl.has_any_scope() is False

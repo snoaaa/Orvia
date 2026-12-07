@@ -146,13 +146,25 @@ export function validateRagQueryRequest(request: RagQueryRequest, requestId: str
         pushDetail(details, `accessFilter.roleNames[${idx}]`, 'string_too_short', 'Role name cannot be empty');
       }
     }
+    if (f.roleIds !== undefined) {
+      if (!Array.isArray(f.roleIds)) {
+        pushDetail(details, 'accessFilter.roleIds', 'validation_error', 'accessFilter.roleIds must be an array');
+      } else {
+        for (const [idx, rid] of f.roleIds.entries()) {
+          if (!isCanonicalUuid(rid)) {
+            pushDetail(details, `accessFilter.roleIds[${idx}]`, 'uuid_parsing', 'Expected valid role UUID');
+          }
+        }
+      }
+    }
   }
 
   const hasScope = Boolean(
     f.allowAllSchools ||
       (Array.isArray(f.schoolIds) && f.schoolIds.length > 0) ||
       (Array.isArray(f.groupIds) && f.groupIds.length > 0) ||
-      (Array.isArray(f.roleNames) && f.roleNames.length > 0),
+      (Array.isArray(f.roleNames) && f.roleNames.length > 0) ||
+      (Array.isArray(f.roleIds) && f.roleIds.length > 0),
   );
   if (details.length === 0 && !hasScope) {
     throw new RagContractError({

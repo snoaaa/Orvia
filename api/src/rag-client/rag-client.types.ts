@@ -55,6 +55,7 @@ export interface RagAccessFilter {
   userId: string;
   schoolIds: string[];
   roleNames: string[];
+  roleIds?: string[];
   groupIds: string[];
   allowAllSchools: boolean;
 }

@@ -425,6 +425,22 @@ def test_role_school_and_user_rules_enforce_school_isolation_and_revocation(
                     await _query_accessible_chunk_ids(
                         store,
                         query_vector=q_vec,
+                        access_filter=AccessFilter(
+                            user_id=student_school_a.user_id,
+                            school_ids=[school_a],
+                            role_names=["student"],
+                            role_ids=[role_student_id],
+                            group_ids=[],
+                        ),
+                    )
+                )
+                == 2
+            )
+            assert (
+                len(
+                    await _query_accessible_chunk_ids(
+                        store,
+                        query_vector=q_vec,
                         access_filter=student_school_a,
                         role_ids=[role_student_id],
                     )

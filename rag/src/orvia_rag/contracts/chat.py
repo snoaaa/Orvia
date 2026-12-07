@@ -108,10 +108,11 @@ class AccessFilter(ContractBaseModel):
     user_id: LowercaseUUID
     school_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=100)
     role_names: list[TrimmedNonEmptyStr] = Field(default_factory=list, max_length=50)
+    role_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=50)
     group_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=200)
     allow_all_schools: bool = False
 
-    @field_validator("school_ids", "group_ids")
+    @field_validator("school_ids", "role_ids", "group_ids")
     @classmethod
     def _dedupe_uuid_lists(cls, items: list[str]) -> list[str]:
         return list(dict.fromkeys(items))
@@ -123,7 +124,9 @@ class AccessFilter(ContractBaseModel):
 
     def has_any_scope(self) -> bool:
         """Return whether at least one authorization scope is active for search."""
-        return self.allow_all_schools or bool(self.school_ids or self.group_ids or self.role_names)
+        return self.allow_all_schools or bool(
+            self.school_ids or self.group_ids or self.role_names or self.role_ids
+        )
 
 
 def _apply_query_schema_constraints(schema: dict[str, Any]) -> None:
