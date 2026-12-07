@@ -331,11 +331,21 @@ def test_ingestion_and_status_callback_contracts() -> None:
             "storageKey": "spaces/s1/docs/guide.pdf",
             "mimeType": "Application/PDF",
             "checksum": "A" * 64,
+            "languageHint": "fr",
             "accessRules": [{"type": "school", "targetId": str(uuid4())}],
         }
     )
     assert req.mime_type == "application/pdf"
     assert req.checksum == "a" * 64
+    assert req.language_hint == "fr"
+
+    with pytest.raises(ValidationError):
+        RagIngestRequest.model_validate(
+            {
+                **req.model_dump(mode="json", by_alias=True),
+                "languageHint": "de",
+            }
+        )
 
     for bad_key in ("../etc/passwd", "/absolute/key.pdf", r"spaces\win\file.pdf"):
         with pytest.raises(ValidationError):

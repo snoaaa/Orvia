@@ -98,6 +98,7 @@ describe('DocumentOutboxService & DocumentOutboxDispatcher (#223)', () => {
         'contractVersion',
         'documentId',
         'idempotencyKey',
+        'languageHint',
         'mimeType',
         'requestId',
         'schoolId',
@@ -118,8 +119,32 @@ describe('DocumentOutboxService & DocumentOutboxDispatcher (#223)', () => {
         storageKey: 'spaces/doc/v2.pdf',
         mimeType: 'application/pdf',
         checksum: 'b'.repeat(64),
+        languageHint: null,
         accessRules: [{ type: 'role', targetId: UUID_4 }],
       });
+    });
+
+    it('normalizes supported space language hints (fr/en) onto the ingest payload (#224)', () => {
+      const fr = buildOutboxRecordCreateInput({
+        eventType: 'version.uploaded',
+        schoolId: UUID_1,
+        spaceId: UUID_2,
+        documentId: UUID_3,
+        versionId: UUID_4,
+        languageHint: ' FR ',
+      });
+      const unknown = buildOutboxRecordCreateInput({
+        eventType: 'space.reindex',
+        actionOverride: 'index',
+        schoolId: UUID_1,
+        spaceId: UUID_2,
+        documentId: UUID_3,
+        versionId: UUID_4,
+        languageHint: 'es',
+      });
+      expect((fr.payload as Record<string, unknown>).languageHint).toBe('fr');
+      expect((unknown.payload as Record<string, unknown>).languageHint).toBeNull();
+      expect(unknown.action).toBe('index');
     });
 
     it('normalizes legacy short checksums to deterministic 64-hex SHA-256 digests', () => {
@@ -296,6 +321,13 @@ describe('DocumentOutboxService & DocumentOutboxDispatcher (#223)', () => {
           maxAttempts: 5,
           baseBackoffMs: 1000,
           maxBackoffMs: 30_000,
+        },
+        spaceTrigger: {
+          scheduledSweepEnabled: false,
+          sweepIntervalMs: 300_000,
+          stalePendingAfterMs: 60_000,
+          includeErrorVersions: false,
+          maxSpacesPerSweep: 50,
         },
       };
       configService = { get: vi.fn().mockReturnValue(ragConfigValue) } as unknown as ConfigService;

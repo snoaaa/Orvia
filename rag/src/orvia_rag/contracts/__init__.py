@@ -5,6 +5,7 @@ from orvia_rag.contracts.base import (
     SUPPORTED_CONTRACT_VERSIONS,
     ContractBaseModel,
     ContractVersionStr,
+    LanguageCode,
     LowercaseUUID,
     TrimmedNonEmptyStr,
 )
@@ -15,7 +16,6 @@ from orvia_rag.contracts.chat import (
     AccessFilter,
     CitationZone,
     ConversationTurn,
-    LanguageCode,
     MessageCitation,
     MessageGenerationStatus,
     MessageRole,

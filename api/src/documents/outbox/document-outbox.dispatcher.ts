@@ -2,7 +2,7 @@ import { Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy, 
 import { ConfigService } from '@nestjs/config';
 import type { DocumentOutboxEvent } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
-import type { RagConfig } from '../../config/index.js';
+import { ragConfig, type RagConfig } from '../../config/index.js';
 import {
   emitStructuredStageLog,
   redactSensitiveText,
@@ -62,32 +62,7 @@ export class DocumentOutboxDispatcher implements OnApplicationBootstrap, OnModul
   ) {}
 
   private getConfig(): RagConfig {
-    const configured = this.configService?.get<RagConfig>('rag');
-    if (configured) {
-      return configured;
-    }
-
-    const url = process.env.RAG_URL?.trim()?.replace(/\/+$/, '') || null;
-    const serviceToken = process.env.RAG_SERVICE_TOKEN?.trim() || null;
-    const contractVersion = process.env.RAG_CONTRACT_VERSION?.trim() || '1.0';
-    const enabledEnv = process.env.RAG_OUTBOX_ENABLED?.trim().toLowerCase();
-    const enabled = enabledEnv === 'false' ? false : enabledEnv === 'true' ? true : Boolean(url);
-
-    return {
-      url,
-      serviceToken,
-      contractVersion,
-      outbox: {
-        enabled,
-        batchSize: parseIntOr(process.env.RAG_OUTBOX_BATCH_SIZE, 20),
-        pollIntervalMs: parseIntOr(process.env.RAG_OUTBOX_POLL_INTERVAL_MS, 5000),
-        leaseTimeoutMs: parseIntOr(process.env.RAG_OUTBOX_LEASE_TIMEOUT_MS, 60_000),
-        requestTimeoutMs: parseIntOr(process.env.RAG_OUTBOX_REQUEST_TIMEOUT_MS, 5000),
-        maxAttempts: parseIntOr(process.env.RAG_OUTBOX_MAX_ATTEMPTS, 10),
-        baseBackoffMs: parseIntOr(process.env.RAG_OUTBOX_BASE_BACKOFF_MS, 1000),
-        maxBackoffMs: parseIntOr(process.env.RAG_OUTBOX_MAX_BACKOFF_MS, 300_000),
-      },
-    };
+    return this.configService?.get<RagConfig>('rag') ?? ragConfig().rag;
   }
 
   onApplicationBootstrap(): void {
@@ -375,10 +350,4 @@ export class DocumentOutboxDispatcher implements OnApplicationBootstrap, OnModul
       }
     });
   }
-}
-
-function parseIntOr(raw: string | undefined, fallback: number): number {
-  if (!raw) return fallback;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }

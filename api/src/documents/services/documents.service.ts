@@ -194,7 +194,7 @@ export class DocumentsService {
   private async findDocumentInScope(id: string, actor: AuthenticatedUser, permission: string) {
     const doc = await this.prisma.document.findFirst({
       where: { id, ...ACTIVE_DOCUMENT },
-      include: { space: { select: { schoolId: true } } },
+      include: { space: { select: { schoolId: true, language: true } } },
     });
     if (!doc) {
       throw new NotFoundException(`Document with ID ${id} not found`);
@@ -346,6 +346,7 @@ export class DocumentsService {
           storageKey: lifecycle?.version?.storageKey ?? null,
           mimeType: lifecycle?.version?.mimeType ?? null,
           checksum: lifecycle?.version?.checksum ?? null,
+          languageHint: lifecycle?.languageHint ?? doc.space.language ?? null,
           accessRules: [],
         });
       }
@@ -508,6 +509,7 @@ export class DocumentsService {
               storageKey: key,
               mimeType: finalMimeType,
               checksum: validated.checksum,
+              languageHint: doc.space.language ?? null,
               accessRules: accessRules.map((rule) => ({
                 type: rule.targetType as RagAccessTargetType,
                 targetId: rule.targetId,
@@ -782,6 +784,7 @@ export class DocumentsService {
         await this.outbox.recordSpaceDeletedEvents(tx, {
           spaceId: id,
           schoolId: space.schoolId,
+          languageHint: space.language ?? null,
         });
       }
 
@@ -898,7 +901,7 @@ export class DocumentsService {
   ): Promise<DocumentEntity> {
     const space = await this.prisma.space.findFirst({
       where: { id: spaceId, ...ACTIVE_SPACE },
-      select: { id: true, schoolId: true },
+      select: { id: true, schoolId: true, language: true },
     });
     if (!space) {
       throw new NotFoundException(`Space with ID ${spaceId} not found`);
@@ -946,8 +949,8 @@ export class DocumentsService {
     // 3. Perform DB transaction
     try {
       const { createdDoc, createdVersion } = await this.prisma.$transaction(async (tx) => {
-        const lockedSpace = await tx.$queryRaw<Array<{ id: string; deletedAt: Date | null }>>`
-          SELECT id, deleted_at AS deletedAt FROM spaces WHERE id = ${spaceId} FOR UPDATE
+        const lockedSpace = await tx.$queryRaw<Array<{ id: string; deletedAt: Date | null; language?: string }>>`
+          SELECT id, deleted_at AS deletedAt, language FROM spaces WHERE id = ${spaceId} FOR UPDATE
         `;
         if (lockedSpace.length === 0 || lockedSpace[0].deletedAt !== null) {
           throw new NotFoundException(`Space with ID ${spaceId} not found`);
@@ -1003,6 +1006,7 @@ export class DocumentsService {
             storageKey,
             mimeType: validated.mimeType,
             checksum: validated.checksum,
+            languageHint: lockedSpace[0].language ?? space.language ?? null,
             accessRules: [],
           });
         }
@@ -1068,7 +1072,7 @@ export class DocumentsService {
   ): Promise<DocumentEntity> {
     const space = await this.prisma.space.findFirst({
       where: { id: spaceId, ...ACTIVE_SPACE },
-      select: { id: true, schoolId: true },
+      select: { id: true, schoolId: true, language: true },
     });
     if (!space) {
       throw new NotFoundException(`Space with ID ${spaceId} not found`);
@@ -1176,6 +1180,7 @@ export class DocumentsService {
             storageKey,
             mimeType: prepared.mimeType,
             checksum: validated.checksum,
+            languageHint: space.language ?? null,
             accessRules: [],
           });
         }

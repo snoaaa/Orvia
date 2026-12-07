@@ -231,6 +231,9 @@ describe('Shared RAG contract schema interoperability (#119, #215)', () => {
       accessRules: [{ type: 'school', targetId: randomUUID() }],
     };
     expect(validateIngest(validIngest)).toBe(true);
+    expect(validateIngest({ ...validIngest, languageHint: 'fr' })).toBe(true);
+    expect(validateIngest({ ...validIngest, languageHint: 'en' })).toBe(true);
+    expect(validateIngest({ ...validIngest, languageHint: 'de' })).toBe(false);
     expect(validateIngest({ ...validIngest, checksum: 'short' })).toBe(false);
     expect(validateIngest({ ...validIngest, mimeType: 'not-a-mime' })).toBe(false);
 

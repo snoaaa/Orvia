@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/storage.module.js';
 import { DocumentsDevController } from './controllers/documents-dev.controller.js';
 import { DocumentsController } from './controllers/documents.controller.js';
-import { DocumentOutboxDispatcher, DocumentOutboxService } from './outbox/index.js';
+import { DocumentOutboxDispatcher, DocumentOutboxService, SpaceIndexingTriggerService } from './outbox/index.js';
 import { DocumentProcessingStatusService } from './services/document-processing-status.service.js';
 import { AntivirusService } from './services/antivirus.service.js';
 import { DocumentAccessService } from './services/document-access.service.js';
@@ -20,6 +20,7 @@ import { ProcessingQueueService } from './services/processing-queue.service.js';
     DocumentProcessingStatusService,
     DocumentOutboxService,
     DocumentOutboxDispatcher,
+    SpaceIndexingTriggerService,
     AntivirusService,
     FileValidationService,
     ImageConversionService,
@@ -30,6 +31,7 @@ import { ProcessingQueueService } from './services/processing-queue.service.js';
     DocumentProcessingStatusService,
     DocumentOutboxService,
     DocumentOutboxDispatcher,
+    SpaceIndexingTriggerService,
     AntivirusService,
     FileValidationService,
     ImageConversionService,

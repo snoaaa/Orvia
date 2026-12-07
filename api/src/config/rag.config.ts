@@ -9,11 +9,20 @@ export interface RagOutboxConfig {
   maxBackoffMs: number;
 }
 
+export interface RagSpaceTriggerConfig {
+  scheduledSweepEnabled: boolean;
+  sweepIntervalMs: number;
+  stalePendingAfterMs: number;
+  includeErrorVersions: boolean;
+  maxSpacesPerSweep: number;
+}
+
 export interface RagConfig {
   url: string | null;
   serviceToken: string | null;
   contractVersion: string;
   outbox: RagOutboxConfig;
+  spaceTrigger: RagSpaceTriggerConfig;
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number, minimum = 1): number {
@@ -51,6 +60,8 @@ export const ragConfig = (): { rag: RagConfig } => {
 
   const enabledEnv = process.env.RAG_OUTBOX_ENABLED?.trim().toLowerCase();
   const enabled = enabledEnv === 'false' ? false : enabledEnv === 'true' ? true : Boolean(url);
+  const sweepEnv = process.env.RAG_SPACE_REINDEX_SWEEP_ENABLED?.trim().toLowerCase();
+  const scheduledSweepEnabled = sweepEnv === 'true';
 
   if (isProduction && enabled && (!url || !serviceToken)) {
     throw new Error('RAG_URL and RAG_SERVICE_TOKEN must be configured in production when RAG outbox dispatch is enabled.');
@@ -70,6 +81,13 @@ export const ragConfig = (): { rag: RagConfig } => {
         maxAttempts: parsePositiveInt(process.env.RAG_OUTBOX_MAX_ATTEMPTS, 10),
         baseBackoffMs: parsePositiveInt(process.env.RAG_OUTBOX_BASE_BACKOFF_MS, 1000, 10),
         maxBackoffMs: parsePositiveInt(process.env.RAG_OUTBOX_MAX_BACKOFF_MS, 300_000, 10),
+      },
+      spaceTrigger: {
+        scheduledSweepEnabled,
+        sweepIntervalMs: parsePositiveInt(process.env.RAG_SPACE_REINDEX_INTERVAL_MS, 300_000, 50),
+        stalePendingAfterMs: parsePositiveInt(process.env.RAG_SPACE_REINDEX_STALE_MS, 60_000, 10),
+        includeErrorVersions: process.env.RAG_SPACE_REINDEX_INCLUDE_ERRORS === 'true',
+        maxSpacesPerSweep: parsePositiveInt(process.env.RAG_SPACE_REINDEX_MAX_SPACES, 50),
       },
     },
   };
