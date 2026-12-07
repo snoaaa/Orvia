@@ -1,0 +1,524 @@
+[
+  {
+    "id": "conv-01",
+    "title": "Frais de scolarité par cycle",
+    "language": "fr",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "Quel est le tarif annuel du Cycle Préparatoire A ?",
+        "expectedStandaloneQuery": "Quel est le tarif annuel du Cycle Préparatoire A à l'Académie Orvia ?",
+        "expectedAnswer": "4200 EUR par an.",
+        "expectedCitations": [
+          {
+            "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+            "filename": "doc_fr_tarifs_scolarite.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "Cycle Préparatoire A | 4200 EUR",
+            "expectedZoneHint": {
+              "x": 0.0874,
+              "y": 0.2376,
+              "width": 0.7979,
+              "height": 0.1045
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "Et pour le cycle d'après ?",
+        "expectedStandaloneQuery": "Quel est le tarif annuel du Cycle Ingénieur B à l'Académie Orvia ?",
+        "expectedAnswer": "5600 EUR par an avec 35% de réduction boursier.",
+        "expectedCitations": [
+          {
+            "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+            "filename": "doc_fr_tarifs_scolarite.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "Cycle Ingénieur B | 5600 EUR",
+            "expectedZoneHint": {
+              "x": 0.0874,
+              "y": 0.2376,
+              "width": 0.7979,
+              "height": 0.1045
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "conv-02",
+    "title": "Examens et contestation de note",
+    "language": "fr",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "Quand ont lieu les partiels du premier semestre ?",
+        "expectedStandaloneQuery": "Quand ont lieu les partiels du Semestre 1 et dans quel bâtiment ?",
+        "expectedAnswer": "Du 12 au 20 décembre 2026 en Amphithéâtre Volta.",
+        "expectedCitations": [
+          {
+            "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+            "filename": "doc_fr_calendrier_examens.pdf",
+            "pageOrImageId": "page-2",
+            "expectedExcerpt": "12 au 20 décembre 2026",
+            "expectedZoneHint": {
+              "x": 0.0874,
+              "y": 0.1853,
+              "width": 0.7979,
+              "height": 0.1045
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "Combien de temps ai-je pour contester une note ?",
+        "expectedStandaloneQuery": "Quel est le délai maximal pour contester une note d'examen après publication ?",
+        "expectedAnswer": "72 heures selon la procédure EXAM-PROC-09.",
+        "expectedCitations": [
+          {
+            "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+            "filename": "doc_fr_calendrier_examens.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "72 heures",
+            "expectedZoneHint": {
+              "x": 0.084,
+              "y": 0.1188,
+              "width": 0.84,
+              "height": 0.0606
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation",
+      "ac_4_page_zone_highlight"
+    ]
+  },
+  {
+    "id": "conv-03",
+    "title": "Engineering progression and lab threshold",
+    "language": "en",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "What overall grade is needed to pass a core module?",
+        "expectedStandaloneQuery": "What minimum overall grade is needed to pass a core module in the Engineering Handbook?",
+        "expectedAnswer": "10.0/20 overall plus 50% in practical laboratory work.",
+        "expectedCitations": [
+          {
+            "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+            "filename": "doc_en_academic_handbook.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "10.0/20",
+            "expectedZoneHint": {
+              "x": 0.084,
+              "y": 0.171,
+              "width": 0.84,
+              "height": 0.0428
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "And how long is the final-year internship?",
+        "expectedStandaloneQuery": "What is the minimum length of the final-year engineering internship?",
+        "expectedAnswer": "At least 16 consecutive weeks.",
+        "expectedCitations": [
+          {
+            "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+            "filename": "doc_en_academic_handbook.pdf",
+            "pageOrImageId": "page-2",
+            "expectedExcerpt": "16 consecutive weeks",
+            "expectedZoneHint": {
+              "x": 0.084,
+              "y": 0.1188,
+              "width": 0.84,
+              "height": 0.0428
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "conv-04",
+    "title": "Atelier sécurité et EPI",
+    "language": "fr",
+    "spaceId": "a666be95-3c4b-5dc4-9fc2-5c8f0029f000",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "Quel EPI faut-il au poste de soudure robotique ?",
+        "expectedStandaloneQuery": "Quel équipement de protection est requis à l'atelier de soudure robotique ?",
+        "expectedAnswer": "Un bracelet antistatique ESD norme LAB-ESD-12.",
+        "expectedCitations": [
+          {
+            "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+            "filename": "doc_en_safety_lab_sop.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "LAB-ESD-12",
+            "expectedZoneHint": {
+              "x": 0.0874,
+              "y": 0.2376,
+              "width": 0.7979,
+              "height": 0.1045
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "Et pour la découpe laser juste à côté ?",
+        "expectedStandaloneQuery": "Quel équipement de protection est requis pour l'enceinte laser de l'atelier ?",
+        "expectedAnswer": "Des lunettes protectrices OD4 conformes à la norme EN-207.",
+        "expectedCitations": [
+          {
+            "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+            "filename": "doc_en_safety_lab_sop.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "EN-207",
+            "expectedZoneHint": {
+              "x": 0.0874,
+              "y": 0.2376,
+              "width": 0.7979,
+              "height": 0.1045
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "conv-05",
+    "title": "Bourses et versement",
+    "language": "en",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "What is the maximum monthly stipend for mobility fellowship MOB-EU-88?",
+        "expectedStandaloneQuery": "What is the maximum monthly stipend for mobility fellowship MOB-EU-88?",
+        "expectedAnswer": "650 EUR per month for up to 5 months.",
+        "expectedCitations": [
+          {
+            "documentId": "2f037c49-d1d7-50c6-8041-b63af81fcaf7",
+            "filename": "doc_en_scholarship_fellowship.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "650 EUR",
+            "expectedZoneHint": {
+              "x": 0.084,
+              "y": 0.171,
+              "width": 0.84,
+              "height": 0.0428
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "When is it paid out?",
+        "expectedStandaloneQuery": "What is the disbursement schedule for the MOB-EU-88 mobility grant?",
+        "expectedAnswer": "70% upon arrival registration and 30% after submitting the learning agreement certificate.",
+        "expectedCitations": [
+          {
+            "documentId": "2f037c49-d1d7-50c6-8041-b63af81fcaf7",
+            "filename": "doc_en_scholarship_fellowship.pdf",
+            "pageOrImageId": "page-2",
+            "expectedExcerpt": "70% of the awarded grant",
+            "expectedZoneHint": {
+              "x": 0.084,
+              "y": 0.1188,
+              "width": 0.84,
+              "height": 0.0428
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "conv-06",
+    "title": "Campuses et navettes",
+    "language": "fr",
+    "spaceId": "b907aa7c-4dfe-5abf-9320-e2c5bf189a14",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "À quelle heure démarre la navette N1 Express ?",
+        "expectedStandaloneQuery": "À quelle heure a lieu le premier départ de la navette N1 Express ?",
+        "expectedAnswer": "À 07:15 depuis la Gare Centrale.",
+        "expectedCitations": [
+          {
+            "documentId": "995a92a2-6ce5-5ee2-86b6-0567ddc48cec",
+            "filename": "scan_fr_reglement_transport.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "07:15 Gare Centrale",
+            "expectedZoneHint": {
+              "x": 0.0613,
+              "y": 0.1517,
+              "width": 0.8758,
+              "height": 0.0718
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "Et le deuxième itinéraire le soir ?",
+        "expectedStandaloneQuery": "À quelle heure a lieu le dernier départ de la navette N2 Sud le soir ?",
+        "expectedAnswer": "À 19:15 vers Résidence B.",
+        "expectedCitations": [
+          {
+            "documentId": "995a92a2-6ce5-5ee2-86b6-0567ddc48cec",
+            "filename": "scan_fr_reglement_transport.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "19:15 Résidence B",
+            "expectedZoneHint": {
+              "x": 0.0613,
+              "y": 0.1517,
+              "width": 0.8758,
+              "height": 0.0718
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "conv-07",
+    "title": "Library archive and fines",
+    "language": "en",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "How many books can a student check out under LIB-707?",
+        "expectedStandaloneQuery": "How many books can a student check out under Library Policy LIB-707?",
+        "expectedAnswer": "5 books for 14 days.",
+        "expectedCitations": [
+          {
+            "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+            "filename": "scan_en_library_rules.pdf",
+            "pageOrImageId": "page-1",
+            "expectedExcerpt": "5 books maximum",
+            "expectedZoneHint": {
+              "x": 0.0613,
+              "y": 0.1517,
+              "width": 0.8758,
+              "height": 0.0958
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "What about bound archive theses?",
+        "expectedStandaloneQuery": "Can bound historical theses in Archive Room R-012 be checked out?",
+        "expectedAnswer": "No, they stay on reading desks in Room R-012 and require cotton gloves.",
+        "expectedCitations": [
+          {
+            "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+            "filename": "scan_en_library_rules.pdf",
+            "pageOrImageId": "page-2",
+            "expectedExcerpt": "Room R-012",
+            "expectedZoneHint": {
+              "x": 0.0613,
+              "y": 0.0969,
+              "width": 0.8774,
+              "height": 0.0365
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  },
+  {
+    "id": "conv-08",
+    "title": "Bibliothèque été et retour",
+    "language": "fr",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "Quand ferme la bibliothèque pour son inventaire d'août ?",
+        "expectedStandaloneQuery": "Quelles sont les dates de fermeture pour inventaire de la bibliothèque en août ?",
+        "expectedAnswer": "Du 24 au 28 août inclus.",
+        "expectedCitations": [
+          {
+            "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+            "filename": "photo_fr_avis_bibliotheque.heic",
+            "pageOrImageId": "image-1",
+            "expectedExcerpt": "24 au 28 août",
+            "expectedZoneHint": {
+              "x": 0.075,
+              "y": 0.1206,
+              "width": 0.85,
+              "height": 0.06
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "Où puis-je rendre mes livres pendant cette période ?",
+        "expectedStandaloneQuery": "Où rendre les livres pendant la fermeture d'inventaire de la bibliothèque du 24 au 28 août ?",
+        "expectedAnswer": "Dans la boîte de retour automatique Porte B ouverte 24h/24.",
+        "expectedCitations": [
+          {
+            "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+            "filename": "photo_fr_avis_bibliotheque.heic",
+            "pageOrImageId": "image-1",
+            "expectedExcerpt": "Porte B",
+            "expectedZoneHint": {
+              "x": 0.075,
+              "y": 0.1944,
+              "width": 0.85,
+              "height": 0.04
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_5_offline_sync_bundle"
+    ]
+  },
+  {
+    "id": "conv-09",
+    "title": "Cantine et allergènes",
+    "language": "fr",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "Combien coûte le repas pour un boursier au restaurant universitaire ?",
+        "expectedStandaloneQuery": "Quel est le tarif du repas pour un étudiant boursier au restaurant universitaire ?",
+        "expectedAnswer": "1.00 EUR.",
+        "expectedCitations": [
+          {
+            "documentId": "abddf318-a408-53a5-a0ec-15b758f1a0de",
+            "filename": "photo_fr_affiche_cantina.jpg",
+            "pageOrImageId": "image-1",
+            "expectedExcerpt": "1.00 EUR",
+            "expectedZoneHint": {
+              "x": 0.075,
+              "y": 0.1206,
+              "width": 0.85,
+              "height": 0.04
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "Quel est le dessert proposé le vendredi ?",
+        "expectedStandaloneQuery": "Quel dessert est au menu du vendredi au restaurant universitaire ?",
+        "expectedAnswer": "Pas assez d'éléments dans les documents fournis pour indiquer le dessert du vendredi.",
+        "expectedCitations": [],
+        "expectedNotEnoughEvidence": true
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_3_no_evidence_refusal"
+    ]
+  },
+  {
+    "id": "conv-10",
+    "title": "Server room access & clinic follow-up",
+    "language": "en",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "turns": [
+      {
+        "turnIndex": 1,
+        "userQuery": "What badge clearance is needed for Rack Bay A?",
+        "expectedStandaloneQuery": "What badge clearance level is required for Server Room Rack Bay A?",
+        "expectedAnswer": "SEC-LVL-3 clearance badge.",
+        "expectedCitations": [
+          {
+            "documentId": "b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f",
+            "filename": "photo_en_server_room_access.heic",
+            "pageOrImageId": "image-1",
+            "expectedExcerpt": "SEC-LVL-3",
+            "expectedZoneHint": {
+              "x": 0.075,
+              "y": 0.1206,
+              "width": 0.85,
+              "height": 0.04
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      },
+      {
+        "turnIndex": 2,
+        "userQuery": "What is the allowed cold-aisle temperature range there?",
+        "expectedStandaloneQuery": "What cold-aisle temperature range is required inside Rack Bay A?",
+        "expectedAnswer": "Between 18 C and 24 C.",
+        "expectedCitations": [
+          {
+            "documentId": "b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f",
+            "filename": "photo_en_server_room_access.heic",
+            "pageOrImageId": "image-1",
+            "expectedExcerpt": "18 C and 24 C",
+            "expectedZoneHint": {
+              "x": 0.075,
+              "y": 0.1744,
+              "width": 0.85,
+              "height": 0.04
+            }
+          }
+        ],
+        "expectedNotEnoughEvidence": false
+      }
+    ],
+    "acceptanceCriteria": [
+      "ac_1_import_formats",
+      "ac_2_grounded_citation"
+    ]
+  }
+]
