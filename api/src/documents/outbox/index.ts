@@ -4,6 +4,7 @@ export {
   type DocumentLifecycleContext,
   type DocumentLifecycleVersionSnapshot,
 } from './document-outbox.service.js';
+export { SpaceIndexingTriggerService } from './space-indexing-trigger.service.js';
 export {
   actionForLifecycleEvent,
   buildIdempotencyKey,
@@ -11,6 +12,7 @@ export {
   type DocumentLifecycleEventType,
   normalizeChecksum,
   normalizeIdentifier,
+  normalizeLanguageHint,
   normalizeMimeType,
   normalizeStorageKey,
   RAG_INGEST_CONTRACT_VERSION,
@@ -18,5 +20,6 @@ export {
   type RagAccessTargetType,
   type RagIngestAction,
   type RagIngestWirePayload,
+  type RagLanguageHint,
   type RecordLifecycleEventInput,
 } from './document-outbox.types.js';

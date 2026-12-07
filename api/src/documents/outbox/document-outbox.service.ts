@@ -22,6 +22,7 @@ export interface DocumentLifecycleVersionSnapshot {
 export interface DocumentLifecycleContext {
   version: DocumentLifecycleVersionSnapshot | null;
   accessRules: RagAccessRuleSnapshot[];
+  languageHint: string | null;
 }
 
 const MAX_ERROR_LENGTH = 2000;
@@ -84,6 +85,7 @@ export class DocumentOutboxService {
       tx.document.findUnique({
         where: { id: documentId },
         select: {
+          space: { select: { language: true } },
           currentVersion: {
             select: { id: true, versionNo: true, storageKey: true, mimeType: true, checksum: true },
           },
@@ -109,6 +111,7 @@ export class DocumentOutboxService {
         type: rule.targetType as RagAccessTargetType,
         targetId: rule.targetId,
       })),
+      languageHint: doc?.space?.language ?? null,
     };
   }
 
@@ -118,7 +121,7 @@ export class DocumentOutboxService {
    */
   async recordSpaceDeletedEvents(
     tx: Prisma.TransactionClient,
-    params: { spaceId: string; schoolId: string; requestId?: string | null },
+    params: { spaceId: string; schoolId: string; languageHint?: string | null; requestId?: string | null },
   ): Promise<DocumentOutboxEvent[]> {
     const activeDocs = await tx.document.findMany({
       where: { spaceId: params.spaceId, deletedAt: null },
@@ -143,6 +146,7 @@ export class DocumentOutboxService {
         documentId: null,
         versionId: null,
         versionNo: null,
+        languageHint: params.languageHint ?? null,
         requestId: params.requestId,
       });
       return [event];
@@ -161,6 +165,7 @@ export class DocumentOutboxService {
         storageKey: version?.storageKey ?? null,
         mimeType: version?.mimeType ?? null,
         checksum: version?.checksum ?? null,
+        languageHint: params.languageHint ?? null,
         requestId: params.requestId,
       });
       events.push(event);

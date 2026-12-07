@@ -3,6 +3,7 @@ import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import { DocumentsController } from './documents.controller.js';
 import { ValidatedFileEntity } from '../entities/validated-file.entity.js';
 import type { UploadedFile } from '../interfaces/index.js';
+import type { SpaceIndexingTriggerService } from '../outbox/index.js';
 import type { DocumentAccessService } from '../services/document-access.service.js';
 import type { DocumentsService } from '../services/documents.service.js';
 import { RangeNotSatisfiableException } from '../utils/http-range.util.js';
@@ -11,6 +12,7 @@ describe('DocumentsController', () => {
   let controller: DocumentsController;
   let mockDocumentsService: any;
   let mockDocumentAccessService: any;
+  let mockSpaceIndexingTrigger: any;
 
   const mockActor: AuthenticatedUser = {
     id: 'user-1',
@@ -56,10 +58,12 @@ describe('DocumentsController', () => {
     };
 
     mockDocumentAccessService = { listRules: vi.fn(), addRules: vi.fn(), replaceRules: vi.fn(), removeRule: vi.fn() };
+    mockSpaceIndexingTrigger = { triggerSpace: vi.fn() };
 
     controller = new DocumentsController(
       mockDocumentsService as unknown as DocumentsService,
       mockDocumentAccessService as unknown as DocumentAccessService,
+      mockSpaceIndexingTrigger as unknown as SpaceIndexingTriggerService,
     );
   });
 
@@ -175,6 +179,15 @@ describe('DocumentsController', () => {
       const res = await controller.getSpaceById('space-1', mockActor);
       expect(mockDocumentsService.findSpaceById).toHaveBeenCalledWith('space-1', mockActor);
       expect(res.id).toBe('space-1');
+    });
+
+    it('delegates triggerSpaceIndexing to spaceIndexingTriggerService.triggerSpace (#224)', async () => {
+      const expected = { triggerId: 'trig-1', spaceId: 'space-1', triggeredCount: 2 };
+      mockSpaceIndexingTrigger.triggerSpace.mockResolvedValueOnce(expected);
+
+      const res = await controller.triggerSpaceIndexing('space-1', { scope: 'all' }, mockActor);
+      expect(mockSpaceIndexingTrigger.triggerSpace).toHaveBeenCalledWith('space-1', mockActor, { scope: 'all' });
+      expect(res).toEqual(expected);
     });
   });
 

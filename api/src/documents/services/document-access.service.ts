@@ -264,6 +264,7 @@ export class DocumentAccessService {
         storageKey: lifecycle.version?.storageKey ?? null,
         mimeType: lifecycle.version?.mimeType ?? null,
         checksum: lifecycle.version?.checksum ?? null,
+        languageHint: lifecycle.languageHint ?? null,
         accessRules: after.map((r) => ({ type: r.targetType, targetId: r.targetId })),
       });
 

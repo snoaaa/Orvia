@@ -8,11 +8,14 @@ export type DocumentLifecycleEventType =
   | 'document.deleted'
   | 'document.unpublished'
   | 'document.access_changed'
-  | 'space.deleted';
+  | 'space.deleted'
+  | 'space.reindex';
 
 export type RagIngestAction = 'index' | 'reindex' | 'delete' | 'update_access';
 
 export type RagAccessTargetType = 'school' | 'role' | 'class' | 'group' | 'user';
+
+export type RagLanguageHint = 'fr' | 'en';
 
 export interface RagAccessRuleSnapshot {
   type: RagAccessTargetType;
@@ -32,6 +35,7 @@ export interface RagIngestWirePayload {
   storageKey: string;
   mimeType: string;
   checksum: string;
+  languageHint: RagLanguageHint | null;
   accessRules: RagAccessRuleSnapshot[];
 }
 
@@ -45,7 +49,9 @@ export interface RecordLifecycleEventInput {
   storageKey?: string | null;
   mimeType?: string | null;
   checksum?: string | null;
+  languageHint?: string | null;
   accessRules?: readonly RagAccessRuleSnapshot[];
+  actionOverride?: 'index' | 'reindex';
   requestId?: string | null;
   idempotencyKey?: string;
   maxAttempts?: number;
@@ -63,6 +69,7 @@ const ACTION_BY_EVENT_TYPE: Record<DocumentLifecycleEventType, RagIngestAction> 
   'document.unpublished': 'delete',
   'document.access_changed': 'update_access',
   'space.deleted': 'delete',
+  'space.reindex': 'reindex',
 };
 
 export function actionForLifecycleEvent(eventType: DocumentLifecycleEventType): RagIngestAction {
@@ -71,6 +78,14 @@ export function actionForLifecycleEvent(eventType: DocumentLifecycleEventType): 
 
 export function normalizeIdentifier(value: string): string {
   return value.trim().toLowerCase();
+}
+
+export function normalizeLanguageHint(raw: string | null | undefined): RagLanguageHint | null {
+  const cleaned = (raw ?? '').trim().toLowerCase();
+  if (cleaned === 'fr' || cleaned === 'en') {
+    return cleaned;
+  }
+  return null;
 }
 
 export function normalizeStorageKey(rawKey: string | null | undefined, fallbackKey: string): string {
@@ -124,6 +139,9 @@ export function buildIdempotencyKey(params: {
     case 'space.deleted':
       raw = `space.deleted:${params.spaceId}:${params.documentId ?? params.eventId}`;
       break;
+    case 'space.reindex':
+      raw = `space.reindex:${params.eventId}:${params.versionId ?? params.documentId ?? params.spaceId}`;
+      break;
   }
   return raw.slice(0, MAX_IDEMPOTENCY_KEY_LENGTH);
 }
@@ -133,7 +151,10 @@ export function buildOutboxRecordCreateInput(
   defaultMaxAttempts = 10,
 ): Prisma.DocumentOutboxEventCreateInput {
   const eventId = randomUUID();
-  const action = actionForLifecycleEvent(input.eventType);
+  const action =
+    input.eventType === 'space.reindex' && input.actionOverride
+      ? input.actionOverride
+      : actionForLifecycleEvent(input.eventType);
   const schoolId = normalizeIdentifier(input.schoolId);
   const spaceId = normalizeIdentifier(input.spaceId);
   const documentId = input.documentId ? normalizeIdentifier(input.documentId) : null;
@@ -173,6 +194,7 @@ export function buildOutboxRecordCreateInput(
     storageKey: normalizeStorageKey(input.storageKey, fallbackStorageKey),
     mimeType: normalizeMimeType(input.mimeType),
     checksum: normalizeChecksum(input.checksum, `${input.eventType}:${wireDocumentId}:${wireVersionId}`),
+    languageHint: normalizeLanguageHint(input.languageHint),
     accessRules: (input.accessRules ?? []).map((rule) => ({
       type: rule.type,
       targetId: normalizeIdentifier(rule.targetId),

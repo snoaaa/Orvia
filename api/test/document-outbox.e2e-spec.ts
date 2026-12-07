@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { AppModule } from '../src/app.module.js';
 import { TokenService } from '../src/auth/services/token.service.js';
 import { PrismaService } from '../src/database/prisma.service.js';
-import { DocumentOutboxDispatcher } from '../src/documents/outbox/index.js';
+import { DocumentOutboxDispatcher, SpaceIndexingTriggerService } from '../src/documents/outbox/index.js';
 import { AuditService } from '../src/audit/services/audit.service.js';
 import { STORAGE_SERVICE } from '../src/storage/storage.constants.js';
 import type { StorageService } from '../src/storage/storage.service.js';
@@ -37,6 +37,7 @@ const ALLOWED_PAYLOAD_KEYS = [
   'contractVersion',
   'documentId',
   'idempotencyKey',
+  'languageHint',
   'mimeType',
   'requestId',
   'schoolId',
@@ -85,7 +86,9 @@ describe('Transactional Document Lifecycle Outbox (e2e) (#223)', () => {
   let schoolId = '';
   let spaceId = '';
   let secondSpaceId = '';
+  let frenchSpaceId = '';
   let managerId = '';
+  let readerId = '';
   const storageKeys: string[] = [];
 
   const http = () => request(app.getHttpServer());
@@ -177,6 +180,9 @@ describe('Transactional Document Lifecycle Outbox (e2e) (#223)', () => {
     const managerRole = await prisma.role.findFirstOrThrow({
       where: { name: 'CONTENT_MANAGER' },
     });
+    const studentRole = await prisma.role.findFirstOrThrow({
+      where: { name: 'STUDENT' },
+    });
     const school = await prisma.school.create({
       data: { name: `Test E2E Outbox School ${stamp}` },
     });
@@ -192,6 +198,11 @@ describe('Transactional Document Lifecycle Outbox (e2e) (#223)', () => {
     });
     secondSpaceId = space2.id;
 
+    const frSpace = await prisma.space.create({
+      data: { schoolId, name: `Outbox French Space ${stamp}`, language: 'fr' },
+    });
+    frenchSpaceId = frSpace.id;
+
     const manager = await prisma.user.create({
       data: {
         email: `e2e-outbox-mgr-${stamp}@school.edu`,
@@ -203,6 +214,21 @@ describe('Transactional Document Lifecycle Outbox (e2e) (#223)', () => {
     await prisma.userAssignment.create({
       data: { userId: managerId, schoolId, roleId: managerRole.id },
     });
+
+    const reader = await prisma.user.create({
+      data: {
+        email: `e2e-outbox-reader-${stamp}@school.edu`,
+        fullName: 'Outbox Reader',
+        status: 'ACTIVE',
+      },
+    });
+    readerId = reader.id;
+    await prisma.userAssignment.create({
+      data: { userId: readerId, schoolId, roleId: studentRole.id },
+    });
+
+    // Drain any pre-existing pending rows left in shared DB by earlier unrelated E2E files.
+    await dispatcher.drainPending();
   });
 
   afterAll(async () => {
@@ -226,6 +252,7 @@ describe('Transactional Document Lifecycle Outbox (e2e) (#223)', () => {
       await cleanupPrisma.onModuleInit();
       await cleanupPrisma.documentOutboxEvent.deleteMany({ where: { schoolId } });
       await cleanupPrisma.user.deleteMany({ where: { email: { contains: `e2e-outbox-mgr-${stamp}` } } });
+      await cleanupPrisma.user.deleteMany({ where: { email: { contains: `e2e-outbox-reader-${stamp}` } } });
       await cleanupPrisma.school.deleteMany({ where: { id: schoolId } });
       await cleanupPrisma.onModuleDestroy();
     }
@@ -634,5 +661,150 @@ describe('Transactional Document Lifecycle Outbox (e2e) (#223)', () => {
       'version.uploaded',
       'document.deleted',
     ]);
+  });
+
+  it('triggers whole-space indexing manually, forwards languageHint & access snapshot, keeps status pending during RAG outage, and catches missed versions on scheduled sweep (#224)', async () => {
+    const auth = await bearer();
+    const readerToken = `Bearer ${(await tokens.issueAccessToken(readerId)).accessToken}`;
+    const triggerService = app.get(SpaceIndexingTriggerService);
+
+    // Upload a document into the French space -> sends languageHint: 'fr' once
+    const uploadRes = await http()
+      .post(`/documents/spaces/${frenchSpaceId}/upload`)
+      .set('Authorization', auth)
+      .set('X-Request-Id', `trace-fr-upload-${stamp}`)
+      .attach('file', Buffer.concat([VALID_PDF_BUFFER, Buffer.from('\n% fr doc')]), {
+        filename: 'cours-fr.pdf',
+        contentType: 'application/pdf',
+      })
+      .field('title', 'Cours Francais');
+    expect(uploadRes.status).toBe(201);
+    const frDocId = uploadRes.body.id as string;
+    const frVerId = uploadRes.body.currentVersion.id as string;
+    storageKeys.push(uploadRes.body.currentVersion.storageKey as string);
+
+    // Publish so document has an access rule snapshot, then wait for initial outbox events to process
+    const pubRes = await http()
+      .post(`/documents/${frDocId}/access`)
+      .set('Authorization', auth)
+      .send({ rules: [{ type: 'school', id: schoolId }] });
+    expect(pubRes.status).toBe(201);
+
+    await waitFor(
+      () => prisma.documentOutboxEvent.findMany({ where: { documentId: frDocId } }),
+      (rows) => rows.length === 2 && rows.every((r) => r.status === 'processed'),
+    );
+
+    const uploadCall = callsForSchool().find(
+      (c) => c.body.documentId === frDocId && c.headers['x-orvia-event-type'] === 'version.uploaded',
+    )!;
+    expect(uploadCall.body.languageHint).toBe('fr');
+
+    // Simulate version already completed ('available'), then trigger manual whole-space reindex -> 202 + resets status to 'pending'
+    await prisma.documentVersion.update({
+      where: { id: frVerId },
+      data: { status: 'available' },
+    });
+
+    // Readers without documents:manage are rejected with 403
+    const forbiddenRes = await http()
+      .post(`/documents/spaces/${frenchSpaceId}/reindex`)
+      .set('Authorization', readerToken)
+      .send({ scope: 'all' });
+    expect(forbiddenRes.status).toBe(403);
+
+    // Invalid body fields are rejected with 400
+    const badBodyRes = await http()
+      .post(`/documents/spaces/${frenchSpaceId}/reindex`)
+      .set('Authorization', auth)
+      .send({ scope: 'invalid-scope' });
+    expect(badBodyRes.status).toBe(400);
+
+    // Take RAG down cleanly during manual trigger: version becomes 'pending' and stays 'pending' during outage!
+    recordedCalls.length = 0;
+    stubStatusCode = 503;
+
+    const triggerRes = await http()
+      .post(`/documents/spaces/${frenchSpaceId}/reindex`)
+      .set('Authorization', auth)
+      .set('X-Request-Id', `trace-space-reindex-${stamp}`)
+      .send({ scope: 'all' });
+    expect(triggerRes.status).toBe(202);
+    expect(triggerRes.body).toMatchObject({
+      spaceId: frenchSpaceId,
+      schoolId,
+      languageHint: 'fr',
+      scope: 'all',
+      triggeredCount: 1,
+      triggeredDocumentIds: [frDocId],
+      triggeredVersionIds: [frVerId],
+    });
+
+    // Version status is reset to pending and stays pending while RAG is returning 503
+    const verDuringOutage = await prisma.documentVersion.findUniqueOrThrow({ where: { id: frVerId } });
+    expect(verDuringOutage.status).toBe('pending');
+
+    const pendingReindex = await waitFor(
+      () => prisma.documentOutboxEvent.findFirst({ where: { documentId: frDocId, eventType: 'space.reindex' } }),
+      (row) => row !== null && row.status === 'pending' && row.attempts >= 1,
+    );
+    expect(pendingReindex!.action).toBe('reindex');
+
+    // Scheduled sweep while outbox is pending MUST NOT duplicate the waiting upload/reindex request
+    const sweepWhilePending = await triggerService.runScheduledSweep({ staleBefore: new Date(Date.now() + 1000) });
+    expect(sweepWhilePending).toBe(0);
+
+    // Insert an un-outboxed stale pending doc/version simulating missed trigger, verify scheduled sweep recovers ONLY that one
+    const missedDoc = await prisma.document.create({
+      data: { spaceId: frenchSpaceId, title: 'Missed Scheduled Doc' },
+    });
+    const missedVer = await prisma.documentVersion.create({
+      data: {
+        documentId: missedDoc.id,
+        versionNo: 1,
+        storageKey: `spaces/${frenchSpaceId}/docs/${missedDoc.id}/v1.pdf`,
+        mimeType: 'application/pdf',
+        checksum: 'e'.repeat(64),
+        status: 'pending',
+        statusChangedAt: new Date(Date.now() - 120_000),
+      },
+    });
+    await prisma.document.update({ where: { id: missedDoc.id }, data: { currentVersionId: missedVer.id } });
+
+    // Bring RAG back online and run scheduled sweep + drain
+    stubStatusCode = 202;
+    recordedCalls.length = 0;
+    await prisma.documentOutboxEvent.update({
+      where: { id: pendingReindex!.id },
+      data: { nextAttemptAt: new Date(Date.now() - 1000) },
+    });
+
+    const sweepRecovered = await triggerService.runScheduledSweep({ staleBefore: new Date(Date.now() - 30_000) });
+    expect(sweepRecovered).toBe(1);
+
+    await dispatcher.drainPending();
+
+    const frCalls = await waitFor(
+      async () =>
+        callsForSchool().filter(
+          (c) => (c.body.documentId === frDocId || c.body.documentId === missedDoc.id) && c.headers['x-orvia-event-type'] === 'space.reindex',
+        ),
+      (list) => list.length === 2,
+    );
+
+    const byDoc = new Map(frCalls.map((c) => [c.body.documentId as string, c.body]));
+    expect(byDoc.get(frDocId)).toMatchObject({
+      action: 'reindex',
+      languageHint: 'fr',
+      versionId: frVerId,
+      accessRules: [{ type: 'school', targetId: schoolId }],
+    });
+    expect(byDoc.get(missedDoc.id)).toMatchObject({
+      action: 'index',
+      languageHint: 'fr',
+      versionId: missedVer.id,
+      checksum: 'e'.repeat(64),
+      accessRules: [],
+    });
   });
 });
