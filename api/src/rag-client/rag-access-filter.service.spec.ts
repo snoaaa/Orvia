@@ -6,6 +6,7 @@ import { buildStructuredLogRecord, runWithRequestContext } from '../common/obser
 import type { PrismaService } from '../database/prisma.service.js';
 import { MockRagService } from './mock-rag.service.js';
 import { hashRagAccessFilter, RagAccessFilterService } from './rag-access-filter.service.js';
+import { validateRagQueryRequest } from './rag-contract.validator.js';
 import type { RagService } from './rag-service.interface.js';
 import { ConversationsService } from '../conversations/services/conversations.service.js';
 
@@ -120,6 +121,7 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
       language: 'en',
       accessFilter: ctx.accessFilter,
     });
+    expect(() => validateRagQueryRequest(ctx.queryRequest!, ctx.requestId)).not.toThrow();
 
     // Ensure shared space query explicitly requires active space, visible spaces, and available non-deleted docs
     const spaceFindArgs = mockPrisma.space.findMany.mock.calls[0]?.[0] as { where: { AND: unknown[] } };
