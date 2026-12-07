@@ -191,7 +191,7 @@ describe('HttpRagClient, MockRagService & RagClientModule (#217)', () => {
             message: 'Warming up',
             retryable: true,
           }),
-          { status: 503 },
+          { status: 503, headers: { 'Retry-After': '0' } },
         );
       }
       return new Response(

@@ -28,12 +28,27 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 const RETRYABLE_HTTP_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 
-function computeBackoffMs(attempt: number, baseMs: number, maxMs: number): number {
-  if (baseMs <= 0) return 0;
-  const exponential = Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt - 1));
-  // Bounded deterministic-friendly jitter [0.85x, 1.0x] bounded within maxMs.
+function parseRetryAfterMs(headerVal: string | null): number | null {
+  if (!headerVal) return null;
+  const trimmed = headerVal.trim();
+  const seconds = Number(trimmed);
+  if (Number.isFinite(seconds) && seconds >= 0) {
+    return Math.round(seconds * 1000);
+  }
+  const timestamp = Date.parse(trimmed);
+  if (Number.isFinite(timestamp)) {
+    return Math.max(0, timestamp - Date.now());
+  }
+  return null;
+}
+
+function computeBackoffMs(attempt: number, baseMs: number, maxMs: number, retryAfterHeader?: string | null): number {
+  const retryAfterMs = parseRetryAfterMs(retryAfterHeader ?? null);
+  const exponential = baseMs <= 0 ? 0 : Math.min(maxMs, baseMs * 2 ** Math.max(0, attempt - 1));
+  // Bounded jitter [0.85x, 1.0x] bounded within maxMs; honor server Retry-After hint when present.
   const jittered = Math.round(exponential * (0.85 + Math.random() * 0.15));
-  return Math.min(maxMs, Math.max(0, jittered));
+  const candidate = retryAfterMs !== null ? Math.max(jittered, retryAfterMs) : jittered;
+  return Math.min(maxMs, Math.max(0, candidate));
 }
 
 function sleep(ms: number): Promise<void> {
@@ -249,6 +264,7 @@ export class HttpRagClient implements RagService {
       const timeoutController = new AbortController();
       const timeoutHandle = setTimeout(() => timeoutController.abort(), timeoutMs);
       timeoutHandle.unref?.();
+      let retryAfterHeader: string | null = null;
 
       try {
         const headers: Record<string, string> = {
@@ -289,6 +305,7 @@ export class HttpRagClient implements RagService {
         }
 
         const contractErr = mapUpstreamErrorResponse(response.status, parsedBody, requestId);
+        retryAfterHeader = response.headers.get('retry-after');
         const countsForBreaker =
           CIRCUIT_BREAKER_TRIP_CODES.has(contractErr.errorCode) || response.status >= 500 || response.status === 429;
         this.breaker.recordFailure(wasHalfOpen, countsForBreaker);
@@ -360,6 +377,7 @@ export class HttpRagClient implements RagService {
         attempt,
         config.client.retries.baseBackoffMs,
         config.client.retries.maxBackoffMs,
+        retryAfterHeader,
       );
       await sleep(delayMs);
     }
