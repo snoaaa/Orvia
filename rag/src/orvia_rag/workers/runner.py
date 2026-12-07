@@ -23,6 +23,7 @@ from orvia_rag.indexing_pipeline.worker import (
     DefaultIndexingJobExecutor,
     IndexingJobHandler,
     IndexingJobProcessor,
+    IndexingStatusReporter,
     RedisWorkerQueue,
     WorkerQueue,
 )
@@ -72,6 +73,7 @@ class WorkerRuntime:
         job_queue: WorkerQueue | None = None,
         job_handler: IndexingJobHandler | None = None,
         document_loader: DocumentLoader | None = None,
+        status_reporter: IndexingStatusReporter | None = None,
         enable_job_processing: bool | None = None,
     ) -> None:
         self._settings = settings
@@ -80,6 +82,7 @@ class WorkerRuntime:
         self._job_queue = job_queue
         self._job_handler = job_handler
         self._document_loader = document_loader
+        self._status_reporter = status_reporter
         self._enable_job_processing = (
             enable_job_processing
             if enable_job_processing is not None
@@ -104,6 +107,7 @@ class WorkerRuntime:
                 "worker_concurrency": self._settings.worker_concurrency,
                 "active_jobs": 0,
             }
+        reporter = self._processor.status_reporter
         return {
             "worker_concurrency": self._settings.worker_concurrency,
             "active_jobs": self._processor.active_jobs,
@@ -113,6 +117,9 @@ class WorkerRuntime:
             "jobs_dlq": self._processor.jobs_dlq,
             "jobs_canceled": self._processor.jobs_canceled,
             "leases_reclaimed": self._processor.leases_reclaimed,
+            "callbacks_delivered": reporter.callbacks_delivered if reporter is not None else 0,
+            "callbacks_retried": reporter.callbacks_retried if reporter is not None else 0,
+            "callbacks_failed": reporter.callbacks_failed if reporter is not None else 0,
         }
 
     async def check_and_record_heartbeat(
@@ -252,6 +259,7 @@ class WorkerRuntime:
             repository=repo,
             queue=queue,
             handler=effective_handler,
+            status_reporter=self._status_reporter,
         )
         return processor, owned_engine, owned_queue, owned_loader
 
@@ -361,6 +369,7 @@ async def run_worker_service(
     job_queue: WorkerQueue | None = None,
     job_handler: IndexingJobHandler | None = None,
     document_loader: DocumentLoader | None = None,
+    status_reporter: IndexingStatusReporter | None = None,
     enable_job_processing: bool | None = None,
 ) -> None:
     """Configure logging and execute the worker runtime until stopped."""
@@ -373,6 +382,7 @@ async def run_worker_service(
         job_queue=job_queue,
         job_handler=job_handler,
         document_loader=document_loader,
+        status_reporter=status_reporter,
         enable_job_processing=enable_job_processing,
     )
     await runtime.run(stop_event=stop_event, ready_event=ready_event, max_cycles=max_cycles)

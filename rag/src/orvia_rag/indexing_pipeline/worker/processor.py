@@ -32,6 +32,7 @@ from orvia_rag.indexing_pipeline.worker.models import (
     compute_retry_delay_seconds,
 )
 from orvia_rag.indexing_pipeline.worker.queue import WorkerQueue
+from orvia_rag.indexing_pipeline.worker.status_reporter import IndexingStatusReporter
 from orvia_rag.stores.relational_store import RagIndexingJob, RelationalStoreRepository
 from orvia_rag.support.observability import (
     bind_request_id,
@@ -53,11 +54,17 @@ class IndexingJobProcessor:
         repository: RelationalStoreRepository,
         queue: WorkerQueue,
         handler: IndexingJobHandler | None = None,
+        status_reporter: IndexingStatusReporter | None = None,
     ) -> None:
         self._settings = settings
         self._repository = repository
         self._queue = queue
         self._handler: IndexingJobHandler = handler or DefaultIndexingJobExecutor()
+        self._status_reporter = (
+            status_reporter
+            if status_reporter is not None
+            else IndexingStatusReporter.from_settings(settings, repository=repository)
+        )
         self._semaphore = asyncio.Semaphore(settings.worker_concurrency)
         self._active_tasks: set[asyncio.Task[None]] = set()
         self._force_cancel_event = asyncio.Event()
@@ -72,6 +79,10 @@ class IndexingJobProcessor:
         self.jobs_requeued_on_shutdown = 0
         self.leases_reclaimed = 0
         self.retries_promoted = 0
+
+    @property
+    def status_reporter(self) -> IndexingStatusReporter | None:
+        return self._status_reporter
 
     @property
     def active_jobs(self) -> int:
@@ -101,6 +112,9 @@ class IndexingJobProcessor:
         promoted = await self._queue.promote_due_retries(now_epoch=now_epoch)
         if promoted > 0:
             self.retries_promoted += promoted
+        if self._status_reporter is not None:
+            with contextlib.suppress(SQLAlchemyError, OSError):
+                await self._status_reporter.flush_due_callbacks()
         return len(reclaimed), promoted
 
     def _spawn_lease_task(self, lease: QueuedJobLease) -> asyncio.Task[None]:
@@ -154,23 +168,26 @@ class IndexingJobProcessor:
 
     async def drain_active_jobs(self, *, timeout_seconds: float | None = None) -> int:
         """Wait up to grace timeout for active jobs, cleanly requeuing any remaining ones."""
-        if not self._active_tasks:
-            return 0
-        grace = (
-            self._settings.worker_shutdown_grace_seconds
-            if timeout_seconds is None
-            else max(0.0, timeout_seconds)
-        )
-        pending_snapshot = set(self._active_tasks)
-        if grace > 0.0:
-            _, still_pending = await asyncio.wait(pending_snapshot, timeout=grace)
-        else:
-            still_pending = pending_snapshot
-        if not still_pending:
-            return 0
-        self._force_cancel_event.set()
-        await asyncio.gather(*still_pending, return_exceptions=True)
-        return len(still_pending)
+        drained = 0
+        if self._active_tasks:
+            grace = (
+                self._settings.worker_shutdown_grace_seconds
+                if timeout_seconds is None
+                else max(0.0, timeout_seconds)
+            )
+            pending_snapshot = set(self._active_tasks)
+            if grace > 0.0:
+                _, still_pending = await asyncio.wait(pending_snapshot, timeout=grace)
+            else:
+                still_pending = pending_snapshot
+            if still_pending:
+                self._force_cancel_event.set()
+                await asyncio.gather(*still_pending, return_exceptions=True)
+                drained = len(still_pending)
+        if self._status_reporter is not None:
+            with contextlib.suppress(SQLAlchemyError, OSError):
+                await self._status_reporter.flush_due_callbacks()
+        return drained
 
     async def run_until_stopped(
         self,
@@ -525,6 +542,11 @@ class IndexingJobProcessor:
             async def _check_canceled(target_job_id: str = msg.job_id) -> bool:
                 return await self._is_job_canceled(target_job_id)
 
+            async def _on_stage_complete(stage_name: str) -> None:
+                if self._status_reporter is not None:
+                    await self._status_reporter.report_stage_completed(attempt_msg, ctx, stage_name)
+
+            started_monotonic = time.monotonic()
             ctx = StageExecutionContext(
                 job_id=msg.job_id,
                 request_id=req_id,
@@ -538,6 +560,7 @@ class IndexingJobProcessor:
                 initial_stage_timings_ms=dict(job.stage_timings_ms or {}),
                 on_check_canceled=_check_canceled,
                 on_progress=_on_progress,
+                on_stage_complete=_on_stage_complete,
             )
 
             (
@@ -623,6 +646,7 @@ class IndexingJobProcessor:
                     ctx=ctx,
                     claimed_attempt=claimed_attempt,
                     result=result,
+                    elapsed_ms=max(0.0, (time.monotonic() - started_monotonic) * 1000),
                 )
                 return
 
@@ -633,6 +657,7 @@ class IndexingJobProcessor:
                 ctx=ctx,
                 claimed_attempt=claimed_attempt,
                 exc=failure_exc,
+                elapsed_ms=max(0.0, (time.monotonic() - started_monotonic) * 1000),
             )
 
     async def _route_exhausted_claim_to_dlq(
@@ -652,6 +677,24 @@ class IndexingJobProcessor:
                 error_code=err_code,
                 error_message=err_msg,
             )
+            if self._status_reporter is not None:
+                cb_payloads = self._status_reporter.prepare_terminal_error_payloads(
+                    msg=msg,
+                    request_id=req_id,
+                    stage_timings_ms=dict(job.stage_timings_ms or {}),
+                    page_count=job.page_count,
+                    chunk_count=job.chunk_count,
+                    ocr_confidence=job.ocr_confidence,
+                    error_code=err_code,
+                    raw_error_message=err_msg,
+                )
+                if cb_payloads:
+                    await asyncio.to_thread(
+                        self._repository.enqueue_status_callbacks,
+                        msg.job_id,
+                        cb_payloads,
+                        request_id=req_id,
+                    )
         entry = DeadLetterQueueEntry(
             job_id=msg.job_id,
             idempotency_key=msg.idempotency_key,
@@ -668,6 +711,8 @@ class IndexingJobProcessor:
         moved = await self._queue.move_to_dlq(lease, entry)
         if moved:
             self.jobs_dlq += 1
+        if self._status_reporter is not None and msg.action in {"index", "reindex"}:
+            await self._status_reporter.flush_job(msg.job_id)
         _logger.warning(
             "Job %s exhausted max attempts (%s/%s); routed to dead-letter queue",
             msg.job_id,
@@ -732,8 +777,25 @@ class IndexingJobProcessor:
         ctx: StageExecutionContext,
         claimed_attempt: int,
         result: JobExecutionResult,
+        elapsed_ms: float | None = None,
     ) -> None:
         merged_timings = {**ctx.stage_timings_ms, **result.stage_timings_ms}
+        final_pages = max(ctx.page_count, result.page_count)
+        final_chunks = max(ctx.chunk_count, result.chunk_count)
+        final_ocr = (
+            result.ocr_confidence if result.ocr_confidence is not None else ctx.ocr_confidence
+        )
+        cb_payloads: list[dict[str, object]] = []
+        if self._status_reporter is not None:
+            cb_payloads = self._status_reporter.prepare_terminal_success_payloads(
+                msg=msg,
+                request_id=ctx.request_id,
+                stage_timings_ms=merged_timings,
+                page_count=final_pages,
+                chunk_count=final_chunks,
+                ocr_confidence=final_ocr,
+                fallback_elapsed_ms=elapsed_ms,
+            )
         committed = await asyncio.to_thread(
             self._repository.finish_job_attempt,
             msg.job_id,
@@ -741,14 +803,14 @@ class IndexingJobProcessor:
             expected_attempt=claimed_attempt,
             status="available",
             stage_timings_ms=merged_timings,
-            page_count=max(ctx.page_count, result.page_count),
-            chunk_count=max(ctx.chunk_count, result.chunk_count),
-            ocr_confidence=result.ocr_confidence
-            if result.ocr_confidence is not None
-            else ctx.ocr_confidence,
+            page_count=final_pages,
+            chunk_count=final_chunks,
+            ocr_confidence=final_ocr,
             error_code=None,
             error_message=None,
             clear_worker_lease=True,
+            status_callback_payloads=cb_payloads or None,
+            status_callback_request_id=ctx.request_id,
         )
         if not committed:
             _logger.warning(
@@ -765,18 +827,20 @@ class IndexingJobProcessor:
             return
         await self._queue.ack(lease)
         self.jobs_completed += 1
+        if self._status_reporter is not None and cb_payloads:
+            await self._status_reporter.flush_job(msg.job_id)
         _logger.info(
             "Completed indexing job %s (attempt=%s, pages=%s, chunks=%s)",
             msg.job_id,
             claimed_attempt,
-            max(ctx.page_count, result.page_count),
-            max(ctx.chunk_count, result.chunk_count),
+            final_pages,
+            final_chunks,
             extra={
                 **ctx.log_extra(),
                 "request_id": ctx.request_id,
                 "stage": "worker_job",
-                "page_count": max(ctx.page_count, result.page_count),
-                "chunk_count": max(ctx.chunk_count, result.chunk_count),
+                "page_count": final_pages,
+                "chunk_count": final_chunks,
                 "stage_timings_ms": merged_timings,
                 "result": "ok",
             },
@@ -791,6 +855,7 @@ class IndexingJobProcessor:
         ctx: StageExecutionContext,
         claimed_attempt: int,
         exc: Exception,
+        elapsed_ms: float | None = None,
     ) -> None:
         err_code = (
             exc.error_code
@@ -859,6 +924,19 @@ class IndexingJobProcessor:
             )
             return
 
+        cb_payloads: list[dict[str, object]] = []
+        if self._status_reporter is not None:
+            cb_payloads = self._status_reporter.prepare_terminal_error_payloads(
+                msg=msg,
+                request_id=ctx.request_id,
+                stage_timings_ms=ctx.stage_timings_ms,
+                page_count=ctx.page_count,
+                chunk_count=ctx.chunk_count,
+                ocr_confidence=ctx.ocr_confidence,
+                error_code=err_code,
+                raw_error_message=safe_err_msg,
+                fallback_elapsed_ms=elapsed_ms,
+            )
         committed = await asyncio.to_thread(
             self._repository.finish_job_attempt,
             msg.job_id,
@@ -872,6 +950,8 @@ class IndexingJobProcessor:
             error_code=err_code,
             error_message=safe_err_msg,
             clear_worker_lease=True,
+            status_callback_payloads=cb_payloads or None,
+            status_callback_request_id=ctx.request_id,
         )
         if not committed:
             return
@@ -899,6 +979,8 @@ class IndexingJobProcessor:
         moved = await self._queue.move_to_dlq(lease, entry)
         if moved:
             self.jobs_dlq += 1
+        if self._status_reporter is not None and cb_payloads:
+            await self._status_reporter.flush_job(msg.job_id)
         _logger.warning(
             "Moved job %s to dead-letter queue after %s attempts (%s)",
             msg.job_id,

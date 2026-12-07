@@ -88,6 +88,7 @@ python -m orvia_rag
   - `GET /internal/v1/ingest/jobs/{jobId}`: inspects persisted job metadata including `status`, `attemptCount`, `stageTimingsMs`, `pageCount`, and `chunkCount` (`200 OK` or `404 RAG_DOCUMENT_NOT_FOUND`).
   - `orvia-rag-worker` (`python -m orvia_rag.workers`): executes queued jobs asynchronously outside the HTTP API process with configurable concurrency (`RAG_WORKER_CONCURRENCY`), page-scaled dynamic timeouts, lease heartbeats, exponential backoff retries (`RAG_INGEST_RETRY_ZSET_KEY`), dead-letter queue routing (`RAG_INGEST_DLQ_KEY`), and crash-safe lease recovery. See [Indexing Worker Queue, Retries & DLQ ADR](../docs/decisions/rag-indexing-workers.md).
   - Raw Document Loader *(`#227`)*: streams files by `storageKey` into temp scratch files with read-only credentials (`s3` SigV4 or `local` `:ro`), verifies backend SHA-256 checksums, optionally re-scans via ClamAV `zINSTREAM`, and guarantees temp file cleanup on both success and failure. See [Document Loader & Checksum Verification ADR](../docs/decisions/rag-document-loader.md).
+  - Status Callbacks *(`#234`)*: `IndexingStatusReporter` persists ordered stage transitions (`ocr` → `segmentation` → `indexing` → `available` | `error`) into `rag_status_callbacks` with strict per-job FIFO ordering, exponential backoff retries across backend outages, and credential/path-redacted `reason` strings. See [Ordered & Outage-Resilient Worker Status Callbacks ADR](../docs/decisions/rag-status-reporting.md).
 
 ---
 

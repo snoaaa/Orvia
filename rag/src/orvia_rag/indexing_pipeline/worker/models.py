@@ -190,6 +190,7 @@ class StageExecutionContext:
             Awaitable[bool],
         ]
         | None = None,
+        on_stage_complete: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         self.job_id = job_id
         self.request_id = request_id
@@ -209,6 +210,7 @@ class StageExecutionContext:
         self._on_page_count_update = on_page_count_update
         self._on_check_canceled = on_check_canceled
         self._on_progress = on_progress
+        self._on_stage_complete = on_stage_complete
 
     def set_loaded_document(self, doc: LoadedDocument | None) -> None:
         """Attach or clear the verified temporary file descriptor for downstream stages."""
@@ -282,9 +284,11 @@ class StageExecutionContext:
             "request_id": get_request_id() or self.request_id,
             **(dict(extra) if extra else {}),
         }
+        succeeded = False
         try:
             async with async_log_stage(_logger, stage_name, extra=merged_extra):
                 yield
+            succeeded = True
         finally:
             elapsed_ms = round((time.perf_counter() - started) * 1000, 2)
             self.stage_timings_ms[stage_name] = round(
@@ -296,3 +300,6 @@ class StageExecutionContext:
                     await self._on_progress(
                         {stage_name: self.stage_timings_ms[stage_name]}, None, None, None
                     )
+            if succeeded and self._on_stage_complete is not None:
+                with suppress(Exception):
+                    await self._on_stage_complete(stage_name)
