@@ -5,6 +5,8 @@
   - `docs/eng_Projet_DeveloppementMobile_Architecture web avance_Inge_4_ISI version2.pdf` (§2.3, §4.2, §4.3, §4.4, §4.7, §5.1, §5.2, §6, §9)
   - `docs/RAGBackend.pdf`
   - `docs/ragSystemModeling.png`
+  - [`docs/architecture-rag-pipeline.md`](../architecture-rag-pipeline.md) *(post-Phase-B empirical pipeline flowchart)*
+  - [`docs/decisions/thin-slice-e2e.md`](thin-slice-e2e.md) *(`#211` end-to-end timing, cost & Compose delta ADR)*
 - **External Inspiration**: [RAGFlow (`infiniflow/ragflow`)](https://github.com/infiniflow/ragflow.git)
 
 ## Context
