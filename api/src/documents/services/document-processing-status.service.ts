@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { DocumentVersionStatus, Prisma } from '@prisma/client';
+import { emitStructuredStageLog, getRequestId, sanitizeRequestId } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { audienceOf, documentManagerIds } from '../utils/document-audience.util.js';
 import { DOCUMENT_SYNC } from './document-access.service.js';
@@ -34,6 +35,16 @@ const STEPS: readonly DocumentVersionStatus[] = ['ocr', 'segmentation', 'indexin
 /** Longest failure reason kept (the column is TEXT; reasons come from processing code). */
 const MAX_REASON_LENGTH = 2000;
 
+export interface StatusUpdateOptions {
+  expectedDocumentId?: string;
+  durationMs?: number | null;
+  ocrConfidence?: number | null;
+  pageCount?: number | null;
+  chunkCount?: number | null;
+  requestId?: string | null;
+  jobId?: string | null;
+}
+
 export interface StatusChangeResult {
   versionId: string;
   documentId: string;
@@ -59,17 +70,25 @@ export class DocumentProcessingStatusService {
 
   /**
    * Moves `versionId` to `status`. `reason` is required for 'error' and ignored otherwise.
-   * Setting the status the version already has does nothing (a retried step is harmless).
-   * @throws NotFoundException unknown version; BadRequestException 'error' without a reason;
+   * Stores optional duration, OCR confidence, page count, and chunk count onto the latest processing job
+   * (and updates `DocumentVersion.pageCount` when provided).
+   * Setting the non-error status the version already has is idempotent and refreshes telemetry if passed.
+   * @throws NotFoundException unknown version; BadRequestException 'error' without a reason or mismatched documentId;
    *   ConflictException a change the pipeline order does not allow.
    */
-  async setStatus(versionId: string, status: DocumentVersionStatus, reason?: string): Promise<StatusChangeResult> {
+  async setStatus(
+    versionId: string,
+    status: DocumentVersionStatus,
+    reason?: string,
+    options?: StatusUpdateOptions,
+  ): Promise<StatusChangeResult> {
     const cleanReason = reason?.trim().slice(0, MAX_REASON_LENGTH);
     if (status === 'error' && !cleanReason) {
       throw new BadRequestException("A reason is required when a version's processing fails");
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const requestId = sanitizeRequestId(options?.requestId ?? getRequestId());
+    const result = await this.prisma.$transaction(async (tx) => {
       // Lock the version: two workers reporting at the same time are applied one after the other.
       const rows = await tx.$queryRaw<{ status: DocumentVersionStatus }[]>`
         SELECT status FROM document_versions WHERE id = ${versionId} FOR UPDATE`;
@@ -80,8 +99,23 @@ export class DocumentProcessingStatusService {
         where: { id: versionId },
         select: { documentId: true, statusError: true, statusChangedAt: true },
       });
+      if (options?.expectedDocumentId && version.documentId !== options.expectedDocumentId) {
+        throw new BadRequestException('documentId does not match the target document version');
+      }
+
+      const normalizedPageCount = normalizeOptionalInt(options?.pageCount);
       const unchanged = { versionId, documentId: version.documentId, from, readersNotified: 0 };
       if (from === status && status !== 'error') {
+        if (hasTelemetryUpdate(options)) {
+          const now = new Date();
+          if (normalizedPageCount !== undefined) {
+            await tx.documentVersion.update({
+              where: { id: versionId },
+              data: { pageCount: normalizedPageCount },
+            });
+          }
+          await this.updateJob(tx, versionId, status, version.statusError, now, options);
+        }
         return { ...unchanged, status, statusError: version.statusError, statusChangedAt: version.statusChangedAt };
       }
       if (!ALLOWED_STATUS_CHANGES[from].includes(status)) {
@@ -92,37 +126,79 @@ export class DocumentProcessingStatusService {
       const statusError = status === 'error' ? cleanReason! : null;
       await tx.documentVersion.update({
         where: { id: versionId },
-        data: { status, statusError, statusChangedAt: now },
+        data: {
+          status,
+          statusError,
+          statusChangedAt: now,
+          ...(normalizedPageCount !== undefined ? { pageCount: normalizedPageCount } : {}),
+        },
       });
-      await this.updateJob(tx, versionId, status, statusError, now);
+      await this.updateJob(tx, versionId, status, statusError, now, options);
       const readersNotified = status === 'available' ? await this.announceFirstAvailable(tx, version.documentId, versionId) : 0;
 
       this.logger.log(`Version ${versionId}: ${from} -> ${status}${statusError ? ` (${statusError})` : ''}`);
       return { ...unchanged, status, statusError, statusChangedAt: now, readersNotified };
     });
+
+    emitStructuredStageLog(this.logger, {
+      stage: 'rag_status_callback',
+      durationMs: normalizeOptionalInt(options?.durationMs) ?? 0,
+      result: status === 'error' ? 'failed' : 'ok',
+      requestId,
+      message: `Version ${versionId} status=${result.status} (${result.from} -> ${result.status})`,
+      meta: {
+        documentId: result.documentId,
+        versionId: result.versionId,
+        jobId: options?.jobId ?? undefined,
+        from: result.from,
+        status: result.status,
+        pageCount: normalizeOptionalInt(options?.pageCount),
+        chunkCount: normalizeOptionalInt(options?.chunkCount),
+        ocrConfidence: normalizeOptionalConfidence(options?.ocrConfidence),
+        readersNotified: result.readersNotified,
+      },
+    });
+
+    return result;
   }
 
-  /** Mirrors the change on the latest processing job of the version, if any. */
+  /** Mirrors the change and optional stage telemetry on the latest processing job of the version, if any. */
   private async updateJob(
     tx: Prisma.TransactionClient,
     versionId: string,
     status: DocumentVersionStatus,
     error: string | null,
     now: Date,
+    options?: StatusUpdateOptions,
   ): Promise<void> {
     const job = await tx.processingJob.findFirst({ where: { versionId }, orderBy: { createdAt: 'desc' } });
     if (!job) return;
     const finished = status === 'available' || status === 'error';
-    // Processing again (error -> pending) is a new run: its duration counts from now, not from the first run.
+    // Processing again (error -> pending) is a new run: its duration and counts reset for the fresh attempt.
     const restarted = status === 'pending';
+
+    const explicitDurationMs = normalizeOptionalInt(options?.durationMs);
+    const ocrConfidence = normalizeOptionalConfidence(options?.ocrConfidence);
+    const pageCount = normalizeOptionalInt(options?.pageCount);
+    const chunkCount = normalizeOptionalInt(options?.chunkCount);
+
     await tx.processingJob.update({
       where: { id: job.id },
       data: {
         status: JOB_STATUS[status],
         error,
         ...(STEPS.includes(status) ? { step: status } : {}),
-        ...(restarted ? { startedAt: now, durationMs: 0 } : {}),
-        ...(finished ? { durationMs: Math.max(0, now.getTime() - job.startedAt.getTime()) } : {}),
+        ...(restarted
+          ? { startedAt: now, durationMs: 0, pageCount: 0, chunkCount: 0, ocrConfidence: 1.0 }
+          : {}),
+        ...(explicitDurationMs !== undefined
+          ? { durationMs: explicitDurationMs }
+          : finished
+            ? { durationMs: Math.max(0, now.getTime() - job.startedAt.getTime()) }
+            : {}),
+        ...(ocrConfidence !== undefined ? { ocrConfidence } : {}),
+        ...(pageCount !== undefined ? { pageCount } : {}),
+        ...(chunkCount !== undefined ? { chunkCount } : {}),
       },
     });
   }
@@ -160,4 +236,24 @@ export class DocumentProcessingStatusService {
     }
     return userIds.length;
   }
+}
+
+function normalizeOptionalInt(value: number | null | undefined): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return Math.max(0, Math.round(value));
+}
+
+function normalizeOptionalConfidence(value: number | null | undefined): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+  return Math.min(1, Math.max(0, value));
+}
+
+function hasTelemetryUpdate(options?: StatusUpdateOptions): boolean {
+  if (!options) return false;
+  return (
+    options.durationMs !== undefined && options.durationMs !== null ||
+    options.ocrConfidence !== undefined && options.ocrConfidence !== null ||
+    options.pageCount !== undefined && options.pageCount !== null ||
+    options.chunkCount !== undefined && options.chunkCount !== null
+  );
 }

@@ -55,6 +55,8 @@ describe('DocumentsController', () => {
       listDocumentVersions: vi.fn(),
       deleteDocument: vi.fn(),
       getProcessingStatus: vi.fn(),
+      retryDocumentVersion: vi.fn(),
+      retryCurrentDocumentVersion: vi.fn(),
     };
 
     mockDocumentAccessService = { listRules: vi.fn(), addRules: vi.fn(), replaceRules: vi.fn(), removeRule: vi.fn() };
@@ -247,6 +249,27 @@ describe('DocumentsController', () => {
       mockDocumentsService.getProcessingStatus.mockResolvedValueOnce(status);
       expect(await controller.getDocumentStatus('doc-1', mockActor)).toBe(status);
       expect(mockDocumentsService.getProcessingStatus).toHaveBeenCalledWith('doc-1', mockActor);
+    });
+  });
+
+  describe('retry endpoints (#235)', () => {
+    it('delegates version retry and document retry to DocumentsService', async () => {
+      const expected = {
+        documentId: 'doc-1',
+        versionId: 'ver-1',
+        from: 'error',
+        status: 'pending',
+        processingJobId: 'job-2',
+        outboxEventId: 'evt-1',
+      };
+      mockDocumentsService.retryDocumentVersion.mockResolvedValueOnce(expected);
+      mockDocumentsService.retryCurrentDocumentVersion.mockResolvedValueOnce(expected);
+
+      expect(await controller.retryDocumentVersion('ver-1', mockActor)).toBe(expected);
+      expect(mockDocumentsService.retryDocumentVersion).toHaveBeenCalledWith('ver-1', mockActor);
+
+      expect(await controller.retryDocument('doc-1', mockActor)).toBe(expected);
+      expect(mockDocumentsService.retryCurrentDocumentVersion).toHaveBeenCalledWith('doc-1', mockActor);
     });
   });
 

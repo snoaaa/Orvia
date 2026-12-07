@@ -23,6 +23,7 @@ from orvia_rag.stores.relational_store.models import (
     RagIndexingJob,
     RagIndexRegistry,
     RagRelationalBase,
+    RagStatusCallbackOutbox,
     utc_now,
 )
 from orvia_rag.stores.relational_store.probe import (
@@ -41,6 +42,7 @@ __all__ = [
     "RagIndexRegistry",
     "RagIndexingJob",
     "RagRelationalBase",
+    "RagStatusCallbackOutbox",
     "RelationalStoreProbe",
     "RelationalStoreRepository",
     "build_alembic_config",

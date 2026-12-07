@@ -1,0 +1,1686 @@
+[
+  {
+    "documentId": "83fc897f-b21e-5b6d-a5b3-9a4af36ca71d",
+    "versionId": "d125f049-662b-56c6-8468-aa274add120b",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "doc_fr_reglement_interieur.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/83fc897f-b21e-5b6d-a5b3-9a4af36ca71d/v1/doc_fr_reglement_interieur.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Règlement Intérieur Académie Orvia 2026-2027",
+    "pageCount": 3,
+    "byteSize": 3809,
+    "sha256": "fb410bb72b9324820f30296a21078e25145025ff1beeef11604ca12190ee3ca8",
+    "hasTextLayer": true,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Chapitre 1 : Assiduité et Ponctualité\nCode officiel du règlement : CODE-REG-2026. Tout étudiant arrivant avec plus de 15 minutes de retard doit se présenter au secrétariat pédagogique avant d'entrer en salle.\nTrois absences non justifiées sur un même semestre déclenchent une convocation devant la commission de suivi pédagogique dans un délai de 5 jours ouvrés.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0606
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.1889,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Chapitre 2 : Discipline et Téléphones Mobiles\nLes téléphones portables doivent rester en mode silencieux pendant les cours magistraux et éteints dans les salles d'examen.\nNiveau | Motif principal | Mesure disciplinaire\nNiveau 1 | Retards répétés (>= 3) | Avertissement écrit simple\nNiveau 2 | Usage téléphone en examen | Exclusion temporaire 3 jours\nNiveau 3 | Fraude documentaire avérée | Conseil de discipline",
+        "tables": [
+          [
+            [
+              "Niveau",
+              "Motif principal",
+              "Mesure disciplinaire"
+            ],
+            [
+              "Niveau 1",
+              "Retards répétés (>= 3)",
+              "Avertissement écrit simple"
+            ],
+            [
+              "Niveau 2",
+              "Usage téléphone en examen",
+              "Exclusion temporaire 3 jours"
+            ],
+            [
+              "Niveau 3",
+              "Fraude documentaire avérée",
+              "Conseil de discipline"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "table": {
+            "x": 0.0874,
+            "y": 0.1853,
+            "width": 0.7979,
+            "height": 0.1045
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-3",
+        "pageNumber": 3,
+        "text": "Chapitre 3 : Sécurité Générale sur le Campus\nEn cas d'alarme générale, les étudiants évacuent vers le point de rassemblement Esplanade Sud-A en laissant les ascenseurs bloqués.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p3_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "5b521477-c202-5caf-940a-9192f75a7f34",
+    "versionId": "81feaf95-7305-5b5c-a73d-2305fb3dd298",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "doc_fr_tarifs_scolarite.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/5b521477-c202-5caf-940a-9192f75a7f34/v1/doc_fr_tarifs_scolarite.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Grille des Frais de Scolarité et Bourses 2026",
+    "pageCount": 2,
+    "byteSize": 2996,
+    "sha256": "afe0970ae06a552ec5c628be220a69253e8ad0ac5a973c55fdc7466ec78eff39",
+    "hasTextLayer": true,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Article 1 : Barème Annuel des Droits d'Inscription\nRéférence tarifaire comptable : REF-FIN-104. Les droits annuels couvrent l'accès aux bibliothèques, aux laboratoires numériques et aux examens semestriels.\nLe paiement fractionné en deux versements s'effectue le 15 septembre et le 10 janvier sans frais de dossier supplémentaires.\nCycle | Montant annuel (EUR) | Réduction boursier\nCycle Préparatoire A | 4200 EUR | 35% de réduction\nCycle Ingénieur B | 5600 EUR | 35% de réduction\nCycle Master Spécialisé C | 6400 EUR | 25% de réduction",
+        "tables": [
+          [
+            [
+              "Cycle",
+              "Montant annuel (EUR)",
+              "Réduction boursier"
+            ],
+            [
+              "Cycle Préparatoire A",
+              "4200 EUR",
+              "35% de réduction"
+            ],
+            [
+              "Cycle Ingénieur B",
+              "5600 EUR",
+              "35% de réduction"
+            ],
+            [
+              "Cycle Master Spécialisé C",
+              "6400 EUR",
+              "25% de réduction"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.171,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "table": {
+            "x": 0.0874,
+            "y": 0.2376,
+            "width": 0.7979,
+            "height": 0.1045
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Article 2 : Remboursement et Désistement\nUne annulation déposée avant le 31 août ouvre droit au remboursement de 90% de l'acompte initial sous 21 jours ouvrés.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "a1a60383-020c-57ab-bf20-2c93ac008b92",
+    "versionId": "ef58dae3-ae7e-52c4-bb9f-776702062ce6",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "doc_fr_calendrier_examens.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/a1a60383-020c-57ab-bf20-2c93ac008b92/v1/doc_fr_calendrier_examens.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Calendrier des Examens et Jurys Semestriels",
+    "pageCount": 2,
+    "byteSize": 3022,
+    "sha256": "5c657deb1bc56daac86e45d7005ebb77a4361160a9235269e84a6f14ff8bcb52",
+    "hasTextLayer": true,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Section 1 : Procédures et Matériel Autorisé\nCode de procédure : EXAM-PROC-09. Les demandes de révision de note doivent être déposées dans un délai maximal de 72 heures après la publication des résultats officiels.\nSeules les calculatrices scientifiques non programmables CASIO FX-92 et TI-Collège Plus sont autorisées en salle d'épreuve écrite.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0606
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.1889,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Section 2 : Planning des Sessions par Bâtiment\nLes portes des amphithéâtres ferment 10 minutes avant l'heure d'ouverture officielle des sujets.\nSession | Période officielle | Bâtiment principal\nPartiels S1 | 12 au 20 décembre 2026 | Amphithéâtre Volta\nPartiels S2 | 18 au 26 mai 2027 | Amphithéâtre Curie\nRattrapages | 23 au 28 juin 2027 | Salles E-101 à E-108",
+        "tables": [
+          [
+            [
+              "Session",
+              "Période officielle",
+              "Bâtiment principal"
+            ],
+            [
+              "Partiels S1",
+              "12 au 20 décembre 2026",
+              "Amphithéâtre Volta"
+            ],
+            [
+              "Partiels S2",
+              "18 au 26 mai 2027",
+              "Amphithéâtre Curie"
+            ],
+            [
+              "Rattrapages",
+              "23 au 28 juin 2027",
+              "Salles E-101 à E-108"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "table": {
+            "x": 0.0874,
+            "y": 0.1853,
+            "width": 0.7979,
+            "height": 0.1045
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "64dd258f-60ad-5a19-89d9-3f4f7c1bd44c",
+    "versionId": "8cb86e49-b044-5293-b1e2-2070386062b7",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "doc_fr_charte_informatique.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/64dd258f-60ad-5a19-89d9-3f4f7c1bd44c/v1/doc_fr_charte_informatique.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Charte Informatique et Réseau Campus",
+    "pageCount": 2,
+    "byteSize": 2671,
+    "sha256": "3a82894c09f983213394fb1a1e8f4065a5047ccad9baa7d7157fa679c25e2dd3",
+    "hasTextLayer": true,
+    "hasTables": false,
+    "accessScenario": "role",
+    "accessRules": [
+      {
+        "type": "role",
+        "targetId": "36af3350-4351-5bcb-97c1-9c3eb09203ac"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "1. Accès Wi-Fi, Comptes et Mots de Passe\nIdentifiant VLAN campus étudiant : WIFI-ETU-2026. Chaque utilisateur renouvelle son mot de passe institutionnel tous les 90 jours avec au minimum 14 caractères.\nL'accès aux stations de calcul GPU en salle S-404 est limité à 4 heures par jour sur réservation préalable.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.171,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "2. Horaires des Salles Machines\nLes laboratoires informatiques sont ouverts de 07h30 à 21h00 du lundi au samedi avec fermeture automatique des sessions après 15 minutes d'inactivité.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "664abb95-5d13-5b72-9bfe-5e16b04b7c29",
+    "versionId": "a84dde12-ba1a-5ef2-9b8b-99dcd510553b",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "filename": "doc_en_academic_handbook.pdf",
+    "storageKey": "spaces/ef321a1b-924b-5221-bef2-e93d049f955e/docs/664abb95-5d13-5b72-9bfe-5e16b04b7c29/v1/doc_en_academic_handbook.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "en",
+    "title": "Orvia Academy Academic & Engineering Handbook",
+    "pageCount": 3,
+    "byteSize": 3701,
+    "sha256": "0aba136167ecf88d83462b1a893727cdec455e9ba1358a15a7aa882e0a79c9e8",
+    "hasTextLayer": true,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Section 1: Degree Progression & Credits\nReference standard: POL-AI-402. Students must validate 60 ECTS credits per academic year to progress unconditionally to the next engineering level.\nEvery core module requires a minimum overall grade of 10.0/20 and at least 50% in continuous practical laboratory work.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.171,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Section 2: Internship & Capstone Requirements\nEngineering candidates complete a mandatory industry internship of at least 16 consecutive weeks during their final year.\nAcademic Milestone | Minimum Target | Audit Window\nAnnual Credit Load | 60 ECTS passed | June Board\nCore Lab Hurdle | 50% continuous score | Per Semester\nFinal Internship | 16 consecutive weeks | Feb - Aug",
+        "tables": [
+          [
+            [
+              "Academic Milestone",
+              "Minimum Target",
+              "Audit Window"
+            ],
+            [
+              "Annual Credit Load",
+              "60 ECTS passed",
+              "June Board"
+            ],
+            [
+              "Core Lab Hurdle",
+              "50% continuous score",
+              "Per Semester"
+            ],
+            [
+              "Final Internship",
+              "16 consecutive weeks",
+              "Feb - Aug"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "table": {
+            "x": 0.0874,
+            "y": 0.1853,
+            "width": 0.7979,
+            "height": 0.1045
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-3",
+        "pageNumber": 3,
+        "text": "Section 3: Generative AI Citation Policy\nUncited synthetic text in graded reports violates academic policy POL-AI-402 and triggers mandatory oral verification before the jury.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p3_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "68699f9d-9e03-5efa-ac5a-42de41636826",
+    "versionId": "9c270a6a-a0d9-5ea2-83f3-57794a398592",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "a666be95-3c4b-5dc4-9fc2-5c8f0029f000",
+    "filename": "doc_en_safety_lab_sop.pdf",
+    "storageKey": "spaces/a666be95-3c4b-5dc4-9fc2-5c8f0029f000/docs/68699f9d-9e03-5efa-ac5a-42de41636826/v1/doc_en_safety_lab_sop.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "en",
+    "title": "Chemistry & Robotics Workshop Safety SOP",
+    "pageCount": 2,
+    "byteSize": 2984,
+    "sha256": "19de3880f3e2966f910b8bd2d996d27def4ab49a524e02cd38e7e21a2c03e1d1",
+    "hasTextLayer": true,
+    "hasTables": true,
+    "accessScenario": "group",
+    "accessRules": [
+      {
+        "type": "group",
+        "targetId": "8e015a45-873e-5dba-8b0e-cb4892501d5f"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "1. Mandatory Personal Protective Equipment\nEmergency safety shower shutoff valve is labeled V-204 near the west corridor door. All workshop incidents must be logged within 30 minutes of occurrence.\nFume hoods must maintain a minimum face velocity of 0.50 m/s prior to opening volatile solvent containers.\nZone | Required Equipment | Standard Code\nChemical Bench | Splash goggles & lab coat | EN-166\nRobotics Solder Bay | ESD grounded wrist strap | LAB-ESD-12\nLaser Enclosure | OD4 wavelength glasses | EN-207",
+        "tables": [
+          [
+            [
+              "Zone",
+              "Required Equipment",
+              "Standard Code"
+            ],
+            [
+              "Chemical Bench",
+              "Splash goggles & lab coat",
+              "EN-166"
+            ],
+            [
+              "Robotics Solder Bay",
+              "ESD grounded wrist strap",
+              "LAB-ESD-12"
+            ],
+            [
+              "Laser Enclosure",
+              "OD4 wavelength glasses",
+              "EN-207"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.171,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "table": {
+            "x": 0.0874,
+            "y": 0.2376,
+            "width": 0.7979,
+            "height": 0.1045
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "2. Hazardous Waste Isolation\nHalogenated solvents go exclusively into red HDPE drums stored below 22 Celsius inside cabinet CAB-H2.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "2f037c49-d1d7-50c6-8041-b63af81fcaf7",
+    "versionId": "01f7fe9f-9b3b-59a4-b471-bb9d1b55f445",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "filename": "doc_en_scholarship_fellowship.pdf",
+    "storageKey": "spaces/ef321a1b-924b-5221-bef2-e93d049f955e/docs/2f037c49-d1d7-50c6-8041-b63af81fcaf7/v1/doc_en_scholarship_fellowship.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "en",
+    "title": "Merit Grants & Mobility Fellowship Guide",
+    "pageCount": 2,
+    "byteSize": 2632,
+    "sha256": "3ec1f6f30ba158d742d1cd2a01681c9e09509e3dbcae8abe1b8caf674c3a35f6",
+    "hasTextLayer": true,
+    "hasTables": false,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Article 1: Eligibility & Monthly Stipend Caps\nFellowship budget code: MOB-EU-88. Incoming exchange scholars with a cumulative average of at least 14.5/20 qualify for the European mobility stipend.\nMonthly mobility stipends are capped at 650 EUR for up to 5 months and require certified transcripts before 30 April.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.171,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Article 2: Disbursement Schedule\n70% of the awarded grant is wired upon arrival registration and the remaining 30% after submitting the learning agreement certificate.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "44234f9d-b44d-5e00-b7ea-6d4052dd3f54",
+    "versionId": "7a445065-a8e4-5d5f-a20a-e24c3c791afb",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "b907aa7c-4dfe-5abf-9320-e2c5bf189a14",
+    "filename": "doc_bi_exchange_guide.pdf",
+    "storageKey": "spaces/b907aa7c-4dfe-5abf-9320-e2c5bf189a14/docs/44234f9d-b44d-5e00-b7ea-6d4052dd3f54/v1/doc_bi_exchange_guide.pdf",
+    "format": "native_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Guide de Mobilité Internationale / Exchange Manual",
+    "pageCount": 2,
+    "byteSize": 2939,
+    "sha256": "a18f083534c80c38a317d39cddcc1804b222fa1704c4fa5303638f78a190466d",
+    "hasTextLayer": true,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "1. Double Campus & Shuttle Rules (FR / EN)\nLe programme bilatéral relie le Campus Nord Lyon et le Campus Sud Yaoundé avec reconnaissance automatique des crédits ECTS.\nInter-building electric shuttles depart every 20 minutes from Main Gate East between 07:00 and 19:40 on class days.\nCampus | Langue principale | Code campus\nCampus Nord Lyon | Français (FR) | CMP-LYON-01\nCampus Sud Yaoundé | Français / English | CMP-YAO-02\nPartner Exchange Hub | English (EN) | CMP-INT-03",
+        "tables": [
+          [
+            [
+              "Campus",
+              "Langue principale",
+              "Code campus"
+            ],
+            [
+              "Campus Nord Lyon",
+              "Français (FR)",
+              "CMP-LYON-01"
+            ],
+            [
+              "Campus Sud Yaoundé",
+              "Français / English",
+              "CMP-YAO-02"
+            ],
+            [
+              "Partner Exchange Hub",
+              "English (EN)",
+              "CMP-INT-03"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p1_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "p1_b": {
+            "x": 0.084,
+            "y": 0.171,
+            "width": 0.84,
+            "height": 0.0428
+          },
+          "table": {
+            "x": 0.0874,
+            "y": 0.2376,
+            "width": 0.7979,
+            "height": 0.1045
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "2. Grade Equivalence Scale\nAn ECTS grade A equals 16.0 to 20.0 on the Orvia French numeric grading scale, while ECTS C maps to 12.0 to 13.9.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.084,
+            "y": 0.0451,
+            "width": 0.82,
+            "height": 0.0285
+          },
+          "p2_a": {
+            "x": 0.084,
+            "y": 0.1188,
+            "width": 0.84,
+            "height": 0.0428
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "5832b2ee-c4db-5a71-b6b9-3042afe42b9b",
+    "versionId": "bdbc4c6d-e6e4-5a4e-8266-d98fd800ca16",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "scan_fr_procedure_inscription.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/5832b2ee-c4db-5a71-b6b9-3042afe42b9b/v1/scan_fr_procedure_inscription.pdf",
+    "format": "scanned_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Procédure d'Inscription & Dossier Médical (Scan)",
+    "pageCount": 2,
+    "byteSize": 142265,
+    "sha256": "da756ba013c2d215d6c630eae13fb4c7633038f90751a420febfa61291291da7",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Dossier Administratif d'Inscription 2026\nNuméro de formulaire scanné : INS-SCAN-301. Le certificat médical d'aptitude sportive doit être remis au plus tard le 10 octobre.\nLe retrait de la carte d'accès magnétique s'effectue au guichet B-102 sur présentation d'une pièce d'identité valide.\nÉtape | Pièce justificative | Service récepteur\nÉtape 1 | Attestation assurance | Scolarité Guichet A\nÉtape 2 | Certificat médical | Infirmerie B-104\nÉtape 3 | Badge étudiant | Bureau B-102\nVALIDATION INS-SCAN-301",
+        "tables": [
+          [
+            [
+              "Étape",
+              "Pièce justificative",
+              "Service récepteur"
+            ],
+            [
+              "Étape 1",
+              "Attestation assurance",
+              "Scolarité Guichet A"
+            ],
+            [
+              "Étape 2",
+              "Certificat médical",
+              "Infirmerie B-104"
+            ],
+            [
+              "Étape 3",
+              "Badge étudiant",
+              "Bureau B-102"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p1_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "p1_b": {
+            "x": 0.0613,
+            "y": 0.146,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "table": {
+            "x": 0.0613,
+            "y": 0.2007,
+            "width": 0.8758,
+            "height": 0.0958
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Annexe : Pièces Complémentaires Boursiers\nLes étudiants boursiers joignent la notification conditionnelle officielle avant le premier versement du 15 septembre.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p2_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "84471d86-c9e0-518a-a009-6f1bd1ff8b3b",
+    "versionId": "bdfd6f00-3648-5586-959d-5b0d5f34fe24",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "scan_fr_securite_incendie.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/84471d86-c9e0-518a-a009-6f1bd1ff8b3b/v1/scan_fr_securite_incendie.pdf",
+    "format": "scanned_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Consignes Évacuation Incendie Bâtiment C (Scan)",
+    "pageCount": 2,
+    "byteSize": 134953,
+    "sha256": "740d9c6e15a042d1a491432098f12e303af26b390259eaf30f872393f86f8e5e",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Plan d'Évacuation Bâtiment C\nNuméro d'urgence interne poste PC-Secours : ext. 4411. En cas de sirène continue, rejoindre le Parking Nord Zone Z3.\nÉtage | Issue prioritaire | Responsable zone\nRez-de-chaussée | Sortie Est Jardin | Chef d'équipe Nord\n1er Étage | Escalier Secours Ouest | Surveillant C1\n2e Étage | Escalier Secours Nord | Surveillant C2\nCONTROLE SECURITE ZONE Z3",
+        "tables": [
+          [
+            [
+              "Étage",
+              "Issue prioritaire",
+              "Responsable zone"
+            ],
+            [
+              "Rez-de-chaussée",
+              "Sortie Est Jardin",
+              "Chef d'équipe Nord"
+            ],
+            [
+              "1er Étage",
+              "Escalier Secours Ouest",
+              "Surveillant C1"
+            ],
+            [
+              "2e Étage",
+              "Escalier Secours Nord",
+              "Surveillant C2"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p1_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "table": {
+            "x": 0.0613,
+            "y": 0.1517,
+            "width": 0.8758,
+            "height": 0.0958
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Vérification Mensuelle des Extincteurs\nLes extincteurs à dioxyde de carbone CO2 de chaque couloir sont contrôlés le premier lundi de chaque mois par l'équipe technique.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p2_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "51def9d1-6ff6-5643-a3f1-40dc1c6eced8",
+    "versionId": "3e0c73b3-5427-524c-a6c4-d96fcfe65f1d",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "filename": "scan_en_library_rules.pdf",
+    "storageKey": "spaces/ef321a1b-924b-5221-bef2-e93d049f955e/docs/51def9d1-6ff6-5643-a3f1-40dc1c6eced8/v1/scan_en_library_rules.pdf",
+    "format": "scanned_pdf",
+    "mimeType": "application/pdf",
+    "language": "en",
+    "title": "Central Library Borrowing & Archive Policy (Scan)",
+    "pageCount": 2,
+    "byteSize": 132949,
+    "sha256": "c9196cad2c838761260ecba0c2bbeb2f6fc2784a8ca427d184d61173c6886817",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Borrowing Quotas & Overdue Policy\nLibrary policy ID: LIB-707. Overdue printed volumes incur a daily late fee of 0.50 EUR per item after a 48-hour grace period.\nReader Role | Loan Quota | Loan Duration\nStudent | 5 books maximum | 14 days\nStaff & Faculty | 12 books maximum | 30 days\nGuest Visitor | Reference only | On-site room R-012\nAPPROVED POLICY LIB-707",
+        "tables": [
+          [
+            [
+              "Reader Role",
+              "Loan Quota",
+              "Loan Duration"
+            ],
+            [
+              "Student",
+              "5 books maximum",
+              "14 days"
+            ],
+            [
+              "Staff & Faculty",
+              "12 books maximum",
+              "30 days"
+            ],
+            [
+              "Guest Visitor",
+              "Reference only",
+              "On-site room R-012"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p1_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "table": {
+            "x": 0.0613,
+            "y": 0.1517,
+            "width": 0.8758,
+            "height": 0.0958
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Quiet Archive Reading Room R-012\nHistorical theses stored in Archive Room R-012 may not leave the reading desks and require cotton gloves for bound manuscripts.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p2_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "68646a76-61da-56b0-a91e-107dc0775030",
+    "versionId": "3b911c8b-916b-5a81-ac0a-037bb2275465",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "scan_fr_note_stage_pfe.pdf",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/68646a76-61da-56b0-a91e-107dc0775030/v1/scan_fr_note_stage_pfe.pdf",
+    "format": "scanned_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Note de Cadrage Stage de Fin d'Études (Scan)",
+    "pageCount": 2,
+    "byteSize": 115372,
+    "sha256": "00fc1c65f118a11394fd763c6c3b965591ccdcff28dd2f730556eb876fa93202",
+    "hasTextLayer": false,
+    "hasTables": false,
+    "accessScenario": "deleted_later",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": true,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Cahier des Charges Mémoire de Stage\nCode dossier confidentiel : PFE-CONF-22. Le mémoire rédigé comprend entre 40 et 60 pages hors annexes techniques.\nLa date limite de dépôt numérique sur la plateforme est fixée au 15 juin à 18h00 précises.\nARCHIVE PFE-CONF-22",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p1_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "p1_b": {
+            "x": 0.0613,
+            "y": 0.146,
+            "width": 0.8774,
+            "height": 0.0365
+          }
+        }
+      },
+      {
+        "pageOrImageId": "page-2",
+        "pageNumber": 2,
+        "text": "Composition du Jury de Soutenance\nLe jury de soutenance réunit exactement 3 membres : le tuteur académique, le maître de stage entreprise et un rapporteur externe.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p2_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "31b244f8-f86c-5472-8118-fb9062cc743d",
+    "versionId": "0cf13e9b-4c5a-5561-8e9b-8debf13fe8ec",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "filename": "scan_en_equipment_checkout.pdf",
+    "storageKey": "spaces/ef321a1b-924b-5221-bef2-e93d049f955e/docs/31b244f8-f86c-5472-8118-fb9062cc743d/v1/scan_en_equipment_checkout.pdf",
+    "format": "scanned_pdf",
+    "mimeType": "application/pdf",
+    "language": "en",
+    "title": "Media & Field Kit Loan Form (Scan)",
+    "pageCount": 1,
+    "byteSize": 75483,
+    "sha256": "952db7b03ec4b1542cf275d02aed747fb5dfd2ced1400e315f0dfdfc58d75210",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "draft",
+    "accessRules": [],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Field Instrument Checkout Register\nDraft inventory rule: thermal camera kit CAM-IR-09 and acoustic decibel meter SPL-210 must return to locker room K-05 before 17:30.\nKit Code | Instrument | Same-Day Cutoff\nCAM-IR-09 | Thermal Camera | 17:30 locker K-05\nSPL-210 | Acoustic Meter | 17:30 locker K-05\nINTERNAL DRAFT ONLY",
+        "tables": [
+          [
+            [
+              "Kit Code",
+              "Instrument",
+              "Same-Day Cutoff"
+            ],
+            [
+              "CAM-IR-09",
+              "Thermal Camera",
+              "17:30 locker K-05"
+            ],
+            [
+              "SPL-210",
+              "Acoustic Meter",
+              "17:30 locker K-05"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p1_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "table": {
+            "x": 0.0613,
+            "y": 0.1517,
+            "width": 0.8758,
+            "height": 0.0718
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "995a92a2-6ce5-5ee2-86b6-0567ddc48cec",
+    "versionId": "7b08423b-c9b0-51e7-b8c5-da2e5d864ade",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "b907aa7c-4dfe-5abf-9320-e2c5bf189a14",
+    "filename": "scan_fr_reglement_transport.pdf",
+    "storageKey": "spaces/b907aa7c-4dfe-5abf-9320-e2c5bf189a14/docs/995a92a2-6ce5-5ee2-86b6-0567ddc48cec/v1/scan_fr_reglement_transport.pdf",
+    "format": "scanned_pdf",
+    "mimeType": "application/pdf",
+    "language": "fr",
+    "title": "Règlement Navettes Inter-Campus (Scan)",
+    "pageCount": 1,
+    "byteSize": 77562,
+    "sha256": "5a6abb354a9d0ee04b49278722bc6bef161a97e3f3033469b4c93e9af7a3bac8",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "page-1",
+        "pageNumber": 1,
+        "text": "Horaires & Conditions d'Accès Navettes\nCode abonnement annuel : NAV-ORV-55. Chaque passager est limité à un bagage à main de 15 kg maximum dans la soute cabine.\nLigne | Premier départ | Dernier départ\nNavette N1 Express | 07:15 Gare Centrale | 18:30 Campus Nord\nNavette N2 Sud | 08:00 Pôle Sud | 19:15 Résidence B\nREGLEMENT NAV-ORV-55",
+        "tables": [
+          [
+            [
+              "Ligne",
+              "Premier départ",
+              "Dernier départ"
+            ],
+            [
+              "Navette N1 Express",
+              "07:15 Gare Centrale",
+              "18:30 Campus Nord"
+            ],
+            [
+              "Navette N2 Sud",
+              "08:00 Pôle Sud",
+              "19:15 Résidence B"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.0613,
+            "y": 0.041,
+            "width": 0.8774,
+            "height": 0.0262
+          },
+          "p1_a": {
+            "x": 0.0613,
+            "y": 0.0969,
+            "width": 0.8774,
+            "height": 0.0365
+          },
+          "table": {
+            "x": 0.0613,
+            "y": 0.1517,
+            "width": 0.8758,
+            "height": 0.0718
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "abddf318-a408-53a5-a0ec-15b758f1a0de",
+    "versionId": "fd06199a-7868-5ce2-9a51-e91b60de74f7",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "photo_fr_affiche_cantina.jpg",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/abddf318-a408-53a5-a0ec-15b758f1a0de/v1/photo_fr_affiche_cantina.jpg",
+    "format": "jpeg",
+    "mimeType": "image/jpeg",
+    "language": "fr",
+    "title": "Menu & Allergènes Restaurant Universitaire (Photo JPEG)",
+    "pageCount": 1,
+    "byteSize": 109162,
+    "sha256": "c27dd3fbf40d09d6fedc818d15a4e326ab978e2fed29096515ebc31821d8bf18",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "image-1",
+        "pageNumber": 1,
+        "text": "Affichage Restaurant Universitaire 2026\nTarif repas complet : 3.30 EUR standard et 1.00 EUR pour les étudiants boursiers. Service continu de 11:30 à 14:15.\nJour | Plat principal | Allergènes signalés\nLundi | Poulet rôti & riz | Aucun allergène majeur\nMercredi | Lasagnes végétales | Gluten, Lactose\nVendredi | Sauté tofu cacahuètes | Arachides, Soja\nTARIF BOURSIER 1.00 EUR",
+        "tables": [
+          [
+            [
+              "Jour",
+              "Plat principal",
+              "Allergènes signalés"
+            ],
+            [
+              "Lundi",
+              "Poulet rôti & riz",
+              "Aucun allergène majeur"
+            ],
+            [
+              "Mercredi",
+              "Lasagnes végétales",
+              "Gluten, Lactose"
+            ],
+            [
+              "Vendredi",
+              "Sauté tofu cacahuètes",
+              "Arachides, Soja"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.075,
+            "y": 0.0594,
+            "width": 0.85,
+            "height": 0.0288
+          },
+          "p1_a": {
+            "x": 0.075,
+            "y": 0.1206,
+            "width": 0.85,
+            "height": 0.04
+          },
+          "table": {
+            "x": 0.075,
+            "y": 0.1806,
+            "width": 0.8483,
+            "height": 0.105
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "4734738f-0248-59f7-9f74-bf063fdd6f63",
+    "versionId": "2fb72274-1c90-5124-b860-ce2ac1417599",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "photo_fr_tableau_notes.png",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/4734738f-0248-59f7-9f74-bf063fdd6f63/v1/photo_fr_tableau_notes.png",
+    "format": "png",
+    "mimeType": "image/png",
+    "language": "fr",
+    "title": "Barème Jurys & Compensation Semestrielle (Photo PNG)",
+    "pageCount": 1,
+    "byteSize": 133360,
+    "sha256": "447daddbbe20e07489700e07853f10f0d843dd07375f6cdbf317e61481226df0",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "image-1",
+        "pageNumber": 1,
+        "text": "Barème Officiel des Mentions - JURY-2026-S1\nCode délibération : JURY-2026-S1. La compensation entre unités d'enseignement s'applique si aucune note n'est inférieure à 9.0/20.\nMention | Moyenne minimale | Observation jury\nTrès Bien | >= 16.0/20 | Félicitations académiques\nBien | 14.0 à 15.9/20 | Tableau d'honneur\nAssez Bien | 12.0 à 13.9/20 | Validation directe",
+        "tables": [
+          [
+            [
+              "Mention",
+              "Moyenne minimale",
+              "Observation jury"
+            ],
+            [
+              "Très Bien",
+              ">= 16.0/20",
+              "Félicitations académiques"
+            ],
+            [
+              "Bien",
+              "14.0 à 15.9/20",
+              "Tableau d'honneur"
+            ],
+            [
+              "Assez Bien",
+              "12.0 à 13.9/20",
+              "Validation directe"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.075,
+            "y": 0.0594,
+            "width": 0.85,
+            "height": 0.0288
+          },
+          "p1_a": {
+            "x": 0.075,
+            "y": 0.1206,
+            "width": 0.85,
+            "height": 0.06
+          },
+          "table": {
+            "x": 0.075,
+            "y": 0.2006,
+            "width": 0.8483,
+            "height": 0.105
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "d2e6b190-c437-5c85-a992-ead94dc0c345",
+    "versionId": "3a9713fc-c4d0-5f56-895e-0b470a61bc5c",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "a666be95-3c4b-5dc4-9fc2-5c8f0029f000",
+    "filename": "photo_en_workshop_notice.jpg",
+    "storageKey": "spaces/a666be95-3c4b-5dc4-9fc2-5c8f0029f000/docs/d2e6b190-c437-5c85-a992-ead94dc0c345/v1/photo_en_workshop_notice.jpg",
+    "format": "jpeg",
+    "mimeType": "image/jpeg",
+    "language": "en",
+    "title": "3D Printer & CNC Reservation Poster (Photo JPEG)",
+    "pageCount": 1,
+    "byteSize": 99211,
+    "sha256": "98998e2cd2a64688de247c3ef00c3b097f7d19e824d7c840c430723d2a1cf1eb",
+    "hasTextLayer": false,
+    "hasTables": true,
+    "accessScenario": "group",
+    "accessRules": [
+      {
+        "type": "group",
+        "targetId": "8e015a45-873e-5dba-8b0e-cb4892501d5f"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "image-1",
+        "pageNumber": 1,
+        "text": "FabLab 3D Printer & CNC Rules - CNC-LOCK-04\nInterlock override code: CNC-LOCK-04. Standard unattended print jobs are capped at 6 hours using 1.75 mm PLA filament at 210 Celsius.\nMachine | Material / Limit | Safety Interlock\nPrusa MK4 Array | 1.75 mm PLA / 210 C | Max 6 hours run\nBantam CNC Mill | Aluminum 6061 max | CNC-LOCK-04 shield",
+        "tables": [
+          [
+            [
+              "Machine",
+              "Material / Limit",
+              "Safety Interlock"
+            ],
+            [
+              "Prusa MK4 Array",
+              "1.75 mm PLA / 210 C",
+              "Max 6 hours run"
+            ],
+            [
+              "Bantam CNC Mill",
+              "Aluminum 6061 max",
+              "CNC-LOCK-04 shield"
+            ]
+          ]
+        ],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.075,
+            "y": 0.0594,
+            "width": 0.85,
+            "height": 0.0288
+          },
+          "p1_a": {
+            "x": 0.075,
+            "y": 0.1206,
+            "width": 0.85,
+            "height": 0.06
+          },
+          "table": {
+            "x": 0.075,
+            "y": 0.2006,
+            "width": 0.8483,
+            "height": 0.0788
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "7b3790ba-3582-588e-8765-37ef6aaabae6",
+    "versionId": "42bfeb2e-ae87-571d-bda2-79c354e16a8f",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "ef321a1b-924b-5221-bef2-e93d049f955e",
+    "filename": "photo_en_clinic_hours.png",
+    "storageKey": "spaces/ef321a1b-924b-5221-bef2-e93d049f955e/docs/7b3790ba-3582-588e-8765-37ef6aaabae6/v1/photo_en_clinic_hours.png",
+    "format": "png",
+    "mimeType": "image/png",
+    "language": "en",
+    "title": "Campus Health & Counseling Annex Hours (Photo PNG)",
+    "pageCount": 1,
+    "byteSize": 127902,
+    "sha256": "3a920edbc2a3b4174b00b392a8400c724fe5ad18998d584393d29c849225b32c",
+    "hasTextLayer": false,
+    "hasTables": false,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "image-1",
+        "pageNumber": 1,
+        "text": "Health Annex Schedule - MED-ANON-19\nConfidential triage code: MED-ANON-19. Nurse triage runs daily 08:00 to 17:00; urgent internal line is ext. 9110.\nPsychologist counseling consultations operate Tuesdays and Thursdays between 13:30 and 18:00 by anonymous desk ticket.",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.075,
+            "y": 0.0594,
+            "width": 0.85,
+            "height": 0.0288
+          },
+          "p1_a": {
+            "x": 0.075,
+            "y": 0.1206,
+            "width": 0.85,
+            "height": 0.04
+          },
+          "p1_b": {
+            "x": 0.075,
+            "y": 0.1744,
+            "width": 0.85,
+            "height": 0.04
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "afd3d5b2-b79b-5be4-a7ab-0e810a951c07",
+    "versionId": "22644b9a-f513-57f6-af26-faf87979581c",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "photo_fr_avis_bibliotheque.heic",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/afd3d5b2-b79b-5be4-a7ab-0e810a951c07/v1/photo_fr_avis_bibliotheque.heic",
+    "format": "heic",
+    "mimeType": "image/heic",
+    "language": "fr",
+    "title": "Avis Fermeture Exceptionnelle & Prêt Été (Photo HEIC)",
+    "pageCount": 1,
+    "byteSize": 74983,
+    "sha256": "57e9b540cfcd132e45bc2758b64345c4a099a337150a7f822fe07b7c65d4336a",
+    "hasTextLayer": false,
+    "hasTables": false,
+    "accessScenario": "school",
+    "accessRules": [
+      {
+        "type": "school",
+        "targetId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "image-1",
+        "pageNumber": 1,
+        "text": "Avis Bibliothèque - Inventaire d'Août (BIB-ETE-81)\nCode avis : BIB-ETE-81. La bibliothèque fermera pour inventaire annuel du 24 au 28 août inclus. Les prêts estivaux sont prolongés automatiquement jusqu'au 15 septembre.\nUne boîte de retour automatique reste accessible 24h/24 devant la Porte B côté parvis principal.\nOUVERT BOITE PORTE B",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.075,
+            "y": 0.0594,
+            "width": 0.85,
+            "height": 0.0288
+          },
+          "p1_a": {
+            "x": 0.075,
+            "y": 0.1206,
+            "width": 0.85,
+            "height": 0.06
+          },
+          "p1_b": {
+            "x": 0.075,
+            "y": 0.1944,
+            "width": 0.85,
+            "height": 0.04
+          }
+        }
+      }
+    ]
+  },
+  {
+    "documentId": "b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f",
+    "versionId": "b63ff2d0-19d5-514f-8ba1-20422d4a975e",
+    "schoolId": "ae29f7ab-6017-54f8-9b7a-8e2e486872a7",
+    "spaceId": "2cc6db63-8bb1-556b-b552-42c439fc228f",
+    "filename": "photo_en_server_room_access.heic",
+    "storageKey": "spaces/2cc6db63-8bb1-556b-b552-42c439fc228f/docs/b5a7aeeb-e7a1-5b7c-9687-3c9462f72e5f/v1/photo_en_server_room_access.heic",
+    "format": "heic",
+    "mimeType": "image/heic",
+    "language": "en",
+    "title": "Server Rack & Sandbox Access Notice (Photo HEIC)",
+    "pageCount": 1,
+    "byteSize": 71249,
+    "sha256": "98dea1020ab3239228fa6a47ae82ee6489f84d99a6a9999ae1e0a18b4adce7e8",
+    "hasTextLayer": false,
+    "hasTables": false,
+    "accessScenario": "role",
+    "accessRules": [
+      {
+        "type": "role",
+        "targetId": "36af3350-4351-5bcb-97c1-9c3eb09203ac"
+      }
+    ],
+    "deleted": false,
+    "pages": [
+      {
+        "pageOrImageId": "image-1",
+        "pageNumber": 1,
+        "text": "Server Room Entry Rules - SEC-LVL-3\nMinimum clearance required: SEC-LVL-3 badge. External vendors must maintain a physical staff escort at all times inside Rack Bay A.\nCold-aisle temperature must remain between 18 C and 24 C; scheduled maintenance occurs Sundays from 02:00 to 05:00 UTC.\nCLEARANCE SEC-LVL-3",
+        "tables": [],
+        "expectedZoneBoxes": {
+          "heading": {
+            "x": 0.075,
+            "y": 0.0594,
+            "width": 0.85,
+            "height": 0.0288
+          },
+          "p1_a": {
+            "x": 0.075,
+            "y": 0.1206,
+            "width": 0.85,
+            "height": 0.04
+          },
+          "p1_b": {
+            "x": 0.075,
+            "y": 0.1744,
+            "width": 0.85,
+            "height": 0.04
+          }
+        }
+      }
+    ]
+  }
+]

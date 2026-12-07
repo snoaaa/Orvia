@@ -151,6 +151,11 @@ class RagSettings(BaseSettings):
     backend_callback_token: SecretStr | None = Field(default=None, repr=False)
     backend_callback_url: str | None = None
     backend_callback_timeout_seconds: float = Field(default=5.0, gt=0.0, le=60.0)
+    backend_callback_max_attempts: int = Field(default=8, ge=1, le=50)
+    backend_callback_retry_base_delay_seconds: float = Field(default=1.0, ge=0.0, le=300.0)
+    backend_callback_retry_max_delay_seconds: float = Field(default=60.0, ge=0.0, le=3600.0)
+    backend_callback_retry_jitter_ratio: float = Field(default=0.2, ge=0.0, le=1.0)
+    backend_callback_batch_limit: int = Field(default=50, ge=1, le=500)
 
     # Store endpoints checked by /internal/v1/ready.
     relational_store_url: str | None = "mysql://127.0.0.1:3306/orvia_rag"
@@ -455,6 +460,14 @@ class RagSettings(BaseSettings):
         if self.worker_job_max_timeout_seconds < self.worker_job_base_timeout_seconds:
             raise ValueError(
                 "worker_job_max_timeout_seconds must be >= worker_job_base_timeout_seconds"
+            )
+        if (
+            self.backend_callback_retry_max_delay_seconds
+            < self.backend_callback_retry_base_delay_seconds
+        ):
+            raise ValueError(
+                "backend_callback_retry_max_delay_seconds must be >= "
+                "backend_callback_retry_base_delay_seconds"
             )
         if (
             self.object_storage_require_credentials

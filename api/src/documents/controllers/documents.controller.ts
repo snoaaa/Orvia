@@ -41,6 +41,7 @@ import {
   DocumentVersionItemEntity,
   PaginatedDocumentsEntity,
   PaginatedSpacesEntity,
+  RetryVersionResultEntity,
   SpaceEntity,
   SpaceIndexingTriggerResultEntity,
   ValidatedFileEntity,
@@ -220,6 +221,28 @@ export class DocumentsController {
     return this.spaceIndexingTriggerService.triggerSpace(id, actor, dto);
   }
 
+  @Post('versions/:versionId/retry')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @RequirePermission('documents:manage')
+  @ApiOperation({
+    summary: 'Retry processing a failed document version (#235)',
+    description:
+      'Resets a document version in `error` status back to `pending`, creates a fresh processing job, and enqueues ' +
+      'a transactional outbox event so the RAG worker re-indexes it. Returns 409 if the version is not in `error`.',
+  })
+  @ApiParam({ name: 'versionId', description: 'Document version UUID' })
+  @ApiResponse({ status: 202, description: 'Retry queued', type: RetryVersionResultEntity })
+  @ApiResponse({ status: 400, description: 'Invalid UUID or deactivated school' })
+  @ApiResponse({ status: 403, description: 'Missing documents:manage, or version belongs to another school' })
+  @ApiResponse({ status: 404, description: 'Document version not found or deleted' })
+  @ApiResponse({ status: 409, description: 'Version is not in error status' })
+  async retryDocumentVersion(
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<RetryVersionResultEntity> {
+    return this.documentsService.retryDocumentVersion(versionId, actor);
+  }
+
   @Get(':id')
   @RequirePermission('documents:read')
   @ApiOperation({
@@ -254,6 +277,28 @@ export class DocumentsController {
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<DocumentProcessingStatusEntity> {
     return this.documentsService.getProcessingStatus(id, actor);
+  }
+
+  @Post(':id/retry')
+  @HttpCode(HttpStatus.ACCEPTED)
+  @RequirePermission('documents:manage')
+  @ApiOperation({
+    summary: "Retry processing of a document's current failed version (#235)",
+    description:
+      'Transitions the current failed (`error`) version back to `pending`, records a new processing job, and queues ' +
+      're-indexing through the transactional outbox. Document managers only.',
+  })
+  @ApiParam({ name: 'id', description: 'Document UUID' })
+  @ApiResponse({ status: 202, description: 'Retry queued', type: RetryVersionResultEntity })
+  @ApiResponse({ status: 400, description: 'Invalid UUID or deactivated school' })
+  @ApiResponse({ status: 403, description: 'Missing documents:manage, or document belongs to another school' })
+  @ApiResponse({ status: 404, description: 'Document or version not found or deleted' })
+  @ApiResponse({ status: 409, description: 'Current version is not in error status' })
+  async retryDocument(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<RetryVersionResultEntity> {
+    return this.documentsService.retryCurrentDocumentVersion(id, actor);
   }
 
   @Get(':id/access')

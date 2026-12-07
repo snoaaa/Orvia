@@ -1,3 +1,5 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+
 export interface RagOutboxConfig {
   enabled: boolean;
   batchSize: number;
@@ -20,9 +22,17 @@ export interface RagSpaceTriggerConfig {
 export interface RagConfig {
   url: string | null;
   serviceToken: string | null;
+  callbackToken: string | null;
+  callbackTokenPrevious: string | null;
   contractVersion: string;
   outbox: RagOutboxConfig;
   spaceTrigger: RagSpaceTriggerConfig;
+}
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const hashA = createHash('sha256').update(a, 'utf8').digest();
+  const hashB = createHash('sha256').update(b, 'utf8').digest();
+  return timingSafeEqual(hashA, hashB);
 }
 
 function parsePositiveInt(raw: string | undefined, fallback: number, minimum = 1): number {
@@ -56,6 +66,8 @@ export const ragConfig = (): { rag: RagConfig } => {
   const isProduction = process.env.NODE_ENV === 'production';
   const url = normalizeUrl(process.env.RAG_URL);
   const serviceToken = process.env.RAG_SERVICE_TOKEN?.trim() || null;
+  const callbackToken = process.env.RAG_BACKEND_CALLBACK_TOKEN?.trim() || null;
+  const callbackTokenPrevious = process.env.RAG_BACKEND_CALLBACK_TOKEN_PREVIOUS?.trim() || null;
   const contractVersion = process.env.RAG_CONTRACT_VERSION?.trim() || '1.0';
 
   const enabledEnv = process.env.RAG_OUTBOX_ENABLED?.trim().toLowerCase();
@@ -66,11 +78,20 @@ export const ragConfig = (): { rag: RagConfig } => {
   if (isProduction && enabled && (!url || !serviceToken)) {
     throw new Error('RAG_URL and RAG_SERVICE_TOKEN must be configured in production when RAG outbox dispatch is enabled.');
   }
+  if (
+    serviceToken &&
+    ((callbackToken && constantTimeEquals(serviceToken, callbackToken)) ||
+      (callbackTokenPrevious && constantTimeEquals(serviceToken, callbackTokenPrevious)))
+  ) {
+    throw new Error('RAG_BACKEND_CALLBACK_TOKEN must differ from RAG_SERVICE_TOKEN.');
+  }
 
   return {
     rag: {
       url,
       serviceToken,
+      callbackToken,
+      callbackTokenPrevious,
       contractVersion,
       outbox: {
         enabled,
