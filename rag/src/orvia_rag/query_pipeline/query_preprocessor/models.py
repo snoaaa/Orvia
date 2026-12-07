@@ -54,3 +54,32 @@ class QueryExpansionOutcome:
     skipped_reason: str | None = None
     fallback_used: bool = False
     latency_ms: float = 0.0
+
+
+DecompositionMethod = Literal["none", "heuristic", "model"]
+
+
+@dataclass(slots=True, frozen=True)
+class QueryDecompositionOutcome:
+    """Result of multi-part question decomposition (#242)."""
+
+    original_query: str
+    sub_questions: tuple[str, ...]
+    was_decomposed: bool
+    trigger_reason: str | None = None
+    method: DecompositionMethod = "none"
+    fallback_used: bool = False
+    latency_ms: float = 0.0
+
+
+@dataclass(slots=True, frozen=True)
+class PreprocessedQuery:
+    """Unified output of query preprocessing (rewrite, expansion, decomposition) (#240-#242)."""
+
+    original_question: str
+    standalone_query: str
+    search_queries: tuple[str, ...]
+    language: LanguageCode
+    rewrite: QueryRewriteOutcome | None = None
+    expansion: QueryExpansionOutcome | None = None
+    decomposition: QueryDecompositionOutcome | None = None

@@ -30,7 +30,11 @@ from orvia_rag.indexing_pipeline.trigger import (
 )
 from orvia_rag.indexing_pipeline.trigger import router as ingestion_trigger_router
 from orvia_rag.model_providers import build_model_router
-from orvia_rag.query_pipeline.query_preprocessor import FollowUpQueryRewriter, QueryExpander
+from orvia_rag.query_pipeline.query_preprocessor import (
+    FollowUpQueryRewriter,
+    QueryExpander,
+    QuestionDecomposer,
+)
 from orvia_rag.query_pipeline.request_receiver import (
     QueryPipelineRunner,
     QueryRequestReceiver,
@@ -184,6 +188,12 @@ def create_app(
             )
             app.state.query_receiver.set_query_expander(
                 QueryExpander.from_settings(
+                    effective_settings,
+                    rewriter_client=app.state.model_router.query_rewriter,
+                )
+            )
+            app.state.query_receiver.set_question_decomposer(
+                QuestionDecomposer.from_settings(
                     effective_settings,
                     rewriter_client=app.state.model_router.query_rewriter,
                 )

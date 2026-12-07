@@ -279,6 +279,10 @@ class RagSettings(BaseSettings):
     query_expansion_original_weight: float = Field(default=1.0, gt=0.0, le=5.0)
     query_expansion_term_weight: float = Field(default=0.35, gt=0.0, lt=1.0)
     query_expansion_timeout_seconds: float = Field(default=2.0, gt=0.1, le=30.0)
+    query_decomposition_enabled: bool = True
+    query_decomposition_max_sub_questions: int = Field(default=3, ge=2, le=6)
+    query_decomposition_use_model: bool = False
+    query_decomposition_timeout_seconds: float = Field(default=2.5, gt=0.1, le=30.0)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)

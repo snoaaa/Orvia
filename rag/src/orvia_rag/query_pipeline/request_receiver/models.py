@@ -14,6 +14,7 @@ from orvia_rag.contracts import AccessFilter, RagQueryRequest
 
 if TYPE_CHECKING:
     from orvia_rag.query_pipeline.query_preprocessor.models import (
+        QueryDecompositionOutcome,
         QueryExpansionOutcome,
         QueryRewriteOutcome,
     )
@@ -102,6 +103,7 @@ class PreparedQueryContext:
     timer: QueryTimer
     rewrite_outcome: QueryRewriteOutcome | None = None
     expansion_outcome: QueryExpansionOutcome | None = None
+    decomposition_outcome: QueryDecompositionOutcome | None = None
 
     @property
     def effective_query(self) -> str:
@@ -109,6 +111,13 @@ class PreparedQueryContext:
         if self.rewrite_outcome is not None:
             return self.rewrite_outcome.rewritten_query
         return self.request.question
+
+    @property
+    def effective_sub_questions(self) -> tuple[str, ...]:
+        """Return decomposed sub-questions when split, else single effective query."""
+        if self.decomposition_outcome is not None and self.decomposition_outcome.sub_questions:
+            return self.decomposition_outcome.sub_questions
+        return (self.effective_query,)
 
     def with_rewrite(self, outcome: QueryRewriteOutcome) -> PreparedQueryContext:
         """Return a copy of PreparedQueryContext enriched with rewrite metadata."""
@@ -122,6 +131,7 @@ class PreparedQueryContext:
             timer=self.timer,
             rewrite_outcome=outcome,
             expansion_outcome=self.expansion_outcome,
+            decomposition_outcome=self.decomposition_outcome,
         )
 
     def with_expansion(self, outcome: QueryExpansionOutcome) -> PreparedQueryContext:
@@ -136,4 +146,20 @@ class PreparedQueryContext:
             timer=self.timer,
             rewrite_outcome=self.rewrite_outcome,
             expansion_outcome=outcome,
+            decomposition_outcome=self.decomposition_outcome,
+        )
+
+    def with_decomposition(self, outcome: QueryDecompositionOutcome) -> PreparedQueryContext:
+        """Return a copy of PreparedQueryContext enriched with decomposition metadata."""
+        return PreparedQueryContext(
+            request_id=self.request_id,
+            request=self.request,
+            access_filter_sha256=self.access_filter_sha256,
+            has_access=self.has_access,
+            empty_access_reason=self.empty_access_reason,
+            collection=self.collection,
+            timer=self.timer,
+            rewrite_outcome=self.rewrite_outcome,
+            expansion_outcome=self.expansion_outcome,
+            decomposition_outcome=outcome,
         )
