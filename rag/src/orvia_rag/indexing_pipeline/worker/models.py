@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import Field, field_validator
 
 if TYPE_CHECKING:
+    from orvia_rag.indexing_pipeline.chunking.models import DocumentChunk, DocumentChunkResult
     from orvia_rag.indexing_pipeline.loader.models import LoadedDocument
     from orvia_rag.indexing_pipeline.parsing_ocr.models import DocumentParseResult, ExtractedPage
 
@@ -207,6 +208,8 @@ class StageExecutionContext:
         self.loaded_document: LoadedDocument | None = None
         self.parse_result: DocumentParseResult | None = None
         self.parsed_pages: list[ExtractedPage] | None = None
+        self.chunk_result: DocumentChunkResult | None = None
+        self.chunks: list[DocumentChunk] = []
         self.stage_timings_ms: dict[str, float] = {
             k: float(v) for k, v in (initial_stage_timings_ms or {}).items()
         }
@@ -223,6 +226,13 @@ class StageExecutionContext:
         """Attach or clear parsed page/block extraction outputs for downstream stages."""
         self.parse_result = result
         self.parsed_pages = result.pages if result is not None else None
+
+    def set_chunk_result(self, result: DocumentChunkResult | None) -> None:
+        """Attach or clear generated structure-aware chunks for embedding and indexing stages."""
+        self.chunk_result = result
+        self.chunks = list(result.chunks) if result is not None else []
+        if result is not None:
+            self.chunk_count = result.chunk_count
 
     async def check_canceled(self) -> bool:
         """Return True when the job has been marked canceled (RAGFlow has_canceled parity)."""

@@ -25,8 +25,9 @@ RAGFlow's engineering philosophy (*"Quality in, quality out"*) provides battle-t
 1. **DeepDoc-Inspired Layout & Coordinate Fidelity (`#228`, `#229`)**
    - Extract text and structure (headings, paragraphs, tables, reading order) rather than blind fixed-character slicing.
    - Preserve normalized `0..1` page bounding boxes (`zone`) per extracted block so every retrieved passage maps to highlightable citation overlays in the mobile document viewer (`#139`, `#141`, `#260`).
-2. **Structure-Aware & Provenance-Rich Chunking (`#231`)**
-   - Keep section headings/titles bound to their body chunks with controlled token overlap and attach rich metadata (`document_id`, `version_id`, `space_id`, `page_or_image_id`, `language`, `zone`).
+2. **Structure-Aware & Provenance-Rich Chunking (`#231` — Implemented in [`indexing_pipeline/chunking/`](../../rag/src/orvia_rag/indexing_pipeline/chunking/))**
+   - [`DocumentChunker`](../../rag/src/orvia_rag/indexing_pipeline/chunking/chunker.py) splits extracted pages respecting headings (`section_title` propagation), paragraphs (sentence-bounded splitting when oversized), and tables (preserving pipe rows and repeating column headers across oversized table splits), governed by configurable `RAG_DEFAULT_CHUNK_SIZE_TOKENS` (`512`) and `RAG_DEFAULT_CHUNK_OVERLAP_TOKENS` (`64`).
+   - Attaches complete provenance (`document_id`, `version_id`, `pages`, `page_or_image_ids`, `block_ids`, merged per-page `[0..1]` `CitationZone`s via `union_zones()`, `language`, `section_title`) plus deterministic RFC 4122 UUIDv5 `chunk_id` values so re-running the same version replaces cleanly without duplicates.
 3. **Hybrid Retrieval + Fusion + Reranking (`#244`–`#248`)**
    - Combine dense multilingual semantic vectors with sparse keyword search (BM25 tuned for French and English) fused via Reciprocal Rank Fusion (RRF), followed by second-stage cross-encoder reranking.
    - Enforce an explicit relevance/evidence threshold after reranking to trigger the strict **"Not enough evidence"** refusal behavior instead of hallucinating citations.
