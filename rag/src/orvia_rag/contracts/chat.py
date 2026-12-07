@@ -11,6 +11,7 @@ from orvia_rag.contracts.base import (
     SUPPORTED_CONTRACT_VERSION,
     ContractBaseModel,
     ContractVersionStr,
+    LanguageCode,
     LowercaseUUID,
     TrimmedNonEmptyStr,
 )
@@ -21,7 +22,6 @@ CONVERSATION_TURNS_MAX = 20
 
 MessageGenerationStatus = Literal["pending", "generating", "done", "failed"]
 MessageRole = Literal["user", "assistant", "system"]
-LanguageCode = Literal["fr", "en"]
 MetricStatus = Literal["success", "fallback", "timeout", "error"]
 
 _ZONE_BOUNDS_EPSILON = 1e-9

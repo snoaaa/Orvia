@@ -676,6 +676,23 @@
           "title": "Idempotencykey",
           "type": "string"
         },
+        "languageHint": {
+          "anyOf": [
+            {
+              "enum": [
+                "fr",
+                "en"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional ISO 639-1 language hint derived from the space settings (#224).",
+          "title": "Languagehint"
+        },
         "mimeType": {
           "maxLength": 255,
           "pattern": "^[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+$",

@@ -10,6 +10,7 @@ from orvia_rag.contracts.base import (
     SUPPORTED_CONTRACT_VERSION,
     ContractBaseModel,
     ContractVersionStr,
+    LanguageCode,
     LowercaseUUID,
     TrimmedNonEmptyStr,
     strip_non_empty,
@@ -58,6 +59,10 @@ class RagIngestRequest(ContractBaseModel):
         min_length=64,
         max_length=64,
         pattern=r"^[a-fA-F0-9]{64}$",
+    )
+    language_hint: LanguageCode | None = Field(
+        default=None,
+        description="Optional ISO 639-1 language hint derived from the space settings (#224).",
     )
     access_rules: list[AccessRuleSnapshot] = Field(default_factory=list, max_length=200)
 

@@ -60,6 +60,7 @@ def test_exported_schema_preserves_key_contract_constraints() -> None:
     assert ingest_schema["properties"]["checksum"]["minLength"] == 64
     assert ingest_schema["properties"]["checksum"]["maxLength"] == 64
     assert "pattern" in ingest_schema["properties"]["checksum"]
+    assert "languageHint" in ingest_schema["properties"]
 
     callback_schema = defs["RagVersionStatusCallback"]
     assert callback_schema["allOf"][0]["then"]["required"] == ["reason"]
