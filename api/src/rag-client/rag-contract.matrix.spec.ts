@@ -177,4 +177,36 @@ describe('Contract guard meta-tests: broken contracts fail loudly (#218)', () =>
       errorCode: 'RAG_INTERNAL_ERROR',
     });
   });
+
+  it('HttpRagClient rejects non-JSON HTML 200 OK proxy responses without counting a circuit-breaker success', async () => {
+    const htmlClient = new HttpRagClient(
+      {
+        get: (key: string) =>
+          key === 'rag'
+            ? {
+                url: 'http://127.0.0.1:8099',
+                serviceToken: 'tok-html',
+                contractVersion: '1.0',
+                provider: 'real',
+                client: {
+                  provider: 'real',
+                  timeouts: { queryMs: 500, ingestMs: 500, healthMs: 500, metricsMs: 500 },
+                  retries: { maxRetries: 0, baseBackoffMs: 1, maxBackoffMs: 5 },
+                  circuitBreaker: { enabled: true, failureThreshold: 2, openDurationMs: 1000, halfOpenMaxProbes: 1 },
+                },
+              }
+            : undefined,
+      } as never,
+      async () =>
+        new Response('<html><body>Bad Gateway</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html' },
+        }),
+    );
+
+    await expect(htmlClient.checkHealth('req-html-200')).rejects.toMatchObject({
+      errorCode: 'RAG_INTERNAL_ERROR',
+    });
+    expect(htmlClient.getCircuitBreakerState().consecutiveFailures).toBe(1);
+  });
 });

@@ -284,6 +284,17 @@ export class HttpRagClient implements RagService {
 
         const parsedBody = await response.json().catch(() => null);
         if (response.ok) {
+          if (!parsedBody || typeof parsedBody !== 'object') {
+            const malformedErr = new RagContractError({
+              errorCode: 'RAG_INTERNAL_ERROR',
+              message: `RAG ${operation} returned non-JSON or empty HTTP ${response.status} body`,
+              requestId,
+              retryable: safeToRetry,
+            });
+            this.breaker.recordFailure(wasHalfOpen, true);
+            lastError = malformedErr;
+            throw malformedErr;
+          }
           this.breaker.recordSuccess(wasHalfOpen);
           emitStructuredStageLog(this.logger, {
             stage: 'rag_client_call',
