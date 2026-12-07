@@ -15,6 +15,12 @@ from orvia_rag.core import (
     get_settings,
     register_exception_handlers,
 )
+from orvia_rag.indexing_pipeline.trigger import (
+    IndexingTriggerService,
+    IngestionQueue,
+    RedisIngestionQueue,
+)
+from orvia_rag.indexing_pipeline.trigger import router as ingestion_trigger_router
 from orvia_rag.model_providers import build_model_router
 from orvia_rag.query_pipeline.request_receiver import (
     contracts_router,
@@ -27,9 +33,11 @@ from orvia_rag.stores import (
     ObjectStorageProbe,
     ReadinessRegistry,
     RelationalStoreProbe,
+    RelationalStoreRepository,
     StoreProbe,
     VectorStoreProbe,
 )
+from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
 from orvia_rag.support.cache import RedisCacheProbe
 from orvia_rag.support.observability import configure_logging, get_logger
 
@@ -76,10 +84,37 @@ def create_app(
     settings: RagSettings | None = None,
     *,
     probes: Sequence[StoreProbe] | None = None,
+    ingestion_repository: RelationalStoreRepository | None = None,
+    ingestion_queue: IngestionQueue | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI instance for the internal RAG service."""
     effective_settings = settings or get_settings()
     configure_logging(effective_settings.log_level)
+
+    owned_engine = None
+    effective_repo = ingestion_repository
+    if effective_repo is None and (effective_settings.relational_store_url or "").strip():
+        try:
+            owned_engine = create_rag_engine(effective_settings.relational_store_url)
+            effective_repo = RelationalStoreRepository(create_session_factory(owned_engine))
+        except ValueError:
+            owned_engine = None
+            effective_repo = None
+
+    owned_queue: RedisIngestionQueue | None = None
+    effective_queue: IngestionQueue
+    if ingestion_queue is not None:
+        effective_queue = ingestion_queue
+    else:
+        owned_queue = RedisIngestionQueue(
+            effective_settings.redis_url,
+            queue_key=effective_settings.ingest_queue_key,
+            dedup_prefix=effective_settings.ingest_dedup_prefix,
+            cancel_prefix=effective_settings.ingest_cancel_prefix,
+            dedup_ttl_seconds=effective_settings.ingest_dedup_ttl_seconds,
+            timeout_seconds=effective_settings.readiness_timeout_seconds,
+        )
+        effective_queue = owned_queue
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -106,6 +141,10 @@ def create_app(
             yield
         finally:
             await http_client.aclose()
+            if owned_queue is not None:
+                await owned_queue.aclose()
+            if owned_engine is not None:
+                owned_engine.dispose()
             _logger.info(
                 "RAG service stopped",
                 extra={
@@ -135,6 +174,17 @@ def create_app(
     )
 
     app.state.settings = effective_settings
+    app.state.ingestion_repository = effective_repo
+    app.state.ingestion_queue = effective_queue
+    app.state.ingestion_trigger = (
+        IndexingTriggerService(
+            settings=effective_settings,
+            repository=effective_repo,
+            queue=effective_queue,
+        )
+        if effective_repo is not None
+        else None
+    )
     initial_probes = (
         list(probes) if probes is not None else build_default_probes(effective_settings)
     )
@@ -176,6 +226,7 @@ def create_app(
     app.add_middleware(RequestIdMiddleware)
     app.include_router(request_receiver_router, prefix=effective_settings.api_prefix)
     app.include_router(contracts_router, prefix=effective_settings.api_prefix)
+    app.include_router(ingestion_trigger_router, prefix=effective_settings.api_prefix)
     return app
 
 

@@ -173,6 +173,19 @@ class RagSettings(BaseSettings):
     clamav_host: str = "127.0.0.1"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
 
+    # Ingestion trigger & Redis queue settings (#225).
+    ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
+    ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)
+    ingest_cancel_prefix: str = Field(default="orvia:rag:ingest:cancel:", min_length=1)
+    ingest_dedup_ttl_seconds: int = Field(default=604800, ge=60, le=31_536_000)
+    ingest_job_max_attempts: int = Field(default=3, ge=1, le=20)
+    default_collection_name: str = Field(default="orvia_chunks_v1", min_length=1)
+    default_collection_config_version: str = Field(default="v1", min_length=1)
+    default_embedding_dimension: int = Field(default=1024, ge=1, le=16384)
+    default_chunk_size_tokens: int = Field(default=512, ge=32, le=8192)
+    default_chunk_overlap_tokens: int = Field(default=64, ge=0, le=4096)
+    default_prompt_version: str = Field(default="prompt-v1", min_length=1)
+
     # Async worker runtime & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
     worker_poll_interval_seconds: float = Field(default=10.0, gt=0.1, le=300.0)
@@ -375,6 +388,17 @@ class RagSettings(BaseSettings):
                 "Production deployments must configure at least one inbound service token"
             )
 
+        if self.default_chunk_overlap_tokens >= self.default_chunk_size_tokens:
+            raise ValueError(
+                "default_chunk_overlap_tokens must be strictly less than default_chunk_size_tokens"
+            )
+
+        for field_name in ("ingest_queue_key", "ingest_dedup_prefix", "ingest_cancel_prefix"):
+            raw_val = getattr(self, field_name).strip()
+            if not raw_val or any(ch.isspace() for ch in raw_val):
+                raise ValueError(f"{field_name} must be non-empty and contain no whitespace")
+            setattr(self, field_name, raw_val)
+
         if (
             self.object_storage_require_credentials
             and self.object_storage_mode == "s3"
@@ -384,7 +408,6 @@ class RagSettings(BaseSettings):
                 "S3/MinIO object storage requires both RAG_OBJECT_STORAGE_ACCESS_KEY "
                 "and RAG_OBJECT_STORAGE_SECRET_KEY when credentials are required"
             )
-
         return self
 
     def resolved_object_storage_credentials(self) -> tuple[str, str] | None:

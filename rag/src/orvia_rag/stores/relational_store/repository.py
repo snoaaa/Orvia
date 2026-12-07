@@ -1,10 +1,10 @@
 """Transactional repository helpers over the derived RAG relational store (#214, #225, #233)."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import inspect, select, update
+from sqlalchemy import delete, inspect, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -109,6 +109,34 @@ class RelationalStoreRepository:
                 select(RagCollectionConfig).where(RagCollectionConfig.is_active.is_(True))
             )
 
+    def ensure_active_collection_config(
+        self,
+        *,
+        collection_name: str,
+        config_version: str,
+        embedding_model: str,
+        embedding_dimension: int,
+        chunk_size_tokens: int,
+        chunk_overlap_tokens: int,
+        prompt_version: str,
+        rerank_model: str | None = None,
+    ) -> RagCollectionConfig:
+        """Return the active collection config or atomically bootstrap the default one."""
+        active = self.get_active_collection_config()
+        if active is not None:
+            return active
+        return self.upsert_collection_config(
+            collection_name=collection_name,
+            config_version=config_version,
+            embedding_model=embedding_model,
+            embedding_dimension=embedding_dimension,
+            chunk_size_tokens=chunk_size_tokens,
+            chunk_overlap_tokens=chunk_overlap_tokens,
+            prompt_version=prompt_version,
+            rerank_model=rerank_model,
+            activate=True,
+        )
+
     def get_current_index_version(self, scope_key: str = "global") -> int:
         """Read current monotonic index version counter (0 if never initialized)."""
         with session_scope(self._session_factory) as session:
@@ -196,6 +224,69 @@ class RelationalStoreRepository:
         with session_scope(self._session_factory) as session:
             return session.get(RagIndexingJob, job_id)
 
+    def delete_pending_job_if_unclaimed(self, job_id: str) -> bool:
+        """Roll back an unclaimed pending job (e.g. if initial queue dispatch fails)."""
+        with session_scope(self._session_factory) as session:
+            res = session.execute(
+                delete(RagIndexingJob).where(
+                    RagIndexingJob.id == job_id,
+                    RagIndexingJob.status == "pending",
+                    RagIndexingJob.attempt_count == 0,
+                )
+            )
+            raw_count = getattr(res, "rowcount", 0)
+            return isinstance(raw_count, int) and raw_count > 0
+
+    def cancel_active_jobs_for_document(
+        self,
+        *,
+        document_id: str,
+        exclude_job_id: str | None = None,
+        exclude_version_id: str | None = None,
+        actions: Sequence[str] = ("index", "reindex", "update_access"),
+        reason: str = "Superseded or canceled by newer ingestion request",
+    ) -> list[str]:
+        """Mark active/queued document jobs canceled so workers abort obsolete work (#225, #226)."""
+        action_tuple = tuple(actions)
+        if not action_tuple:
+            return []
+        safe_reason = redact_credentials(reason)[:2000]
+        with session_scope(self._session_factory) as session:
+            stmt = select(RagIndexingJob).where(
+                RagIndexingJob.document_id == document_id,
+                RagIndexingJob.status.in_(("pending", "running", "retrying")),
+                RagIndexingJob.action.in_(action_tuple),
+            )
+            if exclude_job_id is not None:
+                stmt = stmt.where(RagIndexingJob.id != exclude_job_id)
+            if exclude_version_id is not None:
+                stmt = stmt.where(RagIndexingJob.version_id != exclude_version_id)
+
+            matches = list(session.scalars(stmt.with_for_update()))
+            if not matches:
+                return []
+
+            now = utc_now()
+            canceled_ids: list[str] = []
+            for job in matches:
+                job.status = "canceled"
+                job.error_code = "RAG_JOB_CANCELED"
+                job.error_message = safe_reason
+                job.worker_id = None
+                job.finished_at = now
+                job.updated_at = now
+                canceled_ids.append(job.id)
+            session.flush()
+            return canceled_ids
+
+    def is_job_canceled(self, job_id: str) -> bool:
+        """Database fallback check matching RAGFlow defaultCancelCheck (#225, #226)."""
+        with session_scope(self._session_factory) as session:
+            status = session.scalar(
+                select(RagIndexingJob.status).where(RagIndexingJob.id == job_id)
+            )
+            return status == "canceled"
+
     def claim_indexing_job(self, job_id: str, *, worker_id: str) -> RagIndexingJob:
         """Atomically claim a pending/retrying job attempt for execution."""
         with session_scope(self._session_factory) as session:
@@ -241,7 +332,7 @@ class RelationalStoreRepository:
             job.status = status
             if job.started_at is None and status != "pending":
                 job.started_at = now
-            if status in {"available", "error", "dead_letter"}:
+            if status in {"available", "error", "dead_letter", "canceled"}:
                 job.finished_at = now
             if stage_timings_ms is not None:
                 merged = dict(job.stage_timings_ms)
