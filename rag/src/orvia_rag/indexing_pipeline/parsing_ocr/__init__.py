@@ -35,6 +35,7 @@ from orvia_rag.indexing_pipeline.parsing_ocr.preprocess import (
     prepare_image_for_ocr,
     rasterize_pdf_pages_rgb,
 )
+from orvia_rag.indexing_pipeline.parsing_ocr.vision_fallback import VisionPageFallbackService
 
 __all__ = [
     "BlockType",
@@ -50,6 +51,7 @@ __all__ = [
     "PageOcrHandler",
     "PdfExtractionError",
     "UnsupportedDocumentFormatError",
+    "VisionPageFallbackService",
     "VisualExtractionError",
     "VisualOcrExtractor",
     "estimate_skew_angle_degrees",

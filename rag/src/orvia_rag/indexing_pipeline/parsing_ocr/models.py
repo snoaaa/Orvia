@@ -98,6 +98,10 @@ class DocumentParseResult:
     mean_ocr_confidence: float | None = None
     vision_flagged_pages: list[int] = field(default_factory=list)
     vision_completed_pages: list[int] = field(default_factory=list)
+    vision_cost_usd: float = 0.0
+    vision_tokens_in: int = 0
+    vision_tokens_out: int = 0
+    vision_budget_exhausted: bool = False
     elapsed_ms: float = 0.0
 
 

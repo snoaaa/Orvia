@@ -14,6 +14,8 @@ from orvia_rag.indexing_pipeline.parsing_ocr.models import (
 )
 from orvia_rag.indexing_pipeline.parsing_ocr.native_pdf import NativePdfExtractor
 from orvia_rag.indexing_pipeline.parsing_ocr.ocr_engine import VisualOcrExtractor
+from orvia_rag.indexing_pipeline.parsing_ocr.vision_fallback import VisionPageFallbackService
+from orvia_rag.model_providers.vision.providers import FallbackVisionClient
 
 _PDF_MIME_TYPES = frozenset({"application/pdf", "application/x-pdf"})
 _IMAGE_MIME_TYPES = frozenset(
@@ -63,10 +65,12 @@ class DocumentParserService:
         pdf_extractor: NativePdfExtractor,
         ocr_handler: PageOcrHandler | None = None,
         visual_ocr: VisualOcrExtractor | None = None,
+        vision_fallback: VisionPageFallbackService | None = None,
     ) -> None:
         self._pdf_extractor = pdf_extractor
         self._visual_ocr = visual_ocr
         self._ocr_handler = ocr_handler if ocr_handler is not None else visual_ocr
+        self._vision_fallback = vision_fallback
 
     @classmethod
     def from_settings(
@@ -75,12 +79,19 @@ class DocumentParserService:
         *,
         ocr_handler: PageOcrHandler | None = None,
         visual_ocr: VisualOcrExtractor | None = None,
+        vision_fallback: VisionPageFallbackService | None = None,
+        vision_client: FallbackVisionClient | None = None,
     ) -> DocumentParserService:
         resolved_visual = visual_ocr or VisualOcrExtractor.from_settings(settings)
+        resolved_vision = vision_fallback or VisionPageFallbackService.from_settings(
+            settings,
+            vision_client=vision_client,
+        )
         return cls(
             pdf_extractor=NativePdfExtractor.from_settings(settings),
             ocr_handler=ocr_handler,
             visual_ocr=resolved_visual,
+            vision_fallback=resolved_vision,
         )
 
     @property
@@ -95,6 +106,10 @@ class DocumentParserService:
     def visual_ocr(self) -> VisualOcrExtractor | None:
         return self._visual_ocr
 
+    @property
+    def vision_fallback(self) -> VisionPageFallbackService | None:
+        return self._vision_fallback
+
     async def parse_file(
         self,
         file_path: Path | str,
@@ -107,16 +122,24 @@ class DocumentParserService:
         kind = await asyncio.to_thread(_detect_file_kind, path, mime_type)
 
         if kind == "pdf":
-            return await self._pdf_extractor.extract(
+            result = await self._pdf_extractor.extract(
                 path,
                 ocr_handler=self._ocr_handler,
                 language_hint=language_hint,
             )
-
-        if kind == "image" and self._visual_ocr is not None:
-            return await self._visual_ocr.ocr_image_file(
+        elif kind == "image" and self._visual_ocr is not None:
+            result = await self._visual_ocr.ocr_image_file(
                 path,
                 language_hint=language_hint,
             )
+        else:
+            raise UnsupportedDocumentFormatError(mime_type)
 
-        raise UnsupportedDocumentFormatError(mime_type)
+        if self._vision_fallback is not None and result.vision_flagged_pages:
+            result = await self._vision_fallback.enhance_flagged_pages(
+                path,
+                result,
+                is_pdf=(kind == "pdf"),
+                language_hint=language_hint,
+            )
+        return result

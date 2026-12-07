@@ -24,6 +24,8 @@ from orvia_rag.model_providers.types import (
     QueryRewriteResult,
     RerankRequest,
     RerankResult,
+    VisionOCRRequest,
+    VisionOCRResult,
     compute_call_cost_usd,
 )
 from orvia_rag.support.observability import (
@@ -70,6 +72,15 @@ class RerankerProvider(Protocol):
     target: ModelTargetConfig
 
     async def rerank(self, request: RerankRequest) -> RerankResult: ...
+
+
+@runtime_checkable
+class VisionProvider(Protocol):
+    """Interface for the optional Vision OCR fallback role (#271)."""
+
+    target: ModelTargetConfig
+
+    async def extract_page_text(self, request: VisionOCRRequest) -> VisionOCRResult: ...
 
 
 def build_usage(

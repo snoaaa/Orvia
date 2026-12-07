@@ -114,6 +114,21 @@ def _default_reranker_chain() -> ModelRoleChainConfig:
     )
 
 
+def _default_vision_chain() -> ModelRoleChainConfig:
+    return ModelRoleChainConfig(
+        role="vision",
+        primary=ModelTargetConfig(
+            provider="ollama",
+            deployment_type="self_hosted",
+            model_name="qwen2.5vl:7b",
+            base_url="http://127.0.0.1:11434",
+            timeout_seconds=30.0,
+            input_price_per_1m_tokens=0.0,
+            output_price_per_1m_tokens=0.0,
+        ),
+    )
+
+
 class RagSettings(BaseSettings):
     """Strongly-typed runtime settings loaded from RAG_* environment variables."""
 
@@ -209,6 +224,13 @@ class RagSettings(BaseSettings):
     ocr_tesseract_fallback_enabled: bool = True
     ocr_page_timeout_seconds: float = Field(default=30.0, gt=0.5, le=300.0)
 
+    # Optional Vision Model Fallback settings (#271; disabled by default for privacy & cost).
+    vision_fallback_enabled: bool = False
+    vision_fallback_max_pages_per_doc: int = Field(default=5, ge=1, le=50)
+    vision_fallback_max_cost_usd_per_doc: float = Field(default=0.05, ge=0.0, le=10.0)
+    vision_fallback_max_image_dimension: int = Field(default=1600, ge=512, le=4096)
+    vision_fallback_max_output_tokens: int = Field(default=2048, ge=128, le=8192)
+
     # Ingestion trigger & Redis queue settings (#225, #226).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
     ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)
@@ -266,6 +288,7 @@ class RagSettings(BaseSettings):
     query_rewriter: ModelRoleChainConfig = Field(default_factory=_default_query_rewriter_chain)
     embedding: ModelRoleChainConfig = Field(default_factory=_default_embedding_chain)
     reranker: ModelRoleChainConfig = Field(default_factory=_default_reranker_chain)
+    vision: ModelRoleChainConfig | None = None
 
     @field_validator("host")
     @classmethod
@@ -390,6 +413,7 @@ class RagSettings(BaseSettings):
             "query_rewriter": _default_query_rewriter_chain,
             "embedding": _default_embedding_chain,
             "reranker": _default_reranker_chain,
+            "vision": _default_vision_chain,
         }
         updated = dict(raw_data)
         for role_key, factory in defaults.items():
@@ -589,7 +613,7 @@ class RagSettings(BaseSettings):
         )
 
     def build_model_suite_config(self) -> ModelSuiteConfig:
-        """Load the configured 4-role model chains from model_suite_file or env settings."""
+        """Load the configured model chains from model_suite_file or env settings."""
         if self.model_suite_file is not None:
             if not self.model_suite_file.is_file():
                 raise ValueError(
@@ -598,16 +622,27 @@ class RagSettings(BaseSettings):
             raw_json = self.model_suite_file.read_text(encoding="utf-8")
             suite = ModelSuiteConfig.model_validate_json(raw_json)
         else:
+            effective_vision = (
+                self.vision
+                if self.vision is not None
+                else (_default_vision_chain() if self.vision_fallback_enabled else None)
+            )
             suite = ModelSuiteConfig(
                 generation=self.generation,
                 query_rewriter=self.query_rewriter,
                 embedding=self.embedding,
                 reranker=self.reranker,
+                vision=effective_vision,
             )
         return suite.model_copy(
             update={
                 "generation": self._inject_env_secrets_and_defaults(suite.generation),
                 "query_rewriter": self._inject_env_secrets_and_defaults(suite.query_rewriter),
+                "vision": (
+                    self._inject_env_secrets_and_defaults(suite.vision)
+                    if suite.vision is not None
+                    else None
+                ),
             }
         )
 
