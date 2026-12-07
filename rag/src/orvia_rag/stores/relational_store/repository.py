@@ -129,6 +129,26 @@ class RelationalStoreRepository:
                 select(RagCollectionConfig).where(RagCollectionConfig.is_active.is_(True))
             )
 
+    def list_collection_names(self) -> list[str]:
+        """Return distinct configured collection names ordered active-first."""
+        with session_scope(self._session_factory) as session:
+            rows = list(
+                session.scalars(
+                    select(RagCollectionConfig).order_by(
+                        RagCollectionConfig.is_active.desc(),
+                        RagCollectionConfig.created_at.asc(),
+                    )
+                )
+            )
+            seen: set[str] = set()
+            ordered: list[str] = []
+            for row in rows:
+                name = row.collection_name.strip()
+                if name and name not in seen:
+                    seen.add(name)
+                    ordered.append(name)
+            return ordered
+
     def ensure_active_collection_config(
         self,
         *,
@@ -257,26 +277,29 @@ class RelationalStoreRepository:
             raw_count = getattr(res, "rowcount", 0)
             return isinstance(raw_count, int) and raw_count > 0
 
-    def cancel_active_jobs_for_document(
+    def _cancel_active_jobs(
         self,
         *,
-        document_id: str,
+        document_id: str | None = None,
+        space_id: str | None = None,
         exclude_job_id: str | None = None,
         exclude_version_id: str | None = None,
         actions: Sequence[str] = ("index", "reindex", "update_access"),
         reason: str = "Superseded or canceled by newer ingestion request",
     ) -> list[str]:
-        """Mark active/queued document jobs canceled so workers abort obsolete work (#225, #226)."""
         action_tuple = tuple(actions)
         if not action_tuple:
             return []
         safe_reason = redact_credentials(reason)[:2000]
         with session_scope(self._session_factory) as session:
             stmt = select(RagIndexingJob).where(
-                RagIndexingJob.document_id == document_id,
                 RagIndexingJob.status.in_(("pending", "running", "retrying")),
                 RagIndexingJob.action.in_(action_tuple),
             )
+            if document_id is not None:
+                stmt = stmt.where(RagIndexingJob.document_id == document_id)
+            if space_id is not None:
+                stmt = stmt.where(RagIndexingJob.space_id == space_id)
             if exclude_job_id is not None:
                 stmt = stmt.where(RagIndexingJob.id != exclude_job_id)
             if exclude_version_id is not None:
@@ -293,11 +316,46 @@ class RelationalStoreRepository:
                 job.error_code = "RAG_JOB_CANCELED"
                 job.error_message = safe_reason
                 job.worker_id = None
+                job.heartbeat_at = None
                 job.finished_at = now
                 job.updated_at = now
                 canceled_ids.append(job.id)
             session.flush()
             return canceled_ids
+
+    def cancel_active_jobs_for_document(
+        self,
+        *,
+        document_id: str,
+        exclude_job_id: str | None = None,
+        exclude_version_id: str | None = None,
+        actions: Sequence[str] = ("index", "reindex", "update_access"),
+        reason: str = "Superseded or canceled by newer ingestion request",
+    ) -> list[str]:
+        """Mark active/queued document jobs canceled so workers abort obsolete work (#225, #226)."""
+        return self._cancel_active_jobs(
+            document_id=document_id,
+            exclude_job_id=exclude_job_id,
+            exclude_version_id=exclude_version_id,
+            actions=actions,
+            reason=reason,
+        )
+
+    def cancel_active_jobs_for_space(
+        self,
+        *,
+        space_id: str,
+        exclude_job_id: str | None = None,
+        actions: Sequence[str] = ("index", "reindex", "update_access"),
+        reason: str = "Canceled by space deletion request",
+    ) -> list[str]:
+        """Mark active/queued space-level jobs canceled when an entire space is deleted (#236)."""
+        return self._cancel_active_jobs(
+            space_id=space_id,
+            exclude_job_id=exclude_job_id,
+            actions=actions,
+            reason=reason,
+        )
 
     def is_job_canceled(self, job_id: str) -> bool:
         """Database fallback check matching RAGFlow defaultCancelCheck (#225, #226)."""

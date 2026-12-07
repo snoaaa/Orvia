@@ -1,9 +1,10 @@
-"""Domain models and ACL metadata helpers for the Qdrant index writer (#233)."""
+"""Domain models and ACL metadata helpers for the Qdrant index writer (#233, #236)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import Literal
 
 from orvia_rag.contracts import AccessRuleSnapshot
 
@@ -31,6 +32,22 @@ class VectorWriteResult:
     batches: int
     index_version: int
     is_published: bool
+    elapsed_ms: float
+    replaced_old_versions_removed: int = 0
+
+
+@dataclass(slots=True, frozen=True)
+class VectorDeleteResult:
+    """Summary emitted after two-phase soft+physical vector deletion & registry cleanup (#236)."""
+
+    collection_names: tuple[str, ...]
+    scope: Literal["document", "space"]
+    document_id: str
+    version_id: str
+    space_id: str
+    points_soft_deleted: int
+    points_remaining: int
+    registry_rows_deleted: int
     elapsed_ms: float
 
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 from qdrant_client import models
 
@@ -12,6 +12,7 @@ from orvia_rag.core.config import RagSettings
 from orvia_rag.indexing_pipeline.chunk_embedding.models import ChunkEmbeddingResult, EmbeddedChunk
 from orvia_rag.indexing_pipeline.index_writer.models import (
     AccessMetadataPayload,
+    VectorDeleteResult,
     VectorWriteResult,
     extract_access_metadata,
 )
@@ -21,6 +22,13 @@ from orvia_rag.stores.vector_store.qdrant_store import QdrantVectorStore, Vector
 from orvia_rag.support.observability import get_logger, get_request_id
 
 _logger = get_logger("orvia_rag.indexing.index_writer")
+
+
+def is_space_wide_delete(message: RagIngestQueueMessage) -> bool:
+    """Return True when a delete message represents deletion of an entire space (#236)."""
+    return message.document_id.lower() == message.space_id.lower() or (
+        message.storage_key.rstrip("/").endswith("/deleted")
+    )
 
 
 def build_chunk_payload(
@@ -154,6 +162,72 @@ class VectorIndexWriterService:
                 return active_cfg.collection_name
         return self._default_collection_name
 
+    def _candidate_collection_names(self, preferred: str | None = None) -> tuple[str, ...]:
+        ordered: list[str] = []
+        seen: set[str] = set()
+        candidates: list[str] = []
+        if preferred:
+            candidates.append(preferred)
+        candidates.append(self._resolve_collection_name())
+        candidates.append(self._default_collection_name)
+        if self._repository is not None:
+            candidates.extend(self._repository.list_collection_names())
+        for name in candidates:
+            cleaned = name.strip()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                ordered.append(cleaned)
+        return tuple(ordered)
+
+    async def _purge_points_safely(
+        self,
+        collection_name: str,
+        *,
+        document_id: str | None = None,
+        version_id: str | None = None,
+        space_id: str | None = None,
+        exclude_version_id: str | None = None,
+    ) -> int:
+        """Two-step Qdrant purge: mark deleted/inactive immediately, then physically delete."""
+        present = await self._store.count_points(
+            collection_name,
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            exclude_version_id=exclude_version_id,
+        )
+        if present <= 0:
+            return 0
+        await self._store.set_payload_by_filter(
+            collection_name,
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            exclude_version_id=exclude_version_id,
+            payload={"deleted": True, "is_active": False},
+        )
+        await self._store.delete_by_filter(
+            collection_name,
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            exclude_version_id=exclude_version_id,
+        )
+        remaining = await self._store.count_points(
+            collection_name,
+            document_id=document_id,
+            version_id=version_id,
+            space_id=space_id,
+            exclude_version_id=exclude_version_id,
+        )
+        if remaining > 0:
+            raise VectorStoreWriteError(
+                f"Vector delete verification failed in '{collection_name}': "
+                f"{remaining} matching points still remain",
+                error_code="RAG_VECTOR_DELETE_INCOMPLETE",
+            )
+        return present
+
     async def write_version_chunks(
         self,
         *,
@@ -211,14 +285,17 @@ class VectorIndexWriterService:
             batches += 1
             await self._store.upsert_points(collection_name, batch)
 
+        doc_id = message.document_id.lower()
+        ver_id = message.version_id.lower()
+
         # Phase 2: Verify exact staged chunk count inside Qdrant before promoting.
         staged_count = await self._store.count_points(
             collection_name,
-            version_id=message.version_id,
+            version_id=ver_id,
         )
         if staged_count != len(staged_points):
             raise VectorStoreWriteError(
-                f"Vector write verification failed for version '{message.version_id}': "
+                f"Vector write verification failed for version '{ver_id}': "
                 f"expected {len(staged_points)} points, counted {staged_count}",
                 error_code="RAG_VECTOR_COUNT_MISMATCH",
             )
@@ -229,7 +306,7 @@ class VectorIndexWriterService:
         )
         await self._store.set_payload_by_filter(
             collection_name,
-            version_id=message.version_id,
+            version_id=ver_id,
             payload={
                 "deleted": False,
                 "is_active": True,
@@ -238,18 +315,18 @@ class VectorIndexWriterService:
         )
         active_count = await self._store.count_points(
             collection_name,
-            version_id=message.version_id,
+            version_id=ver_id,
             deleted=False,
             is_active=True,
         )
         if active_count != len(staged_points):
             await self._store.set_payload_by_filter(
                 collection_name,
-                version_id=message.version_id,
+                version_id=ver_id,
                 payload={"deleted": True, "is_active": False},
             )
             raise VectorStoreWriteError(
-                f"Vector activation verification failed for version '{message.version_id}': "
+                f"Vector activation verification failed for version '{ver_id}': "
                 f"expected {len(staged_points)} active points, counted {active_count}",
                 error_code="RAG_VECTOR_ACTIVATION_MISMATCH",
             )
@@ -262,8 +339,8 @@ class VectorIndexWriterService:
         if self._repository is not None:
             try:
                 self._repository.activate_indexed_version(
-                    document_id=message.document_id,
-                    version_id=message.version_id,
+                    document_id=doc_id,
+                    version_id=ver_id,
                     collection_id=message.collection_id,
                     page_count=resolved_pages,
                     chunk_count=len(staged_points),
@@ -276,10 +353,20 @@ class VectorIndexWriterService:
                 # Never leave Qdrant active if the relational activation commit fails.
                 await self._store.set_payload_by_filter(
                     collection_name,
-                    version_id=message.version_id,
+                    version_id=ver_id,
                     payload={"deleted": True, "is_active": False},
                 )
                 raise
+
+        # Phase 4 (#236): New version is verified live — retire & physically purge prior versions.
+        removed_old = 0
+        for candidate_col in self._candidate_collection_names(collection_name):
+            if await self._store.collection_exists(candidate_col):
+                removed_old += await self._purge_points_safely(
+                    candidate_col,
+                    document_id=doc_id,
+                    exclude_version_id=ver_id,
+                )
 
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
         _logger.info(
@@ -289,22 +376,87 @@ class VectorIndexWriterService:
                 "stage": "index_writer",
                 "result": "ok",
                 "collection_name": collection_name,
-                "document_id": message.document_id,
-                "version_id": message.version_id,
+                "document_id": doc_id,
+                "version_id": ver_id,
                 "chunks_written": len(staged_points),
                 "batches": batches,
                 "index_version": target_index_version,
                 "is_published": access.is_published,
+                "replaced_old_versions_removed": removed_old,
                 "duration_ms": elapsed_ms,
             },
         )
         return VectorWriteResult(
             collection_name=collection_name,
-            document_id=message.document_id,
-            version_id=message.version_id,
+            document_id=doc_id,
+            version_id=ver_id,
             chunks_written=len(staged_points),
             batches=batches,
             index_version=target_index_version,
             is_published=access.is_published,
+            elapsed_ms=elapsed_ms,
+            replaced_old_versions_removed=removed_old,
+        )
+
+    async def delete_chunks(
+        self,
+        *,
+        message: RagIngestQueueMessage,
+    ) -> VectorDeleteResult:
+        """Idempotently hide, physically purge, and tomb-stone document or space chunks (#236)."""
+        started = time.perf_counter()
+        doc_id = message.document_id.lower()
+        ver_id = message.version_id.lower()
+        space_id = message.space_id.lower()
+        space_wide = is_space_wide_delete(message)
+        scope: Literal["document", "space"] = "space" if space_wide else "document"
+
+        checked_collections: list[str] = []
+        total_purged = 0
+        for col_name in self._candidate_collection_names():
+            if not await self._store.collection_exists(col_name):
+                continue
+            checked_collections.append(col_name)
+            total_purged += await self._purge_points_safely(
+                col_name,
+                space_id=space_id if space_wide else None,
+                document_id=None if space_wide else doc_id,
+            )
+
+        registry_rows = 0
+        if self._repository is not None:
+            registry_rows = (
+                self._repository.mark_deleted(space_id=space_id)
+                if space_wide
+                else self._repository.mark_deleted(document_id=doc_id)
+            )
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+        _logger.info(
+            "Deleted vector chunks and marked index registry deleted",
+            extra={
+                "request_id": get_request_id() or message.request_id,
+                "stage": "delete_index",
+                "result": "ok",
+                "scope": scope,
+                "collection_names": checked_collections,
+                "document_id": doc_id,
+                "version_id": ver_id,
+                "space_id": space_id,
+                "points_soft_deleted": total_purged,
+                "points_remaining": 0,
+                "registry_rows_deleted": registry_rows,
+                "duration_ms": elapsed_ms,
+            },
+        )
+        return VectorDeleteResult(
+            collection_names=tuple(checked_collections),
+            scope=scope,
+            document_id=doc_id,
+            version_id=ver_id,
+            space_id=space_id,
+            points_soft_deleted=total_purged,
+            points_remaining=0,
+            registry_rows_deleted=registry_rows,
             elapsed_ms=elapsed_ms,
         )

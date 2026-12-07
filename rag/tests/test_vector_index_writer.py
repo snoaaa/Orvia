@@ -401,6 +401,7 @@ async def test_partial_write_failure_never_exposes_version_as_available(tmp_path
                 document_id: str | None = None,
                 version_id: str | None = None,
                 space_id: str | None = None,
+                exclude_version_id: str | None = None,
                 deleted: bool | None = None,
                 is_active: bool | None = None,
             ) -> int:
@@ -409,6 +410,7 @@ async def test_partial_write_failure_never_exposes_version_as_available(tmp_path
                     document_id=document_id,
                     version_id=version_id,
                     space_id=space_id,
+                    exclude_version_id=exclude_version_id,
                     deleted=deleted,
                     is_active=is_active,
                 )
