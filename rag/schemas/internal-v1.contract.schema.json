@@ -784,6 +784,18 @@
           "title": "Conversationid",
           "type": "string"
         },
+        "expandQuery": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expandquery"
+        },
         "language": {
           "default": "fr",
           "enum": [

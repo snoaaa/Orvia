@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Protocol
 from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
-    from orvia_rag.query_pipeline.query_preprocessor.models import QueryRewriteOutcome
+    from orvia_rag.query_pipeline.query_preprocessor.expander import QueryExpander
+    from orvia_rag.query_pipeline.query_preprocessor.models import (
+        QueryExpansionOutcome,
+        QueryRewriteOutcome,
+    )
     from orvia_rag.query_pipeline.query_preprocessor.rewriter import FollowUpQueryRewriter
 
 from orvia_rag.contracts import (
@@ -420,24 +424,36 @@ class CollectionResolver:
 
 def build_query_metadata_parameters(
     rewrite: QueryRewriteOutcome | None,
+    expansion: QueryExpansionOutcome | None = None,
 ) -> dict[str, object] | None:
-    """Serialize preprocessing metadata (original vs rewritten query) for response.parameters."""
-    if rewrite is None:
+    """Serialize preprocessing metadata (rewrite + expansion) for response.parameters."""
+    if rewrite is None and expansion is None:
         return None
-    params: dict[str, object] = {
-        "originalQuestion": rewrite.original_question,
-        "rewrittenQuery": rewrite.rewritten_query,
-        "queryRewritten": rewrite.was_rewritten,
-        "queryLanguage": rewrite.language,
-    }
-    if rewrite.skipped_reason:
-        params["rewriteSkippedReason"] = rewrite.skipped_reason
-    if rewrite.fallback_used:
-        params["rewriteFallback"] = True
-        if rewrite.fallback_reason:
-            params["rewriteFallbackReason"] = rewrite.fallback_reason
-    if rewrite.model_used:
-        params["rewriteModel"] = rewrite.model_used
+    params: dict[str, object] = {}
+    if rewrite is not None:
+        params.update(
+            {
+                "originalQuestion": rewrite.original_question,
+                "rewrittenQuery": rewrite.rewritten_query,
+                "queryRewritten": rewrite.was_rewritten,
+                "queryLanguage": rewrite.language,
+            }
+        )
+        if rewrite.skipped_reason:
+            params["rewriteSkippedReason"] = rewrite.skipped_reason
+        if rewrite.fallback_used:
+            params["rewriteFallback"] = True
+            if rewrite.fallback_reason:
+                params["rewriteFallbackReason"] = rewrite.fallback_reason
+        if rewrite.model_used:
+            params["rewriteModel"] = rewrite.model_used
+    if expansion is not None:
+        params["queryExpanded"] = expansion.was_expanded
+        params["expansionMode"] = expansion.mode
+        if expansion.expanded_terms:
+            params["expandedTerms"] = list(expansion.expanded_terms)
+            params["expansionOriginalWeight"] = expansion.original_weight
+            params["expansionTermWeight"] = expansion.term_weight
     return params
 
 
@@ -452,15 +468,21 @@ class QueryRequestReceiver:
         collection_resolver: CollectionResolver | None = None,
         pipeline_runner: QueryPipelineRunner | None = None,
         query_rewriter: FollowUpQueryRewriter | None = None,
+        query_expander: QueryExpander | None = None,
     ) -> None:
         self._settings = settings
         self._resolver = collection_resolver or CollectionResolver(settings, repository=repository)
         self._pipeline_runner = pipeline_runner
         self._query_rewriter = query_rewriter
+        self._query_expander = query_expander
 
     def set_query_rewriter(self, query_rewriter: FollowUpQueryRewriter | None) -> None:
         """Bind or replace the active follow-up query rewriter (e.g., on lifespan startup)."""
         self._query_rewriter = query_rewriter
+
+    def set_query_expander(self, query_expander: QueryExpander | None) -> None:
+        """Bind or replace the active query expander (e.g., on lifespan startup)."""
+        self._query_expander = query_expander
 
     def prepare_request(
         self,
@@ -563,7 +585,18 @@ class QueryRequestReceiver:
                 rewrite_outcome = await self._query_rewriter.rewrite(ctx.request)
             ctx = ctx.with_rewrite(rewrite_outcome)
 
-        meta_params = build_query_metadata_parameters(ctx.rewrite_outcome)
+        if self._query_expander is not None:
+            with ctx.timer.measure("query_expand"):
+                expansion_outcome = await self._query_expander.expand(
+                    ctx.effective_query,
+                    request=ctx.request,
+                )
+            ctx = ctx.with_expansion(expansion_outcome)
+
+        meta_params = build_query_metadata_parameters(
+            ctx.rewrite_outcome,
+            ctx.expansion_outcome,
+        )
         if self._pipeline_runner is not None:
             response = await self._pipeline_runner.execute(ctx)
             updates: dict[str, object] = {}

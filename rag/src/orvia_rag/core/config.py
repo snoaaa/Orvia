@@ -273,6 +273,12 @@ class RagSettings(BaseSettings):
     query_rewrite_enabled: bool = True
     query_rewrite_timeout_seconds: float = Field(default=2.5, gt=0.1, le=30.0)
     query_rewrite_short_word_threshold: int = Field(default=6, ge=1, le=20)
+    query_expansion_enabled: bool = False
+    query_expansion_mode: Literal["rules", "model", "hybrid"] = "rules"
+    query_expansion_max_terms: int = Field(default=4, ge=1, le=12)
+    query_expansion_original_weight: float = Field(default=1.0, gt=0.0, le=5.0)
+    query_expansion_term_weight: float = Field(default=0.35, gt=0.0, lt=1.0)
+    query_expansion_timeout_seconds: float = Field(default=2.0, gt=0.1, le=30.0)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
@@ -518,6 +524,11 @@ class RagSettings(BaseSettings):
         if self.default_chunk_overlap_tokens >= self.default_chunk_size_tokens:
             raise ValueError(
                 "default_chunk_overlap_tokens must be strictly less than default_chunk_size_tokens"
+            )
+        if self.query_expansion_term_weight >= self.query_expansion_original_weight:
+            raise ValueError(
+                "query_expansion_term_weight must be strictly less than "
+                "query_expansion_original_weight"
             )
 
         for field_name in (

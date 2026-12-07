@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from orvia_rag.contracts import LanguageCode
+
+ExpansionMode = Literal["rules", "model", "hybrid"]
 
 
 @dataclass(slots=True, frozen=True)
@@ -23,4 +26,31 @@ class QueryRewriteOutcome:
     tokens_in: int = 0
     tokens_out: int = 0
     cost_usd: float = 0.0
+    latency_ms: float = 0.0
+
+
+@dataclass(slots=True, frozen=True)
+class WeightedQueryTerm:
+    """Weighted original or expanded query segment preserving original priority (#241)."""
+
+    text: str
+    weight: float
+    is_original: bool = False
+
+
+@dataclass(slots=True, frozen=True)
+class QueryExpansionOutcome:
+    """Result of configurable query synonym/related-term expansion (#241)."""
+
+    original_query: str
+    expanded_query: str
+    expanded_terms: tuple[str, ...]
+    weighted_terms: tuple[WeightedQueryTerm, ...]
+    enabled: bool
+    mode: ExpansionMode
+    was_expanded: bool
+    original_weight: float = 1.0
+    term_weight: float = 0.35
+    skipped_reason: str | None = None
+    fallback_used: bool = False
     latency_ms: float = 0.0

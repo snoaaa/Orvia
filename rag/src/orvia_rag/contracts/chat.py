@@ -184,6 +184,7 @@ class RagQueryRequest(ContractBaseModel):
     )
     rolling_summary: TrimmedNonEmptyStr | None = Field(default=None, max_length=4000)
     preferred_document_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=20)
+    expand_query: bool | None = None
     trace: bool = False
     stream: bool = False
 
