@@ -104,6 +104,11 @@ def configure_logging(level: str = "INFO") -> None:
     root_logger.addHandler(handler)
     root_logger.setLevel(numeric_level)
 
+    # Suppress verbose httpx/httpcore INFO transport chatter from periodic probes unless DEBUG.
+    transport_level = logging.DEBUG if numeric_level <= logging.DEBUG else logging.WARNING
+    logging.getLogger("httpx").setLevel(transport_level)
+    logging.getLogger("httpcore").setLevel(transport_level)
+
 
 def get_logger(name: str) -> logging.Logger:
     """Return a module logger emitting JSON records."""
