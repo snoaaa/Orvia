@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import math
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from orvia_rag.core.config import RagSettings
 from orvia_rag.model_providers.base import EmbeddingProvider
@@ -27,6 +27,15 @@ from orvia_rag.support.observability import get_logger, get_request_id
 _logger = get_logger("orvia_rag.cache.embedding")
 
 
+def _canonical_extra_params_signature(extra_params: Mapping[str, object] | None) -> str:
+    if not extra_params:
+        return ""
+    filtered = {str(k): v for k, v in extra_params.items() if k != "endpoint_path"}
+    if not filtered:
+        return ""
+    return json.dumps(filtered, sort_keys=True, separators=(",", ":"), default=str)
+
+
 def build_embedding_cache_key(
     cache: CacheStore,
     *,
@@ -35,16 +44,21 @@ def build_embedding_cache_key(
     input_type: str,
     normalize: bool,
     text: str,
+    extra_params: Mapping[str, object] | None = None,
 ) -> str:
     """Build a collision-free SHA-256 key scoped by model + options + normalized text (zero PII)."""
-    return cache.build_key(
+    params_sig = _canonical_extra_params_signature(extra_params)
+    parts: list[str] = [
         "emb",
         provider.strip().lower(),
         model_name.strip(),
         input_type.strip().lower(),
         "1" if normalize else "0",
-        text,
-    )
+    ]
+    if params_sig:
+        parts.append(params_sig)
+    parts.append(text)
+    return cache.build_key(*parts)
 
 
 def _decode_cached_vector(raw: str) -> tuple[float, ...] | None:
@@ -139,6 +153,7 @@ class CachedEmbeddingProvider:
                     input_type=request.input_type,
                     normalize=request.normalize,
                     text=text,
+                    extra_params=target.extra_params,
                 )
                 text_to_key[text] = key
                 unique_keys.append(key)

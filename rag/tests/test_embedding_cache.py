@@ -120,7 +120,25 @@ def test_cache_keys_are_length_prefixed_hashed_and_contain_zero_pii() -> None:
         normalize=True,
         text=sensitive_text,
     )
-    assert len({key, other_model_key, other_type_key}) == 3
+    dim_512_key = build_embedding_cache_key(
+        store,
+        provider="openai",
+        model_name="text-embedding-3-large",
+        input_type="query",
+        normalize=True,
+        text=sensitive_text,
+        extra_params={"dimensions": 512},
+    )
+    dim_1024_key = build_embedding_cache_key(
+        store,
+        provider="openai",
+        model_name="text-embedding-3-large",
+        input_type="query",
+        normalize=True,
+        text=sensitive_text,
+        extra_params={"dimensions": 1024},
+    )
+    assert len({key, other_model_key, other_type_key, dim_512_key, dim_1024_key}) == 5
 
 
 async def test_cached_embedding_provider_partial_hits_and_single_embed_for_repeats(
