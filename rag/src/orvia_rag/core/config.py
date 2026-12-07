@@ -194,6 +194,21 @@ class RagSettings(BaseSettings):
     pdf_image_dominant_area_ratio: float = Field(default=0.40, ge=0.1, le=1.0)
     pdf_image_dominant_max_chars: int = Field(default=80, ge=0, le=1000)
 
+    # Visual OCR & image preparation settings (#229).
+    ocr_engine: Literal["rapidocr", "tesseract"] = "rapidocr"
+    ocr_rapidocr_variant: Literal["v6_tiny", "v6_small", "v5_latin"] = "v6_tiny"
+    ocr_dpi: int = Field(default=200, ge=72, le=400)
+    ocr_max_image_dimension: int = Field(default=2400, ge=512, le=8192)
+    ocr_min_image_dimension: int = Field(default=900, ge=200, le=2000)
+    ocr_enable_deskew: bool = True
+    ocr_enable_denoise: bool = True
+    ocr_max_deskew_degrees: float = Field(default=15.0, ge=1.0, le=45.0)
+    ocr_low_confidence_threshold: float = Field(default=0.72, ge=0.0, le=1.0)
+    ocr_low_line_confidence_threshold: float = Field(default=0.60, ge=0.0, le=1.0)
+    ocr_min_acceptable_chars: int = Field(default=12, ge=0, le=500)
+    ocr_tesseract_fallback_enabled: bool = True
+    ocr_page_timeout_seconds: float = Field(default=30.0, gt=0.5, le=300.0)
+
     # Ingestion trigger & Redis queue settings (#225, #226).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
     ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)

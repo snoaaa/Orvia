@@ -14,7 +14,8 @@ ENV PATH="/opt/venv/bin:${PATH}"
 COPY pyproject.toml README.md alembic.ini ./
 COPY src ./src
 
-RUN pip install --upgrade pip && pip install .
+RUN pip install --upgrade pip && pip install . \
+    && python -c "from orvia_rag.indexing_pipeline.parsing_ocr import get_cached_rapidocr; get_cached_rapidocr('v6_tiny')"
 
 FROM python:3.13-slim AS runtime
 
