@@ -3,11 +3,17 @@
 from typing import cast
 
 from fastapi import APIRouter, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
-from orvia_rag.contracts import HealthResponse, ReadinessResponse
+from orvia_rag.contracts import (
+    CacheNamespaceMetricsResponse,
+    HealthResponse,
+    ReadinessResponse,
+    ServiceMetricsResponse,
+)
 from orvia_rag.core.config import RagSettings
 from orvia_rag.stores import ReadinessRegistry
+from orvia_rag.support.cache import CacheRegistry
 from orvia_rag.support.observability import get_request_id
 
 router = APIRouter(tags=["internal-health"])
@@ -47,3 +53,42 @@ async def ready(request: Request) -> JSONResponse:
     )
     http_status = status.HTTP_200_OK if is_ready else status.HTTP_503_SERVICE_UNAVAILABLE
     return JSONResponse(status_code=http_status, content=payload.model_dump(mode="json"))
+
+
+@router.get("/metrics", response_model=ServiceMetricsResponse)
+async def service_metrics(request: Request) -> ServiceMetricsResponse:
+    """Expose cache hit rates and internal cache counters (#261)."""
+    settings = cast(RagSettings, request.app.state.settings)
+    cache_registry = cast(CacheRegistry, request.app.state.cache_registry)
+    snapshots = cache_registry.snapshots()
+    return ServiceMetricsResponse(
+        service=settings.service_name,
+        version=settings.service_version,
+        environment=settings.app_env,
+        contract_version=settings.contract_version,
+        request_id=get_request_id(),
+        cache_enabled=settings.cache_enabled,
+        caches={
+            ns: CacheNamespaceMetricsResponse(
+                namespace=snap.namespace,
+                hits=snap.hits,
+                misses=snap.misses,
+                requests=snap.requests,
+                hit_rate=snap.hit_rate,
+                writes=snap.writes,
+                errors=snap.errors,
+                evictions=snap.evictions,
+            )
+            for ns, snap in snapshots.items()
+        },
+    )
+
+
+@router.get("/metrics/prometheus", response_class=PlainTextResponse)
+async def prometheus_metrics(request: Request) -> PlainTextResponse:
+    """Expose cache counters and hit-rate gauges in Prometheus text format (#261)."""
+    cache_registry = cast(CacheRegistry, request.app.state.cache_registry)
+    return PlainTextResponse(
+        content=cache_registry.render_prometheus(),
+        media_type="text/plain; version=0.0.4; charset=utf-8",
+    )

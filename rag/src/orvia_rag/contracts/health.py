@@ -43,3 +43,32 @@ class ReadinessResponse(BaseModel):
     version: str
     request_id: str | None = None
     stores: dict[str, StoreHealthReport]
+
+
+class CacheNamespaceMetricsResponse(BaseModel):
+    """Per-namespace cache counters and hit rate returned by GET /internal/v1/metrics (#261)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    namespace: str
+    hits: int
+    misses: int
+    requests: int
+    hit_rate: float
+    writes: int
+    errors: int
+    evictions: int
+
+
+class ServiceMetricsResponse(BaseModel):
+    """Operational metrics snapshot exposed internally under /internal/v1/metrics (#261)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    service: str
+    version: str
+    environment: str
+    contract_version: str
+    request_id: str | None = None
+    cache_enabled: bool
+    caches: dict[str, CacheNamespaceMetricsResponse]

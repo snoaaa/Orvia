@@ -226,6 +226,13 @@ class RagSettings(BaseSettings):
     worker_job_max_timeout_seconds: float = Field(default=1800.0, gt=0.05, le=86400.0)
     worker_shutdown_grace_seconds: float = Field(default=25.0, ge=0.0, le=600.0)
 
+    # Cache layer settings (#261, #262).
+    cache_enabled: bool = True
+    cache_key_prefix: str = Field(default="orvia:rag:cache", min_length=1)
+    cache_embedding_namespace: str = Field(default="emb:v1", min_length=1)
+    cache_embedding_ttl_seconds: int = Field(default=604_800, ge=1, le=31_536_000)
+    cache_redis_timeout_seconds: float = Field(default=1.0, gt=0.05, le=30.0)
+
     # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
     deepseek_api_key: SecretStr | None = Field(default=None, repr=False)
     generation_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
@@ -426,6 +433,8 @@ class RagSettings(BaseSettings):
             )
 
         for field_name in (
+            "cache_key_prefix",
+            "cache_embedding_namespace",
             "ingest_queue_key",
             "ingest_dedup_prefix",
             "ingest_cancel_prefix",

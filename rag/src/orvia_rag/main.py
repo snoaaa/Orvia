@@ -38,7 +38,12 @@ from orvia_rag.stores import (
     VectorStoreProbe,
 )
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
-from orvia_rag.support.cache import RedisCacheProbe
+from orvia_rag.support.cache import (
+    CacheRegistry,
+    CacheStore,
+    RedisCacheProbe,
+    create_embedding_cache_store,
+)
 from orvia_rag.support.observability import configure_logging, get_logger
 
 _logger = get_logger("orvia_rag.main")
@@ -86,6 +91,8 @@ def create_app(
     probes: Sequence[StoreProbe] | None = None,
     ingestion_repository: RelationalStoreRepository | None = None,
     ingestion_queue: IngestionQueue | None = None,
+    cache_registry: CacheRegistry | None = None,
+    embedding_cache_store: CacheStore | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI instance for the internal RAG service."""
     effective_settings = settings or get_settings()
@@ -116,14 +123,29 @@ def create_app(
         )
         effective_queue = owned_queue
 
+    effective_cache_registry = cache_registry or CacheRegistry()
+    effective_cache_registry.metrics_for(effective_settings.cache_embedding_namespace)
+    owned_embedding_cache: CacheStore | None = None
+    active_embedding_cache = embedding_cache_store
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        nonlocal owned_embedding_cache, active_embedding_cache
         http_client = httpx.AsyncClient(timeout=effective_settings.readiness_timeout_seconds)
+        if active_embedding_cache is None:
+            owned_embedding_cache = create_embedding_cache_store(
+                effective_settings,
+                cache_registry=effective_cache_registry,
+            )
+            active_embedding_cache = owned_embedding_cache
+        app.state.embedding_cache_store = active_embedding_cache
         app.state.model_router = build_model_router(
             effective_settings.build_model_suite_config(),
             http_client=http_client,
             default_temperature=effective_settings.generation_temperature,
             default_max_tokens=effective_settings.generation_max_tokens,
+            embedding_cache_store=active_embedding_cache,
+            embedding_cache_ttl_seconds=effective_settings.cache_embedding_ttl_seconds,
         )
         if probes is None:
             app.state.readiness_registry = ReadinessRegistry(
@@ -141,6 +163,8 @@ def create_app(
             yield
         finally:
             await http_client.aclose()
+            if owned_embedding_cache is not None:
+                await owned_embedding_cache.aclose()
             if owned_queue is not None:
                 await owned_queue.aclose()
             if owned_engine is not None:
@@ -174,6 +198,8 @@ def create_app(
     )
 
     app.state.settings = effective_settings
+    app.state.cache_registry = effective_cache_registry
+    app.state.embedding_cache_store = active_embedding_cache
     app.state.ingestion_repository = effective_repo
     app.state.ingestion_queue = effective_queue
     app.state.ingestion_trigger = (
