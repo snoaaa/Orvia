@@ -61,11 +61,40 @@ def build_embedding_cache_key(
     return cache.build_key(*parts)
 
 
-def _decode_cached_vector(raw: str) -> tuple[float, ...] | None:
+def _decode_cached_entry(raw: str) -> tuple[tuple[float, ...], dict[int, float] | None] | None:
     try:
         parsed = json.loads(raw)
     except (TypeError, ValueError):
         return None
+    if isinstance(parsed, dict):
+        raw_dense = parsed.get("d")
+        raw_sparse = parsed.get("s")
+        dense = _parse_dense_list(raw_dense)
+        if dense is None:
+            return None
+        if raw_sparse is None:
+            return dense, None
+        if not isinstance(raw_sparse, dict):
+            return None
+        sparse_map: dict[int, float] = {}
+        for k, v in raw_sparse.items():
+            if (
+                isinstance(v, bool)
+                or not isinstance(v, (int, float))
+                or not math.isfinite(float(v))
+            ):
+                return None
+            try:
+                idx = int(k)
+            except (TypeError, ValueError):
+                return None
+            sparse_map[idx] = float(v)
+        return dense, sparse_map
+    dense = _parse_dense_list(parsed)
+    return (dense, None) if dense is not None else None
+
+
+def _parse_dense_list(parsed: object) -> tuple[float, ...] | None:
     if not isinstance(parsed, list) or not parsed:
         return None
     values: list[float] = []
@@ -79,8 +108,19 @@ def _decode_cached_vector(raw: str) -> tuple[float, ...] | None:
     return tuple(values)
 
 
-def _encode_vector(vec: Sequence[float]) -> str:
-    return json.dumps([float(v) for v in vec], separators=(",", ":"))
+def _encode_cached_entry(
+    vec: Sequence[float],
+    sparse: Mapping[int, float] | None = None,
+) -> str:
+    if sparse is None:
+        return json.dumps([float(v) for v in vec], separators=(",", ":"))
+    return json.dumps(
+        {
+            "d": [float(v) for v in vec],
+            "s": {str(k): float(v) for k, v in sparse.items()},
+        },
+        separators=(",", ":"),
+    )
 
 
 def _validate_uniform_dimensions(
@@ -161,13 +201,16 @@ class CachedEmbeddingProvider:
 
         raw_cached = await self._cache.get_many(unique_keys)
         cached_vectors_by_key: dict[str, tuple[float, ...]] = {}
+        cached_sparse_by_key: dict[str, dict[int, float] | None] = {}
         miss_texts: list[str] = []
         miss_keys: list[str] = []
         for text, key in zip(unique_texts, unique_keys, strict=True):
             raw = raw_cached.get(key)
-            decoded = _decode_cached_vector(raw) if raw is not None else None
+            decoded = _decode_cached_entry(raw) if raw is not None else None
             if decoded is not None:
-                cached_vectors_by_key[key] = decoded
+                vec_dense, vec_sparse = decoded
+                cached_vectors_by_key[key] = vec_dense
+                cached_sparse_by_key[key] = vec_sparse
             else:
                 miss_texts.append(text)
                 miss_keys.append(key)
@@ -184,12 +227,23 @@ class CachedEmbeddingProvider:
             )
             upstream_result = await self._inner.embed(upstream_request)
             to_cache: dict[str, str] = {}
-            for miss_key, vector in zip(miss_keys, upstream_result.vectors, strict=True):
+            up_sparse = upstream_result.sparse_vectors
+            for idx_m, (miss_key, vector) in enumerate(
+                zip(miss_keys, upstream_result.vectors, strict=True)
+            ):
+                sp = up_sparse[idx_m] if up_sparse is not None else None
                 cached_vectors_by_key[miss_key] = vector
-                to_cache[miss_key] = _encode_vector(vector)
+                cached_sparse_by_key[miss_key] = sp
+                to_cache[miss_key] = _encode_cached_entry(vector, sp)
             await self._cache.set_many(to_cache, ttl_seconds=self._ttl_seconds)
 
         ordered_vectors = tuple(cached_vectors_by_key[text_to_key[text]] for text in request.texts)
+        ordered_sparse_raw = [cached_sparse_by_key.get(text_to_key[text]) for text in request.texts]
+        ordered_sparse = (
+            tuple(sp for sp in ordered_sparse_raw if sp is not None)
+            if ordered_sparse_raw and all(sp is not None for sp in ordered_sparse_raw)
+            else None
+        )
         dimensions = _validate_uniform_dimensions(ordered_vectors, target=target)
         latency_ms = round((time.perf_counter() - started) * 1000, 2)
         snap = self._cache.metrics.snapshot()
@@ -216,6 +270,7 @@ class CachedEmbeddingProvider:
                 update={
                     "vectors": ordered_vectors,
                     "dimensions": dimensions,
+                    "sparse_vectors": ordered_sparse,
                     "latency_ms": latency_ms,
                 }
             )
@@ -232,6 +287,7 @@ class CachedEmbeddingProvider:
             attempts=(),
             vectors=ordered_vectors,
             dimensions=dimensions,
+            sparse_vectors=ordered_sparse,
         )
 
 

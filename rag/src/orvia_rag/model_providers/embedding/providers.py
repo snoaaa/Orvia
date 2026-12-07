@@ -2,9 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import math
+import os
+import re
+import struct
+import zipfile
+from collections import Counter
 from collections.abc import Iterator, Sequence
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -30,6 +37,51 @@ from orvia_rag.model_providers.types import (
 def _iter_batches[T](items: Sequence[T], batch_size: int) -> Iterator[Sequence[T]]:
     for start in range(0, len(items), batch_size):
         yield items[start : start + batch_size]
+
+
+_SPARSE_TOKEN_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
+
+
+def compute_lexical_sparse_weights(text: str, *, max_terms: int = 128) -> dict[int, float]:
+    """Compute deterministic BM25-like sublinear TF sparse weights for FR/EN text (#232)."""
+    tokens = _SPARSE_TOKEN_RE.findall(text.lower())
+    if not tokens:
+        return {}
+    counts = Counter(tokens)
+    weights_by_id: dict[int, float] = {}
+    for tok, freq in counts.items():
+        # Sublinear BM25-inspired TF weight bounded safely > 0.
+        weight = round(1.0 + math.log1p(freq - 1), 6) if freq > 1 else 1.0
+        idx = int.from_bytes(hashlib.blake2b(tok.encode("utf-8"), digest_size=4).digest(), "big")
+        # Map into [1, 2_000_000_000] positive 31-bit integer bucket compatible with Qdrant.
+        sparse_id = (idx % 1_999_999_999) + 1
+        prev = weights_by_id.get(sparse_id, 0.0)
+        if weight > prev:
+            weights_by_id[sparse_id] = weight
+
+    if len(weights_by_id) > max_terms:
+        top_items = sorted(weights_by_id.items(), key=lambda kv: (-kv[1], kv[0]))[:max_terms]
+        return dict(top_items)
+    return dict(sorted(weights_by_id.items()))
+
+
+def resolve_onnx_execution_providers(device: str = "cpu") -> list[str]:
+    """Select ONNX Runtime execution providers cleanly for 'cpu', 'cuda', or 'auto' (#232)."""
+    cleaned = device.strip().lower()
+    if cleaned not in {"auto", "cpu", "cuda"}:
+        raise ValueError(f"Unsupported embedding device '{device}'; expected auto, cpu, or cuda")
+    if cleaned == "cpu":
+        return ["CPUExecutionProvider"]
+    try:
+        import onnxruntime as ort  # type: ignore[import-untyped]
+
+        available = list(ort.get_available_providers())
+    except ImportError:
+        return ["CPUExecutionProvider"]
+
+    if "CUDAExecutionProvider" in available:
+        return ["CUDAExecutionProvider", "CPUExecutionProvider"]
+    return ["CPUExecutionProvider"]
 
 
 def _normalize_vector(
@@ -284,11 +336,19 @@ class TeiEmbeddingProvider:
         endpoint_path = str(self.target.extra_params.get("endpoint_path", "/embed"))
         url = f"{self.target.base_url}{endpoint_path}"
         vectors: list[tuple[float, ...]] = []
+        sparse_rows: list[dict[int, float]] | None = (
+            [] if self.target.extra_params.get("sparse_endpoint_path") else None
+        )
         total_tokens_in = 0
+        sparse_ep = self.target.extra_params.get("sparse_endpoint_path")
 
         for batch in _iter_batches(request.texts, self.target.batch_size):
             payload: dict[str, Any] = {
-                **{k: v for k, v in self.target.extra_params.items() if k != "endpoint_path"},
+                **{
+                    k: v
+                    for k, v in self.target.extra_params.items()
+                    if k not in {"endpoint_path", "sparse_endpoint_path"}
+                },
                 "inputs": list(batch),
                 "normalize": request.normalize,
             }
@@ -321,6 +381,39 @@ class TeiEmbeddingProvider:
                 vectors.append(
                     _normalize_vector(raw_vec, normalize=request.normalize, target=self.target)
                 )
+
+            if sparse_rows is not None and sparse_ep:
+                sparse_url = f"{self.target.base_url}{sparse_ep}"
+                sparse_data = await post_json_any(
+                    self._client,
+                    url=sparse_url,
+                    payload={"inputs": list(batch)},
+                    target=self.target,
+                    role="embedding",
+                    headers=headers,
+                    fallback_on_auth_error=self._fallback_on_auth_error,
+                )
+                if not isinstance(sparse_data, list) or len(sparse_data) != len(batch):
+                    raise ProviderUnavailableError(
+                        f"tei/{self.target.model_name} returned unexpected sparse payload",
+                        role="embedding",
+                        provider=self.target.provider,
+                        model=self.target.model_name,
+                        error_code="EMBEDDING_COUNT_MISMATCH",
+                    )
+                for row_items in sparse_data:
+                    weights: dict[int, float] = {}
+                    if isinstance(row_items, list):
+                        for entry in row_items:
+                            if (
+                                isinstance(entry, dict)
+                                and isinstance(entry.get("index"), int)
+                                and isinstance(entry.get("value"), (int, float))
+                                and float(entry["value"]) > 0.0
+                            ):
+                                weights[int(entry["index"])] = round(float(entry["value"]), 6)
+                    sparse_rows.append(weights)
+
             total_tokens_in += sum(estimate_tokens(txt) for txt in batch)
 
         dimensions = _validate_consistent_dimensions(vectors, target=self.target)
@@ -335,7 +428,144 @@ class TeiEmbeddingProvider:
             **base_meta.model_dump(),
             vectors=tuple(vectors),
             dimensions=dimensions,
+            sparse_vectors=tuple(sparse_rows) if sparse_rows is not None else None,
         )
+
+
+def _load_sparse_linear(pt_path: Path) -> tuple[list[float], float]:
+    with zipfile.ZipFile(pt_path, "r") as zf:
+        raw_weight = zf.read("sparse_linear/data/0")
+        raw_bias = zf.read("sparse_linear/data/1")
+    if len(raw_weight) != 2048:
+        raise ValueError(f"Expected 2048 bytes in sparse_linear/data/0, got {len(raw_weight)}")
+    weights = list(struct.unpack("<1024e", raw_weight))
+    bias_val = float(struct.unpack("<e", raw_bias[:2])[0])
+    return weights, bias_val
+
+
+class OnnxBgeM3EmbeddingProvider:
+    """Self-hosted in-process BGE-M3 ONNX dense+sparse embedder with CPU/GPU device selection."""
+
+    def __init__(self, target: ModelTargetConfig) -> None:
+        self.target = target
+        self._device = str(target.extra_params.get("device", "cpu"))
+        self._session: Any = None
+        self._tokenizer: Any = None
+        self._input_names: set[str] = set()
+        self._special_ids: set[int] = set()
+        self._sparse_weights: tuple[Any, float] | None = None
+
+    def _ensure_loaded(self) -> None:
+        if self._session is not None:
+            return
+        try:
+            import numpy as np
+            import onnxruntime as ort
+            from tokenizers import Tokenizer  # type: ignore[import-not-found]
+        except ImportError as exc:
+            raise ProviderConfigurationError(
+                f"Local ONNX BGE-M3 provider requires onnxruntime and tokenizers: {exc}"
+            ) from exc
+
+        model_path_raw = str(self.target.extra_params.get("model_path", "")).strip()
+        tok_path_raw = str(self.target.extra_params.get("tokenizer_path", "")).strip()
+        sparse_raw = str(self.target.extra_params.get("sparse_linear_path", "")).strip()
+
+        if not model_path_raw or not Path(model_path_raw).is_file():
+            raise ProviderConfigurationError(
+                "bge_m3_onnx target requires extra_params.model_path pointing to an ONNX file"
+            )
+        if not tok_path_raw or not Path(tok_path_raw).is_file():
+            raise ProviderConfigurationError(
+                "bge_m3_onnx target requires extra_params.tokenizer_path pointing to tokenizer.json"
+            )
+
+        tok = Tokenizer.from_file(tok_path_raw)
+        max_len = int(self.target.extra_params.get("max_length", 512))
+        tok.enable_truncation(max_length=max_len)
+        pad_id = tok.token_to_id("<pad>") or tok.token_to_id("[PAD]") or 0
+        tok.enable_padding(pad_id=pad_id)
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = max(1, min(os.cpu_count() or 2, 4))
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        providers = resolve_onnx_execution_providers(self._device)
+        sess = ort.InferenceSession(model_path_raw, sess_options=opts, providers=providers)
+
+        self._tokenizer = tok
+        self._session = sess
+        self._input_names = {inp.name for inp in sess.get_inputs()}
+        self._special_ids = {
+            int(tid)
+            for t in ("<s>", "</s>", "<pad>", "<unk>", "[CLS]", "[SEP]", "[PAD]", "[UNK]")
+            if (tid := tok.token_to_id(t)) is not None
+        }
+        if sparse_raw and Path(sparse_raw).is_file():
+            w_list, b_val = _load_sparse_linear(Path(sparse_raw))
+            self._sparse_weights = (np.asarray(w_list, dtype=np.float32), b_val)
+
+    def _run_sync(self, request: EmbeddingRequest) -> EmbeddingResult:
+        import numpy as np
+
+        self._ensure_loaded()
+        vectors: list[tuple[float, ...]] = []
+        sparse_rows: list[dict[int, float]] | None = (
+            [] if self._sparse_weights is not None else None
+        )
+        tokens_in = 0
+
+        for batch in _iter_batches(request.texts, self.target.batch_size):
+            encodings = self._tokenizer.encode_batch(list(batch))
+            input_ids = np.asarray([e.ids for e in encodings], dtype=np.int64)
+            attention_mask = np.asarray([e.attention_mask for e in encodings], dtype=np.int64)
+            tokens_in += int(np.sum(attention_mask))
+
+            feeds: dict[str, Any] = {
+                "input_ids": input_ids,
+                "attention_mask": attention_mask,
+            }
+            if "token_type_ids" in self._input_names:
+                feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+
+            outputs = self._session.run(None, feeds)
+            last_hidden = np.asarray(outputs[0], dtype=np.float32)
+            pooled = last_hidden[:, 0, :]
+            for row in pooled:
+                vectors.append(
+                    _normalize_vector(row.tolist(), normalize=request.normalize, target=self.target)
+                )
+
+            if self._sparse_weights is not None and sparse_rows is not None:
+                sw, sb = self._sparse_weights
+                scores = np.maximum(0.0, last_hidden @ sw + sb)
+                for row_i in range(len(batch)):
+                    tok_map: dict[int, float] = {}
+                    for tid, m_val, s_val in zip(
+                        encodings[row_i].ids,
+                        encodings[row_i].attention_mask,
+                        scores[row_i].tolist(),
+                        strict=True,
+                    ):
+                        if m_val and s_val > 0.0 and tid not in self._special_ids:
+                            prev = tok_map.get(int(tid), 0.0)
+                            if s_val > prev:
+                                tok_map[int(tid)] = round(float(s_val), 6)
+                    sparse_rows.append(dict(sorted(tok_map.items())))
+
+        dimensions = _validate_consistent_dimensions(vectors, target=self.target)
+        usage = build_usage(
+            target=self.target, tokens_in=tokens_in, tokens_out=0, usage_estimated=False
+        )
+        base_meta = build_initial_meta("embedding", self.target, usage)
+        return EmbeddingResult(
+            **base_meta.model_dump(),
+            vectors=tuple(vectors),
+            dimensions=dimensions,
+            sparse_vectors=tuple(sparse_rows) if sparse_rows is not None else None,
+        )
+
+    async def embed(self, request: EmbeddingRequest) -> EmbeddingResult:
+        return await asyncio.to_thread(self._run_sync, request)
 
 
 class FakeEmbeddingProvider:
@@ -346,10 +576,12 @@ class FakeEmbeddingProvider:
         target: ModelTargetConfig,
         *,
         dimensions: int = 8,
+        supports_sparse: bool = False,
         error_to_raise: Exception | None = None,
     ) -> None:
         self.target = target
-        self._dimensions = dimensions
+        self._dimensions = int(target.extra_params.get("dimensions", dimensions))
+        self._supports_sparse = bool(target.extra_params.get("supports_sparse", supports_sparse))
         self._error_to_raise = error_to_raise
         self.calls: list[EmbeddingRequest] = []
 
@@ -359,6 +591,7 @@ class FakeEmbeddingProvider:
             raise self._error_to_raise
 
         vectors: list[tuple[float, ...]] = []
+        sparse_rows: list[dict[int, float]] | None = [] if self._supports_sparse else None
         for text in request.texts:
             digest = hashlib.sha256(f"{self.target.model_name}:{text}".encode()).digest()
             raw = [
@@ -366,6 +599,8 @@ class FakeEmbeddingProvider:
                 for i in range(self._dimensions)
             ]
             vectors.append(_normalize_vector(raw, normalize=request.normalize, target=self.target))
+            if sparse_rows is not None:
+                sparse_rows.append(compute_lexical_sparse_weights(text))
 
         tokens_in = sum(estimate_tokens(txt) for txt in request.texts)
         usage = build_usage(
@@ -376,6 +611,7 @@ class FakeEmbeddingProvider:
             **base_meta.model_dump(),
             vectors=tuple(vectors),
             dimensions=self._dimensions,
+            sparse_vectors=tuple(sparse_rows) if sparse_rows is not None else None,
         )
 
 
@@ -389,6 +625,11 @@ class FallbackEmbeddingClient:
     ) -> None:
         self.chain_config = chain_config
         self._entries = tuple(entries)
+
+    @property
+    def entries(self) -> tuple[ProviderEntry[EmbeddingProvider], ...]:
+        """Expose configured provider entries for read-only telemetry inspection."""
+        return self._entries
 
     async def embed(self, request: EmbeddingRequest) -> EmbeddingResult:
         """Compute embeddings with automatic fallback, provenance, and token/cost accounting."""

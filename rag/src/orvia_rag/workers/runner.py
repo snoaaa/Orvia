@@ -18,6 +18,7 @@ from sqlalchemy import Engine
 
 from orvia_rag.contracts import StoreHealthReport
 from orvia_rag.core import RagSettings, get_settings
+from orvia_rag.indexing_pipeline.chunk_embedding import ChunkEmbeddingService
 from orvia_rag.indexing_pipeline.chunking import DocumentChunker
 from orvia_rag.indexing_pipeline.loader import DocumentLoader, ObjectStorageDocumentLoader
 from orvia_rag.indexing_pipeline.parsing_ocr import DocumentParserService
@@ -30,9 +31,10 @@ from orvia_rag.indexing_pipeline.worker import (
     WorkerQueue,
 )
 from orvia_rag.main import build_default_probes
-from orvia_rag.model_providers import build_model_router
+from orvia_rag.model_providers import ModelRouter, build_model_router
 from orvia_rag.stores import ReadinessRegistry, RelationalStoreRepository, StoreProbe
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
+from orvia_rag.support.cache import CacheStore, create_embedding_cache_store
 from orvia_rag.support.observability import (
     async_log_stage,
     bind_request_id,
@@ -101,6 +103,7 @@ class WorkerRuntime:
         )
         self._last_ready: bool | None = None
         self._processor: IndexingJobProcessor | None = None
+        self._owned_embedding_cache: CacheStore | None = None
 
     @property
     def processor(self) -> IndexingJobProcessor | None:
@@ -253,31 +256,49 @@ class WorkerRuntime:
             return None, None, None, None
 
         owned_loader: DocumentLoader | None = None
+        self._owned_embedding_cache = None
         effective_handler = self._job_handler
         if effective_handler is None:
             loader = self._document_loader
             if loader is None:
                 owned_loader = ObjectStorageDocumentLoader.from_settings(self._settings)
                 loader = owned_loader
+            model_router: ModelRouter | None = None
+            if http_client is not None:
+                self._owned_embedding_cache = create_embedding_cache_store(self._settings)
+                model_router = build_model_router(
+                    self._settings.build_model_suite_config(),
+                    http_client=http_client,
+                    default_temperature=self._settings.generation_temperature,
+                    default_max_tokens=self._settings.generation_max_tokens,
+                    embedding_cache_store=self._owned_embedding_cache,
+                    embedding_cache_ttl_seconds=self._settings.cache_embedding_ttl_seconds,
+                )
             parser = self._document_parser
             if parser is None:
-                vision_client = None
-                if http_client is not None and self._settings.vision_fallback_enabled:
-                    model_router = build_model_router(
-                        self._settings.build_model_suite_config(),
-                        http_client=http_client,
-                        default_temperature=self._settings.generation_temperature,
-                        default_max_tokens=self._settings.generation_max_tokens,
-                    )
-                    vision_client = model_router.vision
+                vision_client = (
+                    model_router.vision
+                    if model_router is not None and self._settings.vision_fallback_enabled
+                    else None
+                )
                 parser = DocumentParserService.from_settings(
                     self._settings,
                     vision_client=vision_client,
                 )
+            chunk_embedder = (
+                ChunkEmbeddingService.from_settings(
+                    self._settings,
+                    embedding_client=model_router.embedding,
+                )
+                if model_router is not None
+                else None
+            )
             effective_handler = DefaultIndexingJobExecutor(
                 document_loader=loader,
                 document_parser=parser,
                 chunker=DocumentChunker.from_settings(self._settings),
+                chunk_embedder=chunk_embedder,
+                repository=repo,
             )
 
         processor = IndexingJobProcessor(
@@ -364,6 +385,9 @@ class WorkerRuntime:
                         await consumer_task
                 if owned_loader is not None:
                     await owned_loader.aclose()
+                if self._owned_embedding_cache is not None:
+                    await self._owned_embedding_cache.aclose()
+                    self._owned_embedding_cache = None
                 if owned_queue is not None:
                     await owned_queue.aclose()
                 if owned_engine is not None:

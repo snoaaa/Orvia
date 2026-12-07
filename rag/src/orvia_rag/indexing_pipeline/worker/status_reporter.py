@@ -118,6 +118,10 @@ class IndexingStatusReporter:
         self.callbacks_retried = 0
         self.callbacks_failed = 0
 
+    def now(self) -> datetime:
+        """Return the reporter's configured current UTC timestamp."""
+        return self._clock_fn()
+
     @classmethod
     def from_settings(
         cls,

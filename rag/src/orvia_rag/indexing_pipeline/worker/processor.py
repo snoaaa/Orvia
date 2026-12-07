@@ -811,6 +811,9 @@ class IndexingJobProcessor:
             clear_worker_lease=True,
             status_callback_payloads=cb_payloads or None,
             status_callback_request_id=ctx.request_id,
+            status_callback_now=(
+                self._status_reporter.now() if self._status_reporter is not None else None
+            ),
         )
         if not committed:
             _logger.warning(
@@ -952,6 +955,9 @@ class IndexingJobProcessor:
             clear_worker_lease=True,
             status_callback_payloads=cb_payloads or None,
             status_callback_request_id=ctx.request_id,
+            status_callback_now=(
+                self._status_reporter.now() if self._status_reporter is not None else None
+            ),
         )
         if not committed:
             return

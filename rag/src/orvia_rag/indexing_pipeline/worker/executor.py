@@ -16,13 +16,16 @@ from orvia_rag.indexing_pipeline.worker.models import (
 from orvia_rag.support.observability import get_logger
 
 if TYPE_CHECKING:
+    from orvia_rag.indexing_pipeline.chunk_embedding.embedder import ChunkEmbeddingService
     from orvia_rag.indexing_pipeline.chunking.chunker import DocumentChunker
     from orvia_rag.indexing_pipeline.loader.loader import DocumentLoader
     from orvia_rag.indexing_pipeline.parsing_ocr.language import PageLanguageDetector
     from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
+    from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
 
 _logger = get_logger("orvia_rag.parsing.language")
 _chunk_logger = get_logger("orvia_rag.indexing.chunking")
+_embed_logger = get_logger("orvia_rag.indexing.chunk_embedding")
 
 StageCallable = Callable[[RagIngestQueueMessage, StageExecutionContext], Awaitable[None]]
 
@@ -53,6 +56,8 @@ class DefaultIndexingJobExecutor:
         document_parser: DocumentParserService | None = None,
         language_detector: PageLanguageDetector | None = None,
         chunker: DocumentChunker | None = None,
+        chunk_embedder: ChunkEmbeddingService | None = None,
+        repository: RelationalStoreRepository | None = None,
         stage_hooks: Mapping[str, StageCallable] | None = None,
     ) -> None:
         self._loader = document_loader
@@ -69,6 +74,8 @@ class DefaultIndexingJobExecutor:
             from orvia_rag.indexing_pipeline.chunking.chunker import DocumentChunker
 
             self._chunker = DocumentChunker()
+        self._chunk_embedder = chunk_embedder
+        self._repository = repository
         self._hooks: dict[str, StageCallable] = dict(stage_hooks or {})
 
     async def _default_parse_ocr(
@@ -157,6 +164,49 @@ class DefaultIndexingJobExecutor:
         )
         return None
 
+    async def _default_chunk_embedding(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if self._chunk_embedder is None or not ctx.chunks:
+            return None
+        emb_result = await self._chunk_embedder.embed_chunks(ctx.chunks)
+        ctx.set_chunk_embedding_result(emb_result)
+        if self._repository is not None:
+            drift = self._repository.detect_embedding_model_change(
+                collection_id=message.collection_id,
+                embedding_model=emb_result.embedding_model,
+                embedding_model_version=emb_result.embedding_model_version,
+                embedding_dimension=emb_result.embedding_dimension,
+            )
+            if drift["requires_reindex"]:
+                _embed_logger.warning(
+                    "Detected embedding model or version change relative to indexed registry",
+                    extra={
+                        "request_id": ctx.request_id,
+                        "stage": "chunk_embedding",
+                        "result": "drift_detected",
+                        "collection_id": message.collection_id,
+                        "embedding_model": emb_result.embedding_model,
+                        "embedding_model_version": emb_result.embedding_model_version,
+                        "recorded_model": drift["recorded_model"],
+                        "stale_versions_count": len(
+                            drift["stale_version_ids"]
+                            if isinstance(drift["stale_version_ids"], list)
+                            else ()
+                        ),
+                    },
+                )
+            self._repository.record_registry_embedding_metadata(
+                version_id=message.version_id,
+                collection_id=message.collection_id,
+                embedding_model=emb_result.embedding_model,
+                embedding_model_version=emb_result.embedding_model_version,
+                embedding_dimension=emb_result.embedding_dimension,
+            )
+        return None
+
     async def _run_stage(
         self,
         stage_name: str,
@@ -173,6 +223,8 @@ class DefaultIndexingJobExecutor:
             hook = self._default_language_detection
         elif stage_name == "chunking":
             hook = self._default_chunking
+        elif stage_name == "chunk_embedding":
+            hook = self._default_chunk_embedding
         else:
             hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
@@ -218,6 +270,7 @@ class DefaultIndexingJobExecutor:
                 for stage_name in remaining_stages:
                     await self._run_stage(stage_name, message, ctx)
             finally:
+                ctx.set_chunk_embedding_result(None)
                 ctx.set_chunk_result(None)
                 ctx.set_parse_result(None)
                 ctx.set_loaded_document(None)
