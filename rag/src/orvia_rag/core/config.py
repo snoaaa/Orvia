@@ -256,9 +256,12 @@ class RagSettings(BaseSettings):
     embedding_model_version: str = Field(default="v1", min_length=1, max_length=64)
     embedding_sparse_enabled: bool = True
 
-    # Vector Store & Qdrant Index Writer settings (#210, #233, #238).
+    # Vector Store & Qdrant Index Writer settings (#210, #233, #238, #239).
     vector_store_api_key: SecretStr | None = Field(default=None, repr=False)
     vector_collection_alias: str | None = None
+    school_collection_map: dict[str, str] = Field(default_factory=dict)
+    space_collection_map: dict[str, str] = Field(default_factory=dict)
+    known_space_ids: list[str] | None = None
     vector_upsert_batch_size: int = Field(default=64, ge=1, le=512)
     vector_quantization_enabled: bool = True
     vector_quantization_always_ram: bool = True
@@ -361,6 +364,25 @@ class RagSettings(BaseSettings):
             cleaned = value.strip()
             return cleaned or None
         return value
+
+    @field_validator("school_collection_map", "space_collection_map")
+    @classmethod
+    def _normalize_collection_map(cls, value: dict[str, str]) -> dict[str, str]:
+        normalized: dict[str, str] = {}
+        for raw_key, raw_col in value.items():
+            key = raw_key.strip().lower()
+            col = raw_col.strip()
+            if not key or not col:
+                raise ValueError("Collection map keys and collection names must be non-empty")
+            normalized[key] = col
+        return normalized
+
+    @field_validator("known_space_ids")
+    @classmethod
+    def _normalize_known_spaces(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        return list(dict.fromkeys(item.strip().lower() for item in value if item.strip()))
 
     @field_validator("object_storage_bucket", "object_storage_region", "worker_id")
     @classmethod

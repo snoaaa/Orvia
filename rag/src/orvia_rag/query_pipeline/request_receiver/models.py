@@ -1,0 +1,96 @@
+"""Domain models, request timers, and privacy-safe filter hashing (#239)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from typing import Literal
+
+from orvia_rag.contracts import AccessFilter, RagQueryRequest
+
+CollectionResolutionSource = Literal[
+    "space_map",
+    "school_map",
+    "registry",
+    "alias",
+    "active_config",
+    "default",
+]
+
+
+def hash_access_filter(access_filter: AccessFilter, space_ids: Sequence[str] = ()) -> str:
+    """Compute a deterministic SHA-256 hash of an ACL scope matching api/ parity (#219, #239)."""
+    canonical: dict[str, object] = {
+        "userId": access_filter.user_id.strip().lower(),
+        "allowAllSchools": bool(access_filter.allow_all_schools),
+        "schoolIds": sorted({s.strip().lower() for s in access_filter.school_ids if s.strip()}),
+        "roleNames": sorted({r.strip() for r in access_filter.role_names if r.strip()}),
+    }
+    role_ids = sorted({r.strip().lower() for r in access_filter.role_ids if r.strip()})
+    if role_ids:
+        canonical["roleIds"] = role_ids
+    canonical["groupIds"] = sorted(
+        {g.strip().lower() for g in access_filter.group_ids if g.strip()}
+    )
+    canonical["spaceIds"] = sorted({s.strip().lower() for s in space_ids if s.strip()})
+    raw = json.dumps(canonical, separators=(",", ":"), sort_keys=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+@dataclass(slots=True)
+class QueryTimer:
+    """Monotonic request & per-stage duration tracker for RAG query execution (#239)."""
+
+    started_at: float = field(default_factory=time.perf_counter)
+    stage_timings_ms: dict[str, float] = field(default_factory=dict)
+
+    def record_stage(self, stage: str, duration_ms: float) -> None:
+        """Record or accumulate elapsed milliseconds for a named pipeline stage."""
+        clean = max(0.0, round(float(duration_ms), 2))
+        prev = self.stage_timings_ms.get(stage, 0.0)
+        self.stage_timings_ms[stage] = round(prev + clean, 2)
+
+    @contextmanager
+    def measure(self, stage: str) -> Iterator[None]:
+        """Measure elapsed wall-clock milliseconds for one query pipeline stage."""
+        t0 = time.perf_counter()
+        try:
+            yield
+        finally:
+            self.record_stage(stage, (time.perf_counter() - t0) * 1000.0)
+
+    def total_ms(self) -> float:
+        """Return total elapsed request duration in milliseconds."""
+        return max(0.0, round((time.perf_counter() - self.started_at) * 1000.0, 2))
+
+
+@dataclass(slots=True, frozen=True)
+class ResolvedCollection:
+    """Resolved Qdrant collection & model configuration for a query (#239, #243)."""
+
+    collection_name: str
+    collection_names: tuple[str, ...]
+    config_version: str
+    embedding_model: str
+    embedding_model_version: str
+    embedding_dimension: int
+    rerank_model: str | None = None
+    resolved_from: CollectionResolutionSource = "default"
+    space_collections: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True, frozen=True)
+class PreparedQueryContext:
+    """Validated query envelope, access decision, resolved collection, and request timers."""
+
+    request_id: str
+    request: RagQueryRequest
+    access_filter_sha256: str
+    has_access: bool
+    empty_access_reason: str | None
+    collection: ResolvedCollection | None
+    timer: QueryTimer
