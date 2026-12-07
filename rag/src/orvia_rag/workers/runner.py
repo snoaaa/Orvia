@@ -1,8 +1,9 @@
-"""Long-running async RAG worker runtime and store readiness supervisor (#213, #226)."""
+"""Long-running async RAG worker runtime, job processor, and readiness supervisor (#213, #226)."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import tempfile
@@ -13,16 +14,26 @@ from pathlib import Path
 from uuid import uuid4
 
 import httpx
+from sqlalchemy import Engine
 
 from orvia_rag.contracts import StoreHealthReport
 from orvia_rag.core import RagSettings, get_settings
+from orvia_rag.indexing_pipeline.worker import (
+    DefaultIndexingJobExecutor,
+    IndexingJobHandler,
+    IndexingJobProcessor,
+    RedisWorkerQueue,
+    WorkerQueue,
+)
 from orvia_rag.main import build_default_probes
-from orvia_rag.stores import ReadinessRegistry, StoreProbe
+from orvia_rag.stores import ReadinessRegistry, RelationalStoreRepository, StoreProbe
+from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
 from orvia_rag.support.observability import (
     async_log_stage,
     bind_request_id,
     configure_logging,
     get_logger,
+    redact_credentials,
 )
 from orvia_rag.workers.context import WorkerJobContext
 
@@ -49,17 +60,56 @@ def write_heartbeat_file(path: Path, payload: dict[str, object]) -> None:
 
 
 class WorkerRuntime:
-    """Coordinates store readiness supervision and graceful shutdown for rag-worker."""
+    """Coordinates store readiness supervision, indexing job execution, and graceful shutdown."""
 
     def __init__(
         self,
         settings: RagSettings,
         *,
         probes: Sequence[StoreProbe] | None = None,
+        job_repository: RelationalStoreRepository | None = None,
+        job_queue: WorkerQueue | None = None,
+        job_handler: IndexingJobHandler | None = None,
+        enable_job_processing: bool | None = None,
     ) -> None:
         self._settings = settings
         self._custom_probes = list(probes) if probes is not None else None
+        self._job_repository = job_repository
+        self._job_queue = job_queue
+        self._job_handler = job_handler
+        self._enable_job_processing = (
+            enable_job_processing
+            if enable_job_processing is not None
+            else (
+                probes is None
+                or job_repository is not None
+                or job_queue is not None
+                or job_handler is not None
+            )
+        )
         self._last_ready: bool | None = None
+        self._processor: IndexingJobProcessor | None = None
+
+    @property
+    def processor(self) -> IndexingJobProcessor | None:
+        return self._processor
+
+    def _build_heartbeat_metrics(self) -> dict[str, object]:
+        if self._processor is None:
+            return {
+                "worker_concurrency": self._settings.worker_concurrency,
+                "active_jobs": 0,
+            }
+        return {
+            "worker_concurrency": self._settings.worker_concurrency,
+            "active_jobs": self._processor.active_jobs,
+            "jobs_claimed": self._processor.jobs_claimed,
+            "jobs_completed": self._processor.jobs_completed,
+            "jobs_retried": self._processor.jobs_retried,
+            "jobs_dlq": self._processor.jobs_dlq,
+            "jobs_canceled": self._processor.jobs_canceled,
+            "leases_reclaimed": self._processor.leases_reclaimed,
+        }
 
     async def check_and_record_heartbeat(
         self,
@@ -84,8 +134,17 @@ class WorkerRuntime:
                 "updated_at": datetime.now(tz=UTC).isoformat(),
                 "request_id": ctx.request_id,
                 "stores": store_statuses,
+                **self._build_heartbeat_metrics(),
             }
             write_heartbeat_file(self._settings.worker_heartbeat_path, heartbeat_payload)
+            if self._processor is not None:
+                with contextlib.suppress(Exception):
+                    hb_ttl = max(60.0, self._settings.worker_heartbeat_max_age_seconds * 2.0)
+                    await self._processor._queue.publish_worker_heartbeat(
+                        worker_id=self._settings.worker_id,
+                        payload=heartbeat_payload,
+                        ttl_seconds=hb_ttl,
+                    )
 
             if self._last_ready is None or self._last_ready != is_ready:
                 level_fn = _logger.info if is_ready else _logger.warning
@@ -124,6 +183,60 @@ class WorkerRuntime:
             self._last_ready = is_ready
             return is_ready, reports
 
+    def _create_processor_resources(
+        self,
+    ) -> tuple[IndexingJobProcessor | None, Engine | None, RedisWorkerQueue | None]:
+        if not self._enable_job_processing:
+            return None, None, None
+
+        owned_engine: Engine | None = None
+        repo = self._job_repository
+        if repo is None and (self._settings.relational_store_url or "").strip():
+            try:
+                owned_engine = create_rag_engine(self._settings.relational_store_url)
+                repo = RelationalStoreRepository(create_session_factory(owned_engine))
+            except ValueError as exc:
+                _logger.warning(
+                    "Worker relational store disabled: %s",
+                    redact_credentials(str(exc)),
+                    extra={"stage": "worker_startup", "worker_id": self._settings.worker_id},
+                )
+                return None, None, None
+
+        if repo is None:
+            return None, None, None
+
+        owned_queue: RedisWorkerQueue | None = None
+        queue: WorkerQueue
+        if self._job_queue is not None:
+            queue = self._job_queue
+        elif (self._settings.redis_url or "").strip():
+            owned_queue = RedisWorkerQueue(
+                self._settings.redis_url,
+                queue_key=self._settings.ingest_queue_key,
+                processing_hash_key=self._settings.ingest_processing_hash_key,
+                processing_zset_key=self._settings.ingest_processing_zset_key,
+                retry_zset_key=self._settings.ingest_retry_zset_key,
+                dlq_key=self._settings.ingest_dlq_key,
+                cancel_prefix=self._settings.ingest_cancel_prefix,
+                cancel_ttl_seconds=self._settings.ingest_dedup_ttl_seconds,
+                worker_id=self._settings.worker_id,
+                timeout_seconds=self._settings.readiness_timeout_seconds,
+            )
+            queue = owned_queue
+        else:
+            if owned_engine is not None:
+                owned_engine.dispose()
+            return None, None, None
+
+        processor = IndexingJobProcessor(
+            settings=self._settings,
+            repository=repo,
+            queue=queue,
+            handler=self._job_handler or DefaultIndexingJobExecutor(),
+        )
+        return processor, owned_engine, owned_queue
+
     async def run(
         self,
         stop_event: asyncio.Event | None = None,
@@ -131,12 +244,16 @@ class WorkerRuntime:
         ready_event: asyncio.Event | None = None,
         max_cycles: int | None = None,
     ) -> None:
-        """Run the async worker supervision loop until stop_event or max_cycles."""
+        """Run the async worker supervision and job-processing loops until stopped."""
         effective_stop = stop_event or asyncio.Event()
         startup_ctx = WorkerJobContext.from_incoming(
             job_id=f"boot-{uuid4().hex[:12]}",
             worker_id=self._settings.worker_id,
         )
+
+        processor, owned_engine, owned_queue = self._create_processor_resources()
+        self._processor = processor
+        consumer_task: asyncio.Task[None] | None = None
 
         async with httpx.AsyncClient(
             timeout=self._settings.readiness_timeout_seconds
@@ -162,6 +279,10 @@ class WorkerRuntime:
                         registry,
                         request_id=startup_ctx.request_id,
                     )
+                    if processor is not None:
+                        consumer_task = asyncio.create_task(
+                            processor.run_until_stopped(effective_stop)
+                        )
                     if ready_event is not None:
                         ready_event.set()
 
@@ -184,6 +305,14 @@ class WorkerRuntime:
                     cycles += 1
                     await self.check_and_record_heartbeat(registry)
             finally:
+                effective_stop.set()
+                if consumer_task is not None:
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await consumer_task
+                if owned_queue is not None:
+                    await owned_queue.aclose()
+                if owned_engine is not None:
+                    owned_engine.dispose()
                 self._settings.worker_heartbeat_path.unlink(missing_ok=True)
                 shutdown_ctx = WorkerJobContext.from_incoming(
                     job_id=f"stop-{uuid4().hex[:12]}",
@@ -208,9 +337,20 @@ async def run_worker_service(
     ready_event: asyncio.Event | None = None,
     probes: Sequence[StoreProbe] | None = None,
     max_cycles: int | None = None,
+    job_repository: RelationalStoreRepository | None = None,
+    job_queue: WorkerQueue | None = None,
+    job_handler: IndexingJobHandler | None = None,
+    enable_job_processing: bool | None = None,
 ) -> None:
     """Configure logging and execute the worker runtime until stopped."""
     effective_settings = settings or get_settings()
     configure_logging(effective_settings.log_level)
-    runtime = WorkerRuntime(effective_settings, probes=probes)
+    runtime = WorkerRuntime(
+        effective_settings,
+        probes=probes,
+        job_repository=job_repository,
+        job_queue=job_queue,
+        job_handler=job_handler,
+        enable_job_processing=enable_job_processing,
+    )
     await runtime.run(stop_event=stop_event, ready_event=ready_event, max_cycles=max_cycles)

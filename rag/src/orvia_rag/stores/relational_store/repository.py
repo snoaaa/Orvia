@@ -1,6 +1,7 @@
 """Transactional repository helpers over the derived RAG relational store (#214, #225, #233)."""
 
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
@@ -17,6 +18,14 @@ from orvia_rag.stores.relational_store.models import (
     utc_now,
 )
 from orvia_rag.support.observability import get_request_id, redact_credentials
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 class RelationalStoreRepository:
@@ -287,6 +296,31 @@ class RelationalStoreRepository:
             )
             return status == "canceled"
 
+    def cancel_job_if_active(
+        self,
+        job_id: str,
+        *,
+        reason: str = "Canceled by superseding version or document deletion",
+    ) -> bool:
+        """Idempotently transition an active/queued job to canceled status."""
+        safe_reason = redact_credentials(reason)[:2000]
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if job is None or job.status not in {"pending", "running", "retrying"}:
+                return False
+            now = utc_now()
+            job.status = "canceled"
+            job.error_code = "RAG_JOB_CANCELED"
+            job.error_message = safe_reason
+            job.worker_id = None
+            job.heartbeat_at = None
+            job.finished_at = now
+            job.updated_at = now
+            session.flush()
+            return True
+
     def claim_indexing_job(self, job_id: str, *, worker_id: str) -> RagIndexingJob:
         """Atomically claim a pending/retrying job attempt for execution."""
         with session_scope(self._session_factory) as session:
@@ -309,6 +343,210 @@ class RelationalStoreRepository:
             job.updated_at = now
             session.flush()
             return job
+
+    def try_claim_indexing_job(
+        self,
+        job_id: str,
+        *,
+        worker_id: str,
+        stale_before: datetime | None = None,
+    ) -> tuple[RagIndexingJob | None, str]:
+        """Atomically claim a pending/retrying/stale-running job with terminal & lease guards."""
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if job is None:
+                return None, "not_found"
+            if job.status in {"available", "dead_letter", "canceled"}:
+                return job, "terminal"
+
+            now = utc_now()
+            if job.status == "running" and job.worker_id != worker_id:
+                if stale_before is None:
+                    return job, "active_elsewhere"
+                hb = _as_utc(job.heartbeat_at) or _as_utc(job.updated_at)
+                cutoff = _as_utc(stale_before)
+                assert cutoff is not None
+                if hb is not None and hb > cutoff:
+                    return job, "active_elsewhere"
+
+            if job.attempt_count >= job.max_attempts:
+                job.status = "dead_letter"
+                job.worker_id = None
+                job.heartbeat_at = None
+                if job.finished_at is None:
+                    job.finished_at = now
+                if not job.error_code:
+                    job.error_code = "MAX_ATTEMPTS_EXHAUSTED"
+                job.updated_at = now
+                session.flush()
+                return job, "exhausted"
+
+            job.attempt_count += 1
+            job.worker_id = worker_id
+            job.heartbeat_at = now
+            if job.started_at is None:
+                job.started_at = now
+            job.status = "running"
+            job.error_code = None
+            job.error_message = None
+            job.updated_at = now
+            session.flush()
+            return job, "claimed"
+
+    def touch_job_heartbeat(
+        self,
+        job_id: str,
+        *,
+        worker_id: str,
+        expected_attempt: int,
+    ) -> bool:
+        """Renew DB heartbeat fenced to the owning (worker_id, attempt_count)."""
+        now = utc_now()
+        with session_scope(self._session_factory) as session:
+            res = session.execute(
+                update(RagIndexingJob)
+                .where(
+                    RagIndexingJob.id == job_id,
+                    RagIndexingJob.status == "running",
+                    RagIndexingJob.worker_id == worker_id,
+                    RagIndexingJob.attempt_count == expected_attempt,
+                )
+                .values(heartbeat_at=now, updated_at=now)
+            )
+            raw_count = getattr(res, "rowcount", 0)
+            return isinstance(raw_count, int) and raw_count > 0
+
+    def record_job_progress(
+        self,
+        job_id: str,
+        *,
+        worker_id: str,
+        expected_attempt: int,
+        stage_timings_ms: Mapping[str, float] | None = None,
+        page_count: int | None = None,
+        chunk_count: int | None = None,
+        ocr_confidence: float | None = None,
+    ) -> bool:
+        """Persist intermediate stage durations and page/chunk counts fenced to the active claim."""
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if (
+                job is None
+                or job.status != "running"
+                or job.worker_id != worker_id
+                or job.attempt_count != expected_attempt
+            ):
+                return False
+
+            now = utc_now()
+            if stage_timings_ms is not None:
+                merged = dict(job.stage_timings_ms)
+                merged.update({k: float(v) for k, v in stage_timings_ms.items()})
+                job.stage_timings_ms = merged
+            if page_count is not None:
+                job.page_count = page_count
+            if chunk_count is not None:
+                job.chunk_count = chunk_count
+            if ocr_confidence is not None:
+                job.ocr_confidence = ocr_confidence
+            job.heartbeat_at = now
+            job.updated_at = now
+            session.flush()
+            return True
+
+    def finish_job_attempt(
+        self,
+        job_id: str,
+        *,
+        worker_id: str,
+        expected_attempt: int,
+        status: str,
+        stage_timings_ms: Mapping[str, float] | None = None,
+        page_count: int | None = None,
+        chunk_count: int | None = None,
+        ocr_confidence: float | None = None,
+        error_code: str | None = None,
+        error_message: str | None = None,
+        clear_worker_lease: bool = False,
+        refund_attempt: bool = False,
+    ) -> bool:
+        """Finalize an attempt (available, retrying, dead_letter, error) fenced to owner."""
+        with session_scope(self._session_factory) as session:
+            job = session.scalar(
+                select(RagIndexingJob).where(RagIndexingJob.id == job_id).with_for_update()
+            )
+            if (
+                job is None
+                or job.status != "running"
+                or job.worker_id != worker_id
+                or job.attempt_count != expected_attempt
+            ):
+                return False
+
+            now = utc_now()
+            job.status = status
+            if refund_attempt and job.attempt_count > 0:
+                job.attempt_count -= 1
+            if status in {"available", "error", "dead_letter", "canceled"}:
+                job.finished_at = now
+            if stage_timings_ms is not None:
+                merged = dict(job.stage_timings_ms)
+                merged.update({k: float(v) for k, v in stage_timings_ms.items()})
+                job.stage_timings_ms = merged
+            if page_count is not None:
+                job.page_count = page_count
+            if chunk_count is not None:
+                job.chunk_count = chunk_count
+            if ocr_confidence is not None:
+                job.ocr_confidence = ocr_confidence
+            job.error_code = error_code
+            job.error_message = (
+                redact_credentials(error_message)[:2000] if error_message is not None else None
+            )
+            if clear_worker_lease or status in {
+                "retrying",
+                "dead_letter",
+                "available",
+                "error",
+                "canceled",
+            }:
+                job.heartbeat_at = None
+                if status in {"retrying", "dead_letter", "canceled"}:
+                    job.worker_id = None
+            job.updated_at = now
+            session.flush()
+            return True
+
+    def mark_registry_error_if_inactive(
+        self,
+        *,
+        version_id: str,
+        collection_id: str,
+        error_code: str,
+        error_message: str,
+    ) -> bool:
+        """Record failure metadata on an inactive registry row without touching active versions."""
+        with session_scope(self._session_factory) as session:
+            existing = session.scalar(
+                select(RagIndexRegistry)
+                .where(
+                    RagIndexRegistry.version_id == version_id,
+                    RagIndexRegistry.collection_id == collection_id,
+                )
+                .with_for_update()
+            )
+            if existing is None or existing.is_active:
+                return False
+            existing.index_state = "error"
+            existing.last_error_code = error_code[:64]
+            existing.last_error_message = redact_credentials(error_message)[:2000]
+            existing.updated_at = utc_now()
+            session.flush()
+            return True
 
     def update_job_stage(
         self,

@@ -173,11 +173,19 @@ class RagSettings(BaseSettings):
     clamav_host: str = "127.0.0.1"
     clamav_port: int = Field(default=3310, ge=1, le=65535)
 
-    # Ingestion trigger & Redis queue settings (#225).
+    # Ingestion trigger & Redis queue settings (#225, #226).
     ingest_queue_key: str = Field(default="orvia:rag:ingest:queue", min_length=1)
     ingest_dedup_prefix: str = Field(default="orvia:rag:ingest:enqueued:", min_length=1)
     ingest_cancel_prefix: str = Field(default="orvia:rag:ingest:cancel:", min_length=1)
     ingest_dedup_ttl_seconds: int = Field(default=604800, ge=60, le=31_536_000)
+    ingest_processing_hash_key: str = Field(
+        default="orvia:rag:ingest:processing:items", min_length=1
+    )
+    ingest_processing_zset_key: str = Field(
+        default="orvia:rag:ingest:processing:leases", min_length=1
+    )
+    ingest_retry_zset_key: str = Field(default="orvia:rag:ingest:retry", min_length=1)
+    ingest_dlq_key: str = Field(default="orvia:rag:ingest:dlq", min_length=1)
     ingest_job_max_attempts: int = Field(default=3, ge=1, le=20)
     default_collection_name: str = Field(default="orvia_chunks_v1", min_length=1)
     default_collection_config_version: str = Field(default="v1", min_length=1)
@@ -186,13 +194,24 @@ class RagSettings(BaseSettings):
     default_chunk_overlap_tokens: int = Field(default=64, ge=0, le=4096)
     default_prompt_version: str = Field(default="prompt-v1", min_length=1)
 
-    # Async worker runtime & healthcheck settings (#213, #226).
+    # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
+    worker_concurrency: int = Field(default=2, ge=1, le=64)
+    worker_queue_poll_seconds: float = Field(default=0.5, gt=0.01, le=60.0)
     worker_poll_interval_seconds: float = Field(default=10.0, gt=0.1, le=300.0)
     worker_heartbeat_path: Path = Field(
         default_factory=lambda: Path(tempfile.gettempdir()) / "orvia-rag-worker-heartbeat.json"
     )
     worker_heartbeat_max_age_seconds: float = Field(default=45.0, gt=1.0, le=600.0)
+    worker_lease_timeout_seconds: float = Field(default=60.0, gt=0.05, le=86400.0)
+    worker_lease_renew_interval_seconds: float = Field(default=15.0, gt=0.01, le=3600.0)
+    worker_retry_base_delay_seconds: float = Field(default=2.0, ge=0.0, le=3600.0)
+    worker_retry_max_delay_seconds: float = Field(default=60.0, ge=0.0, le=86400.0)
+    worker_retry_jitter_ratio: float = Field(default=0.2, ge=0.0, le=1.0)
+    worker_job_base_timeout_seconds: float = Field(default=60.0, gt=0.05, le=86400.0)
+    worker_job_per_page_timeout_seconds: float = Field(default=2.0, ge=0.0, le=600.0)
+    worker_job_max_timeout_seconds: float = Field(default=1800.0, gt=0.05, le=86400.0)
+    worker_shutdown_grace_seconds: float = Field(default=25.0, ge=0.0, le=600.0)
 
     # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
     deepseek_api_key: SecretStr | None = Field(default=None, repr=False)
@@ -393,12 +412,33 @@ class RagSettings(BaseSettings):
                 "default_chunk_overlap_tokens must be strictly less than default_chunk_size_tokens"
             )
 
-        for field_name in ("ingest_queue_key", "ingest_dedup_prefix", "ingest_cancel_prefix"):
+        for field_name in (
+            "ingest_queue_key",
+            "ingest_dedup_prefix",
+            "ingest_cancel_prefix",
+            "ingest_processing_hash_key",
+            "ingest_processing_zset_key",
+            "ingest_retry_zset_key",
+            "ingest_dlq_key",
+        ):
             raw_val = getattr(self, field_name).strip()
             if not raw_val or any(ch.isspace() for ch in raw_val):
                 raise ValueError(f"{field_name} must be non-empty and contain no whitespace")
             setattr(self, field_name, raw_val)
 
+        if self.worker_lease_renew_interval_seconds >= self.worker_lease_timeout_seconds:
+            raise ValueError(
+                "worker_lease_renew_interval_seconds must be strictly less than "
+                "worker_lease_timeout_seconds"
+            )
+        if self.worker_retry_max_delay_seconds < self.worker_retry_base_delay_seconds:
+            raise ValueError(
+                "worker_retry_max_delay_seconds must be >= worker_retry_base_delay_seconds"
+            )
+        if self.worker_job_max_timeout_seconds < self.worker_job_base_timeout_seconds:
+            raise ValueError(
+                "worker_job_max_timeout_seconds must be >= worker_job_base_timeout_seconds"
+            )
         if (
             self.object_storage_require_credentials
             and self.object_storage_mode == "s3"

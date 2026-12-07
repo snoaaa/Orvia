@@ -67,6 +67,9 @@ class IngestionJobStatus(ContractBaseModel):
     max_attempts: int = Field(ge=1)
     page_count: int = Field(ge=0)
     chunk_count: int = Field(ge=0)
+    stage_timings_ms: dict[str, float] = Field(default_factory=dict)
+    worker_id: str | None = None
+    error_code: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -474,6 +477,9 @@ class IndexingTriggerService:
             max_attempts=job.max_attempts,
             page_count=job.page_count,
             chunk_count=job.chunk_count,
+            stage_timings_ms=dict(job.stage_timings_ms or {}),
+            worker_id=job.worker_id,
+            error_code=job.error_code,
             created_at=_as_utc(job.created_at),
             updated_at=_as_utc(job.updated_at),
         )
