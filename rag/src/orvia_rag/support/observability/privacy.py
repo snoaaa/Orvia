@@ -89,6 +89,33 @@ def redact_credentials(text: str) -> str:
     return _SK_TOKEN_RE.sub("sk-***", redacted)
 
 
+_ABS_FS_PATH_RE = re.compile(r"(?:[A-Za-z]:\\|/(?:home|Users|app|var|tmp|opt|etc)/)[^\s,;\"']+")
+_WHITESPACE_RUN_RE = re.compile(r"\s+")
+
+
+def sanitize_status_error_reason(
+    raw_reason: str | None,
+    *,
+    error_code: str | None = None,
+    max_length: int = 240,
+) -> str:
+    """Build a short, credential- and path-safe failure reason for backend status callbacks."""
+    safe_limit = max(32, max_length)
+    cleaned_code = (error_code or "").strip()[:64]
+    text = redact_credentials(raw_reason or "")
+    text = _ABS_FS_PATH_RE.sub("[path]", text)
+    text = _WHITESPACE_RUN_RE.sub(" ", text).strip()
+
+    if not text:
+        text = "Document indexing failed"
+
+    candidate = f"[{cleaned_code}] {text}" if cleaned_code and cleaned_code not in text else text
+
+    if len(candidate) <= safe_limit:
+        return candidate
+    return f"{candidate[: safe_limit - 3].rstrip()}..."
+
+
 def _sanitize_value(value: object, *, depth: int) -> object:
     if isinstance(value, str):
         return redact_credentials(value)

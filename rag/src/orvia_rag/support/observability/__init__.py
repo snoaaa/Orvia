@@ -8,6 +8,7 @@ from orvia_rag.support.observability.logger import (
 from orvia_rag.support.observability.privacy import (
     redact_credentials,
     sanitize_log_fields,
+    sanitize_status_error_reason,
     text_fingerprint,
 )
 from orvia_rag.support.observability.request_context import (
@@ -31,6 +32,7 @@ __all__ = [
     "reset_request_id",
     "sanitize_log_fields",
     "sanitize_request_id",
+    "sanitize_status_error_reason",
     "set_request_id",
     "text_fingerprint",
 ]
