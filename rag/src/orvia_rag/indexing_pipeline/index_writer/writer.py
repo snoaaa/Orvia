@@ -12,6 +12,7 @@ from orvia_rag.core.config import RagSettings
 from orvia_rag.indexing_pipeline.chunk_embedding.models import ChunkEmbeddingResult, EmbeddedChunk
 from orvia_rag.indexing_pipeline.index_writer.models import (
     AccessMetadataPayload,
+    AccessMetadataUpdateResult,
     VectorDeleteResult,
     VectorWriteResult,
     extract_access_metadata,
@@ -228,6 +229,15 @@ class VectorIndexWriterService:
             )
         return present
 
+    def _resolve_access_metadata(self, access_rules: Sequence[Any]) -> AccessMetadataPayload:
+        role_ids_raw = [
+            rule.target_id.strip().lower()
+            for rule in access_rules
+            if rule.type == "role" and rule.target_id.strip()
+        ]
+        role_map = self._role_name_resolver(role_ids_raw) if self._role_name_resolver else None
+        return extract_access_metadata(access_rules, role_name_by_id=role_map)
+
     async def write_version_chunks(
         self,
         *,
@@ -241,13 +251,7 @@ class VectorIndexWriterService:
         collection_name = self._resolve_collection_name()
         sparse_active = self._sparse_enabled and embedding_result.sparse_source != "none"
 
-        role_ids_raw = [
-            rule.target_id.strip().lower()
-            for rule in message.access_rules
-            if rule.type == "role" and rule.target_id.strip()
-        ]
-        role_map = self._role_name_resolver(role_ids_raw) if self._role_name_resolver else None
-        access = extract_access_metadata(message.access_rules, role_name_by_id=role_map)
+        access = self._resolve_access_metadata(message.access_rules)
 
         if not chunks:
             return VectorWriteResult(
@@ -458,5 +462,82 @@ class VectorIndexWriterService:
             points_soft_deleted=total_purged,
             points_remaining=0,
             registry_rows_deleted=registry_rows,
+            elapsed_ms=elapsed_ms,
+        )
+
+    async def update_access_metadata(
+        self,
+        *,
+        message: RagIngestQueueMessage,
+    ) -> AccessMetadataUpdateResult:
+        """Update ACL payload fields + index_version in place without re-embedding (#237)."""
+        started = time.perf_counter()
+        doc_id = message.document_id.lower()
+        ver_id = message.version_id.lower()
+        access = self._resolve_access_metadata(message.access_rules)
+
+        if self._repository is not None:
+            target_index_version = self._repository.bump_access_metadata_version(document_id=doc_id)
+        else:
+            target_index_version = 1
+
+        acl_payload: dict[str, Any] = {
+            "school_ids": list(access.school_ids),
+            "group_ids": list(access.group_ids),
+            "role_ids": list(access.role_ids),
+            "role_names": list(access.role_names),
+            "user_ids": list(access.user_ids),
+            "is_published": access.is_published,
+            "index_version": target_index_version,
+        }
+
+        updated_collections: list[str] = []
+        total_updated = 0
+        for col_name in self._candidate_collection_names():
+            if not await self._store.collection_exists(col_name):
+                continue
+            updated_collections.append(col_name)
+            present = await self._store.count_points(
+                col_name,
+                document_id=doc_id,
+                deleted=False,
+            )
+            if present > 0:
+                await self._store.set_payload_by_filter(
+                    col_name,
+                    document_id=doc_id,
+                    payload=acl_payload,
+                )
+                total_updated += present
+
+        elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
+        _logger.info(
+            "Updated document ACL metadata in Qdrant without re-embedding",
+            extra={
+                "request_id": get_request_id() or message.request_id,
+                "stage": "update_access_metadata",
+                "result": "ok",
+                "collection_names": updated_collections,
+                "document_id": doc_id,
+                "version_id": ver_id,
+                "points_updated": total_updated,
+                "index_version": target_index_version,
+                "is_published": access.is_published,
+                "rule_count": len(message.access_rules),
+                "duration_ms": elapsed_ms,
+            },
+        )
+        return AccessMetadataUpdateResult(
+            collection_names=tuple(updated_collections),
+            document_id=doc_id,
+            version_id=ver_id,
+            points_updated=total_updated,
+            index_version=target_index_version,
+            is_published=access.is_published,
+            school_ids=access.school_ids,
+            group_ids=access.group_ids,
+            role_ids=access.role_ids,
+            role_names=access.role_names,
+            user_ids=access.user_ids,
             elapsed_ms=elapsed_ms,
         )

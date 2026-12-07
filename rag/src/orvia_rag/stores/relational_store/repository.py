@@ -190,6 +190,26 @@ class RelationalStoreRepository:
         with session_scope(self._session_factory) as session:
             return self._increment_counter(session, scope_key)
 
+    def bump_access_metadata_version(
+        self,
+        *,
+        document_id: str,
+        counter_scope: str = "global",
+    ) -> int:
+        """Atomically bump index_version counter and non-deleted doc registry rows (#237)."""
+        with session_scope(self._session_factory) as session:
+            new_version = self._increment_counter(session, counter_scope)
+            session.execute(
+                update(RagIndexRegistry)
+                .where(
+                    RagIndexRegistry.document_id == document_id,
+                    RagIndexRegistry.deleted.is_(False),
+                )
+                .values(index_version=new_version, updated_at=utc_now())
+            )
+            session.flush()
+            return new_version
+
     def _increment_counter(self, session: Session, scope_key: str) -> int:
         row = session.scalar(
             select(RagIndexCounter).where(RagIndexCounter.scope_key == scope_key).with_for_update()

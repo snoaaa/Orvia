@@ -2,6 +2,7 @@
 
 from orvia_rag.indexing_pipeline.index_writer.models import (
     AccessMetadataPayload,
+    AccessMetadataUpdateResult,
     VectorDeleteResult,
     VectorWriteResult,
     extract_access_metadata,
@@ -15,6 +16,7 @@ from orvia_rag.indexing_pipeline.index_writer.writer import (
 
 __all__ = [
     "AccessMetadataPayload",
+    "AccessMetadataUpdateResult",
     "VectorDeleteResult",
     "VectorIndexWriterService",
     "VectorWriteResult",
