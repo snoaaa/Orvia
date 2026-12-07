@@ -176,19 +176,26 @@ class IndexingTriggerService:
     ) -> list[str]:
         """Cancel prior active document/version jobs using RAGFlow DB + Redis cancel pattern."""
         is_delete = payload.action == "delete"
+        is_update_access = payload.action == "update_access"
         is_space_delete = is_delete and (
             payload.document_id.lower() == payload.space_id.lower()
             or payload.storage_key.rstrip("/").endswith("/deleted")
         )
         actions: tuple[str, ...] = (
-            ("index", "reindex", "update_access") if is_delete else ("index", "reindex")
+            ("index", "reindex", "update_access")
+            if is_delete
+            else ("update_access",)
+            if is_update_access
+            else ("index", "reindex")
         )
-        exclude_version_id = None if is_delete else payload.version_id
+        exclude_version_id = None if (is_delete or is_update_access) else payload.version_id
         reason = (
             "Canceled by space deletion request"
             if is_space_delete
             else "Canceled by document deletion request"
             if is_delete
+            else "Superseded by newer access rule snapshot"
+            if is_update_access
             else "Superseded by newer document version ingestion"
         )
         try:
@@ -359,7 +366,7 @@ class IndexingTriggerService:
                     retryable=True,
                 ) from exc
 
-        if created and payload.action in {"index", "reindex", "delete"}:
+        if created and payload.action in {"index", "reindex", "delete", "update_access"}:
             await self._cancel_obsolete_jobs(
                 payload=payload,
                 new_job_id=job.id,

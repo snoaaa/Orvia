@@ -8,6 +8,7 @@ from typing import Any
 from qdrant_client import AsyncQdrantClient, models
 from qdrant_client.http.exceptions import UnexpectedResponse
 
+from orvia_rag.contracts import AccessFilter
 from orvia_rag.core.config import RagSettings
 from orvia_rag.indexing_pipeline.worker.models import PermanentJobError, RetryableJobError
 from orvia_rag.support.observability import get_logger, redact_credentials
@@ -84,6 +85,67 @@ def build_version_filter(
             )
         )
     return models.Filter(must=must or None, must_not=must_not or None)
+
+
+def build_access_qdrant_filter(
+    *,
+    access_filter: AccessFilter,
+    space_ids: Sequence[str] | None = None,
+    role_ids: Sequence[str] | None = None,
+    require_published: bool = True,
+) -> models.Filter:
+    """Build a Qdrant pre-search ACL filter matching Orvia backend visibility rules (§4.7, #237)."""
+    must: list[models.Condition] = [
+        models.FieldCondition(key="deleted", match=models.MatchValue(value=False)),
+        models.FieldCondition(key="is_active", match=models.MatchValue(value=True)),
+    ]
+    if require_published:
+        must.append(models.FieldCondition(key="is_published", match=models.MatchValue(value=True)))
+
+    cleaned_spaces = [s.strip().lower() for s in (space_ids or ()) if s.strip()]
+    if cleaned_spaces:
+        must.append(
+            models.FieldCondition(key="space_id", match=models.MatchAny(any=cleaned_spaces))
+        )
+
+    if not access_filter.allow_all_schools:
+        caller_schools = [s.strip().lower() for s in access_filter.school_ids if s.strip()]
+        if not caller_schools:
+            # No active school memberships -> reject all school-scoped chunks safely.
+            must.append(
+                models.FieldCondition(
+                    key="school_id", match=models.MatchValue(value="__no_school_access__")
+                )
+            )
+            return models.Filter(must=must)
+
+        must.append(
+            models.FieldCondition(key="school_id", match=models.MatchAny(any=caller_schools))
+        )
+        grants: list[models.Condition] = [
+            models.FieldCondition(key="school_ids", match=models.MatchAny(any=caller_schools)),
+            models.FieldCondition(
+                key="user_ids", match=models.MatchValue(value=access_filter.user_id.lower())
+            ),
+        ]
+        caller_groups = [g.strip().lower() for g in access_filter.group_ids if g.strip()]
+        if caller_groups:
+            grants.append(
+                models.FieldCondition(key="group_ids", match=models.MatchAny(any=caller_groups))
+            )
+        caller_roles = [r.strip() for r in access_filter.role_names if r.strip()]
+        if caller_roles:
+            grants.append(
+                models.FieldCondition(key="role_names", match=models.MatchAny(any=caller_roles))
+            )
+        caller_role_ids = [r.strip().lower() for r in (role_ids or ()) if r.strip()]
+        if caller_role_ids:
+            grants.append(
+                models.FieldCondition(key="role_ids", match=models.MatchAny(any=caller_role_ids))
+            )
+        must.append(models.Filter(should=grants))
+
+    return models.Filter(must=must)
 
 
 class QdrantVectorStore:

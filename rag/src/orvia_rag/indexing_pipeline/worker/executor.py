@@ -248,6 +248,18 @@ class DefaultIndexingJobExecutor:
                 self._repository.mark_deleted(document_id=message.document_id)
         return None
 
+    async def _default_update_access_metadata(
+        self,
+        message: RagIngestQueueMessage,
+        ctx: StageExecutionContext,
+    ) -> None:
+        if self._index_writer is not None:
+            update_result = await self._index_writer.update_access_metadata(message=message)
+            ctx.set_access_update_result(update_result)
+        elif self._repository is not None:
+            self._repository.bump_access_metadata_version(document_id=message.document_id)
+        return None
+
     async def _run_stage(
         self,
         stage_name: str,
@@ -270,6 +282,8 @@ class DefaultIndexingJobExecutor:
             hook = self._default_index_writer
         elif stage_name == "delete_index":
             hook = self._default_delete_index
+        elif stage_name == "update_access_metadata":
+            hook = self._default_update_access_metadata
         else:
             hook = _noop_stage
         async with ctx.stage(stage_name, extra={"action": message.action}):
@@ -315,6 +329,7 @@ class DefaultIndexingJobExecutor:
                 for stage_name in remaining_stages:
                     await self._run_stage(stage_name, message, ctx)
             finally:
+                ctx.set_access_update_result(None)
                 ctx.set_vector_delete_result(None)
                 ctx.set_vector_write_result(None)
                 ctx.set_chunk_embedding_result(None)

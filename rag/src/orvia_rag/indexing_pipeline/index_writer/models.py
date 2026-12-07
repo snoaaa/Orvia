@@ -51,6 +51,24 @@ class VectorDeleteResult:
     elapsed_ms: float
 
 
+@dataclass(slots=True, frozen=True)
+class AccessMetadataUpdateResult:
+    """Summary emitted after in-place ACL payload update without re-embedding (#237)."""
+
+    collection_names: tuple[str, ...]
+    document_id: str
+    version_id: str
+    points_updated: int
+    index_version: int
+    is_published: bool
+    school_ids: tuple[str, ...]
+    group_ids: tuple[str, ...]
+    role_ids: tuple[str, ...]
+    role_names: tuple[str, ...]
+    user_ids: tuple[str, ...]
+    elapsed_ms: float
+
+
 def extract_access_metadata(
     access_rules: Sequence[AccessRuleSnapshot],
     *,
