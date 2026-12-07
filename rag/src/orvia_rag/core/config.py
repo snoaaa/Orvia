@@ -439,7 +439,6 @@ class RagSettings(BaseSettings):
             raise ValueError(
                 "worker_job_max_timeout_seconds must be >= worker_job_base_timeout_seconds"
             )
-
         if (
             self.object_storage_require_credentials
             and self.object_storage_mode == "s3"

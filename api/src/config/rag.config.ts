@@ -1,0 +1,94 @@
+export interface RagOutboxConfig {
+  enabled: boolean;
+  batchSize: number;
+  pollIntervalMs: number;
+  leaseTimeoutMs: number;
+  requestTimeoutMs: number;
+  maxAttempts: number;
+  baseBackoffMs: number;
+  maxBackoffMs: number;
+}
+
+export interface RagSpaceTriggerConfig {
+  scheduledSweepEnabled: boolean;
+  sweepIntervalMs: number;
+  stalePendingAfterMs: number;
+  includeErrorVersions: boolean;
+  maxSpacesPerSweep: number;
+}
+
+export interface RagConfig {
+  url: string | null;
+  serviceToken: string | null;
+  contractVersion: string;
+  outbox: RagOutboxConfig;
+  spaceTrigger: RagSpaceTriggerConfig;
+}
+
+function parsePositiveInt(raw: string | undefined, fallback: number, minimum = 1): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < minimum) {
+    return fallback;
+  }
+  return parsed;
+}
+
+function normalizeUrl(raw: string | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('RAG_URL must be a valid http:// or https:// URL.');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`RAG_URL protocol '${parsed.protocol}' is unsupported; use http: or https:.`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error('RAG_URL must not contain embedded credentials; use RAG_SERVICE_TOKEN instead.');
+  }
+  return trimmed.replace(/\/+$/, '');
+}
+
+export const ragConfig = (): { rag: RagConfig } => {
+  const isProduction = process.env.NODE_ENV === 'production';
+  const url = normalizeUrl(process.env.RAG_URL);
+  const serviceToken = process.env.RAG_SERVICE_TOKEN?.trim() || null;
+  const contractVersion = process.env.RAG_CONTRACT_VERSION?.trim() || '1.0';
+
+  const enabledEnv = process.env.RAG_OUTBOX_ENABLED?.trim().toLowerCase();
+  const enabled = enabledEnv === 'false' ? false : enabledEnv === 'true' ? true : Boolean(url);
+  const sweepEnv = process.env.RAG_SPACE_REINDEX_SWEEP_ENABLED?.trim().toLowerCase();
+  const scheduledSweepEnabled = sweepEnv === 'true';
+
+  if (isProduction && enabled && (!url || !serviceToken)) {
+    throw new Error('RAG_URL and RAG_SERVICE_TOKEN must be configured in production when RAG outbox dispatch is enabled.');
+  }
+
+  return {
+    rag: {
+      url,
+      serviceToken,
+      contractVersion,
+      outbox: {
+        enabled,
+        batchSize: parsePositiveInt(process.env.RAG_OUTBOX_BATCH_SIZE, 20),
+        pollIntervalMs: parsePositiveInt(process.env.RAG_OUTBOX_POLL_INTERVAL_MS, 5000, 10),
+        leaseTimeoutMs: parsePositiveInt(process.env.RAG_OUTBOX_LEASE_TIMEOUT_MS, 60_000, 10),
+        requestTimeoutMs: parsePositiveInt(process.env.RAG_OUTBOX_REQUEST_TIMEOUT_MS, 5000, 50),
+        maxAttempts: parsePositiveInt(process.env.RAG_OUTBOX_MAX_ATTEMPTS, 10),
+        baseBackoffMs: parsePositiveInt(process.env.RAG_OUTBOX_BASE_BACKOFF_MS, 1000, 10),
+        maxBackoffMs: parsePositiveInt(process.env.RAG_OUTBOX_MAX_BACKOFF_MS, 300_000, 10),
+      },
+      spaceTrigger: {
+        scheduledSweepEnabled,
+        sweepIntervalMs: parsePositiveInt(process.env.RAG_SPACE_REINDEX_INTERVAL_MS, 300_000, 50),
+        stalePendingAfterMs: parsePositiveInt(process.env.RAG_SPACE_REINDEX_STALE_MS, 60_000, 10),
+        includeErrorVersions: process.env.RAG_SPACE_REINDEX_INCLUDE_ERRORS === 'true',
+        maxSpacesPerSweep: parsePositiveInt(process.env.RAG_SPACE_REINDEX_MAX_SPACES, 50),
+      },
+    },
+  };
+};
