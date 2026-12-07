@@ -29,6 +29,7 @@ from orvia_rag.indexing_pipeline.worker import (
     WorkerQueue,
 )
 from orvia_rag.main import build_default_probes
+from orvia_rag.model_providers import build_model_router
 from orvia_rag.stores import ReadinessRegistry, RelationalStoreRepository, StoreProbe
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
 from orvia_rag.support.observability import (
@@ -199,6 +200,8 @@ class WorkerRuntime:
 
     def _create_processor_resources(
         self,
+        *,
+        http_client: httpx.AsyncClient | None = None,
     ) -> tuple[
         IndexingJobProcessor | None,
         Engine | None,
@@ -255,7 +258,21 @@ class WorkerRuntime:
             if loader is None:
                 owned_loader = ObjectStorageDocumentLoader.from_settings(self._settings)
                 loader = owned_loader
-            parser = self._document_parser or DocumentParserService.from_settings(self._settings)
+            parser = self._document_parser
+            if parser is None:
+                vision_client = None
+                if http_client is not None and self._settings.vision_fallback_enabled:
+                    model_router = build_model_router(
+                        self._settings.build_model_suite_config(),
+                        http_client=http_client,
+                        default_temperature=self._settings.generation_temperature,
+                        default_max_tokens=self._settings.generation_max_tokens,
+                    )
+                    vision_client = model_router.vision
+                parser = DocumentParserService.from_settings(
+                    self._settings,
+                    vision_client=vision_client,
+                )
             effective_handler = DefaultIndexingJobExecutor(
                 document_loader=loader,
                 document_parser=parser,
@@ -284,13 +301,14 @@ class WorkerRuntime:
             worker_id=self._settings.worker_id,
         )
 
-        processor, owned_engine, owned_queue, owned_loader = self._create_processor_resources()
-        self._processor = processor
-        consumer_task: asyncio.Task[None] | None = None
-
         async with httpx.AsyncClient(
             timeout=self._settings.readiness_timeout_seconds
         ) as http_client:
+            processor, owned_engine, owned_queue, owned_loader = self._create_processor_resources(
+                http_client=http_client
+            )
+            self._processor = processor
+            consumer_task: asyncio.Task[None] | None = None
             probes = (
                 self._custom_probes
                 if self._custom_probes is not None

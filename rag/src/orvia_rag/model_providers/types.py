@@ -8,7 +8,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-ModelRole = Literal["generation", "query_rewriter", "embedding", "reranker"]
+ModelRole = Literal["generation", "query_rewriter", "embedding", "reranker", "vision"]
 DeploymentType = Literal["remote", "self_hosted"]
 AttemptStatus = Literal["ok", "failed"]
 LanguageCode = Literal["fr", "en"]
@@ -269,3 +269,36 @@ class RerankResult(ProviderResponseMeta):
     """Ordered rerank scores (descending) with provenance and token/cost accounting."""
 
     results: tuple[RerankScoreItem, ...]
+
+
+class VisionOCRBlock(BaseModel):
+    """Single region transcribed by a vision-capable model with approximate 0..1 geometry."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    text: str = Field(min_length=1)
+    x: float = Field(default=0.05, ge=0.0, le=1.0)
+    y: float = Field(default=0.05, ge=0.0, le=1.0)
+    width: float = Field(default=0.90, gt=0.0, le=1.0)
+    height: float = Field(default=0.08, gt=0.0, le=1.0)
+    block_type: Literal["heading", "text", "table", "caption"] = "text"
+
+
+class VisionOCRRequest(BaseModel):
+    """Base64-encoded page image OCR transcription request for low-confidence fallback (#271)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    image_base64: str = Field(min_length=8)
+    mime_type: Literal["image/jpeg", "image/png"] = "image/jpeg"
+    language_hint: LanguageCode | None = None
+    page_number: int = Field(default=1, ge=1)
+    max_tokens: int = Field(default=1500, ge=64, le=8192)
+
+
+class VisionOCRResult(ProviderResponseMeta):
+    """Vision-transcribed text blocks with provenance and token/USD cost accounting."""
+
+    blocks: tuple[VisionOCRBlock, ...]
+    raw_text: str
+    confidence: float = Field(default=0.85, ge=0.0, le=1.0)

@@ -56,3 +56,9 @@ Alternatively, point `RAG_MODEL_SUITE_FILE` to a mounted JSON file matching `Mod
 - **What leaves Orvia when remote generation is enabled**: Calling the remote DeepSeek V4 Flash API (`api.deepseek.com`) or any remote OpenAI-compatible provider **sends the user's question (plus recent conversation context when enabled) and retrieved contextual document passages/excerpts externally over HTTPS TLS**.
 - **Access & logging safeguards**: Document ACL filtering runs strictly locally inside Orvia *before* passage assembly (`#234`), so unauthorized documents are never transmitted externally. Orvia application logs never log plaintext questions, passages, or `DEEPSEEK_API_KEY` (`#220`), storing only SHA-256 fingerprints, token counts, and USD cost.
 - **Zero-egress option**: Deployments handling strictly confidential curricula/records can switch `RAG_GENERATION__PRIMARY__PROVIDER=ollama` (or `vllm`) in config with zero code changes so no questions or document passages leave the private network.
+
+## Optional 5th Role: `vision` Fallback (`#271`)
+
+- `ModelSuiteConfig` and `ModelRouter` now include an optional `vision` chain (`role="vision"`), supporting `ollama` (`/api/chat` multimodal, default self-hosted `qwen2.5vl:7b`), `openai_compatible` (`openai`, `openrouter`, `vllm` `/chat/completions` image_url), and `fake` for offline testing.
+- **Disabled by default (`RAG_VISION_FALLBACK_ENABLED=false`)** so background OCR never incurs unexpected VLM charges or external data egress unless explicitly activated.
+- **Privacy note**: Configuring a remote multimodal API for `vision` sends raw JPEG-encoded page images of flagged low-confidence pages to that external provider; use self-hosted `ollama` / `vllm` when strict school-data residency is required. See [OCR & PDF Extraction ADR](./ocr.md).

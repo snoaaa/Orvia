@@ -17,6 +17,7 @@ from orvia_rag.model_providers.base import (
     ProviderEntry,
     QueryRewriterProvider,
     RerankerProvider,
+    VisionProvider,
 )
 from orvia_rag.model_providers.config import (
     ModelRoleChainConfig,
@@ -57,6 +58,12 @@ from orvia_rag.model_providers.types import (
     ModelUsage,
     ProviderConfigurationError,
     ProviderResponseMeta,
+)
+from orvia_rag.model_providers.vision.providers import (
+    FakeVisionProvider,
+    FallbackVisionClient,
+    OllamaVisionProvider,
+    OpenAICompatibleVisionProvider,
 )
 
 type ProviderBuilder[P] = Callable[[ModelTargetConfig, httpx.AsyncClient, bool], P]
@@ -108,6 +115,7 @@ class ModelProviderRegistry:
         self._query_rewriter: dict[str, ProviderBuilder[QueryRewriterProvider]] = {}
         self._embedding: dict[str, ProviderBuilder[EmbeddingProvider]] = {}
         self._reranker: dict[str, ProviderBuilder[RerankerProvider]] = {}
+        self._vision: dict[str, ProviderBuilder[VisionProvider]] = {}
 
     def register_generation(self, name: str, builder: ProviderBuilder[GenerationProvider]) -> None:
         self._generation[name.strip().lower()] = builder
@@ -122,6 +130,9 @@ class ModelProviderRegistry:
 
     def register_reranker(self, name: str, builder: ProviderBuilder[RerankerProvider]) -> None:
         self._reranker[name.strip().lower()] = builder
+
+    def register_vision(self, name: str, builder: ProviderBuilder[VisionProvider]) -> None:
+        self._vision[name.strip().lower()] = builder
 
     def _build_entries[P](
         self,
@@ -207,6 +218,17 @@ class ModelProviderRegistry:
         )
         return FallbackRerankerClient(chain_config, entries)
 
+    def build_vision_client(
+        self, chain_config: ModelRoleChainConfig, http_client: httpx.AsyncClient
+    ) -> FallbackVisionClient:
+        entries = self._build_entries(
+            role="vision",
+            chain_config=chain_config,
+            registry=self._vision,
+            http_client=http_client,
+        )
+        return FallbackVisionClient(chain_config, entries)
+
 
 def create_default_provider_registry() -> ModelProviderRegistry:
     """Create the default registry wired with remote API, self-hosted, and fake providers."""
@@ -280,6 +302,19 @@ def create_default_provider_registry() -> ModelProviderRegistry:
     )
     registry.register_reranker("fake", lambda tgt, _client, _fb: FakeRerankerProvider(tgt))
 
+    for alias in _OPENAI_COMPATIBLE_ALIASES:
+        registry.register_vision(
+            alias,
+            lambda tgt, client, fb: OpenAICompatibleVisionProvider(
+                tgt, client, fallback_on_auth_error=fb
+            ),
+        )
+    registry.register_vision(
+        "ollama",
+        lambda tgt, client, fb: OllamaVisionProvider(tgt, client, fallback_on_auth_error=fb),
+    )
+    registry.register_vision("fake", lambda tgt, _client, _fb: FakeVisionProvider(tgt))
+
     return registry
 
 
@@ -294,6 +329,7 @@ class ModelRouter:
         query_rewriter: FallbackQueryRewriterClient,
         embedding: FallbackEmbeddingClient,
         reranker: FallbackRerankerClient,
+        vision: FallbackVisionClient | None = None,
         owned_client: httpx.AsyncClient | None = None,
         default_temperature: float = 0.1,
         default_max_tokens: int = 1024,
@@ -303,6 +339,7 @@ class ModelRouter:
         self.query_rewriter = query_rewriter
         self.embedding = embedding
         self.reranker = reranker
+        self.vision = vision
         self._owned_client = owned_client
         self.default_temperature = default_temperature
         self.default_max_tokens = default_max_tokens
@@ -367,6 +404,11 @@ def build_model_router(
             embedding_cache_ttl_seconds=embedding_cache_ttl_seconds,
         ),
         reranker=resolved_registry.build_reranker_client(suite_config.reranker, client),
+        vision=(
+            resolved_registry.build_vision_client(suite_config.vision, client)
+            if suite_config.vision is not None
+            else None
+        ),
         owned_client=owned_client,
         default_temperature=default_temperature,
         default_max_tokens=default_max_tokens,

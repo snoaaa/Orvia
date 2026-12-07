@@ -101,7 +101,7 @@ class ModelRoleChainConfig(BaseModel):
 
 
 class ModelSuiteConfig(BaseModel):
-    """Complete configuration driving all 4 Orvia RAG model roles."""
+    """Complete configuration driving the Orvia RAG model roles."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -109,15 +109,18 @@ class ModelSuiteConfig(BaseModel):
     query_rewriter: ModelRoleChainConfig
     embedding: ModelRoleChainConfig
     reranker: ModelRoleChainConfig
+    vision: ModelRoleChainConfig | None = None
 
     @model_validator(mode="after")
     def _validate_matching_roles(self) -> ModelSuiteConfig:
-        expected: tuple[tuple[ModelRole, ModelRoleChainConfig], ...] = (
+        expected: list[tuple[ModelRole, ModelRoleChainConfig]] = [
             ("generation", self.generation),
             ("query_rewriter", self.query_rewriter),
             ("embedding", self.embedding),
             ("reranker", self.reranker),
-        )
+        ]
+        if self.vision is not None:
+            expected.append(("vision", self.vision))
         for role_name, chain_cfg in expected:
             if chain_cfg.role != role_name:
                 raise ValueError(
