@@ -1,0 +1,43 @@
+@use '../../../documents/shared/table-loading' as table;
+
+@include table.table-loading();
+
+.school-filter {
+  width: 220px;
+}
+
+.user-search {
+  width: 220px;
+}
+
+.date-input {
+  width: 150px;
+}
+
+.reason-filter {
+  width: 200px;
+}
+
+.page-size-select {
+  width: 75px;
+}
+
+.title-cell {
+  max-width: 280px;
+}
+
+.user-cell {
+  max-width: 220px;
+}
+
+.answer-cell {
+  max-width: 360px;
+}
+
+.reason-column {
+  width: 150px;
+}
+
+.date-column {
+  width: 180px;
+}

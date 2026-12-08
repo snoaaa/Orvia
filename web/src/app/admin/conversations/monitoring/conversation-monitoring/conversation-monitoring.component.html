@@ -1,0 +1,398 @@
+<div class="row">
+  <div class="col-12">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <ul class="nav nav-pills gap-1" role="tablist" aria-label="Conversation monitoring">
+        <li class="nav-item" role="presentation">
+          <button
+            id="monitoring-tab-conversations"
+            type="button"
+            role="tab"
+            class="nav-link"
+            [class.active]="tab() === 'conversations'"
+            [attr.aria-selected]="tab() === 'conversations'"
+            (click)="selectTab('conversations')"
+          >
+            Conversations
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            id="monitoring-tab-reports"
+            type="button"
+            role="tab"
+            class="nav-link"
+            [class.active]="tab() === 'reports'"
+            [attr.aria-selected]="tab() === 'reports'"
+            (click)="selectTab('reports')"
+          >
+            Reported answers
+          </button>
+        </li>
+      </ul>
+
+      @if (session.isPlatformAdmin()) {
+        <select
+          id="monitoring-school-filter"
+          class="form-select form-select-sm school-filter"
+          aria-label="Filter by school"
+          [ngModel]="schoolFilter()"
+          (ngModelChange)="onSchoolFilter($event)"
+        >
+          <option value="">All Schools</option>
+          @for (s of schools(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+      }
+    </div>
+
+    <p class="text-muted text-sm mb-3" id="monitoring-privacy-note">
+      <i class="ti ti-lock me-1" aria-hidden="true"></i>
+      For privacy, only reported answers can be read. Other messages are never shown.
+    </p>
+
+    @if (tab() === 'conversations') {
+      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <input
+          id="monitoring-user-search"
+          type="search"
+          class="form-control form-control-sm user-search"
+          placeholder="User name or email..."
+          aria-label="Search by user name or email"
+          maxlength="100"
+          [ngModel]="userInput()"
+          (ngModelChange)="onUserSearch($event)"
+        />
+        <label class="d-inline-flex align-items-center gap-1 text-sm mb-0">
+          From
+          <input
+            id="monitoring-from"
+            type="date"
+            class="form-control form-control-sm date-input"
+            [ngModel]="fromDate()"
+            (ngModelChange)="onFromDate($event)"
+          />
+        </label>
+        <label class="d-inline-flex align-items-center gap-1 text-sm mb-0">
+          To
+          <input
+            id="monitoring-to"
+            type="date"
+            class="form-control form-control-sm date-input"
+            [ngModel]="toDate()"
+            (ngModelChange)="onToDate($event)"
+          />
+        </label>
+        <div class="form-check form-switch mb-0">
+          <input
+            id="monitoring-reported-only"
+            type="checkbox"
+            role="switch"
+            class="form-check-input"
+            [ngModel]="reportedOnly()"
+            (ngModelChange)="onReportedOnly($event)"
+          />
+          <label class="form-check-label text-sm" for="monitoring-reported-only"
+            >Only with reports</label
+          >
+        </div>
+        @if (hasConversationFilters()) {
+          <button type="button" class="btn btn-sm btn-link" (click)="clearConversationFilters()">
+            Clear filters
+          </button>
+        }
+      </div>
+      @if (datesInverted()) {
+        <div class="alert alert-warning py-2" role="alert" id="monitoring-dates-inverted">
+          The "To" date is before the "From" date: no conversation can match.
+        </div>
+      }
+
+      @if (conversations.error()) {
+        <div
+          class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+          role="alert"
+          id="monitoring-conversations-error"
+        >
+          <span>{{ conversations.error() }}</span>
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadConversations()">
+            Retry
+          </button>
+        </div>
+      }
+
+      <div class="card tbl-card">
+        <div class="table-responsive" [class.table-updating]="conversations.updating()">
+          @if (conversations.updating()) {
+            <div class="table-loading-overlay"><div class="table-loading-bar"></div></div>
+          }
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th>CONVERSATION</th>
+                <th>USER</th>
+                @if (session.isPlatformAdmin()) {
+                  <th>SCHOOL</th>
+                }
+                <th class="text-nowrap text-end">MESSAGES</th>
+                <th class="text-nowrap text-end">REPORTS</th>
+                <th class="text-nowrap date-column">LAST ACTIVITY</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (conversations.loading()) {
+                <tr>
+                  <td colspan="6" class="text-center py-5 text-muted">
+                    <div
+                      class="spinner-border spinner-border-sm text-primary me-2"
+                      role="status"
+                    ></div>
+                    Loading conversations...
+                  </td>
+                </tr>
+              } @else if (conversations.items().length === 0) {
+                <tr>
+                  <td
+                    colspan="6"
+                    class="text-center py-5 text-muted"
+                    id="monitoring-conversations-empty"
+                  >
+                    {{
+                      hasConversationFilters()
+                        ? 'No conversation matches these filters.'
+                        : 'No conversation yet.'
+                    }}
+                  </td>
+                </tr>
+              } @else {
+                @for (c of conversations.items(); track c.id) {
+                  <tr>
+                    <td class="title-cell">
+                      <a
+                        class="f-w-500 text-dark text-truncate d-block"
+                        [routerLink]="['/admin/conversations', c.id]"
+                        [title]="c.title"
+                      >
+                        {{ c.title }}
+                      </a>
+                      <small class="text-muted d-block text-truncate">{{ c.space.name }}</small>
+                    </td>
+                    <td class="user-cell">
+                      <div class="text-truncate" [title]="c.user.fullName">
+                        {{ c.user.fullName }}
+                      </div>
+                      <small class="text-muted d-block text-truncate" [title]="c.user.email">
+                        {{ c.user.email }}
+                      </small>
+                    </td>
+                    @if (session.isPlatformAdmin()) {
+                      <td class="text-nowrap">{{ c.school.name }}</td>
+                    }
+                    <td class="text-end">{{ c.messageCount }}</td>
+                    <td class="text-end">
+                      @if (c.reportCount > 0) {
+                        <span class="badge bg-light-danger text-danger">{{ c.reportCount }}</span>
+                      } @else {
+                        <span class="text-muted">0</span>
+                      }
+                    </td>
+                    <td class="text-nowrap">{{ c.updatedAt | date: 'medium' }}</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+        <div
+          class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
+        >
+          <span class="text-muted text-sm">
+            Page {{ conversations.page() }} of {{ conversations.totalPages() }} ({{
+              conversations.total()
+            }}
+            {{ conversations.total() === 1 ? 'conversation' : 'conversations' }})
+          </span>
+          <div class="d-flex align-items-center gap-2">
+            <select
+              class="form-select form-select-sm page-size-select"
+              aria-label="Conversations per page"
+              [ngModel]="conversations.limit()"
+              (ngModelChange)="changeConversationPageSize($event)"
+            >
+              <option [ngValue]="10">10</option>
+              <option [ngValue]="25">25</option>
+              <option [ngValue]="50">50</option>
+            </select>
+            <div class="btn-group btn-group-sm">
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="conversations.page() <= 1"
+                (click)="goToConversationPage(conversations.page() - 1)"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="conversations.page() >= conversations.totalPages()"
+                (click)="goToConversationPage(conversations.page() + 1)"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    } @else {
+      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <select
+          id="monitoring-reason-filter"
+          class="form-select form-select-sm reason-filter"
+          aria-label="Filter by reason"
+          [ngModel]="reasonFilter()"
+          (ngModelChange)="onReasonFilter($event)"
+        >
+          <option value="">All reasons</option>
+          @for (option of reasonOptions; track option.value) {
+            <option [value]="option.value">{{ option.label }}</option>
+          }
+        </select>
+      </div>
+
+      @if (reports.error()) {
+        <div
+          class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+          role="alert"
+          id="monitoring-reports-error"
+        >
+          <span>{{ reports.error() }}</span>
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadReports()">
+            Retry
+          </button>
+        </div>
+      }
+
+      <div class="card tbl-card">
+        <div class="table-responsive" [class.table-updating]="reports.updating()">
+          @if (reports.updating()) {
+            <div class="table-loading-overlay"><div class="table-loading-bar"></div></div>
+          }
+          <table class="table table-hover mb-0">
+            <thead>
+              <tr>
+                <th class="text-nowrap reason-column">REASON</th>
+                <th>REPORTED ANSWER</th>
+                <th>CONVERSATION</th>
+                <th>REPORTED BY</th>
+                @if (session.isPlatformAdmin()) {
+                  <th>SCHOOL</th>
+                }
+                <th class="text-nowrap date-column">DATE</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (reports.loading()) {
+                <tr>
+                  <td colspan="6" class="text-center py-5 text-muted">
+                    <div
+                      class="spinner-border spinner-border-sm text-primary me-2"
+                      role="status"
+                    ></div>
+                    Loading reported answers...
+                  </td>
+                </tr>
+              } @else if (reports.items().length === 0) {
+                <tr>
+                  <td colspan="6" class="text-center py-5 text-muted" id="monitoring-reports-empty">
+                    {{
+                      reasonFilter()
+                        ? 'No answer was reported for this reason.'
+                        : 'No answer was reported.'
+                    }}
+                  </td>
+                </tr>
+              } @else {
+                @for (r of reports.items(); track r.id) {
+                  <tr>
+                    <td class="text-nowrap">
+                      <span class="badge bg-light-danger text-danger">{{
+                        reasonLabel(r.reason)
+                      }}</span>
+                    </td>
+                    <td class="answer-cell">
+                      <div class="text-truncate" [title]="r.messageContent ?? ''">
+                        {{ r.messageContent }}
+                      </div>
+                      @if (r.feedback) {
+                        <small class="text-muted d-block text-truncate" [title]="r.feedback">
+                          “{{ r.feedback }}”
+                        </small>
+                      }
+                    </td>
+                    <td class="title-cell">
+                      @if (r.conversationId) {
+                        <a
+                          class="text-truncate d-block"
+                          [routerLink]="['/admin/conversations', r.conversationId]"
+                          [queryParams]="{ from: 'reports' }"
+                        >
+                          {{ r.conversationTitle || 'Open conversation' }}
+                        </a>
+                      }
+                    </td>
+                    <td class="user-cell">
+                      <div class="text-truncate">{{ r.reporter?.fullName ?? '—' }}</div>
+                    </td>
+                    @if (session.isPlatformAdmin()) {
+                      <td class="text-nowrap">{{ schoolName(r.schoolId) }}</td>
+                    }
+                    <td class="text-nowrap">{{ r.createdAt | date: 'medium' }}</td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+        <div
+          class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
+        >
+          <span class="text-muted text-sm">
+            Page {{ reports.page() }} of {{ reports.totalPages() }} ({{ reports.total() }}
+            {{ reports.total() === 1 ? 'report' : 'reports' }})
+          </span>
+          <div class="d-flex align-items-center gap-2">
+            <select
+              class="form-select form-select-sm page-size-select"
+              aria-label="Reports per page"
+              [ngModel]="reports.limit()"
+              (ngModelChange)="changeReportPageSize($event)"
+            >
+              <option [ngValue]="10">10</option>
+              <option [ngValue]="25">25</option>
+              <option [ngValue]="50">50</option>
+            </select>
+            <div class="btn-group btn-group-sm">
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="reports.page() <= 1"
+                (click)="goToReportPage(reports.page() - 1)"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="reports.page() >= reports.totalPages()"
+                (click)="goToReportPage(reports.page() + 1)"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>

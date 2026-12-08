@@ -1,0 +1,76 @@
+import { CommonModule } from '@angular/common';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterModule } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { apiErrorStatus } from '../../../documents/shared/api-error.util';
+import { PortalSessionService } from '../../../identity/services/portal-session.service';
+import {
+  MonitoredConversationDetail,
+  pageLabel,
+  reportReasonLabel
+} from '../models/monitoring.model';
+import { ConversationMonitoringService } from '../services/conversation-monitoring.service';
+
+/**
+ * A monitored conversation (`/admin/conversations/:id`, #129): its metadata and **only its reported answers**,
+ * each with the question it answers, its citations and its reports. The API never sends the other messages.
+ */
+@Component({
+  selector: 'app-monitored-conversation',
+  standalone: true,
+  imports: [CommonModule, RouterModule],
+  templateUrl: './monitored-conversation.component.html',
+  styleUrls: ['./monitored-conversation.component.scss']
+})
+export class MonitoredConversationComponent {
+  private readonly route = inject(ActivatedRoute);
+  private readonly monitoringService = inject(ConversationMonitoringService);
+  readonly session = inject(PortalSessionService);
+
+  readonly reasonLabel = reportReasonLabel;
+  readonly pageLabel = pageLabel;
+
+  readonly conversationId = this.route.snapshot.paramMap.get('id') ?? '';
+  /** The tab to go back to on the monitoring page. */
+  readonly backTab = this.route.snapshot.queryParamMap.get('from') === 'reports' ? 'reports' : null;
+
+  readonly conversation = signal<MonitoredConversationDetail | null>(null);
+  readonly isLoading = signal(true);
+  readonly errorMessage = signal('');
+  /** Unknown, deleted or another school's conversation (or an invalid id): nothing to retry. */
+  readonly notFound = signal(false);
+
+  private loading?: Subscription;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.loading?.unsubscribe());
+    this.load();
+  }
+
+  load(): void {
+    this.loading?.unsubscribe();
+    this.isLoading.set(true);
+    this.errorMessage.set('');
+    this.notFound.set(false);
+    this.loading = this.monitoringService.getConversation(this.conversationId).subscribe({
+      next: (conversation) => {
+        this.conversation.set(conversation);
+        this.isLoading.set(false);
+      },
+      error: (error) => {
+        this.isLoading.set(false);
+        const status = apiErrorStatus(error);
+        if (status === 404 || status === 400) {
+          this.notFound.set(true);
+          this.errorMessage.set(
+            'This conversation does not exist, was deleted, or belongs to another school.'
+          );
+          return;
+        }
+        this.errorMessage.set(
+          this.monitoringService.errorMessage(error, 'The conversation could not be loaded.')
+        );
+      }
+    });
+  }
+}
