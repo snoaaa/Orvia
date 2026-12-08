@@ -285,6 +285,10 @@ class RagSettings(BaseSettings):
     query_decomposition_timeout_seconds: float = Field(default=2.5, gt=0.1, le=30.0)
     retrieval_dense_top_k: int = Field(default=30, ge=1, le=200)
     retrieval_sparse_top_k: int = Field(default=30, ge=1, le=200)
+    retrieval_hybrid_top_k: int = Field(default=40, ge=1, le=200)
+    retrieval_rrf_k: int = Field(default=60, ge=1, le=1000)
+    retrieval_dense_weight: float = Field(default=0.70, ge=0.5, le=0.95)
+    retrieval_sparse_weight: float = Field(default=0.30, ge=0.05, le=0.5)
     retrieval_timeout_seconds: float = Field(default=5.0, gt=0.1, le=30.0)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
