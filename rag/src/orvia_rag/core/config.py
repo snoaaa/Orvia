@@ -290,6 +290,10 @@ class RagSettings(BaseSettings):
     retrieval_dense_weight: float = Field(default=0.70, ge=0.5, le=0.95)
     retrieval_sparse_weight: float = Field(default=0.30, ge=0.05, le=0.5)
     retrieval_timeout_seconds: float = Field(default=5.0, gt=0.1, le=30.0)
+    rerank_enabled: bool = True
+    rerank_candidate_limit: int = Field(default=40, ge=5, le=100)
+    rerank_top_n: int = Field(default=8, ge=1, le=20)
+    rerank_timeout_seconds: float = Field(default=3.0, gt=0.1, le=30.0)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
