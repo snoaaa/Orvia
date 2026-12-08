@@ -8,6 +8,7 @@ import math
 import os
 import re
 import struct
+import unicodedata
 import zipfile
 from collections import Counter
 from collections.abc import Iterator, Sequence
@@ -39,19 +40,337 @@ def _iter_batches[T](items: Sequence[T], batch_size: int) -> Iterator[Sequence[T
         yield items[start : start + batch_size]
 
 
+_SPARSE_CODE_RE = re.compile(r"\b[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)+\b")
+_SPARSE_NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)?\b")
 _SPARSE_TOKEN_RE = re.compile(r"[^\W_]{2,}", re.UNICODE)
 
+_FR_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "alors",
+        "au",
+        "aucun",
+        "aussi",
+        "autre",
+        "aux",
+        "avec",
+        "avoir",
+        "car",
+        "ce",
+        "cela",
+        "ces",
+        "cet",
+        "cette",
+        "ceux",
+        "chaque",
+        "chez",
+        "comme",
+        "comment",
+        "dans",
+        "de",
+        "des",
+        "donc",
+        "du",
+        "elle",
+        "elles",
+        "en",
+        "encore",
+        "entre",
+        "est",
+        "et",
+        "etre",
+        "eu",
+        "fait",
+        "il",
+        "ils",
+        "je",
+        "la",
+        "le",
+        "les",
+        "leur",
+        "leurs",
+        "lui",
+        "ma",
+        "mais",
+        "me",
+        "mes",
+        "moi",
+        "mon",
+        "ne",
+        "nos",
+        "notre",
+        "nous",
+        "on",
+        "ou",
+        "par",
+        "pas",
+        "pour",
+        "quand",
+        "que",
+        "quel",
+        "quelle",
+        "quelles",
+        "quels",
+        "qui",
+        "quoi",
+        "sa",
+        "sans",
+        "se",
+        "ses",
+        "si",
+        "son",
+        "sont",
+        "sous",
+        "sur",
+        "ta",
+        "te",
+        "tes",
+        "toi",
+        "ton",
+        "tous",
+        "tout",
+        "toute",
+        "toutes",
+        "tu",
+        "un",
+        "une",
+        "vos",
+        "votre",
+        "vous",
+    }
+)
 
-def compute_lexical_sparse_weights(text: str, *, max_terms: int = 128) -> dict[int, float]:
-    """Compute deterministic BM25-like sublinear TF sparse weights for FR/EN text (#232)."""
-    tokens = _SPARSE_TOKEN_RE.findall(text.lower())
-    if not tokens:
+_EN_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "about",
+        "after",
+        "all",
+        "also",
+        "an",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "between",
+        "both",
+        "but",
+        "by",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "doing",
+        "done",
+        "during",
+        "each",
+        "for",
+        "from",
+        "further",
+        "had",
+        "has",
+        "have",
+        "having",
+        "he",
+        "her",
+        "here",
+        "hers",
+        "him",
+        "his",
+        "how",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "just",
+        "may",
+        "more",
+        "most",
+        "must",
+        "no",
+        "nor",
+        "not",
+        "now",
+        "of",
+        "on",
+        "once",
+        "only",
+        "or",
+        "other",
+        "our",
+        "ours",
+        "out",
+        "over",
+        "own",
+        "same",
+        "she",
+        "should",
+        "so",
+        "some",
+        "such",
+        "than",
+        "that",
+        "the",
+        "their",
+        "theirs",
+        "them",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "too",
+        "under",
+        "until",
+        "up",
+        "very",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "would",
+        "you",
+        "your",
+        "yours",
+    }
+)
+
+
+def _fold_accents(text: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+
+
+def _light_stem_token(token: str, language: str) -> str:
+    """Apply conservative FR/EN suffix normalization without corrupting short roots."""
+    if any(ch.isdigit() for ch in token) or len(token) < 5:
+        return token
+
+    lang = language.strip().lower()
+    if lang in {"fr", "auto"}:
+        if token.endswith(("ements", "ations")) and len(token) >= 8:
+            return token[:-5]
+        if token.endswith(("ement", "ation")) and len(token) >= 7:
+            return token[:-4]
+        if token.endswith(("euses", "ieres")) and len(token) >= 7:
+            return token[:-2]
+        if token.endswith("aux") and len(token) >= 6:
+            return f"{token[:-3]}al"
+        if token.endswith(("ies", "es", "s", "x")) and len(token) >= 5:
+            if token.endswith("ies") and len(token) >= 6:
+                return f"{token[:-3]}ie" if lang == "fr" else f"{token[:-3]}y"
+            if token.endswith("s") and not token.endswith(("ss", "us", "is")):
+                return token[:-1]
+            if token.endswith("x") and lang == "fr":
+                return token[:-1]
+
+    if lang in {"en", "auto"}:
+        if token.endswith("ments") and len(token) >= 7:
+            return token[:-5]
+        if token.endswith("ment") and len(token) >= 6:
+            return token[:-4]
+        if token.endswith("ings") and len(token) >= 7:
+            return token[:-4]
+        if token.endswith("ing") and len(token) >= 6:
+            return token[:-3]
+        if token.endswith("ies") and len(token) >= 6:
+            return f"{token[:-3]}y"
+        if token.endswith("ied") and len(token) >= 6:
+            return f"{token[:-3]}y"
+        if token.endswith("ed") and len(token) >= 5 and not token.endswith("eed"):
+            return token[:-2]
+        if (
+            token.endswith("es")
+            and len(token) >= 5
+            and (token[-3] in "sxzho" or token.endswith(("ches", "shes")))
+        ):
+            return token[:-2]
+        if token.endswith("s") and len(token) >= 5 and not token.endswith(("ss", "us", "is")):
+            return token[:-1]
+
+    return token
+
+
+def analyze_bilingual_sparse_terms(
+    text: str,
+    *,
+    language: str = "auto",
+) -> dict[str, float]:
+    """Extract accent-folded, stemmed FR/EN terms with boosted exact codes & numbers (#245)."""
+    folded = _fold_accents(text).lower()
+    lang = language.strip().lower() or "auto"
+    stopwords = (
+        _FR_STOPWORDS
+        if lang == "fr"
+        else (_EN_STOPWORDS if lang == "en" else (_FR_STOPWORDS | _EN_STOPWORDS))
+    )
+
+    term_scores: dict[str, float] = {}
+
+    # 1. Preserve exact hyphen/slash/underscore codes (e.g. PUMP-402, SEC-2026-01) with boost.
+    for match in _SPARSE_CODE_RE.finditer(folded):
+        code = match.group(0)
+        if any(ch.isdigit() for ch in code):
+            term_scores[code] = max(term_scores.get(code, 0.0), 1.75)
+        else:
+            term_scores[code] = max(term_scores.get(code, 0.0), 1.35)
+
+    # 2. Preserve standalone numbers (e.g. 4200, 72, 10.0) with moderate boost.
+    for match in _SPARSE_NUMBER_RE.finditer(folded):
+        num_tok = match.group(0).replace(",", ".")
+        term_scores[num_tok] = max(term_scores.get(num_tok, 0.0), 1.25)
+
+    # 3. Extract regular tokens, fold accents, remove stopwords, stem, and apply sublinear TF.
+    raw_tokens = _SPARSE_TOKEN_RE.findall(folded)
+    content_tokens = [tok for tok in raw_tokens if tok not in stopwords]
+    if not content_tokens:
+        content_tokens = raw_tokens
+
+    stemmed_counts: Counter[str] = Counter()
+    for tok in content_tokens:
+        stemmed = _light_stem_token(tok, lang)
+        if stemmed:
+            stemmed_counts[stemmed] += 1
+
+    for tok, freq in stemmed_counts.items():
+        tf_weight = round(1.0 + math.log1p(freq - 1), 6) if freq > 1 else 1.0
+        if tf_weight > term_scores.get(tok, 0.0):
+            term_scores[tok] = tf_weight
+
+    return term_scores
+
+
+def compute_lexical_sparse_weights(
+    text: str,
+    *,
+    max_terms: int = 128,
+    language: str = "auto",
+) -> dict[int, float]:
+    """Compute accent-folded FR/EN stemmed sparse weights for Qdrant (#232, #245)."""
+    term_scores = analyze_bilingual_sparse_terms(text, language=language)
+    if not term_scores:
         return {}
-    counts = Counter(tokens)
     weights_by_id: dict[int, float] = {}
-    for tok, freq in counts.items():
-        # Sublinear BM25-inspired TF weight bounded safely > 0.
-        weight = round(1.0 + math.log1p(freq - 1), 6) if freq > 1 else 1.0
+    for tok, weight in term_scores.items():
         idx = int.from_bytes(hashlib.blake2b(tok.encode("utf-8"), digest_size=4).digest(), "big")
         # Map into [1, 2_000_000_000] positive 31-bit integer bucket compatible with Qdrant.
         sparse_id = (idx % 1_999_999_999) + 1

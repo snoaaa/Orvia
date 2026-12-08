@@ -6,10 +6,13 @@ from orvia_rag.query_pipeline.retrieval.models import (
     RetrievalChannelResult,
     RetrievedChunkCandidate,
 )
+from orvia_rag.query_pipeline.retrieval.sparse import BilingualSparseAnalyzer, SparseRetriever
 
 __all__ = [
+    "BilingualSparseAnalyzer",
     "DenseRetriever",
     "RetrievalChannel",
     "RetrievalChannelResult",
     "RetrievedChunkCandidate",
+    "SparseRetriever",
 ]
