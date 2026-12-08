@@ -11,6 +11,7 @@ import {
 import { SpaceManagementService } from '../../spaces/services/space-management.service';
 import { DocumentStatus, PaginatedDocuments, SpaceDocument } from '../models/document.model';
 import { SpaceDocumentService } from '../services/space-document.service';
+import { DocumentProcessingService } from '../../processing/services/document-processing.service';
 import {
   DOCUMENT_FILTER_DEBOUNCE_MS,
   DOCUMENT_STATUS_REFRESH_MS,
@@ -84,6 +85,11 @@ const page = (
 });
 
 describe('SpaceDocumentListComponent', () => {
+  let processingService: {
+    getStatus: ReturnType<typeof vi.fn>;
+    retry: ReturnType<typeof vi.fn>;
+    errorMessage: ReturnType<typeof vi.fn>;
+  };
   let fixture: ComponentFixture<SpaceDocumentListComponent>;
   let component: SpaceDocumentListComponent;
   let session: PortalSessionService;
@@ -127,6 +133,23 @@ describe('SpaceDocumentListComponent', () => {
       errorMessage: vi.fn().mockReturnValue('Space error.')
     };
     toast = { success: vi.fn(), error: vi.fn(), info: vi.fn() };
+    processingService = {
+      getStatus: vi.fn().mockReturnValue(
+        of({
+          documentId: 'd2',
+          currentVersion: {
+            id: 'd2-v',
+            versionNo: 2,
+            status: 'error',
+            statusError: 'Page 3 is unreadable',
+            statusChangedAt: '2026-11-01T10:00:00Z'
+          },
+          steps: []
+        })
+      ),
+      retry: vi.fn().mockReturnValue(of({ status: 'pending' })),
+      errorMessage: vi.fn()
+    };
 
     await TestBed.configureTestingModule({
       imports: [SpaceDocumentListComponent],
@@ -137,6 +160,7 @@ describe('SpaceDocumentListComponent', () => {
         { provide: SpaceDocumentService, useValue: documentService },
         { provide: SpaceManagementService, useValue: spaceService },
         { provide: GoeyToastService, useValue: toast },
+        { provide: DocumentProcessingService, useValue: processingService },
         {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ spaceId: 'sp1' }) } }
@@ -666,6 +690,50 @@ describe('SpaceDocumentListComponent', () => {
       session.selectSchool('school-a');
       create(multiSchoolUser);
       expect(component.canManage()).toBe(false);
+    });
+  });
+
+  describe('processing details (#118)', () => {
+    it('managers open the details of a document from its status, and can retry it', () => {
+      create();
+      const badge = element()
+        .querySelectorAll('tbody tr')[1]
+        .querySelector('.status-badge-button') as HTMLButtonElement;
+      badge.click();
+      fixture.detectChanges();
+      expect(component.detailsTarget()).toEqual({ id: 'd2', title: 'Doc d2' });
+      expect(processingService.getStatus).toHaveBeenCalledWith('d2');
+      expect(element().querySelector('#processing-details-reason')?.textContent).toContain(
+        'Page 3 is unreadable'
+      );
+      expect(element().querySelector('#processing-retry')).not.toBeNull();
+
+      component.closeDetails();
+      fixture.detectChanges();
+      expect(element().querySelector('app-processing-details-modal .modal')).toBeNull();
+    });
+
+    it('refreshes the list when a retry changed the status', () => {
+      create();
+      component.openDetails(doc('d2', 'error'));
+      fixture.detectChanges();
+      const before = loads();
+      processingService.getStatus.mockReturnValue(
+        of({
+          documentId: 'd2',
+          currentVersion: { id: 'd2-v', versionNo: 2, status: 'pending', statusError: null, statusChangedAt: '' },
+          steps: []
+        })
+      );
+      (element().querySelector('#processing-retry') as HTMLButtonElement).click();
+      expect(processingService.retry).toHaveBeenCalledWith('d2');
+      expect(loads()).toBe(before + 1);
+    });
+
+    it('readers see the status but cannot open the details', () => {
+      create(READER);
+      expect(element().querySelector('.status-badge-button')).toBeNull();
+      expect(element().querySelectorAll('tbody tr')[1].textContent).toContain('Error');
     });
   });
 });

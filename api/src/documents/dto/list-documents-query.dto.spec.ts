@@ -17,4 +17,23 @@ describe('ListDocumentsQueryDto tags (#111)', () => {
   it('splits every value of a repeated parameter', () => {
     expect(tagsOf(['math,exam', 'Physics'])).toEqual(['math', 'exam', 'Physics']);
   });
+
+  describe('status (#118)', () => {
+    const statusOf = (status: unknown) => {
+      const dto = plainToInstance(ListDocumentsQueryDto, { status });
+      return { dto, errors: validateSync(dto).map((e) => e.property) };
+    };
+
+    it('takes one status, several comma-separated ones, or a repeated parameter', () => {
+      expect(statusOf('error').dto.status).toEqual(['error']);
+      expect(statusOf('pending, ocr,indexing').dto.status).toEqual(['pending', 'ocr', 'indexing']);
+      expect(statusOf(['pending,ocr', 'segmentation']).dto.status).toEqual(['pending', 'ocr', 'segmentation']);
+      expect(statusOf('pending,ocr').errors).toEqual([]);
+    });
+
+    it('refuses an unknown or repeated status', () => {
+      expect(statusOf('pending,done').errors).toEqual(['status']);
+      expect(statusOf('ocr,ocr').errors).toEqual(['status']);
+    });
+  });
 });

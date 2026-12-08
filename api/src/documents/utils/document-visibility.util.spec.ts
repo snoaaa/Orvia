@@ -91,28 +91,41 @@ describe('versionFiltersWhere (#111)', () => {
   });
 
   it('applies to the current version for platform admins', () => {
-    expect(versionFiltersWhere(admin, 'ocr', 'pdf')).toEqual({ currentVersion: { status: 'ocr', ...pdf } });
+    expect(versionFiltersWhere(admin, ['ocr'], 'pdf')).toEqual({ currentVersion: { status: 'ocr', ...pdf } });
   });
 
   it('applies to the available versions for readers, and matches nothing for a processing status', () => {
-    expect(versionFiltersWhere(reader, 'available', 'pdf')).toEqual({
+    expect(versionFiltersWhere(reader, ['available'], 'pdf')).toEqual({
       OR: [{ versions: { some: { status: 'available', ...pdf } } }],
     });
     expect(versionFiltersWhere(reader, undefined, 'pdf')).toEqual({
       OR: [{ versions: { some: { status: 'available', ...pdf } } }],
     });
-    expect(versionFiltersWhere(reader, 'ocr')).toEqual({ id: { in: [] } });
+    expect(versionFiltersWhere(reader, ['ocr'])).toEqual({ id: { in: [] } });
   });
 
   it('splits by school for someone who manages one school and reads in another', () => {
-    expect(versionFiltersWhere(mixed, 'available')).toEqual({
+    expect(versionFiltersWhere(mixed, ['available'])).toEqual({
       OR: [
         { space: { schoolId: { in: ['s1'] } }, currentVersion: { status: 'available' } },
         { space: { schoolId: { notIn: ['s1'] } }, versions: { some: { status: 'available' } } },
       ],
     });
-    expect(versionFiltersWhere(mixed, 'error')).toEqual({
+    expect(versionFiltersWhere(mixed, ['error'])).toEqual({
       OR: [{ space: { schoolId: { in: ['s1'] } }, currentVersion: { status: 'error' } }],
     });
+  });
+
+  it('takes several statuses (#118): any of them matches', () => {
+    const processing = ['pending', 'ocr', 'segmentation', 'indexing'] as const;
+    expect(versionFiltersWhere(admin, [...processing])).toEqual({
+      currentVersion: { status: { in: [...processing] } },
+    });
+    // Readers never see a processing status, but still see available ones when they are asked for.
+    expect(versionFiltersWhere(reader, [...processing])).toEqual({ id: { in: [] } });
+    expect(versionFiltersWhere(reader, ['error', 'available'])).toEqual({
+      OR: [{ versions: { some: { status: 'available' } } }],
+    });
+    expect(versionFiltersWhere(admin, [])).toBeUndefined();
   });
 });

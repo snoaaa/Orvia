@@ -731,7 +731,7 @@ does `GET /documents/{id}`.
 | `spaceId` | one space |
 | `q` | title contains the text, ignoring case (1-200 characters) |
 | `tags=math,exam` | carries **all** these tags, as whole tags (`math` does not match `mathematics`), up to 10; `tags` may be repeated (`tags=math&tags=exam`) |
-| `status` | status of the current version: `pending`, `ocr`, `segmentation`, `indexing`, `available`, `error` (spec §3.1) |
+| `status` | status of the current version: `pending`, `ocr`, `segmentation`, `indexing`, `available`, `error` (spec §3.1). Several comma-separated values match any of them, e.g. `status=pending,ocr,segmentation,indexing` for everything still in processing (#118) |
 | `type` | file type of the current version: `pdf`, `image`, `word`, `presentation`, `spreadsheet`, `text` |
 | `page`, `limit` | the shared pagination contract (`limit` 1-100), newest first |
 

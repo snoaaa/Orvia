@@ -190,25 +190,13 @@
                       {{ doc.currentVersion ? 'v' + doc.currentVersion.versionNo : '—' }}
                     </td>
                     <td class="text-nowrap">
-                      @if (doc.currentVersion; as version) {
-                        <span
-                          class="badge status-badge"
-                          [ngClass]="
-                            statusOption(version.status)?.badgeClass ?? 'bg-light-secondary'
-                          "
-                          [attr.title]="version.statusError || null"
-                        >
-                          {{ statusOption(version.status)?.label ?? version.status }}
-                          @if (version.status === 'error' && version.statusError) {
-                            <i class="ti ti-info-circle ms-1" aria-hidden="true"></i>
-                          }
-                        </span>
-                        @if (version.status === 'error' && version.statusError) {
-                          <span class="visually-hidden">: {{ version.statusError }}</span>
-                        }
-                      } @else {
-                        <span class="text-muted">No file</span>
-                      }
+                      <!-- Managers open the processing details (reason, steps, retry) from the badge (#118). -->
+                      <app-document-status-badge
+                        [status]="doc.currentVersion?.status"
+                        [statusError]="doc.currentVersion?.statusError"
+                        [interactive]="canManage() && !!doc.currentVersion"
+                        (pressed)="openDetails(doc)"
+                      />
                     </td>
                     <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate' }}</td>
                     <td class="text-end text-nowrap pe-4">
@@ -312,6 +300,13 @@
     }
   </div>
 </div>
+
+<app-processing-details-modal
+  [document]="detailsTarget()"
+  [canRetry]="canManage()"
+  (closed)="closeDetails()"
+  (changed)="loadDocuments(true)"
+/>
 
 <app-document-metadata-modal
   [document]="editTarget()"
