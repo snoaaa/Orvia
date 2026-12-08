@@ -10,7 +10,9 @@ import {
   RiseOutline,
   SettingOutline
 } from '@ant-design/icons-angular/icons';
+import { sessionGrants } from 'src/app/admin/documents/shared/api-permissions.util';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
+import { RagMetricsComponent } from 'src/app/admin/metrics/rag-metrics/rag-metrics.component';
 import { AnalyticsChartComponent } from 'src/app/admin/theme/shared/apexchart/analytics-chart/analytics-chart.component';
 import { IncomeOverviewChartComponent } from 'src/app/admin/theme/shared/apexchart/income-overview-chart/income-overview-chart.component';
 import { MonthlyBarChartComponent } from 'src/app/admin/theme/shared/apexchart/monthly-bar-chart/monthly-bar-chart.component';
@@ -115,6 +117,7 @@ export interface DashboardAlertItem {
     IncomeOverviewChartComponent,
     AnalyticsChartComponent,
     SalesReportChartComponent,
+    RagMetricsComponent,
     RouterLink
   ],
   templateUrl: './default.component.html',
@@ -126,6 +129,8 @@ export class DefaultComponent implements OnInit {
   readonly session = inject(PortalSessionService);
 
   readonly overview = signal<OverviewResponse | null>(null);
+  /** The chat assistant section (#130) needs `metrics:view`, like its API. */
+  readonly showRagMetrics = computed(() => sessionGrants(this.session, 'metrics:view'));
   readonly loading = signal<boolean>(false);
 
   /**
@@ -281,7 +286,9 @@ export class DefaultComponent implements OnInit {
     }
 
     const isPlatform = this.showSchoolBreakdown();
-    const scopeLabel = isPlatform ? 'All schools' : (this.session.activeSchoolName() ?? 'Your school');
+    const scopeLabel = isPlatform
+      ? 'All schools'
+      : (this.session.activeSchoolName() ?? 'Your school');
     return [
       {
         background: 'text-danger bg-light-danger',
@@ -311,7 +318,9 @@ export class DefaultComponent implements OnInit {
   });
 
   constructor() {
-    this.iconService.addIcon(...[RiseOutline, FallOutline, SettingOutline, GiftOutline, MessageOutline]);
+    this.iconService.addIcon(
+      ...[RiseOutline, FallOutline, SettingOutline, GiftOutline, MessageOutline]
+    );
   }
 
   ngOnInit(): void {

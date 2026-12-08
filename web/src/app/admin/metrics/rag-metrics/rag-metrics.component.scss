@@ -1,0 +1,13 @@
+.school-select {
+  width: 200px;
+}
+
+.range-select {
+  width: 160px;
+}
+
+// The figures fade while another period or school loads.
+.metrics-updating {
+  opacity: 0.55;
+  transition: opacity 0.15s ease-in-out;
+}
