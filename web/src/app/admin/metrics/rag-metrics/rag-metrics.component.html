@@ -1,0 +1,158 @@
+<section class="rag-metrics" id="rag-metrics" aria-labelledby="rag-metrics-title">
+  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+    <h5 class="mb-0" id="rag-metrics-title">Chat assistant</h5>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      @if (session.isPlatformAdmin()) {
+        <select
+          id="rag-metrics-school"
+          class="form-select form-select-sm school-select"
+          aria-label="Chat assistant metrics: school"
+          [ngModel]="schoolId()"
+          (ngModelChange)="onSchool($event)"
+        >
+          <option value="">All Schools</option>
+          @for (s of schools(); track s.id) {
+            <option [value]="s.id">{{ s.name }}</option>
+          }
+        </select>
+      }
+      <select
+        id="rag-metrics-range"
+        class="form-select form-select-sm range-select"
+        aria-label="Chat assistant metrics: period"
+        [ngModel]="range()"
+        (ngModelChange)="onRange($event)"
+      >
+        @for (option of rangeOptions; track option.value) {
+          <option [value]="option.value">{{ option.label }}</option>
+        }
+      </select>
+    </div>
+  </div>
+
+  @if (errorMessage()) {
+    <div
+      class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+      role="alert"
+      id="rag-metrics-error"
+    >
+      <span>{{ errorMessage() }}</span>
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="load()">Retry</button>
+    </div>
+  } @else if (isLoading() && !summary()) {
+    <div class="card">
+      <div class="card-body py-5 text-center text-muted">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+        Loading the chat assistant metrics...
+      </div>
+    </div>
+  } @else if (summary(); as s) {
+    <div class="row" [class.metrics-updating]="isLoading()">
+      <div class="col-md-6 col-xl-3">
+        <div class="card dashboard-card" data-rag-card="requests">
+          <div class="card-body">
+            <h6 class="mb-2 f-w-400 text-muted">Questions answered</h6>
+            <h4 class="mb-2">{{ s.totals.requests | number }}</h4>
+            <p class="mb-0 text-muted text-sm">
+              {{ rate(s.totals.notEnoughEvidenceRate) }} without enough evidence
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-3">
+        <div class="card dashboard-card" data-rag-card="latency">
+          <div class="card-body">
+            <h6 class="mb-2 f-w-400 text-muted">Average response time</h6>
+            <h4 class="mb-2">{{ latency(s.totals.avgLatencyMs) }}</h4>
+            <p class="mb-0 text-muted text-sm">
+              95% answered within {{ latency(s.totals.p95LatencyMs) }}
+            </p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-3">
+        <div class="card dashboard-card" data-rag-card="errors">
+          <div class="card-body">
+            <h6 class="mb-2 f-w-400 text-muted">Error rate</h6>
+            <h4 class="mb-2" [class.text-danger]="(s.totals.errorRate ?? 0) > 0">
+              {{ rate(s.totals.errorRate) }}
+            </h4>
+            <p class="mb-0 text-muted text-sm">{{ s.totals.errors | number }} failed requests</p>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-6 col-xl-3">
+        <div class="card dashboard-card" data-rag-card="reports">
+          <div class="card-body">
+            <h6 class="mb-2 f-w-400 text-muted">Reported answers</h6>
+            <h4 class="mb-2" [class.text-danger]="s.totals.reports > 0">
+              {{ s.totals.reports | number }}
+            </h4>
+            <p class="mb-0 text-sm">
+              <a
+                routerLink="/admin/conversations"
+                [queryParams]="{ tab: 'reports' }"
+                id="rag-metrics-reports-link"
+              >
+                See the reported answers
+              </a>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (isEmpty()) {
+      <div class="card">
+        <div class="card-body text-center text-muted py-4" id="rag-metrics-empty">
+          No chat activity recorded for this period yet.
+        </div>
+      </div>
+    } @else {
+      <div class="row">
+        <div class="col-md-12 col-xl-7">
+          <div class="card">
+            <div class="card-body">
+              <h6 class="mb-2">Questions and errors</h6>
+              <apx-chart
+                id="rag-requests-chart"
+                [series]="requestsChart().series!"
+                [chart]="requestsChart().chart!"
+                [colors]="requestsChart().colors!"
+                [xaxis]="requestsChart().xaxis!"
+                [yaxis]="requestsChart().yaxis!"
+                [plotOptions]="requestsChart().plotOptions!"
+                [dataLabels]="requestsChart().dataLabels!"
+                [legend]="requestsChart().legend!"
+                [grid]="requestsChart().grid!"
+                [noData]="requestsChart().noData!"
+              />
+            </div>
+          </div>
+        </div>
+        <div class="col-md-12 col-xl-5">
+          <div class="card">
+            <div class="card-body">
+              <h6 class="mb-2">Average response time</h6>
+              <apx-chart
+                id="rag-latency-chart"
+                [series]="latencyChart().series!"
+                [chart]="latencyChart().chart!"
+                [colors]="latencyChart().colors!"
+                [xaxis]="latencyChart().xaxis!"
+                [yaxis]="latencyChart().yaxis!"
+                [stroke]="latencyChart().stroke!"
+                [markers]="latencyChart().markers!"
+                [tooltip]="latencyChart().tooltip!"
+                [dataLabels]="latencyChart().dataLabels!"
+                [legend]="latencyChart().legend!"
+                [grid]="latencyChart().grid!"
+                [noData]="latencyChart().noData!"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  }
+</section>
