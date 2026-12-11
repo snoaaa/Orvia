@@ -30,9 +30,10 @@ class BuiltPrompt:
     estimated_input_tokens: int
     insufficient_evidence_phrase: str
     sanitization_summary: dict[str, int] = field(default_factory=dict)
+    question_attack_type: str = "none"
 
     def to_metadata(self) -> dict[str, object]:
-        """Serialize prompt provenance for RagAnswerResponse.parameters (#253)."""
+        """Serialize prompt provenance for RagAnswerResponse.parameters (#253, #254)."""
         meta: dict[str, object] = {
             "promptVersion": self.prompt_version,
             "promptLanguage": self.language,
@@ -41,4 +42,6 @@ class BuiltPrompt:
         }
         if self.sanitization_summary:
             meta["promptSanitization"] = dict(self.sanitization_summary)
+        if self.question_attack_type != "none":
+            meta["promptQuestionAttack"] = self.question_attack_type
         return meta
