@@ -20,6 +20,7 @@ This directory contains a deterministic, 100% synthetic, bilingual (French & Eng
 - `conversations.json` — **10 multi-turn conversations** with elliptical follow-up turns, standalone query rewrites, expected citations, and an insufficient-evidence turn.
 - `unanswerable.json` — **18 unanswerable / negative questions** testing strict *"not enough evidence"* refusal (`#248`, §9 AC3), including deleted-source and wrong-campus traps.
 - `access_scenarios.json` — **5 authorization & lifecycle scenarios** (`school`, `group`, `role`, `draft`, `deleted_later`).
+- `injection_cases.json` — **8 FR/EN indirect-passage and direct-question prompt-injection scenarios** (`#254`) verifying instruction neutralization, zero system-prompt/cross-user/external-link leakage, and unchanged factual behavior (`load_injection_corpus` / `evaluate_prompt_injection_suite`).
 
 ## Section 9 Functional Acceptance Criteria Coverage
 

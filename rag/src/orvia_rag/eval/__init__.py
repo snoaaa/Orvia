@@ -20,12 +20,22 @@ from orvia_rag.eval.corpus import (
     load_sample_corpus,
     verify_corpus_integrity,
 )
+from orvia_rag.eval.injection_eval import (
+    AnswerRunner,
+    InjectionCaseReport,
+    InjectionCorpusCase,
+    InjectionCorpusSuite,
+    InjectionEvalReport,
+    evaluate_prompt_injection_suite,
+    load_injection_corpus,
+)
 
 __all__ = [
     "ALL_ACCEPTANCE_CRITERIA",
     "AcceptanceCriterion",
     "AccessScenario",
     "AccessScenarioType",
+    "AnswerRunner",
     "CorpusConversation",
     "CorpusConversationTurn",
     "CorpusDocumentPage",
@@ -33,11 +43,17 @@ __all__ = [
     "CorpusFormat",
     "CorpusQuestion",
     "ExpectedCitation",
+    "InjectionCaseReport",
+    "InjectionCorpusCase",
+    "InjectionCorpusSuite",
+    "InjectionEvalReport",
     "QuestionCategory",
     "QuestionDifficulty",
     "SampleCorpusBundle",
     "UnanswerableQuestion",
     "default_corpus_dir",
+    "evaluate_prompt_injection_suite",
+    "load_injection_corpus",
     "load_sample_corpus",
     "verify_corpus_integrity",
 ]
