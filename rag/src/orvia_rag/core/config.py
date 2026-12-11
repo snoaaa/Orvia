@@ -349,6 +349,11 @@ class RagSettings(BaseSettings):
     moderation_enabled: bool = True
     moderation_use_model: bool = False
     moderation_timeout_seconds: float = Field(default=1.5, gt=0.1, le=15.0)
+
+    # Observability, OpenTelemetry-ready tracing & slow request thresholds (#263).
+    tracing_enabled: bool = True
+    tracing_service_name: str = Field(default="orvia-rag", min_length=1)
+    slow_query_threshold_ms: float = Field(default=4000.0, ge=1.0, le=60000.0)
     model_suite_file: Path | None = None
     generation: ModelRoleChainConfig = Field(default_factory=_default_generation_chain)
     query_rewriter: ModelRoleChainConfig = Field(default_factory=_default_query_rewriter_chain)

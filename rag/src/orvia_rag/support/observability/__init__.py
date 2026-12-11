@@ -19,15 +19,31 @@ from orvia_rag.support.observability.request_context import (
     set_request_id,
 )
 from orvia_rag.support.observability.stage_logger import async_log_stage, log_stage
+from orvia_rag.support.observability.tracing import (
+    CANONICAL_QUERY_STAGES,
+    InMemoryTraceExporter,
+    OtlpJsonLogTraceExporter,
+    QueryTraceRecorder,
+    TraceExporter,
+    TraceSpan,
+    normalize_stage_timings,
+)
 
 __all__ = [
+    "CANONICAL_QUERY_STAGES",
+    "InMemoryTraceExporter",
     "JsonLogFormatter",
+    "OtlpJsonLogTraceExporter",
+    "QueryTraceRecorder",
+    "TraceExporter",
+    "TraceSpan",
     "async_log_stage",
     "bind_request_id",
     "configure_logging",
     "get_logger",
     "get_request_id",
     "log_stage",
+    "normalize_stage_timings",
     "redact_credentials",
     "reset_request_id",
     "sanitize_log_fields",
