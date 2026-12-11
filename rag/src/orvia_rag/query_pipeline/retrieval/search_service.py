@@ -145,7 +145,11 @@ class CorpusSearchService:
                 ) from exc
 
         emb_vec = emb_batch.items[0]
-        candidate_pool_limit = max(request.top_k, self._settings.rerank_candidate_limit)
+        candidate_pool_limit = (
+            max(request.top_k, self._settings.rerank_candidate_limit)
+            if request.rerank
+            else request.top_k
+        )
 
         with timer.measure("hybrid_retrieval"):
             hybrid_result = await self._hybrid.search(
@@ -177,7 +181,7 @@ class CorpusSearchService:
                 )
             selected_candidates = rerank_res.candidates
             rerank_fallback_used = rerank_res.fallback_used
-            reranked = not rerank_res.fallback_used
+            reranked = any(c.rerank_score is not None for c in selected_candidates)
 
         hits: list[RagSearchHit] = []
         for cand in selected_candidates:
