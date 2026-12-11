@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.generation.streamer import AnswerStreamEvent
     from orvia_rag.query_pipeline.query_preprocessor.decomposer import QuestionDecomposer
     from orvia_rag.query_pipeline.query_preprocessor.expander import QueryExpander
     from orvia_rag.query_pipeline.query_preprocessor.models import (
@@ -61,6 +62,13 @@ class QueryPipelineRunner(Protocol):
     """Downstream query execution interface invoked only after ACL & collection resolution."""
 
     async def execute(self, context: PreparedQueryContext) -> RagAnswerResponse: ...
+
+
+@runtime_checkable
+class QueryPipelineStreamRunner(Protocol):
+    """Optional streaming query execution interface invoked after ACL & collection resolution."""
+
+    def execute_stream(self, context: PreparedQueryContext) -> AsyncIterator[AnswerStreamEvent]: ...
 
 
 def has_effective_acl_scope(access_filter: AccessFilter) -> tuple[bool, str | None]:
@@ -487,6 +495,7 @@ class QueryRequestReceiver:
         repository: RelationalStoreRepository | None = None,
         collection_resolver: CollectionResolver | None = None,
         pipeline_runner: QueryPipelineRunner | None = None,
+        stream_runner: QueryPipelineStreamRunner | None = None,
         query_rewriter: FollowUpQueryRewriter | None = None,
         query_expander: QueryExpander | None = None,
         question_decomposer: QuestionDecomposer | None = None,
@@ -494,9 +503,14 @@ class QueryRequestReceiver:
         self._settings = settings
         self._resolver = collection_resolver or CollectionResolver(settings, repository=repository)
         self._pipeline_runner = pipeline_runner
+        self._stream_runner = stream_runner
         self._query_rewriter = query_rewriter
         self._query_expander = query_expander
         self._question_decomposer = question_decomposer
+
+    def set_stream_runner(self, stream_runner: QueryPipelineStreamRunner | None) -> None:
+        """Bind or replace the streaming query pipeline runner (#257)."""
+        self._stream_runner = stream_runner
 
     def set_query_rewriter(self, query_rewriter: FollowUpQueryRewriter | None) -> None:
         """Bind or replace the active follow-up query rewriter (e.g., on lifespan startup)."""
@@ -590,22 +604,10 @@ class QueryRequestReceiver:
             timer=timer,
         )
 
-    async def handle_query(
+    async def _preprocess_context(
         self,
-        payload: RagQueryRequest,
-        *,
-        request_id: str | None = None,
-    ) -> RagAnswerResponse:
-        """Validate, enforce ACL gate, resolve collection, and execute downstream pipeline."""
-        ctx = self.prepare_request(payload, request_id=request_id)
-        if not ctx.has_access:
-            return build_empty_access_answer(
-                ctx.request,
-                request_id=ctx.request_id,
-                timer=ctx.timer,
-                reason=ctx.empty_access_reason,
-            )
-
+        ctx: PreparedQueryContext,
+    ) -> tuple[PreparedQueryContext, dict[str, object] | None]:
         if self._query_rewriter is not None:
             with ctx.timer.measure("query_rewrite"):
                 rewrite_outcome = await self._query_rewriter.rewrite(ctx.request)
@@ -632,23 +634,112 @@ class QueryRequestReceiver:
             ctx.expansion_outcome,
             ctx.decomposition_outcome,
         )
+        return ctx, meta_params
+
+    @staticmethod
+    def _enrich_answer_response(
+        ctx: PreparedQueryContext,
+        response: RagAnswerResponse,
+        meta_params: dict[str, object] | None,
+    ) -> RagAnswerResponse:
+        updates: dict[str, object] = {}
+        if meta_params:
+            updates["parameters"] = {**meta_params, **(response.parameters or {})}
+        if ctx.request.trace:
+            col = ctx.collection
+            base_trace = response.trace or RagTracePayload(
+                config_version=col.config_version if col else None,
+                collection=col.collection_name if col else None,
+            )
+            merged_timings = {
+                **ctx.timer.stage_timings_ms,
+                **base_trace.stage_timings_ms,
+            }
+            updates["trace"] = base_trace.model_copy(update={"stage_timings_ms": merged_timings})
+        return response.model_copy(update=updates) if updates else response
+
+    async def handle_query(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+    ) -> RagAnswerResponse:
+        """Validate, enforce ACL gate, resolve collection, and execute downstream pipeline."""
+        ctx = self.prepare_request(payload, request_id=request_id)
+        if not ctx.has_access:
+            return build_empty_access_answer(
+                ctx.request,
+                request_id=ctx.request_id,
+                timer=ctx.timer,
+                reason=ctx.empty_access_reason,
+            )
+
+        ctx, meta_params = await self._preprocess_context(ctx)
         if self._pipeline_runner is not None:
             response = await self._pipeline_runner.execute(ctx)
-            updates: dict[str, object] = {}
-            if meta_params:
-                updates["parameters"] = {**meta_params, **(response.parameters or {})}
-            if ctx.request.trace:
-                col = ctx.collection
-                base_trace = response.trace or RagTracePayload(
-                    config_version=col.config_version if col else None,
-                    collection=col.collection_name if col else None,
-                )
-                merged_timings = {
-                    **ctx.timer.stage_timings_ms,
-                    **base_trace.stage_timings_ms,
-                }
-                updates["trace"] = base_trace.model_copy(
-                    update={"stage_timings_ms": merged_timings}
-                )
-            return response.model_copy(update=updates) if updates else response
+            return self._enrich_answer_response(ctx, response, meta_params)
         return build_unconfigured_pipeline_answer(ctx, parameters=meta_params)
+
+    async def handle_query_stream(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+        cancel_check: Callable[[], Awaitable[bool]] | None = None,
+    ) -> AsyncIterator[AnswerStreamEvent]:
+        """Execute query with ACL + preprocessing and yield SSE AnswerStreamEvent frames (#257)."""
+        from orvia_rag.query_pipeline.generation.streamer import AnswerStreamEvent
+
+        ctx = self.prepare_request(payload, request_id=request_id)
+        if not ctx.has_access:
+            answer = build_empty_access_answer(
+                ctx.request,
+                request_id=ctx.request_id,
+                timer=ctx.timer,
+                reason=ctx.empty_access_reason,
+            )
+            yield AnswerStreamEvent(
+                type="final",
+                request_id=ctx.request_id,
+                index=0,
+                replaced_text=False,
+                answer=answer,
+            )
+            return
+
+        ctx, meta_params = await self._preprocess_context(ctx)
+
+        stream_source: QueryPipelineStreamRunner | None = self._stream_runner or (
+            self._pipeline_runner
+            if isinstance(self._pipeline_runner, QueryPipelineStreamRunner)
+            else None
+        )
+        if stream_source is not None:
+            async for event in stream_source.execute_stream(ctx):
+                if cancel_check is not None and await cancel_check():
+                    break
+                if event.type == "final" and event.answer is not None:
+                    enriched = self._enrich_answer_response(ctx, event.answer, meta_params)
+                    yield event.model_copy(update={"answer": enriched})
+                else:
+                    yield event
+            return
+
+        if self._pipeline_runner is not None:
+            response = await self._pipeline_runner.execute(ctx)
+            enriched = self._enrich_answer_response(ctx, response, meta_params)
+        else:
+            enriched = build_unconfigured_pipeline_answer(ctx, parameters=meta_params)
+        yield AnswerStreamEvent(
+            type="delta",
+            request_id=ctx.request_id,
+            index=0,
+            delta=enriched.content,
+        )
+        yield AnswerStreamEvent(
+            type="final",
+            request_id=ctx.request_id,
+            index=1,
+            replaced_text=False,
+            answer=enriched,
+        )

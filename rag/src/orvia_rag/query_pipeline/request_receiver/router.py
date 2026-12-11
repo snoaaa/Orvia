@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, cast
 
-from fastapi import APIRouter, Depends, Request, status
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 
 from orvia_rag.contracts import (
     CacheNamespaceMetricsResponse,
@@ -24,7 +26,7 @@ from orvia_rag.core.exception_handlers import validate_contract_version_header
 from orvia_rag.query_pipeline.request_receiver.service import QueryRequestReceiver
 from orvia_rag.stores import ReadinessRegistry
 from orvia_rag.support.cache import CacheRegistry
-from orvia_rag.support.observability import get_request_id
+from orvia_rag.support.observability import get_request_id, sanitize_request_id
 
 if TYPE_CHECKING:
     from orvia_rag.query_pipeline.retrieval.search_service import CorpusSearchService
@@ -60,6 +62,38 @@ def _get_corpus_search(request: Request) -> CorpusSearchService:
     return svc
 
 
+async def _stream_sse_response(
+    receiver: QueryRequestReceiver,
+    payload: RagQueryRequest,
+    request: Request,
+    *,
+    request_id: str,
+) -> StreamingResponse:
+    async def _event_frames() -> AsyncIterator[str]:
+        try:
+            async for event in receiver.handle_query_stream(
+                payload,
+                request_id=request_id,
+                cancel_check=request.is_disconnected,
+            ):
+                if await request.is_disconnected():
+                    break
+                yield event.to_sse_frame()
+        except asyncio.CancelledError:
+            return
+
+    return StreamingResponse(
+        _event_frames(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+            "X-Request-Id": request_id,
+        },
+    )
+
+
 @router.post(
     "/query",
     response_model=RagAnswerResponse,
@@ -71,10 +105,29 @@ def _get_corpus_search(request: Request) -> CorpusSearchService:
 async def submit_query(
     payload: RagQueryRequest,
     request: Request,
-) -> RagAnswerResponse:
-    """Validate RagQueryRequest, enforce non-empty ACL scope, resolve collection, and run query."""
+) -> RagAnswerResponse | Response:
+    """Validate RagQueryRequest, enforce non-empty ACL scope, and run or stream query."""
     receiver = _get_query_receiver(request)
-    return await receiver.handle_query(payload, request_id=get_request_id())
+    req_id = sanitize_request_id(get_request_id())
+    if payload.stream:
+        return await _stream_sse_response(receiver, payload, request, request_id=req_id)
+    return await receiver.handle_query(payload, request_id=req_id)
+
+
+@router.post(
+    "/query/stream",
+    dependencies=[Depends(validate_contract_version_header)],
+    tags=["internal-query"],
+    summary="Stream RAG answer deltas followed by a final verified citations SSE event (#257)",
+)
+async def submit_query_stream(
+    payload: RagQueryRequest,
+    request: Request,
+) -> StreamingResponse:
+    """Force SSE streaming mode for incremental delivery and citation reconciliation (#257)."""
+    receiver = _get_query_receiver(request)
+    req_id = sanitize_request_id(get_request_id())
+    return await _stream_sse_response(receiver, payload, request, request_id=req_id)
 
 
 @router.post(
