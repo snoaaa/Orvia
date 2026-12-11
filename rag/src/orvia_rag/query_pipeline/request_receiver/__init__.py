@@ -12,6 +12,7 @@ from orvia_rag.query_pipeline.request_receiver.router import router
 from orvia_rag.query_pipeline.request_receiver.service import (
     CollectionResolver,
     QueryPipelineRunner,
+    QueryPipelineStreamRunner,
     QueryRequestReceiver,
     build_empty_access_answer,
     build_unconfigured_pipeline_answer,
@@ -23,6 +24,7 @@ __all__ = [
     "CollectionResolver",
     "PreparedQueryContext",
     "QueryPipelineRunner",
+    "QueryPipelineStreamRunner",
     "QueryRequestReceiver",
     "QueryTimer",
     "ResolvedCollection",

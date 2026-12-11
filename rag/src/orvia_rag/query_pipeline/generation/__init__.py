@@ -5,9 +5,17 @@ from orvia_rag.query_pipeline.generation.models import (
     GeneratedAnswer,
     build_generation_metrics_payload,
 )
+from orvia_rag.query_pipeline.generation.streamer import (
+    AnswerStreamEvent,
+    AnswerStreamService,
+    StreamEventType,
+)
 
 __all__ = [
     "AnswerGeneratorService",
+    "AnswerStreamEvent",
+    "AnswerStreamService",
     "GeneratedAnswer",
+    "StreamEventType",
     "build_generation_metrics_payload",
 ]
