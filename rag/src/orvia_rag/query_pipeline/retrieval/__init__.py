@@ -7,6 +7,7 @@ from orvia_rag.query_pipeline.retrieval.fusion import (
     fuse_dense_and_sparse_rrf,
 )
 from orvia_rag.query_pipeline.retrieval.models import (
+    ChunkSpanInfo,
     RetrievalChannel,
     RetrievalChannelResult,
     RetrievedChunkCandidate,
@@ -16,6 +17,7 @@ from orvia_rag.query_pipeline.retrieval.sparse import BilingualSparseAnalyzer, S
 
 __all__ = [
     "BilingualSparseAnalyzer",
+    "ChunkSpanInfo",
     "CorpusSearchService",
     "DenseRetriever",
     "HybridFusionResult",
