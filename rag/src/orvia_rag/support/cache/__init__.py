@@ -1,5 +1,11 @@
-"""Cache layer box (#261, #262): Redis probes, embedding cache, and hit-rate metrics."""
+"""Cache layer box (#261, #262): Redis probes, embedding & answer caches, hit-rate metrics."""
 
+from orvia_rag.support.cache.answer_cache import (
+    AnswerCacheInvalidator,
+    AnswerCacheService,
+    build_answer_cache_key,
+    create_answer_cache_store,
+)
 from orvia_rag.support.cache.embedding_cache import (
     CachedEmbeddingProvider,
     build_embedding_cache_key,
@@ -19,6 +25,8 @@ from orvia_rag.support.cache.store import (
 
 __all__ = [
     "DEFAULT_CACHE_REGISTRY",
+    "AnswerCacheInvalidator",
+    "AnswerCacheService",
     "CacheMetrics",
     "CacheMetricsSnapshot",
     "CacheRegistry",
@@ -27,7 +35,9 @@ __all__ = [
     "InMemoryCacheStore",
     "RedisCacheProbe",
     "RedisCacheStore",
+    "build_answer_cache_key",
     "build_embedding_cache_key",
     "build_namespaced_cache_key",
+    "create_answer_cache_store",
     "create_embedding_cache_store",
 ]

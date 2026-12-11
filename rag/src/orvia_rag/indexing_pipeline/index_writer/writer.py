@@ -21,6 +21,7 @@ from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
 from orvia_rag.stores.relational_store.models import RagCollectionConfig
 from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
 from orvia_rag.stores.vector_store.qdrant_store import QdrantVectorStore, VectorStoreWriteError
+from orvia_rag.support.cache import AnswerCacheInvalidator
 from orvia_rag.support.observability import get_logger, get_request_id
 
 _logger = get_logger("orvia_rag.indexing.index_writer")
@@ -130,6 +131,7 @@ class VectorIndexWriterService:
         upsert_batch_size: int = 64,
         sparse_enabled: bool = True,
         role_name_resolver: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
+        answer_cache: AnswerCacheInvalidator | None = None,
     ) -> None:
         if upsert_batch_size < 1:
             raise ValueError("upsert_batch_size must be >= 1")
@@ -139,6 +141,7 @@ class VectorIndexWriterService:
         self._upsert_batch_size = upsert_batch_size
         self._sparse_enabled = sparse_enabled
         self._role_name_resolver = role_name_resolver
+        self._answer_cache = answer_cache
 
     @classmethod
     def from_settings(
@@ -414,6 +417,9 @@ class VectorIndexWriterService:
                 collection_name, stale_same_ver_ids
             )
 
+        if self._answer_cache is not None and not is_shadow_collection:
+            await self._answer_cache.invalidate_on_change(purge=False)
+
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
         _logger.info(
             "Indexed and verified version chunks in Qdrant",
@@ -476,6 +482,9 @@ class VectorIndexWriterService:
                 if space_wide
                 else self._repository.mark_deleted(document_id=doc_id)
             )
+
+        if self._answer_cache is not None:
+            await self._answer_cache.invalidate_on_change(purge=True)
 
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
         _logger.info(
@@ -551,6 +560,9 @@ class VectorIndexWriterService:
                     payload=acl_payload,
                 )
                 total_updated += present
+
+        if self._answer_cache is not None:
+            await self._answer_cache.invalidate_on_change(purge=False)
 
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
         _logger.info(
