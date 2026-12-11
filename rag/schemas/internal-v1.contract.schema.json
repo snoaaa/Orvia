@@ -1702,6 +1702,393 @@
       "title": "RagRequestMetricsPayload",
       "type": "object"
     },
+    "RagSearchHit": {
+      "additionalProperties": false,
+      "description": "Ranked retrieved chunk returned by POST /internal/v1/search (#280).",
+      "properties": {
+        "blockIds": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Blockids",
+          "type": "array"
+        },
+        "chunkId": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Chunkid",
+          "type": "string"
+        },
+        "denseScore": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Densescore"
+        },
+        "documentId": {
+          "format": "uuid",
+          "title": "Documentid",
+          "type": "string"
+        },
+        "documentName": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "Documentname",
+          "type": "string"
+        },
+        "excerpt": {
+          "maxLength": 8000,
+          "minLength": 1,
+          "title": "Excerpt",
+          "type": "string"
+        },
+        "fusedScore": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fusedscore"
+        },
+        "isTable": {
+          "default": false,
+          "title": "Istable",
+          "type": "boolean"
+        },
+        "language": {
+          "default": "fr",
+          "enum": [
+            "fr",
+            "en",
+            "other"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "pageNumber": {
+          "minimum": 1,
+          "title": "Pagenumber",
+          "type": "integer"
+        },
+        "pageOrImageId": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Pageorimageid",
+          "type": "string"
+        },
+        "pageOrImageIds": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Pageorimageids",
+          "type": "array"
+        },
+        "pages": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Pages",
+          "type": "array"
+        },
+        "rerankScore": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rerankscore"
+        },
+        "schoolId": {
+          "format": "uuid",
+          "title": "Schoolid",
+          "type": "string"
+        },
+        "score": {
+          "minimum": 0.0,
+          "title": "Score",
+          "type": "number"
+        },
+        "sectionTitle": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sectiontitle"
+        },
+        "spaceId": {
+          "format": "uuid",
+          "title": "Spaceid",
+          "type": "string"
+        },
+        "sparseScore": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sparsescore"
+        },
+        "versionId": {
+          "format": "uuid",
+          "title": "Versionid",
+          "type": "string"
+        },
+        "versionNumber": {
+          "minimum": 1,
+          "title": "Versionnumber",
+          "type": "integer"
+        },
+        "zone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CitationZone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "chunkId",
+        "documentId",
+        "versionId",
+        "documentName",
+        "versionNumber",
+        "schoolId",
+        "spaceId",
+        "pageNumber",
+        "pageOrImageId",
+        "excerpt",
+        "score"
+      ],
+      "title": "RagSearchHit",
+      "type": "object"
+    },
+    "RagSearchRequest": {
+      "additionalProperties": false,
+      "description": "Internal Backend -> RAG search-only retrieval request (#280).",
+      "properties": {
+        "accessFilter": {
+          "$ref": "#/$defs/AccessFilter"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "documentIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 50,
+          "title": "Documentids",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "expandQuery": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expandquery"
+        },
+        "language": {
+          "default": "fr",
+          "enum": [
+            "fr",
+            "en"
+          ],
+          "title": "Language",
+          "type": "string"
+        },
+        "languages": {
+          "items": {
+            "enum": [
+              "fr",
+              "en"
+            ],
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Languages",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "query": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Query",
+          "type": "string"
+        },
+        "requestId": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requestid"
+        },
+        "rerank": {
+          "default": true,
+          "title": "Rerank",
+          "type": "boolean"
+        },
+        "spaceIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Spaceids",
+          "type": "array",
+          "uniqueItems": true
+        },
+        "topK": {
+          "default": 8,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Topk",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "query",
+        "accessFilter"
+      ],
+      "title": "RagSearchRequest",
+      "type": "object"
+    },
+    "RagSearchResponse": {
+      "additionalProperties": false,
+      "description": "Internal RAG -> Backend search-only passage response (#280).",
+      "properties": {
+        "collection": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Collection"
+        },
+        "contractVersion": {
+          "default": "1.0",
+          "description": "Shared internal contract version identifier.",
+          "enum": [
+            "1.0"
+          ],
+          "title": "Contractversion",
+          "type": "string"
+        },
+        "createdAt": {
+          "format": "date-time",
+          "title": "Createdat",
+          "type": "string"
+        },
+        "emptyAccess": {
+          "default": false,
+          "title": "Emptyaccess",
+          "type": "boolean"
+        },
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/RagSearchHit"
+          },
+          "title": "Hits",
+          "type": "array"
+        },
+        "latencyMs": {
+          "minimum": 0.0,
+          "title": "Latencyms",
+          "type": "number"
+        },
+        "requestId": {
+          "minLength": 1,
+          "title": "Requestid",
+          "type": "string"
+        },
+        "rerankFallbackUsed": {
+          "default": false,
+          "title": "Rerankfallbackused",
+          "type": "boolean"
+        },
+        "reranked": {
+          "default": false,
+          "title": "Reranked",
+          "type": "boolean"
+        },
+        "stageTimingsMs": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Stagetimingsms",
+          "type": "object"
+        },
+        "totalHits": {
+          "minimum": 0,
+          "title": "Totalhits",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "requestId",
+        "totalHits",
+        "latencyMs",
+        "createdAt"
+      ],
+      "title": "RagSearchResponse",
+      "type": "object"
+    },
     "RagTracePayload": {
       "additionalProperties": false,
       "description": "Diagnostic trace payload returned only when RagQueryRequest.trace is true.",

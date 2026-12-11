@@ -1,6 +1,8 @@
 """Request Receiver routes under /internal/v1 (liveness, readiness, and query entry)."""
 
-from typing import cast
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -12,6 +14,8 @@ from orvia_rag.contracts import (
     HealthResponse,
     RagAnswerResponse,
     RagQueryRequest,
+    RagSearchRequest,
+    RagSearchResponse,
     ReadinessResponse,
     ServiceMetricsResponse,
 )
@@ -21,6 +25,9 @@ from orvia_rag.query_pipeline.request_receiver.service import QueryRequestReceiv
 from orvia_rag.stores import ReadinessRegistry
 from orvia_rag.support.cache import CacheRegistry
 from orvia_rag.support.observability import get_request_id
+
+if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.retrieval.search_service import CorpusSearchService
 
 router = APIRouter(tags=["internal-health"])
 
@@ -39,6 +46,20 @@ def _get_query_receiver(request: Request) -> QueryRequestReceiver:
     return receiver
 
 
+def _get_corpus_search(request: Request) -> CorpusSearchService:
+    svc = cast(
+        "CorpusSearchService | None",
+        getattr(request.app.state, "corpus_search", None),
+    )
+    if svc is None:
+        raise ContractError(
+            ContractErrorCode.RAG_STORE_UNAVAILABLE,
+            "Search retrieval service is not configured.",
+            retryable=True,
+        )
+    return svc
+
+
 @router.post(
     "/query",
     response_model=RagAnswerResponse,
@@ -54,6 +75,23 @@ async def submit_query(
     """Validate RagQueryRequest, enforce non-empty ACL scope, resolve collection, and run query."""
     receiver = _get_query_receiver(request)
     return await receiver.handle_query(payload, request_id=get_request_id())
+
+
+@router.post(
+    "/search",
+    response_model=RagSearchResponse,
+    response_model_by_alias=True,
+    dependencies=[Depends(validate_contract_version_header)],
+    tags=["internal-search"],
+    summary="Execute ACL-filtered hybrid retrieval and reranking without answer generation",
+)
+async def submit_search(
+    payload: RagSearchRequest,
+    request: Request,
+) -> RagSearchResponse:
+    """Search indexed corpus with mandatory ACLs, fusion, and reranking (#280)."""
+    svc = _get_corpus_search(request)
+    return await svc.search(payload, request_id=get_request_id())
 
 
 @router.get("/health", response_model=HealthResponse)

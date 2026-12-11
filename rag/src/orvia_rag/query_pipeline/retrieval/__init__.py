@@ -11,10 +11,12 @@ from orvia_rag.query_pipeline.retrieval.models import (
     RetrievalChannelResult,
     RetrievedChunkCandidate,
 )
+from orvia_rag.query_pipeline.retrieval.search_service import CorpusSearchService
 from orvia_rag.query_pipeline.retrieval.sparse import BilingualSparseAnalyzer, SparseRetriever
 
 __all__ = [
     "BilingualSparseAnalyzer",
+    "CorpusSearchService",
     "DenseRetriever",
     "HybridFusionResult",
     "HybridFusionRetriever",
