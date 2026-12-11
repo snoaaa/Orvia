@@ -305,6 +305,10 @@ class RagSettings(BaseSettings):
     context_ordering: Literal["relevance", "document_page"] = "relevance"
     context_near_dup_jaccard_threshold: float = Field(default=0.82, ge=0.5, le=1.0)
     context_merge_adjacent_chunks: bool = True
+    context_compression_enabled: bool = True
+    context_compression_model_fallback: bool = True
+    context_compression_timeout_seconds: float = Field(default=4.0, gt=0.1, le=30.0)
+    context_compression_min_passage_tokens: int = Field(default=32, ge=8, le=500)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
