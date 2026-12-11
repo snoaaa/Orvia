@@ -294,6 +294,13 @@ class RagSettings(BaseSettings):
     rerank_candidate_limit: int = Field(default=40, ge=5, le=100)
     rerank_top_n: int = Field(default=8, ge=1, le=20)
     rerank_timeout_seconds: float = Field(default=3.0, gt=0.1, le=30.0)
+    evidence_gate_enabled: bool = True
+    evidence_min_top_rerank_score: float = Field(default=0.35, ge=0.0, le=1.0)
+    evidence_min_passage_rerank_score: float = Field(default=0.20, ge=0.0, le=1.0)
+    evidence_min_passages: int = Field(default=1, ge=1, le=20)
+    evidence_min_top_dense_score: float = Field(default=0.35, ge=0.0, le=1.0)
+    evidence_min_passage_dense_score: float = Field(default=0.25, ge=0.0, le=1.0)
+    evidence_min_top_fused_score: float = Field(default=0.004, ge=0.0, le=1.0)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
@@ -544,6 +551,14 @@ class RagSettings(BaseSettings):
             raise ValueError(
                 "query_expansion_term_weight must be strictly less than "
                 "query_expansion_original_weight"
+            )
+        if self.evidence_min_passage_rerank_score > self.evidence_min_top_rerank_score:
+            raise ValueError(
+                "evidence_min_passage_rerank_score must be <= evidence_min_top_rerank_score"
+            )
+        if self.evidence_min_passage_dense_score > self.evidence_min_top_dense_score:
+            raise ValueError(
+                "evidence_min_passage_dense_score must be <= evidence_min_top_dense_score"
             )
 
         for field_name in (
