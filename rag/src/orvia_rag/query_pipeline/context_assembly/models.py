@@ -8,6 +8,7 @@ from typing import Literal
 from uuid import uuid4
 
 from orvia_rag.contracts import CitationZone, MessageCitation
+from orvia_rag.query_pipeline.retrieval.models import ChunkSpanInfo
 
 ContextOrderingMode = Literal["relevance", "document_page"]
 CompressionMethod = Literal["none", "extractive", "model"]
@@ -61,6 +62,7 @@ class AssembledPassage:
     token_count: int
     compressed: bool = False
     compression_method: CompressionMethod = "none"
+    block_spans: tuple[ChunkSpanInfo, ...] = ()
 
     def to_formatted_block(self) -> str:
         """Render the fenced `<passage id="[n]" ...>` block for prompt assembly."""

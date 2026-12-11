@@ -17,7 +17,7 @@ from orvia_rag.query_pipeline.context_assembly.models import (
     format_passage_block,
 )
 from orvia_rag.query_pipeline.query_preprocessor.expander import fold_accents
-from orvia_rag.query_pipeline.retrieval.models import RetrievedChunkCandidate
+from orvia_rag.query_pipeline.retrieval.models import ChunkSpanInfo, RetrievedChunkCandidate
 from orvia_rag.support.observability import get_logger, get_request_id
 
 _logger = get_logger("orvia_rag.query.context_assembly")
@@ -39,6 +39,32 @@ class _MergedPassageUnit:
     is_table: bool
     section_title: str | None
     zone: object  # CitationZone | None
+    block_spans: tuple[ChunkSpanInfo, ...] = ()
+
+
+def _candidate_spans(c: RetrievedChunkCandidate) -> tuple[ChunkSpanInfo, ...]:
+    if c.page_zones:
+        return tuple(
+            ChunkSpanInfo(
+                page_number=sp.page_number,
+                page_or_image_id=sp.page_or_image_id,
+                block_ids=sp.block_ids,
+                zone=sp.zone,
+                text=sp.text or c.text.strip(),
+                score=float(c.score) if sp.score is None else sp.score,
+            )
+            for sp in c.page_zones
+        )
+    return (
+        ChunkSpanInfo(
+            page_number=c.page_number,
+            page_or_image_id=c.page_or_image_id,
+            block_ids=c.block_ids,
+            zone=c.zone,
+            text=c.text.strip(),
+            score=float(c.score),
+        ),
+    )
 
 
 def _normalize_for_dedup(text: str) -> str:
@@ -157,6 +183,7 @@ def _unit_to_assembled_passage(
         token_count=token_count,
         compressed=False,
         compression_method="none",
+        block_spans=unit.block_spans,
     )
 
 
@@ -228,6 +255,7 @@ class ContextAssembler:
                     is_table=c.is_table,
                     section_title=c.section_title,
                     zone=c.zone,
+                    block_spans=_candidate_spans(c),
                 )
                 for c in candidates
             ]
@@ -254,6 +282,7 @@ class ContextAssembler:
                 is_table=ordered[0].is_table,
                 section_title=ordered[0].section_title,
                 zone=ordered[0].zone,
+                block_spans=_candidate_spans(ordered[0]),
             )
             last_idx = ordered[0].chunk_index
 
@@ -286,6 +315,7 @@ class ContextAssembler:
                             is_table=current.is_table or nxt.is_table,
                             section_title=current.section_title or nxt.section_title,
                             zone=merged_zone,
+                            block_spans=(*current.block_spans, *_candidate_spans(nxt)),
                         )
                         last_idx = max(last_idx, nxt.chunk_index)
                         merge_count += 1
@@ -302,6 +332,7 @@ class ContextAssembler:
                     is_table=nxt.is_table,
                     section_title=nxt.section_title,
                     zone=nxt.zone,
+                    block_spans=_candidate_spans(nxt),
                 )
                 last_idx = nxt.chunk_index
 
