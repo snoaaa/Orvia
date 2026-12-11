@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 from orvia_rag.contracts import (
     SUPPORTED_CONTRACT_VERSION,
+    AccessFilter,
     ContractError,
     ContractErrorCode,
     ContractErrorDetail,
@@ -49,20 +50,31 @@ from orvia_rag.support.observability import (
 _logger = get_logger("orvia_rag.query.request_receiver")
 
 
+class CollectionScopedRequest(Protocol):
+    """Minimal request surface needed for space & school collection resolution."""
+
+    space_ids: list[str]
+    access_filter: AccessFilter
+
+
 class QueryPipelineRunner(Protocol):
     """Downstream query execution interface invoked only after ACL & collection resolution."""
 
     async def execute(self, context: PreparedQueryContext) -> RagAnswerResponse: ...
 
 
-def has_effective_access_scope(request: RagQueryRequest) -> tuple[bool, str | None]:
-    """Verify the request carries a non-empty authorization scope before any search (#239)."""
-    af = request.access_filter
-    if not af.has_any_scope():
+def has_effective_acl_scope(access_filter: AccessFilter) -> tuple[bool, str | None]:
+    """Verify an AccessFilter carries a non-empty authorization scope before any search (#239)."""
+    if not access_filter.has_any_scope():
         return False, "empty_access_filter"
-    if not af.allow_all_schools and not af.school_ids:
+    if not access_filter.allow_all_schools and not access_filter.school_ids:
         return False, "no_school_scope"
     return True, None
+
+
+def has_effective_access_scope(request: RagQueryRequest) -> tuple[bool, str | None]:
+    """Verify the query request carries a non-empty authorization scope before any search (#239)."""
+    return has_effective_acl_scope(request.access_filter)
 
 
 def build_empty_access_answer(
@@ -268,7 +280,7 @@ class CollectionResolver:
             space_collections=space_collections or {},
         )
 
-    def resolve(self, request: RagQueryRequest) -> ResolvedCollection:
+    def resolve(self, request: CollectionScopedRequest) -> ResolvedCollection:
         """Resolve target collection(s) for a validated request and reject unknown spaces."""
         active_cfg: RagCollectionConfig | None = None
         if self._repository is not None:

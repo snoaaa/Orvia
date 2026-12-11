@@ -44,6 +44,8 @@ from orvia_rag.query_pipeline.request_receiver import (
 from orvia_rag.query_pipeline.request_receiver import (
     router as request_receiver_router,
 )
+from orvia_rag.query_pipeline.reranking import CrossEncoderRerankerService
+from orvia_rag.query_pipeline.retrieval import CorpusSearchService
 from orvia_rag.stores import (
     ClamAvProbe,
     ObjectStorageProbe,
@@ -115,6 +117,7 @@ def create_app(
     embedding_cache_store: CacheStore | None = None,
     query_receiver: QueryRequestReceiver | None = None,
     query_runner: QueryPipelineRunner | None = None,
+    search_service: CorpusSearchService | None = None,
 ) -> FastAPI:
     """Create and configure a FastAPI instance for the internal RAG service."""
     effective_settings = settings or get_settings()
@@ -184,6 +187,22 @@ def create_app(
             effective_settings,
             embedding_client=app.state.model_router.embedding,
         )
+        app.state.reranker_service = CrossEncoderRerankerService.from_settings(
+            effective_settings,
+            reranker_client=app.state.model_router.reranker,
+        )
+        if search_service is None and effective_vector_store is not None:
+            app.state.corpus_search = CorpusSearchService.from_settings(
+                effective_settings,
+                vector_store=effective_vector_store,
+                query_embedder=app.state.query_embedder,
+                reranker=app.state.reranker_service,
+                query_expander=QueryExpander.from_settings(
+                    effective_settings,
+                    rewriter_client=app.state.model_router.query_rewriter,
+                ),
+                repository=effective_repo,
+            )
         if query_receiver is None:
             app.state.query_receiver.set_query_rewriter(
                 FollowUpQueryRewriter.from_settings(
@@ -275,6 +294,7 @@ def create_app(
         repository=effective_repo,
         pipeline_runner=query_runner,
     )
+    app.state.corpus_search = search_service
     app.state.reindex_service = (
         CollectionReindexService(
             settings=effective_settings,

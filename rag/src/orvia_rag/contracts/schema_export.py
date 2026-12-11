@@ -32,6 +32,7 @@ from orvia_rag.contracts.ingestion import (
     RagReindexStatusResponse,
     RagVersionStatusCallback,
 )
+from orvia_rag.contracts.search import RagSearchHit, RagSearchRequest, RagSearchResponse
 
 # Repository root relative to rag/src/orvia_rag/contracts/schema_export.py -> rag/schemas/
 DEFAULT_SCHEMA_PATH = (
@@ -55,6 +56,9 @@ CONTRACT_MODELS: tuple[type[BaseModel], ...] = (
     RagReindexRequest,
     RagReindexStatusResponse,
     RagRequestMetricsPayload,
+    RagSearchHit,
+    RagSearchRequest,
+    RagSearchResponse,
     RagTracePayload,
     RagVersionStatusCallback,
     ReadinessResponse,
