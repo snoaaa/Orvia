@@ -93,7 +93,12 @@ def _infer_score_mode(
         fallback = rerank_result is not None and rerank_result.fallback_used
         return "dense_fallback" if fallback else "rerank"
     has_rerank_scores = any(c.rerank_score is not None for c in candidates)
-    if has_rerank_scores and (rerank_result is None or not rerank_result.fallback_used):
+    rerank_scores_valid = (
+        rerank_result is None
+        or not rerank_result.fallback_used
+        or rerank_result.fallback_reason == "provider_fallback"
+    )
+    if has_rerank_scores and rerank_scores_valid:
         return "rerank"
     if any(c.dense_score is not None for c in candidates):
         return "dense_fallback"
