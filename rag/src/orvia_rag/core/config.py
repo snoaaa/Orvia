@@ -334,6 +334,9 @@ class RagSettings(BaseSettings):
     cache_key_prefix: str = Field(default="orvia:rag:cache", min_length=1)
     cache_embedding_namespace: str = Field(default="emb:v1", min_length=1)
     cache_embedding_ttl_seconds: int = Field(default=604_800, ge=1, le=31_536_000)
+    cache_answer_enabled: bool = True
+    cache_answer_namespace: str = Field(default="ans:v1", min_length=1)
+    cache_answer_ttl_seconds: int = Field(default=300, ge=5, le=86_400)
     cache_redis_timeout_seconds: float = Field(default=1.0, gt=0.05, le=30.0)
 
     # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
