@@ -69,7 +69,8 @@ class _TextAtom:
     section_title: str | None
 
 
-def _split_sentences(text: str) -> list[str]:
+def split_sentences(text: str) -> list[str]:
+    """Split bilingual FR/EN text into clean non-empty sentences or lines."""
     cleaned = text.strip()
     if not cleaned:
         return []
@@ -77,6 +78,9 @@ def _split_sentences(text: str) -> list[str]:
     if len(parts) <= 1 and "\n" in cleaned:
         parts = [ln.strip() for ln in cleaned.splitlines() if ln.strip()]
     return parts or [cleaned]
+
+
+_split_sentences = split_sentences
 
 
 def _split_oversized_sentence(

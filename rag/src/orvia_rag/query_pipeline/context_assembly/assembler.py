@@ -178,6 +178,21 @@ class ContextAssembler:
         self._merge_adjacent = bool(merge_adjacent_chunks)
         self._token_counter = token_counter or estimate_chunk_tokens
 
+    @property
+    def default_token_budget(self) -> int:
+        """Return default context token budget."""
+        return self._default_token_budget
+
+    @property
+    def default_ordering(self) -> ContextOrderingMode:
+        """Return default passage ordering strategy."""
+        return self._default_ordering
+
+    @property
+    def merge_adjacent_chunks(self) -> bool:
+        """Return whether contiguous same-page chunks are merged."""
+        return self._merge_adjacent
+
     @classmethod
     def from_settings(
         cls,
