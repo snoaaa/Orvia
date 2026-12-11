@@ -1,3 +1,13 @@
 """Post-Processor (citations) box: citation verification, bbox mapping, trace mode (#256, #260)."""
 
-__all__: list[str] = []
+from orvia_rag.query_pipeline.post_processor.verifier import (
+    CitationVerificationResult,
+    CitationVerifierService,
+    RegenerateAnswerFn,
+)
+
+__all__ = [
+    "CitationVerificationResult",
+    "CitationVerifierService",
+    "RegenerateAnswerFn",
+]
