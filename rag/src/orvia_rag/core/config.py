@@ -341,6 +341,11 @@ class RagSettings(BaseSettings):
     generation_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     generation_max_tokens: int = Field(default=1024, ge=1, le=32768)
     generation_fast_mode: bool = True
+
+    # Moderation guardrail settings (#272).
+    moderation_enabled: bool = True
+    moderation_use_model: bool = False
+    moderation_timeout_seconds: float = Field(default=1.5, gt=0.1, le=15.0)
     model_suite_file: Path | None = None
     generation: ModelRoleChainConfig = Field(default_factory=_default_generation_chain)
     query_rewriter: ModelRoleChainConfig = Field(default_factory=_default_query_rewriter_chain)
