@@ -301,6 +301,10 @@ class RagSettings(BaseSettings):
     evidence_min_top_dense_score: float = Field(default=0.35, ge=0.0, le=1.0)
     evidence_min_passage_dense_score: float = Field(default=0.25, ge=0.0, le=1.0)
     evidence_min_top_fused_score: float = Field(default=0.004, ge=0.0, le=1.0)
+    context_token_budget: int = Field(default=3000, ge=64, le=32000)
+    context_ordering: Literal["relevance", "document_page"] = "relevance"
+    context_near_dup_jaccard_threshold: float = Field(default=0.82, ge=0.5, le=1.0)
+    context_merge_adjacent_chunks: bool = True
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
