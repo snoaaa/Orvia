@@ -4,6 +4,7 @@ import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
+import { RagMetricsComponent } from 'src/app/admin/metrics/rag-metrics/rag-metrics.component';
 import { AnalyticsChartComponent } from 'src/app/admin/theme/shared/apexchart/analytics-chart/analytics-chart.component';
 import { IncomeOverviewChartComponent } from 'src/app/admin/theme/shared/apexchart/income-overview-chart/income-overview-chart.component';
 import { MonthlyBarChartComponent } from 'src/app/admin/theme/shared/apexchart/monthly-bar-chart/monthly-bar-chart.component';
@@ -121,7 +122,9 @@ describe('DefaultComponent (Issue #93 — Role-Adapted Dashboard)', () => {
             MonthlyBarChartComponent,
             IncomeOverviewChartComponent,
             AnalyticsChartComponent,
-            SalesReportChartComponent
+            SalesReportChartComponent,
+            // Tested on its own (rag-metrics.component.spec.ts); here only its presence matters.
+            RagMetricsComponent
           ]
         },
         add: {
@@ -193,5 +196,27 @@ describe('DefaultComponent (Issue #93 — Role-Adapted Dashboard)', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelectorAll('.school-breakdown-col').length).toBe(0);
     expect(el.textContent).toContain('School Overview — Demo School A');
+    // #130: admins (metrics:view) get the chat assistant section.
+    expect(el.querySelector('app-rag-metrics')).not.toBeNull();
+  });
+
+  it('does not show the chat assistant section to staff who only manage documents (#130)', () => {
+    session.setUser({
+      id: 'staff-1',
+      email: 'staff@demo.test',
+      fullName: 'Staff',
+      status: 'ACTIVE',
+      role: 'STAFF',
+      permissions: ['documents:manage', 'documents:read'],
+      schoolIds: ['school-a'],
+      schools: [{ id: 'school-a', name: 'Demo School A' }],
+      isPlatformAdmin: false,
+      assignments: []
+    });
+    fixture.detectChanges();
+    httpMock.match(() => true).forEach((req) => req.flush({}));
+    fixture.detectChanges();
+    expect(component.showRagMetrics()).toBe(false);
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-rag-metrics')).toBeNull();
   });
 });

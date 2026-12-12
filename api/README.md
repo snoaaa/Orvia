@@ -278,6 +278,23 @@ Each section is included only if the caller may read it — users (`users:read`)
 series and recent activity (`audit:read`) — and every number is scoped like the matching list endpoint,
 so a school admin gets their own school's numbers from the same URL.
 
+### Chat assistant metrics: `GET /rag-performance/summary` (#130, `metrics:view`)
+
+The dashboard's "Chat assistant" section. `range=7d|30d|12m` (same periods and points as the overview) and
+`schoolId` (platform admins pick any school; for a school admin it can only narrow their own schools, another
+school gives zeros). Platform admins see every school; school admins only theirs. A metric belongs to the school
+of its conversation's space.
+
+- `totals`: `requests`, `errors` (status other than `success`) and `errorRate`, `avgLatencyMs` and
+  `p95LatencyMs` (nearest-rank 95th percentile), `notEnoughEvidence` and its rate, and `reports` (answers
+  reported in the period). Rates and latencies are `null` without requests.
+- `series`: one point per day (`7d`, `30d`) or month (`12m`), oldest first, with `requests`, `errors`,
+  `avgLatencyMs` and `reports`; empty points are 0.
+
+Computed in the database from `rag_request_metrics` and `answer_reports`. **The metrics table is filled per
+request by #128 (and #264 for real timings): until then every number is 0.** The older
+`GET /rag-performance/metrics` still answers a fixed sample.
+
 ### Servers and database: `GET /system/status` (platform administrators, `system:manage`)
 
 The page behind **Security & Sessions → Servers & Database**. One read-only call answers "is the platform
