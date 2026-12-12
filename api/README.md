@@ -1124,6 +1124,24 @@ Requires `conversations:read`. Every user (including platform and school admins)
 - `POST /conversations/saved-answers` & `GET /conversations/saved-answers` & `DELETE /conversations/saved-answers/:id` (#125): bookmark, list (newest first, paginated), and unbookmark completed assistant answers (`answers:save` / `conversations:read`).
 - `POST /conversations/:id/messages/:messageId/share` & `GET /conversations/shared/:token` (#125): generate a signed share link/text and resolve it for a receiver, stripping any citations whose source documents are not visible to the receiver (`redactedCitationsCount`).
 - `POST /conversations/reports` (`answers:report`, #125) & `GET /conversations/reports` (`metrics:view`, #125): report an assistant answer (`hallucination`, `toxic`, `incorrect_citation`, `irrelevant`, `incomplete`, `other`) and list reports scoped to the admin's school(s) (or all schools for platform admins).
+- The reports list also gives the `reporter` (id, name, email) and the `conversationTitle` (#129).
+
+### Conversation monitoring (#129)
+
+For platform and school admins (`metrics:view`, the same as the reports list). Platform admins see every school;
+school admins only their own school(s), filtered inside the database query, so another school's conversation is never
+loaded (it answers **404**, like an unknown one).
+
+**Privacy:** admins see the **metadata of every conversation** of their scope, but the **text only of reported answers**
+and of the question just before each. The other messages are counted, never read nor returned. (Option chosen for
+student privacy; full conversations would need an explicit decision and an audit event for each opening.)
+
+- `GET /conversations/monitoring`: conversations newest activity first, each with its `user` (id, name, email),
+  `school`, `space`, `messageCount`, `reportCount` and dates. Paginated (`page`, `limit` up to 100). Filters,
+  combined with AND: `schoolId` (for a school admin it can only narrow their own schools), `user` (name or email
+  contains), `from` / `to` (activity dates; a date alone includes that whole day), `reported=true|false`.
+- `GET /conversations/monitoring/{id}`: the same metadata plus `reportedAnswers`: each reported answer with its text,
+  `citations` (chat contract, #119), the `question` it answers, and its `reports` (reason, comment, reporter, date).
 
 ### Chat contract (#119)
 

@@ -32,6 +32,7 @@ import {
   MessageCitationEntity,
   MessageEntity,
   MessageGenerationStatusEntity,
+  MonitoredUserEntity,
   normalizeGenerationStatus,
   PaginatedAnswerReportsEntity,
   PaginatedConversationsEntity,
@@ -43,7 +44,7 @@ import {
 import { ConversationMapper, MessageMapper } from '../mappers/index.js';
 import { signShareToken, verifyShareToken } from '../utils/share-token.util.js';
 
-const MESSAGE_INCLUDE = {
+export const MESSAGE_INCLUDE = {
   references: {
     orderBy: { marker: 'asc' } as Prisma.MessageReferenceOrderByWithRelationInput,
     include: {
@@ -687,10 +688,11 @@ export class ConversationsService {
       this.prisma.answerReport.findMany({
         where,
         include: {
+          user: { select: { id: true, fullName: true, email: true } },
           message: {
             select: {
               content: true,
-              conversation: { select: { id: true, space: { select: { schoolId: true } } } },
+              conversation: { select: { id: true, title: true, space: { select: { schoolId: true } } } },
             },
           },
         },
@@ -709,7 +711,9 @@ export class ConversationsService {
             userId: r.userId,
             reason: r.reason,
             feedback: r.feedback,
+            reporter: new MonitoredUserEntity(r.user),
             conversationId: r.message.conversation.id,
+            conversationTitle: r.message.conversation.title,
             schoolId: r.message.conversation.space.schoolId,
             messageContent: r.message.content,
             createdAt: r.createdAt,
