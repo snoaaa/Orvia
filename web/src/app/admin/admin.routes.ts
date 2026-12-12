@@ -214,15 +214,11 @@ export const adminRoutes: Routes = [
       },
       {
         path: 'documents',
-        canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['documents'])],
-        data: {
-          sectionId: 'documents',
-          title: 'Documents',
-          description: 'Upload, version, publish, and monitor documents in your school scope.'
-        },
+        // Processing overview (#118): every document the user manages, by processing state.
+        canActivate: [apiPermissionGuard('documents:manage')],
         loadComponent: () =>
-          import('./identity/components/portal-section/portal-section.component').then(
-            (c) => c.PortalSectionComponent
+          import('./documents/processing/processing-overview/processing-overview.component').then(
+            (c) => c.ProcessingOverviewComponent
           )
       },
       {

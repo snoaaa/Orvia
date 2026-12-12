@@ -1,6 +1,18 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { DOCUMENT_STATUSES, DOCUMENT_TYPES, type DocumentStatus, type DocumentType, parseTags } from '../utils/document-filters.util.js';
 
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -54,12 +66,23 @@ export class ListDocumentsQueryDto {
   tags?: string[];
 
   @ApiPropertyOptional({
-    enum: DOCUMENT_STATUSES,
-    description: 'Processing status of the current version. Readers who do not manage documents only ever see available ones.',
+    type: String,
+    example: 'pending,ocr,segmentation,indexing',
+    description:
+      'Processing status of the current version: one, or several comma-separated (any of them matches), e.g. ' +
+      'every status still in processing (#118). Values: ' +
+      DOCUMENT_STATUSES.join(', ') +
+      '. Readers who do not manage documents only ever see available ones.',
   })
-  @IsIn(DOCUMENT_STATUSES)
+  // `?status=error`, `?status=pending,ocr` and repeated `?status=pending&status=ocr` are all accepted.
+  @Transform(({ value }) => {
+    const split = (v: unknown) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [v]);
+    return Array.isArray(value) ? value.flatMap(split) : split(value);
+  })
+  @IsIn(DOCUMENT_STATUSES, { each: true })
+  @ArrayUnique()
   @IsOptional()
-  status?: DocumentStatus;
+  status?: DocumentStatus[];
 
   @ApiPropertyOptional({ enum: DOCUMENT_TYPES, description: 'File type of the current version' })
   @IsIn(DOCUMENT_TYPES)

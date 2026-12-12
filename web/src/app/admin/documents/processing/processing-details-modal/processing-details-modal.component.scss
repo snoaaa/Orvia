@@ -1,0 +1,13 @@
+@use '../../shared/modal' as modal;
+
+@include modal.document-modal();
+
+.min-w-0 {
+  min-width: 0;
+}
+
+// Failure reasons can be long technical messages: keep their line breaks and wrap long words.
+.reason-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -2584,7 +2584,7 @@ describe('DocumentsService', () => {
         spaceId: 'space-9',
         q: 'algebra',
         tags: ['math', 'exam'],
-        status: 'available',
+        status: ['available'],
         type: 'pdf',
       });
       expect(where().AND).toEqual([

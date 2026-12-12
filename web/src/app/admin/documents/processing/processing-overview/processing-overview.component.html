@@ -1,0 +1,258 @@
+<div class="row">
+  <div class="col-12">
+    <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+      <ul class="nav nav-pills gap-1" role="tablist" aria-label="Documents by processing state">
+        <li class="nav-item" role="presentation">
+          <button
+            id="processing-tab-errors"
+            type="button"
+            role="tab"
+            class="nav-link d-inline-flex align-items-center gap-2"
+            [class.active]="tab() === 'errors'"
+            [attr.aria-selected]="tab() === 'errors'"
+            (click)="selectTab('errors')"
+          >
+            Errors
+            @if (errorCount() !== null) {
+              <span
+                class="badge"
+                [ngClass]="errorCount() ? 'bg-danger' : 'bg-light-secondary text-secondary'"
+              >
+                {{ errorCount() }}
+              </span>
+            }
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            id="processing-tab-processing"
+            type="button"
+            role="tab"
+            class="nav-link d-inline-flex align-items-center gap-2"
+            [class.active]="tab() === 'processing'"
+            [attr.aria-selected]="tab() === 'processing'"
+            (click)="selectTab('processing')"
+          >
+            Processing
+            @if (processingCount() !== null) {
+              <span class="badge bg-light-primary text-primary">{{ processingCount() }}</span>
+            }
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            id="processing-tab-all"
+            type="button"
+            role="tab"
+            class="nav-link"
+            [class.active]="tab() === 'all'"
+            [attr.aria-selected]="tab() === 'all'"
+            (click)="selectTab('all')"
+          >
+            All
+          </button>
+        </li>
+      </ul>
+
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        @if (hasProcessing()) {
+          <span
+            class="text-muted text-sm d-inline-flex align-items-center gap-1"
+            id="processing-live-status"
+          >
+            <span class="spinner-grow spinner-grow-sm text-primary" role="status"></span>
+            Statuses update automatically
+          </span>
+        }
+        <input
+          id="processing-search"
+          type="search"
+          class="form-control form-control-sm search-input"
+          placeholder="Search by title..."
+          aria-label="Search documents by title"
+          [maxlength]="searchMaxLength"
+          [ngModel]="searchInput()"
+          (ngModelChange)="onSearchChange($event)"
+        />
+        @if (canUpload()) {
+          <a
+            id="processing-upload"
+            class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+            routerLink="/admin/documents/upload"
+          >
+            <i class="ti ti-upload"></i>
+            <span>Upload</span>
+          </a>
+        }
+        <button
+          id="processing-refresh"
+          type="button"
+          class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+          (click)="loadDocuments()"
+        >
+          <i class="ti ti-refresh"></i>
+          <span>Refresh</span>
+        </button>
+      </div>
+    </div>
+
+    @if (errorMessage()) {
+      <div
+        class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+        role="alert"
+        id="processing-list-error"
+      >
+        <span>{{ errorMessage() }}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDocuments()">
+          Retry
+        </button>
+      </div>
+    }
+
+    <div class="card tbl-card">
+      <div class="table-responsive" [class.table-updating]="isUpdating()">
+        @if (isUpdating()) {
+          <div class="table-loading-overlay">
+            <div class="table-loading-bar"></div>
+          </div>
+        }
+        <table class="table table-hover mb-0">
+          <thead>
+            <tr>
+              <th>TITLE</th>
+              <th>SPACE</th>
+              <th class="text-nowrap type-column">TYPE</th>
+              <th class="text-nowrap version-column">VERSION</th>
+              <th class="text-nowrap status-column">STATUS</th>
+              <th class="text-nowrap date-column">UPDATED</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (isInitialLoading()) {
+              <tr>
+                <td colspan="6" class="text-center py-5 text-muted">
+                  <div
+                    class="spinner-border spinner-border-sm text-primary me-2"
+                    role="status"
+                  ></div>
+                  Loading documents...
+                </td>
+              </tr>
+            } @else if (documents().length === 0) {
+              <tr>
+                <td colspan="6" class="text-center py-5 text-muted" id="processing-list-empty">
+                  @if (searchTerm()) {
+                    No document matches this search.
+                  } @else if (tab() === 'errors') {
+                    No document failed processing.
+                  } @else if (tab() === 'processing') {
+                    No document is being processed.
+                  } @else {
+                    No document yet.
+                  }
+                </td>
+              </tr>
+            } @else {
+              @for (doc of documents(); track doc.id) {
+                <tr>
+                  <td class="title-cell">
+                    <div class="f-w-500 text-dark text-truncate" [title]="doc.title">
+                      {{ doc.title }}
+                    </div>
+                    @if (
+                      doc.currentVersion?.status === 'error' && doc.currentVersion?.statusError
+                    ) {
+                      <small
+                        class="text-danger d-block text-truncate"
+                        [title]="doc.currentVersion?.statusError"
+                      >
+                        {{ doc.currentVersion?.statusError }}
+                      </small>
+                    }
+                  </td>
+                  <td class="space-cell">
+                    @if (space(doc); as space) {
+                      <a
+                        class="text-truncate d-block"
+                        [routerLink]="['/admin/spaces', space.id, 'documents']"
+                        [title]="'Open the documents of ' + space.name"
+                      >
+                        {{ space.name }}
+                      </a>
+                    } @else {
+                      <a
+                        class="text-muted"
+                        [routerLink]="['/admin/spaces', doc.spaceId, 'documents']"
+                      >
+                        Open space
+                      </a>
+                    }
+                  </td>
+                  <td class="text-nowrap">{{ typeLabel(doc.currentVersion?.mimeType) }}</td>
+                  <td class="text-nowrap">
+                    {{ doc.currentVersion ? 'v' + doc.currentVersion.versionNo : '—' }}
+                  </td>
+                  <td class="text-nowrap">
+                    <app-document-status-badge
+                      [status]="doc.currentVersion?.status"
+                      [statusError]="doc.currentVersion?.statusError"
+                      [interactive]="canManage(doc) && !!doc.currentVersion"
+                      (pressed)="openDetails(doc)"
+                    />
+                  </td>
+                  <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate' }}</td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div
+        class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
+      >
+        <span class="text-muted text-sm">
+          Page {{ currentPage() }} of {{ totalPages() }} ({{ total() }}
+          {{ total() === 1 ? 'document' : 'documents' }})
+        </span>
+        <div class="d-flex align-items-center gap-2">
+          <select
+            class="form-select form-select-sm page-size-select"
+            aria-label="Documents per page"
+            [ngModel]="pageSize()"
+            (ngModelChange)="changePageSize($event)"
+          >
+            <option [ngValue]="10">10</option>
+            <option [ngValue]="25">25</option>
+            <option [ngValue]="50">50</option>
+          </select>
+          <div class="btn-group btn-group-sm">
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              [disabled]="currentPage() <= 1"
+              (click)="goToPage(currentPage() - 1)"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              [disabled]="currentPage() >= totalPages()"
+              (click)="goToPage(currentPage() + 1)"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<app-processing-details-modal
+  [document]="detailsTarget()"
+  [canRetry]="canRetryDetails()"
+  (closed)="closeDetails()"
+  (changed)="loadDocuments(true)"
+/>
