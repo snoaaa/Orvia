@@ -70,6 +70,7 @@ class IndexingJobProcessor:
         self._on_job_terminal = on_job_terminal
         self._semaphore = asyncio.Semaphore(settings.worker_concurrency)
         self._active_tasks: set[asyncio.Task[None]] = set()
+        self._callback_task: asyncio.Task[None] | None = None
         self._force_cancel_event = asyncio.Event()
 
         # Observable runtime counters.
@@ -91,7 +92,12 @@ class IndexingJobProcessor:
     def active_jobs(self) -> int:
         return len(self._active_tasks)
 
-    async def run_maintenance(self, *, now_epoch: float | None = None) -> tuple[int, int]:
+    async def run_maintenance(
+        self,
+        *,
+        now_epoch: float | None = None,
+        flush_callbacks: bool = True,
+    ) -> tuple[int, int]:
         """Reclaim crashed worker leases and promote due backoff retries atomically."""
         reclaimed = await self._queue.reclaim_stale_leases(now_epoch=now_epoch)
         if reclaimed:
@@ -115,10 +121,23 @@ class IndexingJobProcessor:
         promoted = await self._queue.promote_due_retries(now_epoch=now_epoch)
         if promoted > 0:
             self.retries_promoted += promoted
-        if self._status_reporter is not None:
+        if flush_callbacks and self._status_reporter is not None:
             with contextlib.suppress(SQLAlchemyError, OSError):
                 await self._status_reporter.flush_due_callbacks()
         return len(reclaimed), promoted
+
+    async def _flush_callbacks_safely(self) -> None:
+        if self._status_reporter is None:
+            return
+        with contextlib.suppress(SQLAlchemyError, OSError, asyncio.CancelledError):
+            await self._status_reporter.flush_due_callbacks()
+
+    def _schedule_callback_flush(self) -> None:
+        if self._status_reporter is None:
+            return
+        if self._callback_task is not None and not self._callback_task.done():
+            return
+        self._callback_task = asyncio.create_task(self._flush_callbacks_safely())
 
     def _spawn_lease_task(self, lease: QueuedJobLease) -> asyncio.Task[None]:
         task = asyncio.create_task(self._execute_with_slot(lease))
@@ -147,9 +166,9 @@ class IndexingJobProcessor:
         finally:
             self._semaphore.release()
 
-    async def process_one_cycle(self) -> int:
+    async def process_one_cycle(self, *, flush_callbacks: bool = True) -> int:
         """Run maintenance and dispatch up to free concurrency slots; return dispatched count."""
-        await self.run_maintenance()
+        await self.run_maintenance(flush_callbacks=flush_callbacks)
         dispatched = 0
         while not self._force_cancel_event.is_set():
             if len(self._active_tasks) >= self._settings.worker_concurrency:
@@ -187,6 +206,12 @@ class IndexingJobProcessor:
                 self._force_cancel_event.set()
                 await asyncio.gather(*still_pending, return_exceptions=True)
                 drained = len(still_pending)
+        if self._callback_task is not None:
+            if not self._callback_task.done():
+                self._callback_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._callback_task
+            self._callback_task = None
         if self._status_reporter is not None:
             with contextlib.suppress(SQLAlchemyError, OSError):
                 await self._status_reporter.flush_due_callbacks()
@@ -208,7 +233,8 @@ class IndexingJobProcessor:
         try:
             while not stop_event.is_set():
                 try:
-                    dispatched = await self.process_one_cycle()
+                    dispatched = await self.process_one_cycle(flush_callbacks=False)
+                    self._schedule_callback_flush()
                 except (IngestionQueueError, SQLAlchemyError, OSError) as exc:
                     _logger.warning(
                         "Worker queue/DB poll failed: %s",

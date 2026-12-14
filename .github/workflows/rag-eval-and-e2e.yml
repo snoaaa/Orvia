@@ -1,0 +1,111 @@
+name: Orvia RAG Evaluation & Full-Flow E2E (On-Demand)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which validation suite to run
+        required: true
+        default: eval-and-acceptance
+        type: choice
+        options:
+          - eval-and-acceptance
+          - load-test
+          - full-flow-e2e
+
+jobs:
+  rag-unit-and-contracts:
+    name: RAG CI & Contract Verification
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install System OCR Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-fra tesseract-ocr-eng
+      - name: Install RAG Package & Dev Tools
+        working-directory: rag
+        run: pip install -e ".[dev,eval]"
+      - name: Lint, Type-check, Schema Check & Pytest
+        working-directory: rag
+        run: |
+          ruff check src tests
+          ruff format --check src tests
+          mypy src tests
+          python -m orvia_rag.contracts.schema_export --check
+          pytest -q
+      - name: Backend Lint, Build & Contract Suite
+        working-directory: api
+        run: |
+          npm ci
+          npm run lint
+          npm run build
+          npm run test:contracts
+
+  live-rag-eval-and-e2e:
+    name: Live RAG Eval / Load / Full-Flow E2E
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'workflow_dispatch' }}
+    needs: [rag-unit-and-contracts]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Start Compose RAG & Database Stack
+        if: ${{ vars.RAG_BASE_URL == '' }}
+        run: cp .env.example .env
+      - name: Run Sample Corpus Evaluation + §9 Acceptance Gates
+        if: ${{ inputs.target == 'eval-and-acceptance' && secrets.RAG_SERVICE_TOKEN != '' }}
+        working-directory: rag
+        env:
+          RAG_URL: ${{ vars.RAG_BASE_URL || 'http://127.0.0.1:8090' }}
+          RAG_SERVICE_TOKEN: ${{ secrets.RAG_SERVICE_TOKEN }}
+          MINIO_ENDPOINT: ${{ vars.MINIO_ENDPOINT || 'http://127.0.0.1:9000' }}
+          MINIO_ROOT_USER: ${{ vars.MINIO_ROOT_USER || 'orvia-minio-admin' }}
+          MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
+        run: |
+          pip install -e ".[dev,eval]"
+          python -m orvia_rag.eval run --label ci --fail-on-threshold --out eval/out/ci_eval.json
+          python -m orvia_rag.eval acceptance --eval-json eval/out/ci_eval.json --out eval/out/ci_ac.json
+      - name: Run 10x Scaling Load Test (#273)
+        if: ${{ inputs.target == 'load-test' && secrets.RAG_SERVICE_TOKEN != '' }}
+        working-directory: rag
+        env:
+          RAG_URL: ${{ vars.RAG_BASE_URL || 'http://127.0.0.1:8090' }}
+          RAG_SERVICE_TOKEN: ${{ secrets.RAG_SERVICE_TOKEN }}
+          MINIO_ENDPOINT: ${{ vars.MINIO_ENDPOINT || 'http://127.0.0.1:9000' }}
+          MINIO_ROOT_USER: ${{ vars.MINIO_ROOT_USER || 'orvia-minio-admin' }}
+          MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
+        run: |
+          pip install -e ".[dev,eval]"
+          python -m orvia_rag.eval load-test --docs 200 --out eval/out/ci_load.json
+      - name: Run Full Backend <-> Real RAG E2E (#298, #278)
+        if: ${{ inputs.target == 'full-flow-e2e' && secrets.RAG_SERVICE_TOKEN != '' }}
+        working-directory: api
+        env:
+          RUN_REAL_RAG_E2E: "1"
+          RAG_PROVIDER: real
+          RAG_OUTBOX_ENABLED: "true"
+          STORAGE_DRIVER: s3
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          JWT_ACCESS_SECRET: ${{ secrets.JWT_ACCESS_SECRET }}
+          RAG_URL: ${{ vars.RAG_BASE_URL || 'http://127.0.0.1:8090' }}
+          RAG_SERVICE_TOKEN: ${{ secrets.RAG_SERVICE_TOKEN }}
+          RAG_BACKEND_CALLBACK_TOKEN: ${{ secrets.RAG_BACKEND_CALLBACK_TOKEN }}
+          S3_ENDPOINT: ${{ vars.MINIO_ENDPOINT || 'http://127.0.0.1:9000' }}
+          S3_ACCESS_KEY: ${{ vars.MINIO_ROOT_USER || 'orvia-minio-admin' }}
+          S3_SECRET_KEY: ${{ secrets.MINIO_ROOT_PASSWORD }}
+        run: |
+          npm ci
+          npx prisma generate
+          npm run test:e2e:real-rag

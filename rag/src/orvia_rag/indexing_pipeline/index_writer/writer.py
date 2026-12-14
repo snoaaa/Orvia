@@ -128,6 +128,7 @@ class VectorIndexWriterService:
         *,
         repository: RelationalStoreRepository | None = None,
         default_collection_name: str = "orvia_chunks_v1",
+        collection_alias: str | None = None,
         upsert_batch_size: int = 64,
         sparse_enabled: bool = True,
         role_name_resolver: Callable[[Sequence[str]], Mapping[str, str]] | None = None,
@@ -138,6 +139,8 @@ class VectorIndexWriterService:
         self._store = vector_store
         self._repository = repository
         self._default_collection_name = default_collection_name
+        cleaned_alias = (collection_alias or "").strip()
+        self._collection_alias = cleaned_alias or None
         self._upsert_batch_size = upsert_batch_size
         self._sparse_enabled = sparse_enabled
         self._role_name_resolver = role_name_resolver
@@ -157,6 +160,7 @@ class VectorIndexWriterService:
             vector_store,
             repository=repository,
             default_collection_name=settings.default_collection_name,
+            collection_alias=settings.vector_collection_alias,
             upsert_batch_size=settings.vector_upsert_batch_size,
             sparse_enabled=settings.embedding_sparse_enabled,
             answer_cache=answer_cache,
@@ -292,6 +296,13 @@ class VectorIndexWriterService:
             vector_size=embedding_result.embedding_dimension,
             sparse_enabled=sparse_active,
         )
+        if (
+            not is_shadow_collection
+            and self._collection_alias
+            and self._collection_alias != collection_name
+            and await self._store.resolve_collection_or_alias(self._collection_alias) is None
+        ):
+            await self._store.switch_alias(self._collection_alias, collection_name)
 
         # Phase 1: Allocate index_version & stage points with deleted=True, is_active=False
         # so partial writes stay invisible and re-chunked same-version updates count cleanly.

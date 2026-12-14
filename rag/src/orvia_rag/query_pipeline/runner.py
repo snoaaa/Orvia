@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -20,21 +21,24 @@ from orvia_rag.contracts import (
 from orvia_rag.core.config import RagSettings
 from orvia_rag.model_providers.contract_errors import map_model_error_to_contract_error
 from orvia_rag.model_providers.registry import ModelRouter
-from orvia_rag.model_providers.types import ModelProviderError
+from orvia_rag.model_providers.types import GenerationMessage, ModelProviderError
 from orvia_rag.query_pipeline.context_assembly import ContextAssembler, ContextCompressor
 from orvia_rag.query_pipeline.generation import (
     AnswerGeneratorService,
     AnswerStreamEvent,
     AnswerStreamService,
+    GeneratedAnswer,
     build_generation_metrics_payload,
+    combine_generated_answers,
     compute_retrieval_stage_ms,
 )
 from orvia_rag.query_pipeline.post_processor import (
     CitationMapperService,
     CitationVerifierService,
     ContentModeratorService,
+    GroundednessCheckerService,
 )
-from orvia_rag.query_pipeline.prompt_builder import PromptBuilder
+from orvia_rag.query_pipeline.prompt_builder import BuiltPrompt, PromptBuilder
 from orvia_rag.query_pipeline.query_embedding import (
     QueryEmbeddingMismatchError,
     QueryEmbeddingService,
@@ -144,6 +148,33 @@ def _build_moderation_answer(
     )
 
 
+def _build_citation_regeneration_prompt(
+    prompt: BuiltPrompt,
+    invalid_markers: tuple[int, ...],
+) -> BuiltPrompt:
+    """Append corrective instruction when model cited out-of-range [n] markers."""
+    valid_range = f"[1]..[{max(prompt.passage_markers)}]" if prompt.passage_markers else "none"
+    bad_list = ", ".join(f"[{m}]" for m in invalid_markers)
+    if prompt.language == "fr":
+        msg = (
+            f"CORRECTION DE CITATION : Les marqueurs {bad_list} n'existent pas. "
+            f"Utilise uniquement des citations valides parmi {valid_range} correspondant aux "
+            f"passages fournis, ou reponds : {prompt.insufficient_evidence_phrase}"
+        )
+    else:
+        msg = (
+            f"CITATION CORRECTION: Markers {bad_list} do not exist. Cite only valid markers "
+            f"within {valid_range} matching the provided passages, or reply: "
+            f"{prompt.insufficient_evidence_phrase}"
+        )
+    return replace(
+        prompt,
+        messages=(*prompt.messages, GenerationMessage(role="user", content=msg)),
+        user_prompt=f"{prompt.user_prompt}\n\n{msg}",
+        estimated_input_tokens=prompt.estimated_input_tokens + max(16, len(msg) // 4),
+    )
+
+
 class RagQueryPipelineRunner:
     """Full online Phase E + F pipeline runner implementing sync & SSE execution."""
 
@@ -158,6 +189,7 @@ class RagQueryPipelineRunner:
         answer_cache: AnswerCacheService | None = None,
         memory_service: RagConversationMemoryService | None = None,
         moderator: ContentModeratorService | None = None,
+        groundedness_checker: GroundednessCheckerService | None = None,
     ) -> None:
         self._settings = settings
         self._vector_store = vector_store
@@ -188,6 +220,14 @@ class RagQueryPipelineRunner:
         self._moderator = moderator or ContentModeratorService.from_settings(
             settings,
             model_router=model_router,
+        )
+        self._groundedness_checker = (
+            groundedness_checker
+            or GroundednessCheckerService.from_settings(
+                settings,
+                model_router=model_router,
+                citation_verifier=self._verifier,
+            )
         )
 
     @classmethod
@@ -384,6 +424,24 @@ class RagQueryPipelineRunner:
         )
         return refusal.model_copy(update={"parameters": preserved_params})
 
+    def _select_assembly_candidates(
+        self,
+        candidates: Sequence[RetrievedChunkCandidate],
+        qualifying: Sequence[RetrievedChunkCandidate],
+    ) -> tuple[RetrievedChunkCandidate, ...]:
+        """Keep qualifying passages plus companion chunks from those same documents."""
+        seen = {c.chunk_id for c in qualifying}
+        qualifying_docs = {c.document_id for c in qualifying}
+        merged = list(qualifying)
+        limit = max(len(qualifying), self._settings.rerank_top_n)
+        for cand in candidates:
+            if len(merged) >= limit:
+                break
+            if cand.chunk_id not in seen and cand.document_id in qualifying_docs:
+                merged.append(cand)
+                seen.add(cand.chunk_id)
+        return tuple(merged)
+
     async def _assemble_and_build_prompt(
         self,
         *,
@@ -493,7 +551,9 @@ class RagQueryPipelineRunner:
             mem_meta,
         ) = await self._assemble_and_build_prompt(
             context=context,
-            qualifying=gate_decision.qualifying_passages,
+            qualifying=self._select_assembly_candidates(
+                candidates, gate_decision.qualifying_passages
+            ),
             memory=memory,
             mem_meta=mem_meta,
         )
@@ -502,14 +562,48 @@ class RagQueryPipelineRunner:
             timer=context.timer,
             request_id=context.request_id,
         )
-        verification = self._verifier.verify(
-            answer_text=generated.text,
-            allowed_markers=built_prompt.passage_markers,
-            language=req.language,
+
+        async def _regen_invalid_citations(
+            prompt: BuiltPrompt,
+            invalid_markers: tuple[int, ...],
+        ) -> GeneratedAnswer:
+            return await self._generator.generate(
+                _build_citation_regeneration_prompt(prompt, invalid_markers),
+                timer=context.timer,
+                request_id=context.request_id,
+            )
+
+        verification = await self._verifier.verify_or_regenerate(
+            answer=generated,
+            prompt=built_prompt,
+            regenerate_fn=_regen_invalid_citations,
             timer=context.timer,
             request_id=context.request_id,
-            generated_answer=generated,
         )
+        if verification.regenerated and verification.generated_answer is not None:
+            generated = combine_generated_answers(generated, verification.generated_answer)
+
+        async def _regen_ungrounded(
+            prompt: BuiltPrompt,
+            _unsupported: tuple[str, ...],
+        ) -> GeneratedAnswer:
+            return await self._generator.generate(
+                prompt,
+                timer=context.timer,
+                request_id=context.request_id,
+            )
+
+        groundedness = await self._groundedness_checker.verify_and_enforce(
+            verification=verification,
+            generated_answer=generated,
+            prompt=built_prompt,
+            context=assembled,
+            regenerate_fn=_regen_ungrounded,
+            timer=context.timer,
+            request_id=context.request_id,
+        )
+        verification = groundedness.verification
+        generated = groundedness.generated_answer
 
         a_mod = await self._moderator.moderate_async(
             verification.text,
@@ -548,6 +642,7 @@ class RagQueryPipelineRunner:
         base_params: dict[str, Any] = {
             **generated.parameters,
             **verification.metadata,
+            **groundedness.metadata,
             **mapped.metadata,
             **mem_meta,
         }
@@ -668,7 +763,9 @@ class RagQueryPipelineRunner:
                 mem_meta,
             ) = await self._assemble_and_build_prompt(
                 context=context,
-                qualifying=gate_decision.qualifying_passages,
+                qualifying=self._select_assembly_candidates(
+                    candidates, gate_decision.qualifying_passages
+                ),
                 memory=memory,
                 mem_meta=mem_meta,
             )

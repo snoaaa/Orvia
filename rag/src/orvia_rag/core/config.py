@@ -295,8 +295,8 @@ class RagSettings(BaseSettings):
     rerank_top_n: int = Field(default=8, ge=1, le=20)
     rerank_timeout_seconds: float = Field(default=3.0, gt=0.1, le=30.0)
     evidence_gate_enabled: bool = True
-    evidence_min_top_rerank_score: float = Field(default=0.35, ge=0.0, le=1.0)
-    evidence_min_passage_rerank_score: float = Field(default=0.20, ge=0.0, le=1.0)
+    evidence_min_top_rerank_score: float = Field(default=0.18, ge=0.0, le=1.0)
+    evidence_min_passage_rerank_score: float = Field(default=0.08, ge=0.0, le=1.0)
     evidence_min_passages: int = Field(default=1, ge=1, le=20)
     evidence_min_top_dense_score: float = Field(default=0.35, ge=0.0, le=1.0)
     evidence_min_passage_dense_score: float = Field(default=0.25, ge=0.0, le=1.0)
@@ -356,6 +356,14 @@ class RagSettings(BaseSettings):
     moderation_enabled: bool = True
     moderation_use_model: bool = False
     moderation_timeout_seconds: float = Field(default=1.5, gt=0.1, le=15.0)
+
+    # Optional claim-level groundedness checker settings (#270).
+    groundedness_check_enabled: bool = False
+    groundedness_check_mode: Literal["hybrid", "llm", "heuristic"] = "hybrid"
+    groundedness_check_timeout_seconds: float = Field(default=4.0, gt=0.1, le=20.0)
+    groundedness_min_supported_ratio: float = Field(default=0.85, ge=0.0, le=1.0)
+    groundedness_on_failure: Literal["regenerate", "soften"] = "regenerate"
+    groundedness_max_tokens: int = Field(default=256, ge=64, le=1024)
 
     # Observability, OpenTelemetry-ready tracing & slow request thresholds (#263).
     tracing_enabled: bool = True

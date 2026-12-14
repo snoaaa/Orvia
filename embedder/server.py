@@ -23,9 +23,12 @@ RERANK_MODEL_REPO = os.environ.get(
 )
 RERANK_MODEL_FILE = os.environ.get("RERANK_MODEL_FILE", "onnx/model_int8.onnx")
 RERANK_MAX_LEN = int(os.environ.get("RERANK_MAX_LENGTH", "256"))
+RERANK_BATCH_SIZE = max(1, int(os.environ.get("RERANK_BATCH_SIZE", "8")))
+ORT_INTRA_THREADS = max(1, int(os.environ.get("ORT_INTRA_THREADS", "3")))
 
 _LOCK = threading.Lock()
 _RERANK_LOCK = threading.Lock()
+_ORT_EXEC_LOCK = threading.Lock()
 _STATE: dict[str, Any] = {}
 _RERANK_STATE: dict[str, Any] = {}
 
@@ -59,7 +62,9 @@ def _ensure_loaded() -> dict[str, Any]:
         tok.enable_padding(pad_id=pad_id)
 
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = max(1, min(os.cpu_count() or 2, 4))
+        opts.intra_op_num_threads = max(1, min(os.cpu_count() or ORT_INTRA_THREADS, ORT_INTRA_THREADS))
+        opts.inter_op_num_threads = 1
+        opts.enable_cpu_mem_arena = False
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         sess = ort.InferenceSession(model_path, sess_options=opts, providers=["CPUExecutionProvider"])
         input_names = {inp.name for inp in sess.get_inputs()}
@@ -96,7 +101,9 @@ def _ensure_reranker_loaded() -> dict[str, Any]:
         tok.enable_padding(pad_id=pad_id)
 
         opts = ort.SessionOptions()
-        opts.intra_op_num_threads = max(1, min(os.cpu_count() or 2, 4))
+        opts.intra_op_num_threads = max(1, min(os.cpu_count() or ORT_INTRA_THREADS, ORT_INTRA_THREADS))
+        opts.inter_op_num_threads = 1
+        opts.enable_cpu_mem_arena = False
         opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
         sess = ort.InferenceSession(model_path, sess_options=opts, providers=["CPUExecutionProvider"])
         input_names = {inp.name for inp in sess.get_inputs()}
@@ -165,7 +172,8 @@ def _encode(
     if "token_type_ids" in input_names:
         feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
 
-    outputs = sess.run(None, feeds)
+    with _ORT_EXEC_LOCK:
+        outputs = sess.run(None, feeds)
     last_hidden = np.asarray(outputs[0], dtype=np.float32)
 
     pooled = last_hidden[:, 0, :]
@@ -204,20 +212,32 @@ def _score_rerank(query: str, texts: list[str], *, return_text: bool) -> list[Re
     sess: ort.InferenceSession = st["session"]
     input_names: set[str] = st["input_names"]
 
-    pairs = [(query, doc) for doc in texts]
-    encodings = tok.encode_batch(pairs)
-    input_ids = np.asarray([e.ids for e in encodings], dtype=np.int64)
-    attention_mask = np.asarray([e.attention_mask for e in encodings], dtype=np.int64)
-    feeds: dict[str, Any] = {
-        "input_ids": input_ids,
-        "attention_mask": attention_mask,
-    }
-    if "token_type_ids" in input_names:
-        feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
+    if not texts:
+        return []
+    indexed_pairs = sorted(
+        enumerate(texts),
+        key=lambda item: len(item[1]),
+    )
+    scores_by_idx: list[float] = [0.0] * len(texts)
+    for start in range(0, len(indexed_pairs), RERANK_BATCH_SIZE):
+        chunk = indexed_pairs[start : start + RERANK_BATCH_SIZE]
+        pairs = [(query, doc) for _, doc in chunk]
+        encodings = tok.encode_batch(pairs)
+        input_ids = np.asarray([e.ids for e in encodings], dtype=np.int64)
+        attention_mask = np.asarray([e.attention_mask for e in encodings], dtype=np.int64)
+        feeds: dict[str, Any] = {
+            "input_ids": input_ids,
+            "attention_mask": attention_mask,
+        }
+        if "token_type_ids" in input_names:
+            feeds["token_type_ids"] = np.zeros_like(input_ids, dtype=np.int64)
 
-    logits = np.asarray(sess.run(None, feeds)[0], dtype=np.float32).reshape(-1)
-    clipped = np.clip(logits, -50.0, 50.0)
-    probs = (1.0 / (1.0 + np.exp(-clipped))).tolist()
+        with _ORT_EXEC_LOCK:
+            logits = np.asarray(sess.run(None, feeds)[0], dtype=np.float32).reshape(-1)
+        clipped = np.clip(logits, -50.0, 50.0)
+        probs = (1.0 / (1.0 + np.exp(-clipped))).tolist()
+        for (orig_idx, _), score in zip(chunk, probs, strict=True):
+            scores_by_idx[orig_idx] = float(score)
 
     items = [
         RerankItem(
@@ -225,7 +245,7 @@ def _score_rerank(query: str, texts: list[str], *, return_text: bool) -> list[Re
             score=round(float(score), 6),
             text=texts[idx] if return_text else None,
         )
-        for idx, score in enumerate(probs)
+        for idx, score in enumerate(scores_by_idx)
     ]
     items.sort(key=lambda item: (-item.score, item.index))
     return items
