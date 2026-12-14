@@ -18,13 +18,16 @@ from orvia_rag.contracts import (
     RagQueryRequest,
     RagRequestMetricsPayload,
 )
+from orvia_rag.core import RagSettings
 from orvia_rag.indexing_pipeline.chunk_embedding.models import (
     ChunkEmbeddingResult,
     EmbeddedChunk,
 )
 from orvia_rag.indexing_pipeline.chunking.models import ChunkPageSpan, DocumentChunk
 from orvia_rag.indexing_pipeline.index_writer import VectorIndexWriterService
+from orvia_rag.indexing_pipeline.reindex import CollectionReindexService
 from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
+from orvia_rag.indexing_pipeline.worker import DefaultIndexingJobExecutor
 from orvia_rag.query_pipeline.request_receiver import hash_access_filter
 from orvia_rag.stores.relational_store import (
     RelationalStoreRepository,
@@ -35,6 +38,7 @@ from orvia_rag.stores.relational_store import (
 from orvia_rag.stores.vector_store.qdrant_store import QdrantVectorStore
 from orvia_rag.support.cache import AnswerCacheService, InMemoryCacheStore
 from orvia_rag.support.observability import JsonLogFormatter, bind_request_id
+from orvia_rag.workers.runner import WorkerRuntime
 
 
 def _make_request(
@@ -384,5 +388,101 @@ async def test_answer_cache_caches_insufficient_evidence_and_invalidates_on_acl_
     assert len(mem_store.live_keys()) == 3
     await writer.delete_chunks(message=ingest_msg.model_copy(update={"action": "delete"}))
     assert mem_store.live_keys() == []
+    await qdrant_store.aclose()
+    engine.dispose()
+
+
+async def test_worker_runtime_and_reindex_wire_answer_cache_invalidation(
+    tmp_path: Path,
+) -> None:
+    db_url = f"sqlite+pysqlite:///{tmp_path / 'worker_cache_wire.db'}"
+    run_upgrade(db_url)
+    engine = create_rag_engine(db_url)
+    repo = RelationalStoreRepository(create_session_factory(engine))
+
+    qdrant_store = QdrantVectorStore.in_memory()
+    settings = RagSettings(
+        _env_file=None,
+        app_env="test",
+        relational_store_url=db_url,
+        vector_store_url="http://127.0.0.1:6333",
+        redis_url="redis://127.0.0.1:6379/0",
+        cache_enabled=True,
+        cache_answer_enabled=True,
+        worker_heartbeat_path=tmp_path / "hb.json",
+    )
+
+    mem_store = InMemoryCacheStore(namespace="ans:v1")
+    answer_cache = AnswerCacheService(mem_store, repository=repo, enabled=True, ttl_seconds=300)
+
+    writer = VectorIndexWriterService.from_settings(
+        settings,
+        vector_store=qdrant_store,
+        repository=repo,
+        answer_cache=answer_cache,
+    )
+    assert writer._answer_cache is answer_cache
+
+    source_cfg = repo.ensure_active_collection_config(
+        collection_name="orvia_chunks_v1",
+        config_version="v1",
+        embedding_model="fake-emb",
+        embedding_dimension=8,
+        chunk_size_tokens=512,
+        chunk_overlap_tokens=64,
+        prompt_version="prompt-v1",
+    )
+    target_cfg = repo.upsert_collection_config(
+        collection_name="orvia_chunks_v2",
+        config_version="v2",
+        embedding_model="fake-emb",
+        embedding_dimension=8,
+        chunk_size_tokens=512,
+        chunk_overlap_tokens=64,
+        prompt_version="prompt-v1",
+        activate=False,
+    )
+    run, _ = repo.create_or_reuse_reindex_run(
+        scope="collection",
+        build_mode="blue_green",
+        source_collection_id=source_cfg.id,
+        target_collection_id=target_cfg.id,
+        alias_name=None,
+        school_id=None,
+        space_id=None,
+        job_ids=[],
+        expected_total_jobs=0,
+        auto_cutover=False,
+        delete_old_collection=False,
+        status="ready_to_cutover",
+        idempotency_key="cutover-cache-purge",
+        request_id="req-cutover-cache",
+        requested_by_user_id="admin-1",
+        requested_by_role="PLATFORM_ADMIN",
+    )
+    await mem_store.set("stale-key", "cached-json")
+    reindex = CollectionReindexService(
+        settings=settings,
+        repository=repo,
+        vector_store=qdrant_store,
+    )
+    reindex.set_answer_cache(answer_cache)
+    await reindex.cutover(run.id, request_id="req-cutover-cache")
+    assert mem_store.live_keys() == []
+
+    runtime = WorkerRuntime(settings, job_repository=repo, enable_job_processing=True)
+    processor, _, owned_queue, owned_loader = runtime._create_processor_resources(http_client=None)
+    assert processor is not None
+    assert isinstance(processor._handler, DefaultIndexingJobExecutor)
+    assert processor._handler._index_writer is not None
+    assert isinstance(processor._handler._index_writer._answer_cache, AnswerCacheService)
+    if owned_loader is not None:
+        await owned_loader.aclose()
+    if runtime._owned_answer_cache is not None:
+        await runtime._owned_answer_cache.aclose()
+    if runtime._owned_vector_store is not None:
+        await runtime._owned_vector_store.aclose()
+    if owned_queue is not None:
+        await owned_queue.aclose()
     await qdrant_store.aclose()
     engine.dispose()

@@ -150,6 +150,7 @@ class VectorIndexWriterService:
         *,
         vector_store: QdrantVectorStore,
         repository: RelationalStoreRepository | None = None,
+        answer_cache: AnswerCacheInvalidator | None = None,
     ) -> VectorIndexWriterService:
         """Instantiate VectorIndexWriterService from RagSettings."""
         return cls(
@@ -158,6 +159,7 @@ class VectorIndexWriterService:
             default_collection_name=settings.default_collection_name,
             upsert_batch_size=settings.vector_upsert_batch_size,
             sparse_enabled=settings.embedding_sparse_enabled,
+            answer_cache=answer_cache,
         )
 
     def _resolve_collection_config(
