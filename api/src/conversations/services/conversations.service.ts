@@ -1,11 +1,24 @@
-import { BadRequestException, Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  type OnModuleDestroy,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import type { AuthConfig } from '../../config/index.js';
 import { schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
-import { emitStructuredStageLog, getRequestId, summarizeTextForLog } from '../../common/observability/index.js';
+import {
+  emitStructuredStageLog,
+  getRequestId,
+  runWithRequestContext,
+  summarizeTextForLog,
+} from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
 import {
@@ -15,6 +28,7 @@ import {
   type RagAnswerResponse,
   type RagService,
 } from '../../rag-client/index.js';
+import { RagPerformanceService } from '../../rag-performance/services/rag-performance.service.js';
 import type {
   AskQuestionDto,
   CreateConversationDto,
@@ -66,15 +80,23 @@ const MESSAGE_INCLUDE = {
 } satisfies Prisma.MessageInclude;
 
 @Injectable()
-export class ConversationsService {
+export class ConversationsService implements OnModuleDestroy {
   private readonly logger = new Logger(ConversationsService.name);
+  private readonly pendingResolutions = new Set<Promise<void>>();
 
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
     @Optional() @Inject(RAG_SERVICE) private readonly ragService?: RagService,
     @Optional() private readonly ragAccessFilterService?: RagAccessFilterService,
+    @Optional() private readonly ragPerformanceService?: RagPerformanceService,
   ) {}
+
+  async onModuleDestroy(): Promise<void> {
+    if (this.pendingResolutions.size > 0) {
+      await Promise.allSettled(this.pendingResolutions);
+    }
+  }
 
   getConfiguredRagProvider(): string {
     return this.ragService?.providerName ?? 'mock';
@@ -316,7 +338,51 @@ export class ConversationsService {
       throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
     }
 
-    const pending = MessageMapper.pendingAnswer(randomUUID(), conversation.id);
+    const assistantMessageId = randomUUID();
+    const canPersist = typeof this.prisma.message?.create === 'function';
+
+    if (canPersist) {
+      const userMessageId = randomUUID();
+      const userNow = new Date();
+      const assistantNow = new Date(userNow.getTime() + 1);
+      await this.prisma.message.createMany({
+        data: [
+          {
+            id: userMessageId,
+            conversationId: conversation.id,
+            role: 'user',
+            content: dto.question.trim(),
+            modelUsed: 'default',
+            status: 'done',
+            notEnoughEvidence: false,
+            createdAt: userNow,
+            updatedAt: userNow,
+          },
+          {
+            id: assistantMessageId,
+            conversationId: conversation.id,
+            role: 'assistant',
+            content: '',
+            modelUsed: 'default',
+            status: 'pending',
+            notEnoughEvidence: false,
+            createdAt: assistantNow,
+            updatedAt: assistantNow,
+          },
+        ],
+      });
+
+      this.schedulePendingResolution({
+        conversationId: conversation.id,
+        userMessageId,
+        assistantMessageId,
+        dto,
+        actor,
+        requestId: requestId ?? randomUUID(),
+      });
+    }
+
+    const pending = MessageMapper.pendingAnswer(assistantMessageId, conversation.id);
     emitStructuredStageLog(this.logger, {
       stage: 'question_ask',
       durationMs: performance.now() - startedAt,
@@ -332,6 +398,146 @@ export class ConversationsService {
       },
     });
     return pending;
+  }
+
+  private schedulePendingResolution(params: {
+    conversationId: string;
+    userMessageId: string;
+    assistantMessageId: string;
+    dto: AskQuestionDto;
+    actor: AuthenticatedUser;
+    requestId: string;
+  }): void {
+    const task = runWithRequestContext(params.requestId, async () => {
+      try {
+        await this.queryRagWithUserContext(params.conversationId, params.dto, params.actor, {
+          messageId: params.assistantMessageId,
+          existingAssistantMessageId: params.assistantMessageId,
+          excludeMessageIds: [params.userMessageId, params.assistantMessageId],
+        });
+      } catch (err) {
+        if (!this.isBenignTeardownError(err)) {
+          this.logger.warn(
+            `Background RAG resolution failed for message ${params.assistantMessageId}: ${
+              err instanceof Error ? err.message : String(err)
+            }`,
+          );
+        }
+      }
+    }).finally(() => {
+      this.pendingResolutions.delete(task);
+    });
+    this.pendingResolutions.add(task);
+  }
+
+  private isBenignTeardownError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') return false;
+    const code = (err as { code?: unknown }).code;
+    return code === 'P2003' || code === 'P2025';
+  }
+
+  private async loadRecentPreferredDocumentIds(conversationId: string): Promise<string[]> {
+    if (typeof this.prisma.messageReference?.findMany !== 'function') {
+      return [];
+    }
+    const rows = await this.prisma.messageReference.findMany({
+      where: {
+        message: {
+          conversationId,
+          role: 'assistant',
+          deletedAt: null,
+          notEnoughEvidence: false,
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { marker: 'asc' }],
+      take: 20,
+      select: { documentVersion: { select: { documentId: true } } },
+    });
+    return [...new Set(rows.map((r) => r.documentVersion.documentId.trim().toLowerCase()))].slice(0, 10);
+  }
+
+  private async persistCompletedAssistantMessage(params: {
+    messageId: string;
+    answer: RagAnswerResponse;
+    accessFilter: BuiltUserRagQueryContext['accessFilter'];
+  }): Promise<void> {
+    if (typeof this.prisma.message?.update !== 'function') return;
+
+    const citations = params.answer.notEnoughEvidence ? [] : params.answer.citations;
+    let validVersionIds = new Set<string>();
+    if (citations.length > 0 && typeof this.prisma.documentVersion?.findMany === 'function') {
+      const requestedVersionIds = [...new Set(citations.map((c) => c.versionId))];
+      const existingVersions = await this.prisma.documentVersion.findMany({
+        where: { id: { in: requestedVersionIds } },
+        select: { id: true },
+      });
+      validVersionIds = new Set(existingVersions.map((v) => v.id));
+    }
+
+    const persistableCitations = citations.filter((c) => validVersionIds.has(c.versionId));
+    const passages = params.answer.retrievedPassages ?? [];
+
+    await this.prisma.message.update({
+      where: { id: params.messageId },
+      data: {
+        status: params.answer.status,
+        content: params.answer.content,
+        modelUsed: params.answer.modelUsed,
+        notEnoughEvidence: params.answer.notEnoughEvidence,
+        parameters: params.answer.parameters
+          ? (params.answer.parameters as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
+      },
+    });
+
+    if (persistableCitations.length > 0 && typeof this.prisma.messageReference?.createMany === 'function') {
+      await this.prisma.messageReference.createMany({
+        skipDuplicates: true,
+        data: persistableCitations.map((c) => ({
+          id: c.id || randomUUID(),
+          messageId: params.messageId,
+          documentVersionId: c.versionId,
+          marker: c.marker,
+          pageOrImageId: c.pageOrImageId,
+          excerpt: c.excerpt,
+          coordinates: c.zone ? JSON.stringify(c.zone) : null,
+        })),
+      });
+    }
+
+    if (passages.length > 0 && typeof this.prisma.retrievedPassage?.createMany === 'function') {
+      await this.prisma.retrievedPassage.createMany({
+        data: passages.map((p) => ({
+          id: randomUUID(),
+          messageId: params.messageId,
+          chunkId: p.chunkId,
+          score: p.score,
+        })),
+      });
+    }
+
+    if (typeof this.prisma.conversation?.updateMany === 'function') {
+      await this.prisma.conversation.updateMany({
+        where: { id: params.answer.conversationId, deletedAt: null },
+        data: { updatedAt: new Date() },
+      });
+    }
+  }
+
+  private async persistFailedAssistantMessage(
+    messageId: string,
+    accessFilter: BuiltUserRagQueryContext['accessFilter'],
+  ): Promise<void> {
+    if (typeof this.prisma.message?.update !== 'function') return;
+    await this.prisma.message.update({
+      where: { id: messageId },
+      data: {
+        status: 'failed',
+        content: '',
+        authSnapshot: accessFilter as unknown as Prisma.InputJsonValue,
+      },
+    });
   }
 
   /**
@@ -358,6 +564,11 @@ export class ConversationsService {
       throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
     }
 
+    const preferredDocs =
+      options?.preferredDocumentIds && options.preferredDocumentIds.length > 0
+        ? options.preferredDocumentIds
+        : await this.loadRecentPreferredDocumentIds(conversation.id);
+
     const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
     return filterService.buildUserQueryContext({
       actor,
@@ -367,7 +578,7 @@ export class ConversationsService {
       question: dto.question,
       requestedSpaceIds: dto.spaceIds,
       requestId: getRequestId(),
-      preferredDocumentIds: options?.preferredDocumentIds,
+      preferredDocumentIds: preferredDocs,
       fallbackLanguage: conversation.space?.language === 'en' ? 'en' : 'fr',
       excludeMessageIds: options?.excludeMessageIds,
       trace: options?.trace,
@@ -375,9 +586,10 @@ export class ConversationsService {
   }
 
   /**
-   * Executes a server-scoped RAG query (#219):
+   * Executes a server-scoped RAG query (#219, #264):
    * - Never lets client body widen school/role/group/space scope.
    * - Short-circuits immediately with an empty-access refusal and ZERO RAG retrieval calls if empty filter.
+   * - Persists the message, verified citations, retrieved passages, and real RAG metric row (including failures).
    */
   async queryRagWithUserContext(
     conversationId: string,
@@ -388,28 +600,133 @@ export class ConversationsService {
       excludeMessageIds?: readonly string[];
       trace?: boolean;
       preferredDocumentIds?: readonly string[];
+      existingAssistantMessageId?: string;
     },
   ): Promise<{ context: BuiltUserRagQueryContext; answer: RagAnswerResponse }> {
-    const resolvedMessageId = options?.messageId ?? randomUUID();
+    const resolvedMessageId = options?.existingAssistantMessageId ?? options?.messageId ?? randomUUID();
     const context = await this.prepareRagQueryContext(conversationId, dto, actor, {
       ...options,
       messageId: resolvedMessageId,
     });
     const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
+    const canPersistMessages =
+      typeof this.prisma.message?.create === 'function' && typeof this.prisma.message?.update === 'function';
+
+    if (canPersistMessages) {
+      if (options?.existingAssistantMessageId) {
+        await this.prisma.message.update({
+          where: { id: resolvedMessageId },
+          data: { status: 'generating' },
+        });
+      } else {
+        const now = new Date();
+        const assistantAt = new Date(now.getTime() + 1);
+        await this.prisma.message.createMany({
+          data: [
+            {
+              id: randomUUID(),
+              conversationId,
+              role: 'user',
+              content: dto.question.trim(),
+              modelUsed: 'default',
+              status: 'done',
+              notEnoughEvidence: false,
+              createdAt: now,
+              updatedAt: now,
+            },
+            {
+              id: resolvedMessageId,
+              conversationId,
+              role: 'assistant',
+              content: '',
+              modelUsed: 'default',
+              status: 'generating',
+              notEnoughEvidence: false,
+              createdAt: assistantAt,
+              updatedAt: assistantAt,
+            },
+          ],
+        });
+      }
+    }
+
+    const execStartedAt = performance.now();
+    const canPersistMetrics = typeof this.prisma.ragRequestMetric?.upsert === 'function';
 
     if (!context.hasAccess || !context.queryRequest) {
-      return {
-        context,
-        answer: filterService.createEmptyAccessResponse(context, conversationId, resolvedMessageId),
-      };
+      const emptyAnswer = filterService.createEmptyAccessResponse(context, conversationId, resolvedMessageId);
+      const elapsedMs = performance.now() - execStartedAt;
+      if (canPersistMessages) {
+        await this.persistCompletedAssistantMessage({
+          messageId: resolvedMessageId,
+          answer: emptyAnswer,
+          accessFilter: context.accessFilter,
+        });
+        if (this.ragPerformanceService && canPersistMetrics) {
+          await this.ragPerformanceService.recordFromRagAnswer({
+            messageId: resolvedMessageId,
+            answer: emptyAnswer,
+            fallbackLatencyMs: elapsedMs,
+          });
+        }
+      }
+      return { context, answer: emptyAnswer };
     }
 
     if (!this.ragService) {
-      throw new BadRequestException('RAG_SERVICE is not configured on ConversationsService');
+      const configErr = new BadRequestException('RAG_SERVICE is not configured on ConversationsService');
+      const elapsedMs = performance.now() - execStartedAt;
+      if (canPersistMessages) {
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
+        if (this.ragPerformanceService && canPersistMetrics) {
+          await this.ragPerformanceService.recordFailure({
+            messageId: resolvedMessageId,
+            error: configErr,
+            latencyTotalMs: elapsedMs,
+            requestId: context.requestId,
+          });
+        }
+      }
+      throw configErr;
     }
 
-    const answer = await this.ragService.query(context.queryRequest);
-    return { context, answer };
+    try {
+      const rawAnswer = await this.ragService.query(context.queryRequest);
+      const answer: RagAnswerResponse =
+        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId };
+      const elapsedMs = performance.now() - execStartedAt;
+      if (canPersistMessages) {
+        await this.persistCompletedAssistantMessage({
+          messageId: resolvedMessageId,
+          answer,
+          accessFilter: context.accessFilter,
+        });
+        if (this.ragPerformanceService && canPersistMetrics) {
+          await this.ragPerformanceService.recordFromRagAnswer({
+            messageId: resolvedMessageId,
+            answer,
+            fallbackLatencyMs: elapsedMs,
+          });
+        }
+      }
+      return { context, answer };
+    } catch (err) {
+      const elapsedMs = performance.now() - execStartedAt;
+      if (canPersistMessages) {
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
+        if (this.ragPerformanceService && canPersistMetrics) {
+          await this.ragPerformanceService
+            .recordFailure({
+              messageId: resolvedMessageId,
+              error: err,
+              latencyTotalMs: elapsedMs,
+              requestId: context.requestId,
+            })
+            .catch(() => undefined);
+        }
+      }
+      throw err;
+    }
   }
 
   /**
