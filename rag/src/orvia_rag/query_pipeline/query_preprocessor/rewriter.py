@@ -96,11 +96,13 @@ class FollowUpQueryRewriter:
         enabled: bool = True,
         timeout_seconds: float = 2.5,
         short_word_threshold: int = 6,
+        max_recent_turns: int = 8,
     ) -> None:
         self._client = rewriter_client
         self._enabled = enabled
         self._timeout_seconds = max(0.1, float(timeout_seconds))
         self._short_word_threshold = max(1, int(short_word_threshold))
+        self._max_recent_turns = max(1, int(max_recent_turns))
 
     @classmethod
     def from_settings(
@@ -115,9 +117,15 @@ class FollowUpQueryRewriter:
             enabled=settings.query_rewrite_enabled,
             timeout_seconds=settings.query_rewrite_timeout_seconds,
             short_word_threshold=settings.query_rewrite_short_word_threshold,
+            max_recent_turns=settings.memory_recent_turns_max,
         )
 
-    def _build_history(self, request: RagQueryRequest) -> tuple[GenerationMessage, ...]:
+    def _build_history(
+        self,
+        request: RagQueryRequest,
+        *,
+        turns: Sequence[ConversationTurn] | None = None,
+    ) -> tuple[GenerationMessage, ...]:
         messages: list[GenerationMessage] = []
         if request.rolling_summary and request.rolling_summary.strip():
             messages.append(
@@ -126,7 +134,10 @@ class FollowUpQueryRewriter:
                     content=f"Earlier conversation summary: {request.rolling_summary.strip()}",
                 )
             )
-        for turn in request.recent_turns:
+        selected_turns = (
+            turns if turns is not None else request.recent_turns[-self._max_recent_turns :]
+        )
+        for turn in selected_turns:
             messages.append(GenerationMessage(role=turn.role, content=turn.content))
         return tuple(messages)
 
@@ -146,9 +157,10 @@ class FollowUpQueryRewriter:
                 latency_ms=0.0,
             )
 
+        bounded_turns = request.recent_turns[-self._max_recent_turns :]
         should_rewrite, trigger_reason = needs_query_rewrite(
             orig,
-            request.recent_turns,
+            bounded_turns,
             request.rolling_summary,
             short_word_threshold=self._short_word_threshold,
         )
@@ -174,7 +186,7 @@ class FollowUpQueryRewriter:
 
         rewrite_req = QueryRewriteRequest(
             question=orig,
-            history=self._build_history(request),
+            history=self._build_history(request, turns=bounded_turns),
             preferred_language=request.language,
             max_expanded_queries=1,
         )

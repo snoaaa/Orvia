@@ -339,6 +339,7 @@ class ModelRouter:
         embedding: FallbackEmbeddingClient,
         reranker: FallbackRerankerClient,
         vision: FallbackVisionClient | None = None,
+        summarizer: FallbackGenerationClient | None = None,
         owned_client: httpx.AsyncClient | None = None,
         default_temperature: float = 0.1,
         default_max_tokens: int = 1024,
@@ -349,6 +350,7 @@ class ModelRouter:
         self.embedding = embedding
         self.reranker = reranker
         self.vision = vision
+        self.summarizer = summarizer
         self._owned_client = owned_client
         self.default_temperature = default_temperature
         self.default_max_tokens = default_max_tokens
@@ -400,6 +402,15 @@ def build_model_router(
     client = http_client if http_client is not None else owned_client
     assert client is not None
 
+    summarizer: FallbackGenerationClient | None = None
+    try:
+        summarizer = resolved_registry.build_generation_client(
+            suite_config.query_rewriter.model_copy(update={"role": "generation"}),
+            client,
+        )
+    except ProviderConfigurationError:
+        summarizer = None
+
     return ModelRouter(
         suite_config=suite_config,
         generation=resolved_registry.build_generation_client(suite_config.generation, client),
@@ -418,6 +429,7 @@ def build_model_router(
             if suite_config.vision is not None
             else None
         ),
+        summarizer=summarizer,
         owned_client=owned_client,
         default_temperature=default_temperature,
         default_max_tokens=default_max_tokens,

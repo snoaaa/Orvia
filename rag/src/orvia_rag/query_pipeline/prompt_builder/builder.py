@@ -83,7 +83,10 @@ class PromptBuilder:
     @classmethod
     def from_settings(cls, settings: RagSettings) -> PromptBuilder:
         """Instantiate PromptBuilder from RagSettings."""
-        return cls(prompt_version=settings.default_prompt_version)
+        return cls(
+            prompt_version=settings.default_prompt_version,
+            max_history_turns=settings.memory_recent_turns_max,
+        )
 
     @property
     def prompt_version(self) -> str:

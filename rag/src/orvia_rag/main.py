@@ -46,6 +46,7 @@ from orvia_rag.query_pipeline.request_receiver import (
 )
 from orvia_rag.query_pipeline.reranking import CrossEncoderRerankerService
 from orvia_rag.query_pipeline.retrieval import CorpusSearchService
+from orvia_rag.query_pipeline.runner import RagQueryPipelineRunner
 from orvia_rag.stores import (
     ClamAvProbe,
     ObjectStorageProbe,
@@ -60,9 +61,11 @@ if TYPE_CHECKING:
     from orvia_rag.stores import QdrantVectorStore
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
 from orvia_rag.support.cache import (
+    AnswerCacheService,
     CacheRegistry,
     CacheStore,
     RedisCacheProbe,
+    create_answer_cache_store,
     create_embedding_cache_store,
 )
 from orvia_rag.support.observability import configure_logging, get_logger
@@ -150,8 +153,10 @@ def create_app(
 
     effective_cache_registry = cache_registry or CacheRegistry()
     effective_cache_registry.metrics_for(effective_settings.cache_embedding_namespace)
+    effective_cache_registry.metrics_for(effective_settings.cache_answer_namespace)
     owned_embedding_cache: CacheStore | None = None
     active_embedding_cache = embedding_cache_store
+    owned_answer_cache: CacheStore | None = None
     owned_vector_store: QdrantVectorStore | None = None
     effective_vector_store = reindex_vector_store
     if effective_vector_store is None and (effective_settings.vector_store_url or "").strip():
@@ -166,7 +171,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        nonlocal owned_embedding_cache, active_embedding_cache
+        nonlocal owned_embedding_cache, active_embedding_cache, owned_answer_cache
         http_client = httpx.AsyncClient(timeout=effective_settings.readiness_timeout_seconds)
         if active_embedding_cache is None:
             owned_embedding_cache = create_embedding_cache_store(
@@ -174,7 +179,21 @@ def create_app(
                 cache_registry=effective_cache_registry,
             )
             active_embedding_cache = owned_embedding_cache
+        owned_answer_cache = create_answer_cache_store(
+            effective_settings,
+            cache_registry=effective_cache_registry,
+        )
+        answer_cache_svc = (
+            AnswerCacheService.from_settings(
+                effective_settings,
+                owned_answer_cache,
+                repository=effective_repo,
+            )
+            if owned_answer_cache is not None
+            else None
+        )
         app.state.embedding_cache_store = active_embedding_cache
+        app.state.answer_cache = answer_cache_svc
         app.state.model_router = build_model_router(
             effective_settings.build_model_suite_config(),
             http_client=http_client,
@@ -222,6 +241,17 @@ def create_app(
                     rewriter_client=app.state.model_router.query_rewriter,
                 )
             )
+            if query_runner is None and effective_vector_store is not None:
+                runner = RagQueryPipelineRunner.from_settings(
+                    effective_settings,
+                    vector_store=effective_vector_store,
+                    model_router=app.state.model_router,
+                    query_embedder=app.state.query_embedder,
+                    reranker=app.state.reranker_service,
+                    answer_cache=answer_cache_svc,
+                )
+                app.state.query_receiver.set_pipeline_runner(runner)
+                app.state.query_receiver.set_stream_runner(runner)
         if probes is None:
             app.state.readiness_registry = ReadinessRegistry(
                 build_default_probes(effective_settings, http_client=http_client),
@@ -238,6 +268,8 @@ def create_app(
             yield
         finally:
             await http_client.aclose()
+            if owned_answer_cache is not None:
+                await owned_answer_cache.aclose()
             if owned_embedding_cache is not None:
                 await owned_embedding_cache.aclose()
             if owned_queue is not None:

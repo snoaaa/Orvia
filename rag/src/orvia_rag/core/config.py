@@ -310,6 +310,13 @@ class RagSettings(BaseSettings):
     context_compression_timeout_seconds: float = Field(default=4.0, gt=0.1, le=30.0)
     context_compression_min_passage_tokens: int = Field(default=32, ge=8, le=500)
 
+    # Conversation memory & preferred document boosting settings (#252).
+    memory_recent_turns_max: int = Field(default=8, ge=1, le=20)
+    memory_summary_interval_turns: int = Field(default=4, ge=2, le=20)
+    memory_summary_max_chars: int = Field(default=1200, ge=200, le=4000)
+    memory_summary_timeout_seconds: float = Field(default=2.5, gt=0.1, le=15.0)
+    memory_preferred_doc_boost: float = Field(default=0.08, ge=0.0, le=0.25)
+
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
     worker_concurrency: int = Field(default=2, ge=1, le=64)
