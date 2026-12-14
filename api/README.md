@@ -278,6 +278,13 @@ Each section is included only if the caller may read it — users (`users:read`)
 series and recent activity (`audit:read`) — and every number is scoped like the matching list endpoint,
 so a school admin gets their own school's numbers from the same URL.
 
+### RAG performance metrics & dashboard summary: `GET /rag-performance/*` (`metrics:view`)
+
+- `GET /rag-performance/metrics`: paginated list of persisted `rag_request_metrics` rows with optional filters (`schoolId`, `status`, `modelUsed`, `from`, `to`), school-scoped for school administrators and unrestricted for platform administrators.
+- `GET /rag-performance/summary`: aggregated metrics for dashboard cards and time-series charts (`totalRequests`, `successRate`, `errorCount`, `timeoutCount`, `avgLatencyMs`, `p95LatencyMs`, `totalTokensIn`, `totalTokensOut`, `totalCost`, `avgCost`, `notEnoughEvidenceRate`, `series[]` with bucketed counts, latency, tokens, and `cost`). Supports `period` (`24h | 7d | 30d | 90d`), `granularity` (`hour | day`), `schoolId`, `modelUsed`, `status`, `from`, `to`.
+- `POST /rag-performance/metrics`: idempotent metric ingestion by `requestId` (`recordMetric`).
+- Real request recording & pricing: every live `askQuestion` / RAG query records a `rag_request_metrics` row (`recordFromRagAnswer` on success, `recordFailure` with normalized `error` / `timeout` status and `errorCode` on failure). USD cost is computed from reported `usage` tokens using `RAG_LLM_INPUT_PRICE_PER_1M`, `RAG_LLM_OUTPUT_PRICE_PER_1M`, and optional per-model overrides in `RAG_MODEL_PRICING_JSON`.
+
 ### Servers and database: `GET /system/status` (platform administrators, `system:manage`)
 
 The page behind **Security & Sessions → Servers & Database**. One read-only call answers "is the platform
@@ -1186,4 +1193,4 @@ A "not enough evidence" answer: `{ ..., "content": "The documents available to y
 
 **Storage** (migration `13_chat_answer_contract`): `messages.not_enough_evidence` (false by default) and
 `message_references.marker` (unique per message). Existing references were numbered 1, 2, 3... per message in the
-order they were listed so far. Whoever stores an answer (#121) writes the markers that its text uses.
+order they were listed so far. `ConversationsService.queryRagWithUserContext` persists citations (`message_references` filtered to valid `DocumentVersion` rows), `retrieved_passages`, and real `rag_request_metrics` telemetry (latency, tokens, configured LLM cost, or failure `errorCode`).
