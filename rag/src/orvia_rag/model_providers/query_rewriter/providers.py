@@ -49,7 +49,13 @@ _REWRITE_SYSTEM_PROMPT = (
 
 def build_rewrite_generation_request(request: QueryRewriteRequest) -> GenerationRequest:
     """Construct a structured RAGFlow-style query rewrite prompt."""
-    history_lines = [f"{msg.role.upper()}: {msg.content}" for msg in request.history[-6:]]
+    summary_lines = [
+        f"{msg.role.upper()}: {msg.content}" for msg in request.history if msg.role == "system"
+    ]
+    turn_lines = [
+        f"{msg.role.upper()}: {msg.content}" for msg in request.history if msg.role != "system"
+    ]
+    history_lines = [*summary_lines, *turn_lines[-20:]]
     parts: list[str] = []
     if history_lines:
         parts.append("Conversation history:\n" + "\n".join(history_lines))

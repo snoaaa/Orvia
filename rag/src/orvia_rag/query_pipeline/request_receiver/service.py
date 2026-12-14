@@ -522,6 +522,10 @@ class QueryRequestReceiver:
         """Bind or replace the streaming query pipeline runner (#257)."""
         self._stream_runner = stream_runner
 
+    def set_pipeline_runner(self, pipeline_runner: QueryPipelineRunner | None) -> None:
+        """Bind or replace the end-to-end query pipeline runner (#252)."""
+        self._pipeline_runner = pipeline_runner
+
     def set_query_rewriter(self, query_rewriter: FollowUpQueryRewriter | None) -> None:
         """Bind or replace the active follow-up query rewriter (e.g., on lifespan startup)."""
         self._query_rewriter = query_rewriter

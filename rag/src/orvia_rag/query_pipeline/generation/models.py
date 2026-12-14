@@ -30,6 +30,29 @@ class GeneratedAnswer:
         return "fallback" if self.fallback_used else "success"
 
 
+def compute_retrieval_stage_ms(timer: QueryTimer) -> float:
+    """Compute total pre-rerank retrieval latency across rewrite, embed, dense, sparse & fusion."""
+    stages = timer.stage_timings_ms
+    expand_ms = stages.get("query_expand", stages.get("query_expansion", 0.0))
+    decompose_ms = stages.get("query_decompose", stages.get("query_decomposition", 0.0))
+    if "retrieval" in stages:
+        search_ms = stages.get("retrieval", 0.0)
+    else:
+        search_ms = (
+            stages.get("retrieval_dense", 0.0)
+            + stages.get("retrieval_sparse", 0.0)
+            + stages.get("fusion", 0.0)
+        )
+    return round(
+        stages.get("query_rewrite", 0.0)
+        + expand_ms
+        + decompose_ms
+        + stages.get("query_embedding", 0.0)
+        + search_ms,
+        2,
+    )
+
+
 def build_generation_metrics_payload(
     *,
     generated: GeneratedAnswer,
@@ -42,14 +65,7 @@ def build_generation_metrics_payload(
 ) -> RagRequestMetricsPayload:
     """Assemble RagRequestMetricsPayload from QueryTimer stages and GeneratedAnswer (#255)."""
     stages = timer.stage_timings_ms
-    retrieval_ms = round(
-        stages.get("query_rewrite", 0.0)
-        + stages.get("query_expansion", 0.0)
-        + stages.get("query_decomposition", 0.0)
-        + stages.get("query_embedding", 0.0)
-        + stages.get("retrieval", 0.0),
-        2,
-    )
+    retrieval_ms = compute_retrieval_stage_ms(timer)
     rerank_ms = round(stages.get("rerank", 0.0), 2)
     generation_ms = round(stages.get("generation", generated.generation_ms), 2)
     return RagRequestMetricsPayload(
@@ -70,4 +86,4 @@ def build_generation_metrics_payload(
     )
 
 
-__all__ = ["GeneratedAnswer", "build_generation_metrics_payload"]
+__all__ = ["GeneratedAnswer", "build_generation_metrics_payload", "compute_retrieval_stage_ms"]
