@@ -12,6 +12,7 @@ services:
       RERANK_MODEL_REPO: ${RERANK_MODEL_REPO:-jinaai/jina-reranker-v2-base-multilingual}
       RERANK_MODEL_FILE: ${RERANK_MODEL_FILE:-onnx/model_int8.onnx}
       RERANK_MAX_LENGTH: ${RERANK_MAX_LENGTH:-256}
+      ORT_INTRA_THREADS: ${ORT_INTRA_THREADS:-3}
     volumes:
       - bge_m3_models:/models
     networks:
@@ -31,8 +32,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "2.0"
-          memory: 2048M
+          cpus: "3.0"
+          memory: 2560M
 
   rag-migrate:
     build:
@@ -74,9 +75,11 @@ services:
       RAG_RERANKER__PRIMARY__MODEL_NAME: jinaai/jina-reranker-v2-base-multilingual
       RAG_RERANKER__PRIMARY__BASE_URL: http://bge-m3-embedder:8081
       RAG_RERANKER__PRIMARY__TIMEOUT_SECONDS: "10.0"
-      RAG_RERANK_CANDIDATE_LIMIT: "8"
-      RAG_RERANK_TOP_N: "5"
-      RAG_RERANK_TIMEOUT_SECONDS: "8.0"
+      RAG_RERANK_CANDIDATE_LIMIT: "12"
+      RAG_RERANK_TOP_N: "6"
+      RAG_RERANK_TIMEOUT_SECONDS: "10.0"
+      RAG_EVIDENCE_MIN_TOP_RERANK_SCORE: "0.10"
+      RAG_EVIDENCE_MIN_PASSAGE_RERANK_SCORE: "0.05"
 
   rag-worker:
     build:
@@ -111,9 +114,11 @@ services:
       RAG_RERANKER__PRIMARY__MODEL_NAME: jinaai/jina-reranker-v2-base-multilingual
       RAG_RERANKER__PRIMARY__BASE_URL: http://bge-m3-embedder:8081
       RAG_RERANKER__PRIMARY__TIMEOUT_SECONDS: "10.0"
-      RAG_RERANK_CANDIDATE_LIMIT: "8"
-      RAG_RERANK_TOP_N: "5"
-      RAG_RERANK_TIMEOUT_SECONDS: "8.0"
+      RAG_RERANK_CANDIDATE_LIMIT: "12"
+      RAG_RERANK_TOP_N: "6"
+      RAG_RERANK_TIMEOUT_SECONDS: "10.0"
+      RAG_EVIDENCE_MIN_TOP_RERANK_SCORE: "0.10"
+      RAG_EVIDENCE_MIN_PASSAGE_RERANK_SCORE: "0.05"
 
 volumes:
   bge_m3_models:

@@ -86,4 +86,28 @@ def build_generation_metrics_payload(
     )
 
 
-__all__ = ["GeneratedAnswer", "build_generation_metrics_payload", "compute_retrieval_stage_ms"]
+def combine_generated_answers(
+    initial: GeneratedAnswer,
+    follow_up: GeneratedAnswer,
+) -> GeneratedAnswer:
+    """Merge token usage, USD cost, and latency after a corrective regeneration pass."""
+    return GeneratedAnswer(
+        text=follow_up.text,
+        model_used=follow_up.model_used,
+        provider_used=follow_up.provider_used,
+        fallback_used=initial.fallback_used or follow_up.fallback_used,
+        finish_reason=follow_up.finish_reason,
+        tokens_in=initial.tokens_in + follow_up.tokens_in,
+        tokens_out=initial.tokens_out + follow_up.tokens_out,
+        cost_usd=round(initial.cost_usd + follow_up.cost_usd, 8),
+        generation_ms=round(initial.generation_ms + follow_up.generation_ms, 2),
+        parameters={**initial.parameters, **follow_up.parameters},
+    )
+
+
+__all__ = [
+    "GeneratedAnswer",
+    "build_generation_metrics_payload",
+    "combine_generated_answers",
+    "compute_retrieval_stage_ms",
+]

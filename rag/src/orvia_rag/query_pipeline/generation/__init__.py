@@ -4,6 +4,7 @@ from orvia_rag.query_pipeline.generation.generator import AnswerGeneratorService
 from orvia_rag.query_pipeline.generation.models import (
     GeneratedAnswer,
     build_generation_metrics_payload,
+    combine_generated_answers,
     compute_retrieval_stage_ms,
 )
 from orvia_rag.query_pipeline.generation.streamer import (
@@ -19,5 +20,6 @@ __all__ = [
     "GeneratedAnswer",
     "StreamEventType",
     "build_generation_metrics_payload",
+    "combine_generated_answers",
     "compute_retrieval_stage_ms",
 ]

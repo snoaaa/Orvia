@@ -1,5 +1,16 @@
 """Post-Processor (citations) box: citation verification, bbox mapping, trace mode (#256, #260)."""
 
+from orvia_rag.query_pipeline.post_processor.groundedness import (
+    GroundednessAction,
+    GroundednessCheckerService,
+    GroundednessFailureAction,
+    GroundednessMode,
+    GroundednessOutcome,
+    GroundednessRegenerateFn,
+    HeuristicClaimAssessment,
+    assess_claims_heuristically,
+    build_groundedness_regeneration_prompt,
+)
 from orvia_rag.query_pipeline.post_processor.mapper import (
     CitationMapperService,
     MappedAnswerCitations,
@@ -30,6 +41,13 @@ __all__ = [
     "CitationVerificationResult",
     "CitationVerifierService",
     "ContentModeratorService",
+    "GroundednessAction",
+    "GroundednessCheckerService",
+    "GroundednessFailureAction",
+    "GroundednessMode",
+    "GroundednessOutcome",
+    "GroundednessRegenerateFn",
+    "HeuristicClaimAssessment",
     "MappedAnswerCitations",
     "ModerationCategory",
     "ModerationModelFn",
@@ -37,6 +55,8 @@ __all__ = [
     "ModerationSource",
     "ModerationTarget",
     "RegenerateAnswerFn",
+    "assess_claims_heuristically",
+    "build_groundedness_regeneration_prompt",
     "clamp_citation_zone",
     "format_answer_text",
     "safe_moderation_refusal",

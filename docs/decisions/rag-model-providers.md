@@ -62,3 +62,18 @@ Alternatively, point `RAG_MODEL_SUITE_FILE` to a mounted JSON file matching `Mod
 - `ModelSuiteConfig` and `ModelRouter` now include an optional `vision` chain (`role="vision"`), supporting `ollama` (`/api/chat` multimodal, default self-hosted `qwen2.5vl:7b`), `openai_compatible` (`openai`, `openrouter`, `vllm` `/chat/completions` image_url), and `fake` for offline testing.
 - **Disabled by default (`RAG_VISION_FALLBACK_ENABLED=false`)** so background OCR never incurs unexpected VLM charges or external data egress unless explicitly activated.
 - **Privacy note**: Configuring a remote multimodal API for `vision` sends raw JPEG-encoded page images of flagged low-confidence pages to that external provider; use self-hosted `ollama` / `vllm` when strict school-data residency is required. See [OCR & PDF Extraction ADR](./ocr.md).
+
+---
+
+## Production Models Active on VPS Deployment (`compose.vps.yaml` & `embedder/server.py`)
+
+Every production RAG role uses real neural models or real OCR engines (zero mocks in runtime services):
+
+| Pipeline Stage / Role | Concrete Model / Engine | Runtime Location | Configuration Highlights |
+| :--- | :--- | :--- | :--- |
+| **Dense + Sparse Embedding (`embedding`)** | **`BAAI/bge-m3`** INT8 ONNX (`Xenova/bge-m3/onnx/model_int8.onnx` + `BAAI/bge-m3` `tokenizer.json` & `sparse_linear.pt`, `1024`-dim + lexical sparse) | Self-hosted [`bge-m3-embedder`](../../embedder/server.py) (`http://bge-m3-embedder:8081`, internal network) | `ORT_INTRA_THREADS=3`, `cpus: 3.0`, `memory: 2560M` (`RAG_EMBEDDING__PRIMARY__PROVIDER=tei`) |
+| **Multilingual Reranker (`reranker`)** | **`jinaai/jina-reranker-v2-base-multilingual`** INT8 ONNX (`onnx/model_int8.onnx`) | Self-hosted [`bge-m3-embedder`](../../embedder/server.py) (`/rerank`) | `RERANK_MAX_LENGTH=256`, `RAG_RERANK_CANDIDATE_LIMIT=12`, `RAG_RERANK_TOP_N=6`, length-sorted batching |
+| **Answer Generation & Query Rewrite (`generation`, `query_rewriter`, optional `#270` groundedness)** | **`deepseek-chat`** (DeepSeek V4 Flash, fast non-reasoning `thinking: disabled`) | Remote HTTPS (`https://api.deepseek.com/v1` via `DEEPSEEK_API_KEY`) | `RAG_GENERATION_TEMPERATURE=0.1`, `RAG_GENERATION_MAX_TOKENS=1024`, `8.0s` generation timeout |
+| **Native PDF & Office Parsing** | **`pdfplumber`** (`pypdf` fallback) + **`python-docx`**, **`openpyxl`**, **`python-pptx`**, ODF/HTML/CSV/MD | `rag-worker` container | Sub-50ms/page structured extraction with bounding boxes |
+| **Visual OCR (Scanned PDFs & Photos)** | **`RapidOCR PP-OCRv6_tiny`** (`det_tiny` + `rec_tiny` ONNX, pre-baked) + **`Tesseract 5`** (`fra+eng` fallback) + **`pillow-heif`** | `rag-worker` container (`200 DPI`) | Deskew, denoise, inverse zone mapping (`0..1`) |
+| **Optional Vision Fallback (`vision`, disabled by default)** | Configurable multimodal provider (e.g., self-hosted Ollama `qwen2.5vl:7b` or OpenAI-compatible VLM) | Disabled (`RAG_VISION_FALLBACK_ENABLED=false`) | Opt-in per environment with page & USD budget caps |
