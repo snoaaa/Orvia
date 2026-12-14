@@ -17,6 +17,10 @@ ExtractionSource = Literal[
     "ocr",
     "ocr_tesseract",
     "vision_model",
+    "office_xml",
+    "opendocument",
+    "structured_text",
+    "office_legacy",
     "empty",
 ]
 OcrRouteReason = Literal[

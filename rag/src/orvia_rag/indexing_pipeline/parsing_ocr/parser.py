@@ -14,6 +14,7 @@ from orvia_rag.indexing_pipeline.parsing_ocr.models import (
 )
 from orvia_rag.indexing_pipeline.parsing_ocr.native_pdf import NativePdfExtractor
 from orvia_rag.indexing_pipeline.parsing_ocr.ocr_engine import VisualOcrExtractor
+from orvia_rag.indexing_pipeline.parsing_ocr.office_text import extract_office_or_text
 from orvia_rag.indexing_pipeline.parsing_ocr.vision_fallback import VisionPageFallbackService
 from orvia_rag.model_providers.vision.providers import FallbackVisionClient
 
@@ -30,15 +31,74 @@ _IMAGE_MIME_TYPES = frozenset(
     }
 )
 _IMAGE_SUFFIXES = frozenset({".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".tiff", ".tif"})
+_MIME_KIND_MAP: dict[str, str] = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.oasis.opendocument.text": "odt",
+    "application/vnd.oasis.opendocument.spreadsheet": "ods",
+    "application/vnd.oasis.opendocument.presentation": "odp",
+    "text/plain": "txt",
+    "text/markdown": "md",
+    "text/x-markdown": "md",
+    "text/csv": "csv",
+    "application/csv": "csv",
+    "application/msword": "doc",
+    "application/vnd.ms-powerpoint": "ppt",
+    "application/vnd.ms-excel": "xls",
+}
+_SUFFIX_KIND_MAP: dict[str, str] = {
+    ".docx": "docx",
+    ".pptx": "pptx",
+    ".xlsx": "xlsx",
+    ".odt": "odt",
+    ".ods": "ods",
+    ".odp": "odp",
+    ".txt": "txt",
+    ".md": "md",
+    ".markdown": "md",
+    ".csv": "csv",
+    ".doc": "doc",
+    ".ppt": "ppt",
+    ".xls": "xls",
+}
+_STRUCTURED_TEXT_AND_OFFICE_KINDS = frozenset(
+    {"docx", "pptx", "xlsx", "odt", "ods", "odp", "txt", "md", "csv", "doc", "ppt", "xls"}
+)
+
+
+def _detect_zip_container_kind(path: Path) -> str | None:
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            names = set(zf.namelist())
+            if "word/document.xml" in names:
+                return "docx"
+            if "ppt/presentation.xml" in names:
+                return "pptx"
+            if "xl/workbook.xml" in names:
+                return "xlsx"
+            if "mimetype" in names and "content.xml" in names:
+                odf_mime = zf.read("mimetype").decode("ascii", errors="ignore").strip().lower()
+                if odf_mime in _MIME_KIND_MAP:
+                    return _MIME_KIND_MAP[odf_mime]
+    except (zipfile.BadZipFile, OSError):
+        return None
+    return None
 
 
 def _detect_file_kind(path: Path, mime_type: str) -> str:
-    lowered_mime = mime_type.strip().lower()
+    lowered_mime = mime_type.strip().lower().split(";", 1)[0].strip()
     suffix = path.suffix.lower()
     if lowered_mime in _PDF_MIME_TYPES or suffix == ".pdf":
         return "pdf"
     if lowered_mime in _IMAGE_MIME_TYPES or suffix in _IMAGE_SUFFIXES:
         return "image"
+    if lowered_mime in _MIME_KIND_MAP:
+        return _MIME_KIND_MAP[lowered_mime]
+    if suffix in _SUFFIX_KIND_MAP:
+        return _SUFFIX_KIND_MAP[suffix]
     with path.open("rb") as handle:
         header = handle.read(16)
     if header.startswith(b"%PDF-"):
@@ -53,6 +113,10 @@ def _detect_file_kind(path: Path, mime_type: str) -> str:
         )
     ):
         return "image"
+    if header.startswith(b"PK\x03\x04"):
+        zip_kind = _detect_zip_container_kind(path)
+        if zip_kind is not None:
+            return zip_kind
     return "unknown"
 
 
@@ -132,6 +196,8 @@ class DocumentParserService:
                 path,
                 language_hint=language_hint,
             )
+        elif kind in _STRUCTURED_TEXT_AND_OFFICE_KINDS:
+            result = await extract_office_or_text(path, kind=kind, mime_type=mime_type)
         else:
             raise UnsupportedDocumentFormatError(mime_type)
 
