@@ -25,12 +25,15 @@ from orvia_rag.contracts import (
     ContractError,
     ContractErrorCode,
     ContractErrorDetail,
+    ContractErrorResponse,
     RagAnswerResponse,
     RagQueryRequest,
     RagRequestMetricsPayload,
     RagTracePayload,
 )
 from orvia_rag.core.config import RagSettings
+from orvia_rag.model_providers.contract_errors import map_model_error_to_contract_error
+from orvia_rag.model_providers.types import ModelProviderError
 from orvia_rag.query_pipeline.request_receiver.models import (
     CollectionResolutionSource,
     PreparedQueryContext,
@@ -739,17 +742,17 @@ class QueryRequestReceiver:
         fallback_ans = build_unconfigured_pipeline_answer(ctx, parameters=meta_params)
         return self._finalize_trace(ctx, fallback_ans, recorder, meta_params)
 
-    async def handle_query_stream(
+    async def stream_prepared_query(
         self,
-        payload: RagQueryRequest,
+        ctx: PreparedQueryContext,
         *,
-        request_id: str | None = None,
         cancel_check: Callable[[], Awaitable[bool]] | None = None,
     ) -> AsyncIterator[AnswerStreamEvent]:
-        """Execute query with ACL + preprocessing and yield SSE AnswerStreamEvent frames (#257)."""
+        """Execute a prepared query context and yield SSE frames with safe error mapping (#257)."""
+        import asyncio
+
         from orvia_rag.query_pipeline.generation.streamer import AnswerStreamEvent
 
-        ctx = self.prepare_request(payload, request_id=request_id)
         recorder = self._new_trace_recorder(ctx)
         if not ctx.has_access:
             answer = self._finalize_trace(
@@ -772,44 +775,90 @@ class QueryRequestReceiver:
             )
             return
 
-        ctx, meta_params = await self._preprocess_context(ctx)
-
-        stream_source: QueryPipelineStreamRunner | None = self._stream_runner or (
-            self._pipeline_runner
-            if isinstance(self._pipeline_runner, QueryPipelineStreamRunner)
-            else None
-        )
-        if stream_source is not None:
-            async for event in stream_source.execute_stream(ctx):
-                if cancel_check is not None and await cancel_check():
-                    break
-                if event.type == "final" and event.answer is not None:
-                    enriched = self._finalize_trace(ctx, event.answer, recorder, meta_params)
-                    yield event.model_copy(update={"answer": enriched})
-                else:
-                    yield event
-            return
-
-        if self._pipeline_runner is not None:
-            response = await self._pipeline_runner.execute(ctx)
-            enriched = self._finalize_trace(ctx, response, recorder, meta_params)
-        else:
-            enriched = self._finalize_trace(
-                ctx,
-                build_unconfigured_pipeline_answer(ctx, parameters=meta_params),
-                recorder,
-                meta_params,
+        def _error_frame(contract_err: ContractError) -> AnswerStreamEvent:
+            return AnswerStreamEvent(
+                type="error",
+                request_id=ctx.request_id,
+                index=0,
+                error=ContractErrorResponse(
+                    error_code=contract_err.error_code,
+                    message=contract_err.message,
+                    request_id=ctx.request_id,
+                    retryable=contract_err.retryable,
+                    details=contract_err.details,
+                ),
             )
-        yield AnswerStreamEvent(
-            type="delta",
-            request_id=ctx.request_id,
-            index=0,
-            delta=enriched.content,
-        )
-        yield AnswerStreamEvent(
-            type="final",
-            request_id=ctx.request_id,
-            index=1,
-            replaced_text=False,
-            answer=enriched,
-        )
+
+        try:
+            ctx, meta_params = await self._preprocess_context(ctx)
+
+            stream_source: QueryPipelineStreamRunner | None = self._stream_runner or (
+                self._pipeline_runner
+                if isinstance(self._pipeline_runner, QueryPipelineStreamRunner)
+                else None
+            )
+            if stream_source is not None:
+                async for event in stream_source.execute_stream(ctx):
+                    if cancel_check is not None and await cancel_check():
+                        break
+                    if event.type == "final" and event.answer is not None:
+                        enriched = self._finalize_trace(ctx, event.answer, recorder, meta_params)
+                        yield event.model_copy(update={"answer": enriched})
+                    else:
+                        yield event
+                return
+
+            if self._pipeline_runner is not None:
+                response = await self._pipeline_runner.execute(ctx)
+                enriched = self._finalize_trace(ctx, response, recorder, meta_params)
+            else:
+                enriched = self._finalize_trace(
+                    ctx,
+                    build_unconfigured_pipeline_answer(ctx, parameters=meta_params),
+                    recorder,
+                    meta_params,
+                )
+            yield AnswerStreamEvent(
+                type="delta",
+                request_id=ctx.request_id,
+                index=0,
+                delta=enriched.content,
+            )
+            yield AnswerStreamEvent(
+                type="final",
+                request_id=ctx.request_id,
+                index=1,
+                replaced_text=False,
+                answer=enriched,
+            )
+        except asyncio.CancelledError:
+            raise
+        except ContractError as exc:
+            yield _error_frame(exc)
+        except ModelProviderError as exc:
+            yield _error_frame(map_model_error_to_contract_error(exc))
+        except Exception as exc:
+            _logger.warning(
+                "Unhandled streaming failure: %s",
+                redact_credentials(type(exc).__name__),
+                extra={"request_id": ctx.request_id, "stage": "query_stream", "result": "error"},
+            )
+            yield _error_frame(
+                ContractError(
+                    ContractErrorCode.RAG_INTERNAL_ERROR,
+                    "Unexpected failure while streaming RAG answer.",
+                    retryable=True,
+                )
+            )
+
+    async def handle_query_stream(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+        cancel_check: Callable[[], Awaitable[bool]] | None = None,
+    ) -> AsyncIterator[AnswerStreamEvent]:
+        """Validate, enforce ACL gate, resolve collection, and yield SSE frames (#257)."""
+        ctx = self.prepare_request(payload, request_id=request_id)
+        async for event in self.stream_prepared_query(ctx, cancel_check=cancel_check):
+            yield event
