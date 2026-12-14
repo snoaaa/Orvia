@@ -42,7 +42,12 @@ from orvia_rag.stores import (
     StoreProbe,
 )
 from orvia_rag.stores.relational_store import create_rag_engine, create_session_factory
-from orvia_rag.support.cache import CacheStore, create_embedding_cache_store
+from orvia_rag.support.cache import (
+    AnswerCacheService,
+    CacheStore,
+    create_answer_cache_store,
+    create_embedding_cache_store,
+)
 from orvia_rag.support.observability import (
     async_log_stage,
     bind_request_id,
@@ -112,6 +117,7 @@ class WorkerRuntime:
         self._last_ready: bool | None = None
         self._processor: IndexingJobProcessor | None = None
         self._owned_embedding_cache: CacheStore | None = None
+        self._owned_answer_cache: CacheStore | None = None
         self._owned_vector_store: QdrantVectorStore | None = None
 
     @property
@@ -266,6 +272,16 @@ class WorkerRuntime:
 
         owned_loader: DocumentLoader | None = None
         self._owned_embedding_cache = None
+        self._owned_answer_cache = create_answer_cache_store(self._settings)
+        worker_answer_cache = (
+            AnswerCacheService.from_settings(
+                self._settings,
+                self._owned_answer_cache,
+                repository=repo,
+            )
+            if self._owned_answer_cache is not None
+            else None
+        )
         self._owned_vector_store = None
         effective_handler = self._job_handler
         if effective_handler is None:
@@ -310,6 +326,7 @@ class WorkerRuntime:
                     self._settings,
                     vector_store=self._owned_vector_store,
                     repository=repo,
+                    answer_cache=worker_answer_cache,
                 )
             effective_handler = DefaultIndexingJobExecutor(
                 document_loader=loader,
@@ -324,6 +341,7 @@ class WorkerRuntime:
             settings=self._settings,
             repository=repo,
             vector_store=self._owned_vector_store,
+            answer_cache=worker_answer_cache,
         )
 
         async def _on_terminal(msg: RagIngestQueueMessage) -> None:
@@ -418,6 +436,9 @@ class WorkerRuntime:
                 if self._owned_embedding_cache is not None:
                     await self._owned_embedding_cache.aclose()
                     self._owned_embedding_cache = None
+                if self._owned_answer_cache is not None:
+                    await self._owned_answer_cache.aclose()
+                    self._owned_answer_cache = None
                 if self._owned_vector_store is not None:
                     await self._owned_vector_store.aclose()
                     self._owned_vector_store = None

@@ -29,6 +29,7 @@ describe('Backend RAG User Context & Access Filters (e2e) (#219)', () => {
   const tag = `ACL219-${stamp}`;
   let schoolAId = '';
   let schoolBId = '';
+  let roleStudentId = '';
 
   let classAId = '';
   let deletedGroupId = '';
@@ -68,6 +69,7 @@ describe('Backend RAG User Context & Access Filters (e2e) (#219)', () => {
 
     const roleStudent = await prisma.role.findUniqueOrThrow({ where: { name: 'STUDENT' } });
     const roleGuest = await prisma.role.findUniqueOrThrow({ where: { name: 'PARENT_GUEST' } });
+    roleStudentId = roleStudent.id;
 
     schoolAId = (await prisma.school.create({ data: { name: `${tag} School A` } })).id;
     schoolBId = (await prisma.school.create({ data: { name: `${tag} School B` } })).id;
@@ -295,6 +297,7 @@ describe('Backend RAG User Context & Access Filters (e2e) (#219)', () => {
     expect(context.accessFilter).toEqual({
       userId: studentUserId,
       schoolIds: [schoolAId],
+      roleIds: [roleStudentId],
       roleNames: ['STUDENT'],
       groupIds: [classAId],
       allowAllSchools: false,

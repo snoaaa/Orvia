@@ -194,6 +194,8 @@ def create_app(
         )
         app.state.embedding_cache_store = active_embedding_cache
         app.state.answer_cache = answer_cache_svc
+        if app.state.reindex_service is not None:
+            app.state.reindex_service.set_answer_cache(answer_cache_svc)
         app.state.model_router = build_model_router(
             effective_settings.build_model_suite_config(),
             http_client=http_client,
