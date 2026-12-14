@@ -2,8 +2,9 @@ import { Body, Controller, Get, Optional, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequirePermission } from '../../auth/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
-import { CreateRagMetricDto, QueryRagMetricsDto, RagSummaryQueryDto } from '../dto/index.js';
-import { RagRequestMetricEntity, RagSummaryEntity } from '../entities/index.js';
+import { CreateRagMetricDto, QueryRagMetricsDto, RagConsumptionQueryDto, RagSummaryQueryDto } from '../dto/index.js';
+import { RagConsumptionEntity, RagRequestMetricEntity, RagSummaryEntity } from '../entities/index.js';
+import { RagBudgetGuardService } from '../services/rag-budget-guard.service.js';
 import { RagPerformanceService } from '../services/rag-performance.service.js';
 import { RagSummaryService } from '../services/rag-summary.service.js';
 
@@ -16,6 +17,7 @@ export class RagPerformanceController {
   constructor(
     private readonly ragService: RagPerformanceService,
     @Optional() private readonly summaryService?: RagSummaryService,
+    @Optional() private readonly budgetGuardService?: RagBudgetGuardService,
   ) {}
 
   @Get('metrics')
@@ -41,6 +43,20 @@ export class RagPerformanceController {
       throw new Error('RagSummaryService is not configured');
     }
     return this.summaryService.getSummary(actor, query);
+  }
+
+  @Get('consumption')
+  @RequirePermission('metrics:view')
+  @ApiOperation({ summary: 'Daily RAG question quotas, global spend guard & top consumers (#265)' })
+  @ApiResponse({ status: 200, description: 'Daily RAG quota and credit consumption status', type: RagConsumptionEntity })
+  async getConsumption(
+    @Query() query: RagConsumptionQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<RagConsumptionEntity> {
+    if (!this.budgetGuardService) {
+      throw new Error('RagBudgetGuardService is not configured');
+    }
+    return this.budgetGuardService.getConsumption(actor, query);
   }
 
   @Post('metrics')

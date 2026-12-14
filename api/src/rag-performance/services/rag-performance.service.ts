@@ -147,10 +147,13 @@ export function extractMetricsFromRagAnswer(params: {
   let status: RagMetricStatus;
   if (answer.status === 'failed') {
     status = 'error';
+  } else if (
+    answer.parameters?.fallbackUsed === true &&
+    (!metrics?.status || normalizeMetricStatus(metrics.status) === 'success')
+  ) {
+    status = 'fallback';
   } else if (metrics?.status) {
     status = normalizeMetricStatus(metrics.status);
-  } else if (answer.parameters?.fallbackUsed === true) {
-    status = 'fallback';
   } else {
     status = 'success';
   }

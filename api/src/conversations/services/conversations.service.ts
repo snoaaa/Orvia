@@ -28,6 +28,7 @@ import {
   type RagAnswerResponse,
   type RagService,
 } from '../../rag-client/index.js';
+import { RagBudgetGuardService } from '../../rag-performance/services/rag-budget-guard.service.js';
 import { RagPerformanceService } from '../../rag-performance/services/rag-performance.service.js';
 import type {
   AskQuestionDto,
@@ -90,6 +91,7 @@ export class ConversationsService implements OnModuleDestroy {
     @Optional() @Inject(RAG_SERVICE) private readonly ragService?: RagService,
     @Optional() private readonly ragAccessFilterService?: RagAccessFilterService,
     @Optional() private readonly ragPerformanceService?: RagPerformanceService,
+    @Optional() private readonly ragBudgetGuardService?: RagBudgetGuardService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -540,6 +542,31 @@ export class ConversationsService implements OnModuleDestroy {
     });
   }
 
+  private async persistAndRecordCompletedAnswer(params: {
+    messageId: string;
+    answer: RagAnswerResponse;
+    accessFilter: BuiltUserRagQueryContext['accessFilter'];
+    elapsedMs: number;
+    canPersistMessages: boolean;
+    canPersistMetrics: boolean;
+    errorCode?: string | null;
+  }): Promise<void> {
+    if (!params.canPersistMessages) return;
+    await this.persistCompletedAssistantMessage({
+      messageId: params.messageId,
+      answer: params.answer,
+      accessFilter: params.accessFilter,
+    });
+    if (this.ragPerformanceService && params.canPersistMetrics) {
+      await this.ragPerformanceService.recordFromRagAnswer({
+        messageId: params.messageId,
+        answer: params.answer,
+        fallbackLatencyMs: params.elapsedMs,
+        errorCode: params.errorCode,
+      });
+    }
+  }
+
   /**
    * Builds a strictly server-side RAG query context for `actor` inside one owned conversation (#219).
    * Enforces conversation ownership (404 otherwise), resolves active/published/visible spaces, schools,
@@ -556,9 +583,24 @@ export class ConversationsService implements OnModuleDestroy {
       preferredDocumentIds?: readonly string[];
     },
   ): Promise<BuiltUserRagQueryContext> {
+    const { context } = await this.prepareRagQueryContextWithSchool(conversationId, dto, actor, options);
+    return context;
+  }
+
+  private async prepareRagQueryContextWithSchool(
+    conversationId: string,
+    dto: AskQuestionDto,
+    actor: AuthenticatedUser,
+    options?: {
+      messageId?: string;
+      excludeMessageIds?: readonly string[];
+      trace?: boolean;
+      preferredDocumentIds?: readonly string[];
+    },
+  ): Promise<{ context: BuiltUserRagQueryContext; schoolId: string | null }> {
     const conversation = await this.prisma.conversation.findFirst({
       where: { id: conversationId, userId: actor.id, deletedAt: null },
-      select: { id: true, spaceId: true, space: { select: { language: true } } },
+      select: { id: true, spaceId: true, space: { select: { language: true, schoolId: true } } },
     });
     if (!conversation) {
       throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
@@ -570,7 +612,7 @@ export class ConversationsService implements OnModuleDestroy {
         : await this.loadRecentPreferredDocumentIds(conversation.id);
 
     const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
-    return filterService.buildUserQueryContext({
+    const context = await filterService.buildUserQueryContext({
       actor,
       conversationId: conversation.id,
       conversationSpaceId: conversation.spaceId,
@@ -583,12 +625,16 @@ export class ConversationsService implements OnModuleDestroy {
       excludeMessageIds: options?.excludeMessageIds,
       trace: options?.trace,
     });
+    const schoolId =
+      conversation.space?.schoolId ?? context.accessFilter.schoolIds[0] ?? actor.schoolId ?? actor.schoolIds[0] ?? null;
+    return { context, schoolId };
   }
 
   /**
-   * Executes a server-scoped RAG query (#219, #264):
+   * Executes a server-scoped RAG query (#219, #264, #265):
    * - Never lets client body widen school/role/group/space scope.
    * - Short-circuits immediately with an empty-access refusal and ZERO RAG retrieval calls if empty filter.
+   * - Enforces per-user, per-school, and global daily spend limits before invoking primary/fallback RAG.
    * - Persists the message, verified citations, retrieved passages, and real RAG metric row (including failures).
    */
   async queryRagWithUserContext(
@@ -604,13 +650,14 @@ export class ConversationsService implements OnModuleDestroy {
     },
   ): Promise<{ context: BuiltUserRagQueryContext; answer: RagAnswerResponse }> {
     const resolvedMessageId = options?.existingAssistantMessageId ?? options?.messageId ?? randomUUID();
-    const context = await this.prepareRagQueryContext(conversationId, dto, actor, {
+    const { context, schoolId } = await this.prepareRagQueryContextWithSchool(conversationId, dto, actor, {
       ...options,
       messageId: resolvedMessageId,
     });
     const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
     const canPersistMessages =
       typeof this.prisma.message?.create === 'function' && typeof this.prisma.message?.update === 'function';
+    let createdUserMessageId: string | null = null;
 
     if (canPersistMessages) {
       if (options?.existingAssistantMessageId) {
@@ -619,12 +666,13 @@ export class ConversationsService implements OnModuleDestroy {
           data: { status: 'generating' },
         });
       } else {
+        createdUserMessageId = randomUUID();
         const now = new Date();
         const assistantAt = new Date(now.getTime() + 1);
         await this.prisma.message.createMany({
           data: [
             {
-              id: randomUUID(),
+              id: createdUserMessageId,
               conversationId,
               role: 'user',
               content: dto.question.trim(),
@@ -655,22 +703,92 @@ export class ConversationsService implements OnModuleDestroy {
 
     if (!context.hasAccess || !context.queryRequest) {
       const emptyAnswer = filterService.createEmptyAccessResponse(context, conversationId, resolvedMessageId);
-      const elapsedMs = performance.now() - execStartedAt;
-      if (canPersistMessages) {
-        await this.persistCompletedAssistantMessage({
-          messageId: resolvedMessageId,
-          answer: emptyAnswer,
-          accessFilter: context.accessFilter,
-        });
-        if (this.ragPerformanceService && canPersistMetrics) {
-          await this.ragPerformanceService.recordFromRagAnswer({
-            messageId: resolvedMessageId,
-            answer: emptyAnswer,
-            fallbackLatencyMs: elapsedMs,
-          });
-        }
-      }
+      await this.persistAndRecordCompletedAnswer({
+        messageId: resolvedMessageId,
+        answer: emptyAnswer,
+        accessFilter: context.accessFilter,
+        elapsedMs: performance.now() - execStartedAt,
+        canPersistMessages,
+        canPersistMetrics,
+      });
       return { context, answer: emptyAnswer };
+    }
+
+    let useFallbackProvider = false;
+    if (this.ragBudgetGuardService) {
+      const excludeIds = [
+        ...(options?.excludeMessageIds ?? []),
+        ...(createdUserMessageId ? [createdUserMessageId] : []),
+        resolvedMessageId,
+      ];
+      const guardDecision = await this.ragBudgetGuardService.evaluateBeforeQuery({
+        userId: actor.id,
+        schoolId,
+        conversationId,
+        messageId: resolvedMessageId,
+        language: context.language,
+        requestId: context.requestId,
+        contractVersion: context.queryRequest.contractVersion,
+        excludeMessageIds: excludeIds,
+      });
+      if (guardDecision.decision === 'block' && guardDecision.blockedAnswer) {
+        await this.persistAndRecordCompletedAnswer({
+          messageId: resolvedMessageId,
+          answer: guardDecision.blockedAnswer,
+          accessFilter: context.accessFilter,
+          elapsedMs: performance.now() - execStartedAt,
+          canPersistMessages,
+          canPersistMetrics,
+          errorCode: 'RAG_BUDGET_EXCEEDED',
+        });
+        return { context, answer: guardDecision.blockedAnswer };
+      }
+      if (guardDecision.decision === 'fallback') {
+        useFallbackProvider = true;
+      }
+    }
+
+    if (useFallbackProvider && this.ragBudgetGuardService) {
+      try {
+        const rawFallback = await this.ragBudgetGuardService.executeFallbackQuery(context.queryRequest);
+        const fallbackAnswer: RagAnswerResponse =
+          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId };
+        await this.persistAndRecordCompletedAnswer({
+          messageId: resolvedMessageId,
+          answer: fallbackAnswer,
+          accessFilter: context.accessFilter,
+          elapsedMs: performance.now() - execStartedAt,
+          canPersistMessages,
+          canPersistMetrics,
+        });
+        return { context, answer: fallbackAnswer };
+      } catch (fallbackErr) {
+        this.logger.warn(
+          `Fallback RAG provider failed after daily budget cap (${
+            fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr)
+          }); returning friendly limit notice`,
+        );
+        const friendlyAnswer = this.ragBudgetGuardService.buildFriendlyLimitAnswer({
+          limitScope: 'global_budget',
+          language: context.language,
+          conversationId,
+          messageId: resolvedMessageId,
+          requestId: context.requestId,
+          contractVersion: context.queryRequest.contractVersion,
+          fallbackAttempted: true,
+          fallbackFailed: true,
+        });
+        await this.persistAndRecordCompletedAnswer({
+          messageId: resolvedMessageId,
+          answer: friendlyAnswer,
+          accessFilter: context.accessFilter,
+          elapsedMs: performance.now() - execStartedAt,
+          canPersistMessages,
+          canPersistMetrics,
+          errorCode: 'RAG_BUDGET_EXCEEDED',
+        });
+        return { context, answer: friendlyAnswer };
+      }
     }
 
     if (!this.ragService) {
@@ -694,21 +812,14 @@ export class ConversationsService implements OnModuleDestroy {
       const rawAnswer = await this.ragService.query(context.queryRequest);
       const answer: RagAnswerResponse =
         rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId };
-      const elapsedMs = performance.now() - execStartedAt;
-      if (canPersistMessages) {
-        await this.persistCompletedAssistantMessage({
-          messageId: resolvedMessageId,
-          answer,
-          accessFilter: context.accessFilter,
-        });
-        if (this.ragPerformanceService && canPersistMetrics) {
-          await this.ragPerformanceService.recordFromRagAnswer({
-            messageId: resolvedMessageId,
-            answer,
-            fallbackLatencyMs: elapsedMs,
-          });
-        }
-      }
+      await this.persistAndRecordCompletedAnswer({
+        messageId: resolvedMessageId,
+        answer,
+        accessFilter: context.accessFilter,
+        elapsedMs: performance.now() - execStartedAt,
+        canPersistMessages,
+        canPersistMetrics,
+      });
       return { context, answer };
     } catch (err) {
       const elapsedMs = performance.now() - execStartedAt;
