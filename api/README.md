@@ -278,12 +278,14 @@ Each section is included only if the caller may read it — users (`users:read`)
 series and recent activity (`audit:read`) — and every number is scoped like the matching list endpoint,
 so a school admin gets their own school's numbers from the same URL.
 
-### RAG performance metrics & dashboard summary: `GET /rag-performance/*` (`metrics:view`)
+### RAG performance metrics, dashboard summary & consumption guard: `GET /rag-performance/*` (`metrics:view`)
 
-- `GET /rag-performance/metrics`: paginated list of persisted `rag_request_metrics` rows with optional filters (`schoolId`, `status`, `modelUsed`, `from`, `to`), school-scoped for school administrators and unrestricted for platform administrators.
-- `GET /rag-performance/summary`: aggregated metrics for dashboard cards and time-series charts (`totalRequests`, `successRate`, `errorCount`, `timeoutCount`, `avgLatencyMs`, `p95LatencyMs`, `totalTokensIn`, `totalTokensOut`, `totalCost`, `avgCost`, `notEnoughEvidenceRate`, `series[]` with bucketed counts, latency, tokens, and `cost`). Supports `period` (`24h | 7d | 30d | 90d`), `granularity` (`hour | day`), `schoolId`, `modelUsed`, `status`, `from`, `to`.
-- `POST /rag-performance/metrics`: idempotent metric ingestion by `requestId` (`recordMetric`).
-- Real request recording & pricing: every live `askQuestion` / RAG query records a `rag_request_metrics` row (`recordFromRagAnswer` on success, `recordFailure` with normalized `error` / `timeout` status and `errorCode` on failure). USD cost is computed from reported `usage` tokens using `RAG_LLM_INPUT_PRICE_PER_1M`, `RAG_LLM_OUTPUT_PRICE_PER_1M`, and optional per-model overrides in `RAG_MODEL_PRICING_JSON`.
+- `GET /rag-performance/metrics`: paginated list of persisted `rag_request_metrics` rows with optional filters (`schoolId`, `status`, `model`), school-scoped for school administrators and unrestricted for platform administrators.
+- `GET /rag-performance/summary`: aggregated metrics for dashboard cards and time-series charts (`totals`: `requests`, `errors`, `errorRate`, `avgLatencyMs`, `p95LatencyMs`, `notEnoughEvidence`, `notEnoughEvidenceRate`, `totalCost`, `avgCost`, `totalTokensIn`, `totalTokensOut`, `reports`; `series[]`: bucketed counts, latency, `cost`, and `reports`). Supports `range` (`7d | 30d | 12m`) and `schoolId`.
+- `GET /rag-performance/consumption`: daily UTC question quotas and global USD credit utilization (`limits`, platform-wide `global` spend for platform admins only, per-school breakdown `schools`, and `topUsers`).
+- `POST /rag-performance/metrics`: idempotent metric ingestion by `messageId` (`recordMetric`).
+- Real request recording & pricing: every live `askQuestion` / RAG query records a `rag_request_metrics` row (`recordFromRagAnswer` on success, `recordFailure` with normalized `error` / `timeout` status and `errorCode` on failure). USD cost is computed from reported tokens using `RAG_LLM_INPUT_PRICE_PER_1M`, `RAG_LLM_OUTPUT_PRICE_PER_1M`, and optional per-model overrides in `RAG_MODEL_PRICING_JSON`.
+- Quota & daily budget guard (#265): enforces configurable `RAG_DAILY_USER_QUESTION_LIMIT` and `RAG_DAILY_SCHOOL_QUESTION_LIMIT`, emits a structured warning log at `RAG_DAILY_BUDGET_WARN_RATIO` (default `0.70`) of `RAG_DAILY_BUDGET_USD`, routes over-budget queries to optional `RAG_BUDGET_FALLBACK_URL` when configured, and serves a clear localized message (status `done`, `notEnoughEvidence: true`, never an unhandled error) when limits are reached.
 
 ### Servers and database: `GET /system/status` (platform administrators, `system:manage`)
 
