@@ -69,11 +69,14 @@ async def _stream_sse_response(
     *,
     request_id: str,
 ) -> StreamingResponse:
+    # Run synchronous contract/ACL/space resolution before starting the HTTP 200 SSE stream
+    # so errors like RAG_SPACE_NOT_FOUND return standard 404/4xx JSON rather than an empty stream.
+    prepared_ctx = receiver.prepare_request(payload, request_id=request_id)
+
     async def _event_frames() -> AsyncIterator[str]:
         try:
-            async for event in receiver.handle_query_stream(
-                payload,
-                request_id=request_id,
+            async for event in receiver.stream_prepared_query(
+                prepared_ctx,
                 cancel_check=request.is_disconnected,
             ):
                 if await request.is_disconnected():

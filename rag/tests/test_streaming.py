@@ -352,5 +352,52 @@ def test_http_query_supports_both_streaming_sse_and_non_streaming_json() -> None
             assert any(item["type"] == "delta" for item in data_lines)
             assert data_lines[-1]["type"] == "final"
             assert data_lines[-1]["answer"]["citations"][0]["marker"] == 1
+
+            # Unknown space returns canonical 404 JSON BEFORE starting SSE HTTP 200 stream.
+            missing_payload = req.model_copy(
+                update={"space_ids": [str(uuid4())], "stream": True}
+            ).model_dump(mode="json", by_alias=True)
+            err_resp = test_client.post(
+                "/internal/v1/query/stream",
+                json=missing_payload,
+                headers=headers,
+            )
+            assert err_resp.status_code == 404
+            assert err_resp.json()["errorCode"] == "RAG_SPACE_NOT_FOUND"
+
+            # Errors raised mid-stream emit an SSE error frame instead of silently closing empty.
+            class _FailingStreamRunner(_StreamAndSyncRunner):
+                async def execute_stream(
+                    self, context: PreparedQueryContext
+                ) -> AsyncIterator[AnswerStreamEvent]:
+                    if False:
+                        yield AnswerStreamEvent(
+                            type="delta",
+                            request_id=context.request_id,
+                            index=0,
+                        )
+                    from orvia_rag.contracts import ContractError, ContractErrorCode
+
+                    raise ContractError(
+                        ContractErrorCode.RAG_MODEL_UNAVAILABLE,
+                        "Upstream provider unavailable mid-stream",
+                        retryable=True,
+                    )
+
+            app.state.query_receiver._pipeline_runner = _FailingStreamRunner()
+            app.state.query_receiver._stream_runner = _FailingStreamRunner()
+            with test_client.stream(
+                "POST", "/internal/v1/query/stream", json=sse_payload, headers=headers
+            ) as fail_stream:
+                assert fail_stream.status_code == 200
+                fail_raw = "".join(fail_stream.iter_text())
+            fail_events = [
+                json.loads(line[5:].strip())
+                for line in fail_raw.splitlines()
+                if line.startswith("data:")
+            ]
+            assert len(fail_events) == 1
+            assert fail_events[0]["type"] == "error"
+            assert fail_events[0]["error"]["errorCode"] == "RAG_MODEL_UNAVAILABLE"
     finally:
         asyncio.run(router.aclose())
