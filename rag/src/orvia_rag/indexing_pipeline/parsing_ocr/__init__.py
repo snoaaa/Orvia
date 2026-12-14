@@ -30,6 +30,7 @@ from orvia_rag.indexing_pipeline.parsing_ocr.ocr_engine import (
     get_cached_rapidocr,
     parse_tesseract_tsv,
 )
+from orvia_rag.indexing_pipeline.parsing_ocr.office_text import extract_office_or_text
 from orvia_rag.indexing_pipeline.parsing_ocr.parser import DocumentParserService
 from orvia_rag.indexing_pipeline.parsing_ocr.preprocess import (
     ImagePreprocessingResult,
@@ -63,6 +64,7 @@ __all__ = [
     "VisualOcrExtractor",
     "detect_text_language",
     "estimate_skew_angle_degrees",
+    "extract_office_or_text",
     "get_cached_rapidocr",
     "load_image_with_exif_and_heic",
     "map_quad_to_original_zone",
