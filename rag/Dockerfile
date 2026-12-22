@@ -26,7 +26,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     RAG_ALLOW_WILDCARD_BIND=true \
     RAG_PORT=8090
 
-RUN groupadd --gid 10001 appgroup \
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        tesseract-ocr \
+        tesseract-ocr-fra \
+        tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 appgroup \
     && useradd --uid 10001 --gid appgroup --shell /usr/sbin/nologin --create-home appuser
 
 WORKDIR /app

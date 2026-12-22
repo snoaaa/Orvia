@@ -294,6 +294,28 @@ class RagSettings(BaseSettings):
     rerank_candidate_limit: int = Field(default=40, ge=5, le=100)
     rerank_top_n: int = Field(default=8, ge=1, le=20)
     rerank_timeout_seconds: float = Field(default=3.0, gt=0.1, le=30.0)
+    evidence_gate_enabled: bool = True
+    evidence_min_top_rerank_score: float = Field(default=0.18, ge=0.0, le=1.0)
+    evidence_min_passage_rerank_score: float = Field(default=0.08, ge=0.0, le=1.0)
+    evidence_min_passages: int = Field(default=1, ge=1, le=20)
+    evidence_min_top_dense_score: float = Field(default=0.35, ge=0.0, le=1.0)
+    evidence_min_passage_dense_score: float = Field(default=0.25, ge=0.0, le=1.0)
+    evidence_min_top_fused_score: float = Field(default=0.004, ge=0.0, le=1.0)
+    context_token_budget: int = Field(default=3000, ge=64, le=32000)
+    context_ordering: Literal["relevance", "document_page"] = "relevance"
+    context_near_dup_jaccard_threshold: float = Field(default=0.82, ge=0.5, le=1.0)
+    context_merge_adjacent_chunks: bool = True
+    context_compression_enabled: bool = True
+    context_compression_model_fallback: bool = True
+    context_compression_timeout_seconds: float = Field(default=4.0, gt=0.1, le=30.0)
+    context_compression_min_passage_tokens: int = Field(default=32, ge=8, le=500)
+
+    # Conversation memory & preferred document boosting settings (#252).
+    memory_recent_turns_max: int = Field(default=8, ge=1, le=20)
+    memory_summary_interval_turns: int = Field(default=4, ge=2, le=20)
+    memory_summary_max_chars: int = Field(default=1200, ge=200, le=4000)
+    memory_summary_timeout_seconds: float = Field(default=2.5, gt=0.1, le=15.0)
+    memory_preferred_doc_boost: float = Field(default=0.08, ge=0.0, le=0.25)
 
     # Async worker runtime, execution & healthcheck settings (#213, #226).
     worker_id: str = Field(default="worker-local", min_length=1)
@@ -319,6 +341,9 @@ class RagSettings(BaseSettings):
     cache_key_prefix: str = Field(default="orvia:rag:cache", min_length=1)
     cache_embedding_namespace: str = Field(default="emb:v1", min_length=1)
     cache_embedding_ttl_seconds: int = Field(default=604_800, ge=1, le=31_536_000)
+    cache_answer_enabled: bool = True
+    cache_answer_namespace: str = Field(default="ans:v1", min_length=1)
+    cache_answer_ttl_seconds: int = Field(default=300, ge=5, le=86_400)
     cache_redis_timeout_seconds: float = Field(default=1.0, gt=0.05, le=30.0)
 
     # Shared Model Provider layer & DeepSeek V4 Flash generation settings (#221, #222).
@@ -326,6 +351,24 @@ class RagSettings(BaseSettings):
     generation_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     generation_max_tokens: int = Field(default=1024, ge=1, le=32768)
     generation_fast_mode: bool = True
+
+    # Moderation guardrail settings (#272).
+    moderation_enabled: bool = True
+    moderation_use_model: bool = False
+    moderation_timeout_seconds: float = Field(default=1.5, gt=0.1, le=15.0)
+
+    # Optional claim-level groundedness checker settings (#270).
+    groundedness_check_enabled: bool = False
+    groundedness_check_mode: Literal["hybrid", "llm", "heuristic"] = "hybrid"
+    groundedness_check_timeout_seconds: float = Field(default=4.0, gt=0.1, le=20.0)
+    groundedness_min_supported_ratio: float = Field(default=0.85, ge=0.0, le=1.0)
+    groundedness_on_failure: Literal["regenerate", "soften"] = "regenerate"
+    groundedness_max_tokens: int = Field(default=256, ge=64, le=1024)
+
+    # Observability, OpenTelemetry-ready tracing & slow request thresholds (#263).
+    tracing_enabled: bool = True
+    tracing_service_name: str = Field(default="orvia-rag", min_length=1)
+    slow_query_threshold_ms: float = Field(default=4000.0, ge=1.0, le=60000.0)
     model_suite_file: Path | None = None
     generation: ModelRoleChainConfig = Field(default_factory=_default_generation_chain)
     query_rewriter: ModelRoleChainConfig = Field(default_factory=_default_query_rewriter_chain)
@@ -544,6 +587,14 @@ class RagSettings(BaseSettings):
             raise ValueError(
                 "query_expansion_term_weight must be strictly less than "
                 "query_expansion_original_weight"
+            )
+        if self.evidence_min_passage_rerank_score > self.evidence_min_top_rerank_score:
+            raise ValueError(
+                "evidence_min_passage_rerank_score must be <= evidence_min_top_rerank_score"
+            )
+        if self.evidence_min_passage_dense_score > self.evidence_min_top_dense_score:
+            raise ValueError(
+                "evidence_min_passage_dense_score must be <= evidence_min_top_dense_score"
             )
 
         for field_name in (

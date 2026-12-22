@@ -1,5 +1,10 @@
-"""Evaluation dataset schemas and loaders for the Orvia RAG sample corpus (#207)."""
+"""Evaluation dataset schemas, metrics, harness, §9 gates, and load test (#207, #267-#273)."""
 
+from orvia_rag.eval.acceptance_gates import (
+    AcceptanceCriterionCheck,
+    AcceptanceGateReport,
+    evaluate_all_acceptance_criteria,
+)
 from orvia_rag.eval.corpus import (
     ALL_ACCEPTANCE_CRITERIA,
     AcceptanceCriterion,
@@ -20,24 +25,87 @@ from orvia_rag.eval.corpus import (
     load_sample_corpus,
     verify_corpus_integrity,
 )
+from orvia_rag.eval.harness import (
+    EvalRunOptions,
+    RagEvalClient,
+    corpus_role_id,
+    run_sample_corpus_eval,
+)
+from orvia_rag.eval.injection_eval import (
+    AnswerRunner,
+    InjectionCaseReport,
+    InjectionCorpusCase,
+    InjectionCorpusSuite,
+    InjectionEvalReport,
+    evaluate_prompt_injection_suite,
+    load_injection_corpus,
+)
+from orvia_rag.eval.load_test import (
+    DEFAULT_SCALING_AXES,
+    LoadTestReport,
+    run_load_and_scaling_benchmark,
+)
+from orvia_rag.eval.metrics import (
+    EvalComparisonReport,
+    EvalMetricsSummary,
+    EvalRunReport,
+    EvalThresholds,
+    compare_eval_reports,
+    evaluate_thresholds,
+)
+from orvia_rag.eval.report import (
+    render_acceptance_markdown,
+    render_comparison_markdown,
+    render_eval_markdown,
+    render_scaling_markdown,
+)
+from orvia_rag.eval.s3_uploader import MinioS3Uploader
 
 __all__ = [
     "ALL_ACCEPTANCE_CRITERIA",
+    "DEFAULT_SCALING_AXES",
     "AcceptanceCriterion",
+    "AcceptanceCriterionCheck",
+    "AcceptanceGateReport",
     "AccessScenario",
     "AccessScenarioType",
+    "AnswerRunner",
     "CorpusConversation",
     "CorpusConversationTurn",
     "CorpusDocumentPage",
     "CorpusDocumentSpec",
     "CorpusFormat",
     "CorpusQuestion",
+    "EvalComparisonReport",
+    "EvalMetricsSummary",
+    "EvalRunOptions",
+    "EvalRunReport",
+    "EvalThresholds",
     "ExpectedCitation",
+    "InjectionCaseReport",
+    "InjectionCorpusCase",
+    "InjectionCorpusSuite",
+    "InjectionEvalReport",
+    "LoadTestReport",
+    "MinioS3Uploader",
     "QuestionCategory",
     "QuestionDifficulty",
+    "RagEvalClient",
     "SampleCorpusBundle",
     "UnanswerableQuestion",
+    "compare_eval_reports",
+    "corpus_role_id",
     "default_corpus_dir",
+    "evaluate_all_acceptance_criteria",
+    "evaluate_prompt_injection_suite",
+    "evaluate_thresholds",
+    "load_injection_corpus",
     "load_sample_corpus",
+    "render_acceptance_markdown",
+    "render_comparison_markdown",
+    "render_eval_markdown",
+    "render_scaling_markdown",
+    "run_load_and_scaling_benchmark",
+    "run_sample_corpus_eval",
     "verify_corpus_integrity",
 ]

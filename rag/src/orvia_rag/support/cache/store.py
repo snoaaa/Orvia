@@ -202,6 +202,8 @@ class CacheStore(Protocol):
 
     async def delete(self, key: str) -> bool: ...
 
+    async def purge_namespace(self) -> int: ...
+
     async def aclose(self) -> None: ...
 
 
@@ -315,6 +317,11 @@ class InMemoryCacheStore:
 
     async def delete(self, key: str) -> bool:
         return self._entries.pop(key, None) is not None
+
+    async def purge_namespace(self) -> int:
+        count = len(self._entries)
+        self._entries.clear()
+        return count
 
     async def aclose(self) -> None:
         return None
@@ -484,6 +491,33 @@ class RedisCacheStore:
                 },
             )
             return False
+
+    async def purge_namespace(self) -> int:
+        pattern = f"{self._key_prefix}:{self._namespace}:*"
+        removed = 0
+        try:
+            batch: list[str] = []
+            async for key in self._client.scan_iter(match=pattern, count=200):
+                batch.append(str(key))
+                if len(batch) >= 200:
+                    removed += int(await self._client.delete(*batch))
+                    batch.clear()
+            if batch:
+                removed += int(await self._client.delete(*batch))
+            return removed
+        except (RedisError, OSError) as exc:
+            self._metrics.record_error()
+            _logger.warning(
+                "Redis cache namespace purge failed (%s)",
+                redact_credentials(type(exc).__name__),
+                extra={
+                    "request_id": get_request_id(),
+                    "stage": "cache_purge",
+                    "namespace": self._namespace,
+                    "result": "failed",
+                },
+            )
+            return removed
 
     async def aclose(self) -> None:
         if self._owns_client:

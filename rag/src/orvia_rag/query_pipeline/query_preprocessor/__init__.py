@@ -14,6 +14,12 @@ from orvia_rag.query_pipeline.query_preprocessor.expander import (
     extract_rule_expansions,
     fold_accents,
 )
+from orvia_rag.query_pipeline.query_preprocessor.memory import (
+    MemoryPreparationResult,
+    RagConversationMemoryService,
+    apply_preferred_document_boost,
+    build_summary_generation_request,
+)
 from orvia_rag.query_pipeline.query_preprocessor.models import (
     DecompositionMethod,
     ExpansionMode,
@@ -32,16 +38,20 @@ __all__ = [
     "DecompositionMethod",
     "ExpansionMode",
     "FollowUpQueryRewriter",
+    "MemoryPreparationResult",
     "PreprocessedQuery",
     "QueryDecompositionOutcome",
     "QueryExpander",
     "QueryExpansionOutcome",
     "QueryRewriteOutcome",
     "QuestionDecomposer",
+    "RagConversationMemoryService",
     "SubQueryCandidateHit",
     "WeightedQueryTerm",
+    "apply_preferred_document_boost",
     "blend_weighted_dense_vectors",
     "blend_weighted_sparse_vectors",
+    "build_summary_generation_request",
     "extract_rule_expansions",
     "fold_accents",
     "needs_decomposition",

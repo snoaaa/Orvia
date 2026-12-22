@@ -21,6 +21,7 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "test:e2e:real-rag": "vitest run --config ./vitest.config.e2e.ts test/rag-full-flow.e2e-spec.ts",
     "seed": "prisma db seed",
     "db:migrate": "tsx scripts/db-migrate.ts",
     "db:harden": "tsx scripts/db-harden.ts",

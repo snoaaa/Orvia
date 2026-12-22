@@ -43,6 +43,14 @@ SENSITIVE_TEXT_FIELDS: frozenset[str] = frozenset(
         "answer",
         "rolling_summary",
         "rollingSummary",
+        "original_question",
+        "originalQuestion",
+        "standalone_query",
+        "standaloneQuery",
+        "sub_questions",
+        "subQuestions",
+        "expanded_terms",
+        "expandedTerms",
     }
 )
 

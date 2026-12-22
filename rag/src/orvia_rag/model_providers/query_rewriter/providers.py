@@ -37,6 +37,10 @@ _REWRITE_SYSTEM_PROMPT = (
     "You are a bilingual (French/English) RAG query rewriting assistant. "
     "Rewrite follow-up user questions into a clear standalone retrieval query preserving exact "
     "domain terms, document titles, course codes, and acronyms. "
+    "Never invent or extrapolate numbered or lettered variant names (for example, do not turn "
+    "'Cycle A' + 'next cycle' into 'Cycle B', and do not attach Route 1's name when the user "
+    "asks about a 'second route'); keep the open descriptor ('next cycle', 'second route') "
+    "alongside the shared domain topic. "
     "Always write standalone_query and search_queries in the user's language "
     "(matching Preferred language or the Current question). "
     "Return ONLY valid JSON with keys: "
@@ -49,7 +53,13 @@ _REWRITE_SYSTEM_PROMPT = (
 
 def build_rewrite_generation_request(request: QueryRewriteRequest) -> GenerationRequest:
     """Construct a structured RAGFlow-style query rewrite prompt."""
-    history_lines = [f"{msg.role.upper()}: {msg.content}" for msg in request.history[-6:]]
+    summary_lines = [
+        f"{msg.role.upper()}: {msg.content}" for msg in request.history if msg.role == "system"
+    ]
+    turn_lines = [
+        f"{msg.role.upper()}: {msg.content}" for msg in request.history if msg.role != "system"
+    ]
+    history_lines = [*summary_lines, *turn_lines[-20:]]
     parts: list[str] = []
     if history_lines:
         parts.append("Conversation history:\n" + "\n".join(history_lines))

@@ -31,6 +31,9 @@ class HybridFusionResult:
     both_channels_count: int
     elapsed_ms: float
     access_filter_sha256: str
+    dense_ms: float = 0.0
+    sparse_ms: float = 0.0
+    fusion_ms: float = 0.0
 
 
 def _normalize_weights(dense_weight: float, sparse_weight: float) -> tuple[float, float]:
@@ -219,9 +222,9 @@ class HybridFusionRetriever:
                 access_filter_sha256=filter_hash,
             )
 
-        async def _run_dense() -> Sequence[RetrievedChunkCandidate]:
+        async def _run_dense() -> tuple[Sequence[RetrievedChunkCandidate], float]:
             if query_vector is None or not query_vector:
-                return ()
+                return (), 0.0
             res = await self._dense.search(
                 collection_names=cols,
                 query_vector=query_vector,
@@ -233,9 +236,9 @@ class HybridFusionRetriever:
                 sub_query_index=sub_query_index,
                 request_id=resolved_req,
             )
-            return res.candidates
+            return res.candidates, res.elapsed_ms
 
-        async def _run_sparse() -> Sequence[RetrievedChunkCandidate]:
+        async def _run_sparse() -> tuple[Sequence[RetrievedChunkCandidate], float]:
             res = await self._sparse.search(
                 collection_names=cols,
                 access_filter=access_filter,
@@ -249,9 +252,12 @@ class HybridFusionRetriever:
                 sub_query_index=sub_query_index,
                 request_id=resolved_req,
             )
-            return res.candidates
+            return res.candidates, res.elapsed_ms
 
-        dense_cands, sparse_cands = await asyncio.gather(_run_dense(), _run_sparse())
+        (dense_cands, dense_ms), (sparse_cands, sparse_ms) = await asyncio.gather(
+            _run_dense(), _run_sparse()
+        )
+        fusion_started = time.perf_counter()
         fused = fuse_dense_and_sparse_rrf(
             dense_candidates=dense_cands,
             sparse_candidates=sparse_cands,
@@ -260,6 +266,7 @@ class HybridFusionRetriever:
             sparse_weight=self._sparse_weight,
             top_k=limit,
         )
+        fusion_ms = round((time.perf_counter() - fusion_started) * 1000.0, 2)
         both_count = sum(1 for c in fused if c.dense_rank is not None and c.sparse_rank is not None)
         elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
 
@@ -290,4 +297,7 @@ class HybridFusionRetriever:
             both_channels_count=both_count,
             elapsed_ms=elapsed_ms,
             access_filter_sha256=filter_hash,
+            dense_ms=dense_ms,
+            sparse_ms=sparse_ms,
+            fusion_ms=fusion_ms,
         )

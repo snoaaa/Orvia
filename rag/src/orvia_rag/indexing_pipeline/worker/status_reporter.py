@@ -373,7 +373,7 @@ class IndexingStatusReporter:
         return delivered_count
 
     async def flush_due_callbacks(self, *, limit: int | None = None) -> int:
-        """Deliver due head-of-line callbacks across all jobs when backend recovers."""
+        """Deliver due head-of-line callbacks across jobs concurrently without HoL blocking."""
         batch_limit = limit or self._settings.backend_callback_batch_limit
         now = self._clock_fn()
         due_job_ids = await asyncio.to_thread(
@@ -381,10 +381,16 @@ class IndexingStatusReporter:
             limit=batch_limit,
             now=now,
         )
-        total_delivered = 0
-        for job_id in due_job_ids:
-            total_delivered += await self.flush_job(job_id)
-        return total_delivered
+        if not due_job_ids:
+            return 0
+        sem = asyncio.Semaphore(8)
+
+        async def _flush_bounded(jid: str) -> int:
+            async with sem:
+                return await self.flush_job(jid)
+
+        counts = await asyncio.gather(*(_flush_bounded(jid) for jid in due_job_ids))
+        return sum(counts)
 
     async def _deliver_single(self, item: RagStatusCallbackOutbox) -> bool:
         req_id = sanitize_request_id(item.request_id)
