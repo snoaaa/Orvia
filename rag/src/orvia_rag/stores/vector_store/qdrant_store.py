@@ -272,8 +272,15 @@ class QdrantVectorStore:
         *,
         vector_size: int,
         sparse_enabled: bool = True,
+        sparse_idf: bool = False,
     ) -> None:
-        """Create collection with dense COSINE + INT8 + sparse + ACL payload indexes if needed."""
+        """Create collection with dense COSINE + INT8 + sparse + ACL payload indexes if needed.
+
+        ``sparse_idf`` applies Qdrant's IDF modifier and is meant for lexical (TF-only) sparse
+        vectors. Learned sparse weights (e.g. BGE-M3) already encode term importance, so they
+        must keep the default plain dot-product scoring. Only applies when the collection is
+        first created.
+        """
         if self._ensured_dims.get(collection_name) == vector_size:
             return
 
@@ -307,7 +314,17 @@ class QdrantVectorStore:
                 if self._quantization_enabled
                 else None
             )
-            sparse_cfg = {"sparse": models.SparseVectorParams()} if sparse_enabled else None
+            # Lexical sparse vectors carry only term frequency; IDF lets rare, discriminative
+            # terms (codes, names) outweigh words that appear in most chunks.
+            sparse_cfg = (
+                {
+                    "sparse": models.SparseVectorParams(
+                        modifier=models.Modifier.IDF if sparse_idf else None
+                    )
+                }
+                if sparse_enabled
+                else None
+            )
 
             await self._client.create_collection(
                 collection_name=collection_name,

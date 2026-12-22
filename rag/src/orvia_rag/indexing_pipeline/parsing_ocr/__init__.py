@@ -15,6 +15,7 @@ from orvia_rag.indexing_pipeline.parsing_ocr.language import (
 from orvia_rag.indexing_pipeline.parsing_ocr.models import (
     BlockType,
     DetectedPageLanguage,
+    DocumentCorruptedError,
     DocumentParseResult,
     ExtractedBlock,
     ExtractedPage,
@@ -46,6 +47,7 @@ from orvia_rag.indexing_pipeline.parsing_ocr.vision_fallback import VisionPageFa
 __all__ = [
     "BlockType",
     "DetectedPageLanguage",
+    "DocumentCorruptedError",
     "DocumentParseResult",
     "DocumentParserService",
     "ExtractedBlock",

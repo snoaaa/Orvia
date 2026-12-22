@@ -67,6 +67,7 @@ class _TextAtom:
     language: DetectedPageLanguage
     is_mixed_page: bool
     section_title: str | None
+    is_heading: bool = False
 
 
 def split_sentences(text: str) -> list[str]:
@@ -554,9 +555,16 @@ class DocumentChunker:
             overhead = self._count_tokens(sec_title) + 2 if sec_title else 0
             return max(16, self.chunk_size_tokens - overhead)
 
-        def _flush_buffer(*, allow_overlap_carry: bool) -> None:
+        def _flush_buffer(*, allow_overlap_carry: bool, drop_heading_only: bool = False) -> None:
             nonlocal buffer, buffer_has_overlap, buffer_section
             if not buffer:
+                return
+            if drop_heading_only and all(a.is_heading for a in buffer):
+                # A heading with no body before the next heading/table carries no retrievable
+                # facts on its own; it already prefixes the following chunks as section_title,
+                # so emitting it would only add a near-empty noise vector to the index.
+                buffer = []
+                buffer_has_overlap = False
                 return
             raw_text = _buffer_body(buffer)
             if not raw_text:
@@ -602,7 +610,7 @@ class DocumentChunker:
                 zone = block.zone or _FULL_PAGE_ZONE
                 if block.block_type == "heading":
                     # A new heading begins a fresh logical section; do not overlap across sections.
-                    _flush_buffer(allow_overlap_carry=False)
+                    _flush_buffer(allow_overlap_carry=False, drop_heading_only=True)
                     heading_text = " ".join(block.text.split())
                     current_section = heading_text or current_section
                     buffer_section = current_section
@@ -616,12 +624,13 @@ class DocumentChunker:
                             language=page_lang,
                             is_mixed_page=is_mixed,
                             section_title=current_section,
+                            is_heading=True,
                         )
                     )
                     continue
 
                 if block.block_type == "table" or block.table_rows is not None:
-                    _flush_buffer(allow_overlap_carry=False)
+                    _flush_buffer(allow_overlap_carry=False, drop_heading_only=True)
                     t_chunks = self._chunk_table_block(
                         block,
                         block_id=block_id,
@@ -715,7 +724,8 @@ class DocumentChunker:
                                 buffer_has_overlap = False
                     buffer.append(atom)
 
-        _flush_buffer(allow_overlap_carry=False)
+        # Keep a trailing lone heading only when it is the document's sole content.
+        _flush_buffer(allow_overlap_carry=False, drop_heading_only=bool(chunks))
 
         table_count = sum(1 for c in chunks if c.is_table)
         multi_page_count = sum(1 for c in chunks if len(c.pages) > 1)

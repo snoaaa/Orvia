@@ -43,6 +43,7 @@ _MIME_KIND_MAP: dict[str, str] = {
     "text/x-markdown": "md",
     "text/csv": "csv",
     "application/csv": "csv",
+    "text/tab-separated-values": "csv",
     "application/msword": "doc",
     "application/vnd.ms-powerpoint": "ppt",
     "application/vnd.ms-excel": "xls",
@@ -58,6 +59,7 @@ _SUFFIX_KIND_MAP: dict[str, str] = {
     ".md": "md",
     ".markdown": "md",
     ".csv": "csv",
+    ".tsv": "csv",
     ".doc": "doc",
     ".ppt": "ppt",
     ".xls": "xls",
@@ -88,6 +90,37 @@ def _detect_zip_container_kind(path: Path) -> str | None:
     return None
 
 
+def _detect_ole2_kind(path: Path) -> str:
+    """Classify a legacy OLE2 compound file by its stream names (mirrors backend sniffing)."""
+    with path.open("rb") as handle:
+        sample = handle.read(512 * 1024)
+    for needle, kind in (
+        ("WordDocument", "doc"),
+        ("PowerPoint Document", "ppt"),
+        ("Workbook", "xls"),
+        ("Book", "xls"),
+    ):
+        if needle.encode("utf-16le") in sample or needle.encode("latin-1") in sample:
+            return kind
+    return "unknown"
+
+
+def _looks_like_text(path: Path) -> bool:
+    """Return True for a file whose leading bytes decode as UTF-8 without binary control bytes."""
+    with path.open("rb") as handle:
+        sample = handle.read(8192)
+    if not sample or b"\x00" in sample:
+        return False
+    if any(b < 0x09 or 0x0D < b < 0x20 for b in sample):
+        return False
+    try:
+        sample.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        # Tolerate a multi-byte sequence cut at the sample boundary.
+        return exc.start >= len(sample) - 3
+    return True
+
+
 def _detect_file_kind(path: Path, mime_type: str) -> str:
     lowered_mime = mime_type.strip().lower().split(";", 1)[0].strip()
     suffix = path.suffix.lower()
@@ -106,10 +139,12 @@ def _detect_file_kind(path: Path, mime_type: str) -> str:
     if (
         header.startswith(b"\xff\xd8\xff")
         or header.startswith(b"\x89PNG\r\n\x1a\n")
+        or header.startswith((b"II*\x00", b"MM\x00*"))
+        or (header.startswith(b"RIFF") and header[8:12] == b"WEBP")
         or (
             len(header) >= 12
             and header[4:8] == b"ftyp"
-            and header[8:12] in {b"heic", b"heix", b"mif1"}
+            and header[8:12] in {b"heic", b"heix", b"heim", b"heis", b"mif1", b"msf1"}
         )
     ):
         return "image"
@@ -117,6 +152,10 @@ def _detect_file_kind(path: Path, mime_type: str) -> str:
         zip_kind = _detect_zip_container_kind(path)
         if zip_kind is not None:
             return zip_kind
+    if header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
+        return _detect_ole2_kind(path)
+    if lowered_mime.startswith("text/") or _looks_like_text(path):
+        return "txt"
     return "unknown"
 
 

@@ -210,7 +210,6 @@ class RagQueryPipelineRunner:
         self._generator = AnswerGeneratorService.from_settings(settings, model_router)
         self._verifier = CitationVerifierService()
         self._mapper = CitationMapperService()
-        self._streamer = AnswerStreamService.from_settings(settings, model_router)
         self._answer_cache = answer_cache
         self._memory = memory_service or RagConversationMemoryService.from_settings(
             settings,
@@ -228,6 +227,11 @@ class RagQueryPipelineRunner:
                 model_router=model_router,
                 citation_verifier=self._verifier,
             )
+        )
+        self._streamer = AnswerStreamService.from_settings(
+            settings,
+            model_router,
+            groundedness_checker=self._groundedness_checker,
         )
 
     @classmethod
