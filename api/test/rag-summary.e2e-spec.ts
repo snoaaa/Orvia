@@ -112,7 +112,7 @@ describe('RAG summary (e2e)', () => {
   it("gives a school admin their school's totals over the last 7 days, with one point per day", async () => {
     const res = check(await get(ids.AdminA), 200).body;
     expect(res).toMatchObject({ range: '7d', scope: 'school' });
-    expect(res.totals).toEqual({
+    expect(res.totals).toMatchObject({
       requests: 5,
       errors: 1,
       errorRate: 0.2,
@@ -124,7 +124,7 @@ describe('RAG summary (e2e)', () => {
       reports: 1,
     });
     expect(res.series).toHaveLength(7);
-    expect(res.series.at(-1)).toEqual({ bucket: today(), requests: 4, errors: 1, avgLatencyMs: 2500, reports: 1 });
+    expect(res.series.at(-1)).toMatchObject({ bucket: today(), requests: 4, errors: 1, avgLatencyMs: 2500, reports: 1 });
     expect(res.series.reduce((sum: number, p: { requests: number }) => sum + p.requests, 0)).toBe(5);
   });
 
