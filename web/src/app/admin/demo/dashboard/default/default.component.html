@@ -3,11 +3,15 @@
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
       <div>
         <h5 class="mb-0" id="dashboard-scope-heading">
-          {{ showSchoolBreakdown() ? 'Platform Overview — All Schools' : ('School Overview — ' + (session.activeSchoolName() || 'Your School')) }}
+          {{
+            showSchoolBreakdown()
+              ? 'Platform Overview — All Schools'
+              : 'School Overview — ' + (session.activeSchoolName() || 'Your School')
+          }}
         </h5>
       </div>
       <span class="badge bg-light-primary border border-primary" id="dashboard-scope-badge">
-        {{ showSchoolBreakdown() ? 'Global Scope' : (session.activeSchoolName() || 'School Scope') }}
+        {{ showSchoolBreakdown() ? 'Global Scope' : session.activeSchoolName() || 'School Scope' }}
       </span>
     </div>
   </div>
@@ -31,6 +35,13 @@
       </app-card>
     </div>
   }
+  <!-- Chat assistant metrics (#130): platform and school admins (metrics:view). -->
+  @if (showRagMetrics()) {
+    <div class="col-12 mb-2">
+      <app-rag-metrics />
+    </div>
+  }
+
   <div class="col-md-12 col-xl-8">
     <app-monthly-bar-chart />
   </div>
@@ -57,7 +68,10 @@
           <tbody>
             @if (recentActivity().length === 0) {
               <tr>
-                <td [attr.colspan]="showSchoolBreakdown() ? 5 : 4" class="text-center py-4 text-muted">
+                <td
+                  [attr.colspan]="showSchoolBreakdown() ? 5 : 4"
+                  class="text-center py-4 text-muted"
+                >
                   No recent activity recorded in this scope.
                 </td>
               </tr>
