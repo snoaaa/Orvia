@@ -206,6 +206,16 @@ describe('Document list (e2e)', () => {
       expect(await seen(ids.AdminA, { status: 'indexing' })).toEqual(['Replaced']);
     });
 
+    it('by several statuses at once (#118)', async () => {
+      expect(await seen(ids.AdminA, { status: 'error,indexing' })).toEqual(['Failed', 'Replaced']);
+      expect(await seen(ids.AdminA, { status: 'pending,ocr,segmentation,indexing' })).toEqual([
+        'Processing',
+        'Replaced',
+      ]);
+      // A student never sees a document in processing, whatever is asked.
+      expect(await seen(ids.StudentA, { status: 'ocr,indexing' })).toEqual([]);
+    });
+
     it('by file type', async () => {
       expect(await seen(ids.AdminA, { type: 'image' })).toEqual(['StaffOnly']);
       expect(await seen(ids.AdminA, { type: 'text' })).toEqual(['ParentShared']);

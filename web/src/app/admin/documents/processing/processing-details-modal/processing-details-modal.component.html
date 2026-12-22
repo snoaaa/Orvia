@@ -1,0 +1,161 @@
+@if (document) {
+  <div class="modal-backdrop fade show"></div>
+  <div
+    class="modal fade show d-block"
+    tabindex="-1"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="processing-details-title"
+    (click)="onBackdropClick($event)"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
+      <div class="modal-content shadow-lg border-0 rounded-3">
+        <div class="modal-header">
+          <div class="min-w-0">
+            <h5 class="modal-title" id="processing-details-title">Processing details</h5>
+            <small class="text-muted d-block text-truncate" [title]="document.title">
+              {{ document.title }}
+            </small>
+          </div>
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Close"
+            [disabled]="isRetrying()"
+            (click)="close()"
+          ></button>
+        </div>
+
+        <div class="modal-body">
+          @if (isLoading() && !details()) {
+            <div class="py-4 text-center text-muted">
+              <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+              Loading the processing details...
+            </div>
+          } @else if (loadError(); as message) {
+            <div
+              class="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-0"
+              role="alert"
+              id="processing-details-error"
+            >
+              <span>{{ message }}</span>
+              <button type="button" class="btn btn-sm btn-outline-danger" (click)="load()">
+                Retry
+              </button>
+            </div>
+          } @else if (details(); as d) {
+            @if (d.currentVersion; as version) {
+              <div
+                class="d-flex align-items-center flex-wrap gap-2 mb-3"
+                id="processing-details-status"
+              >
+                <app-document-status-badge [status]="version.status" />
+                <span class="text-muted text-sm">
+                  Version {{ version.versionNo }} · since
+                  {{ version.statusChangedAt | date: 'medium' }}
+                </span>
+                @if (inProgress()) {
+                  <span class="text-muted text-sm ms-auto" id="processing-details-live">
+                    Updates automatically
+                  </span>
+                }
+              </div>
+
+              @if (failed()) {
+                <div class="alert alert-danger" role="alert" id="processing-details-reason">
+                  <div class="f-w-600 mb-1">Why processing failed</div>
+                  <div class="reason-text">
+                    {{ version.statusError || 'No reason was recorded.' }}
+                  </div>
+                </div>
+
+                @if (retryError(); as message) {
+                  <div class="alert alert-warning" role="alert" id="processing-retry-error">
+                    {{ message }}
+                  </div>
+                }
+
+                @if (canRetry) {
+                  <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <small class="text-muted">
+                      Retrying processes this version again from the start.
+                    </small>
+                    <button
+                      id="processing-retry"
+                      type="button"
+                      class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+                      [disabled]="isRetrying()"
+                      (click)="retry()"
+                    >
+                      @if (isRetrying()) {
+                        <span class="spinner-border spinner-border-sm" role="status"></span>
+                        <span>Restarting...</span>
+                      } @else {
+                        <i class="ti ti-refresh"></i>
+                        <span>Retry processing</span>
+                      }
+                    </button>
+                  </div>
+                }
+              }
+
+              <h6 class="mb-2">Processing steps</h6>
+              @if (d.steps.length === 0) {
+                <p class="text-muted mb-0" id="processing-steps-empty">No processing step yet.</p>
+              } @else {
+                <div class="table-responsive">
+                  <table class="table table-sm mb-0" id="processing-steps">
+                    <thead>
+                      <tr>
+                        <th>STEP</th>
+                        <th class="text-nowrap">RESULT</th>
+                        <th class="text-nowrap">DURATION</th>
+                        <th class="text-nowrap">STARTED</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (step of d.steps; track step.id) {
+                        <tr>
+                          <td>
+                            <div>{{ stepLabel(step.step) }}</div>
+                            @if (step.error) {
+                              <small class="text-danger d-block reason-text">{{
+                                step.error
+                              }}</small>
+                            }
+                          </td>
+                          <td class="text-nowrap">
+                            <span class="badge" [ngClass]="jobStatus(step.status).badgeClass">
+                              {{ jobStatus(step.status).label }}
+                            </span>
+                          </td>
+                          <td class="text-nowrap">{{ duration(step.durationMs) }}</td>
+                          <td class="text-nowrap">{{ step.createdAt | date: 'short' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              }
+            } @else {
+              <p class="text-muted mb-0" id="processing-details-no-file">
+                This document has no file yet, so there is nothing to process.
+              </p>
+            }
+          }
+        </div>
+
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-light-secondary"
+            [disabled]="isRetrying()"
+            (click)="close()"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

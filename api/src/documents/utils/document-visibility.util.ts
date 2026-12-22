@@ -70,18 +70,21 @@ export function matchingAccessRulesWhere(actor: AuthenticatedUser): Prisma.Docum
  */
 export function versionFiltersWhere(
   actor: AuthenticatedUser,
-  status?: DocumentStatus,
+  statuses?: readonly DocumentStatus[],
   type?: DocumentType,
 ): Prisma.DocumentWhereInput | undefined {
-  if (!status && !type) return undefined;
-  const currentVersion: Prisma.DocumentVersionWhereInput = { ...(status ? { status } : {}), ...(type ? typeWhere(type) : {}) };
+  const wanted = statuses && statuses.length > 0 ? [...statuses] : undefined;
+  if (!wanted && !type) return undefined;
+  const statusWhere = wanted ? (wanted.length === 1 ? { status: wanted[0] } : { status: { in: wanted } }) : {};
+  const currentVersion: Prisma.DocumentVersionWhereInput = { ...statusWhere, ...(type ? typeWhere(type) : {}) };
   const managed = schoolsWithPermission(actor, 'documents:manage');
   if (managed === 'all') return { currentVersion };
 
   const asManager: Prisma.DocumentWhereInput[] =
     managed.length > 0 ? [{ space: { schoolId: { in: managed } }, currentVersion }] : [];
+  // Readers only ever see available versions: other statuses match nothing for them.
   const asReader: Prisma.DocumentWhereInput[] =
-    !status || status === AVAILABLE_STATUS
+    !wanted || wanted.includes(AVAILABLE_STATUS)
       ? [
           {
             ...(managed.length > 0 ? { space: { schoolId: { notIn: managed } } } : {}),

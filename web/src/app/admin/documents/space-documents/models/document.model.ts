@@ -124,13 +124,15 @@ export interface PaginatedDocuments {
 }
 
 export interface DocumentListFilter {
-  spaceId: string;
+  /** One space; left out: every document the user may see (#118 processing overview). */
+  spaceId?: string;
   page: number;
   limit: number;
   q?: string;
   /** Comma-separated; a document must carry all of them. */
   tags?: string;
-  status?: DocumentStatus;
+  /** One status, or several (any of them matches, #118). */
+  status?: DocumentStatus | readonly DocumentStatus[];
   type?: DocumentType;
 }
 
