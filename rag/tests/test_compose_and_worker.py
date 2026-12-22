@@ -85,6 +85,18 @@ def test_compose_file_defines_required_services_volumes_networks_and_healthcheck
             )
     assert "ports" not in services["rag-worker"]
 
+    # Runtime feature toggles (#241, #270) are forwarded via x-rag-environment.
+    rag_env = compose["x-rag-environment"]
+    for key in (
+        "RAG_QUERY_EXPANSION_ENABLED",
+        "RAG_GROUNDEDNESS_CHECK_ENABLED",
+        "RAG_GROUNDEDNESS_CHECK_MODE",
+        "RAG_GROUNDEDNESS_CHECK_TIMEOUT_SECONDS",
+        "RAG_GROUNDEDNESS_MIN_SUPPORTED_RATIO",
+        "RAG_GROUNDEDNESS_ON_FAILURE",
+    ):
+        assert key in rag_env, f"{key} missing from x-rag-environment"
+
     # Persistent named volumes exist for stateful backing stores.
     volumes = set(compose["volumes"].keys())
     assert {"mysql_rag_data", "redis_data", "qdrant_data", "minio_data", "clamav_data"}.issubset(

@@ -608,23 +608,61 @@ describe('Portal Endpoints Role and School Scoping (§4.5, §4.7, #89)', () => {
     });
 
     describe('RAG Metrics Scoping (RagPerformanceService)', () => {
+      const makeMetricsPrisma = () => ({
+        ragRequestMetric: {
+          findMany: vi.fn().mockResolvedValue([
+            {
+              id: 'metric-1',
+              messageId: 'msg-1',
+              modelUsed: 'deepseek-chat',
+              latencyTotalMs: 420,
+              status: 'success',
+            },
+          ]),
+        },
+      });
+
       it('allows school admin to view metrics for their own school', async () => {
-        const service = new RagPerformanceService({} as any);
+        const mockPrisma = makeMetricsPrisma();
+        const service = new RagPerformanceService(mockPrisma as any);
         const metrics = await service.findAllMetrics({ schoolId: 'school-1' }, school1Admin);
         expect(metrics).toHaveLength(1);
+        expect(mockPrisma.ragRequestMetric.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              message: {
+                deletedAt: null,
+                conversation: { deletedAt: null, space: { schoolId: 'school-1' } },
+              },
+            }),
+          }),
+        );
       });
 
       it('throws 403 Forbidden when school admin queries metrics for another school', async () => {
-        const service = new RagPerformanceService({} as any);
+        const mockPrisma = makeMetricsPrisma();
+        const service = new RagPerformanceService(mockPrisma as any);
         await expect(
           service.findAllMetrics({ schoolId: 'school-2' }, school1Admin),
         ).rejects.toBeInstanceOf(ForbiddenException);
+        expect(mockPrisma.ragRequestMetric.findMany).not.toHaveBeenCalled();
       });
 
       it('allows platform admin to query metrics for any school', async () => {
-        const service = new RagPerformanceService({} as any);
+        const mockPrisma = makeMetricsPrisma();
+        const service = new RagPerformanceService(mockPrisma as any);
         const metrics = await service.findAllMetrics({ schoolId: 'school-2' }, platformAdmin);
         expect(metrics).toHaveLength(1);
+        expect(mockPrisma.ragRequestMetric.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            where: expect.objectContaining({
+              message: {
+                deletedAt: null,
+                conversation: { deletedAt: null, space: { schoolId: 'school-2' } },
+              },
+            }),
+          }),
+        );
       });
     });
   });

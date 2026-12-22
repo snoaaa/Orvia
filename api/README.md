@@ -278,6 +278,15 @@ Each section is included only if the caller may read it — users (`users:read`)
 series and recent activity (`audit:read`) — and every number is scoped like the matching list endpoint,
 so a school admin gets their own school's numbers from the same URL.
 
+### RAG performance metrics, dashboard summary & consumption guard: `GET /rag-performance/*` (`metrics:view`)
+
+- `GET /rag-performance/metrics`: paginated list of persisted `rag_request_metrics` rows with optional filters (`schoolId`, `status`, `model`), school-scoped for school administrators and unrestricted for platform administrators.
+- `GET /rag-performance/summary`: aggregated metrics for dashboard cards and time-series charts (`totals`: `requests`, `errors`, `errorRate`, `avgLatencyMs`, `p95LatencyMs`, `notEnoughEvidence`, `notEnoughEvidenceRate`, `totalCost`, `avgCost`, `totalTokensIn`, `totalTokensOut`, `reports`; `series[]`: bucketed counts, latency, `cost`, and `reports`). Supports `range` (`7d | 30d | 12m`) and `schoolId`.
+- `GET /rag-performance/consumption`: daily UTC question quotas and global USD credit utilization (`limits`, platform-wide `global` spend for platform admins only, per-school breakdown `schools`, and `topUsers`).
+- `POST /rag-performance/metrics`: idempotent metric ingestion by `messageId` (`recordMetric`).
+- Real request recording & pricing: every live `askQuestion` / RAG query records a `rag_request_metrics` row (`recordFromRagAnswer` on success, `recordFailure` with normalized `error` / `timeout` status and `errorCode` on failure). USD cost is computed from reported tokens using `RAG_LLM_INPUT_PRICE_PER_1M`, `RAG_LLM_OUTPUT_PRICE_PER_1M`, and optional per-model overrides in `RAG_MODEL_PRICING_JSON`.
+- Quota & daily budget guard (#265): enforces configurable `RAG_DAILY_USER_QUESTION_LIMIT` and `RAG_DAILY_SCHOOL_QUESTION_LIMIT`, emits a structured warning log at `RAG_DAILY_BUDGET_WARN_RATIO` (default `0.70`) of `RAG_DAILY_BUDGET_USD`, routes over-budget queries to optional `RAG_BUDGET_FALLBACK_URL` when configured, and serves a clear localized message (status `done`, `notEnoughEvidence: true`, never an unhandled error) when limits are reached.
+
 ### Servers and database: `GET /system/status` (platform administrators, `system:manage`)
 
 The page behind **Security & Sessions → Servers & Database**. One read-only call answers "is the platform
@@ -731,7 +740,7 @@ does `GET /documents/{id}`.
 | `spaceId` | one space |
 | `q` | title contains the text, ignoring case (1-200 characters) |
 | `tags=math,exam` | carries **all** these tags, as whole tags (`math` does not match `mathematics`), up to 10; `tags` may be repeated (`tags=math&tags=exam`) |
-| `status` | status of the current version: `pending`, `ocr`, `segmentation`, `indexing`, `available`, `error` (spec §3.1) |
+| `status` | status of the current version: `pending`, `ocr`, `segmentation`, `indexing`, `available`, `error` (spec §3.1). Several comma-separated values match any of them, e.g. `status=pending,ocr,segmentation,indexing` for everything still in processing (#118) |
 | `type` | file type of the current version: `pdf`, `image`, `word`, `presentation`, `spreadsheet`, `text` |
 | `page`, `limit` | the shared pagination contract (`limit` 1-100), newest first |
 
@@ -1204,4 +1213,4 @@ A "not enough evidence" answer: `{ ..., "content": "The documents available to y
 
 **Storage** (migration `13_chat_answer_contract`): `messages.not_enough_evidence` (false by default) and
 `message_references.marker` (unique per message). Existing references were numbered 1, 2, 3... per message in the
-order they were listed so far. Whoever stores an answer (#121) writes the markers that its text uses.
+order they were listed so far. `ConversationsService.queryRagWithUserContext` persists citations (`message_references` filtered to valid `DocumentVersion` rows), `retrieved_passages`, and real `rag_request_metrics` telemetry (latency, tokens, configured LLM cost, or failure `errorCode`).

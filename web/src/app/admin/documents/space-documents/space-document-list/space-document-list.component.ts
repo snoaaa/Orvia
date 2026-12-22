@@ -10,6 +10,11 @@ import { ConfirmationModalComponent } from '../../../identity/users/components/c
 import { SpaceEntity } from '../../spaces/models/space.model';
 import { SpaceManagementService } from '../../spaces/services/space-management.service';
 import { sessionGrantsInSchool } from '../../shared/api-permissions.util';
+import { DocumentStatusBadgeComponent } from '../../processing/document-status-badge/document-status-badge.component';
+import {
+  ProcessingDetailsModalComponent,
+  ProcessingDetailsTarget
+} from '../../processing/processing-details-modal/processing-details-modal.component';
 import { DocumentMetadataModalComponent } from '../document-metadata-modal/document-metadata-modal.component';
 import {
   DOCUMENT_SEARCH_MAX_LENGTH,
@@ -20,7 +25,6 @@ import {
   PROCESSING_STATUSES,
   PaginatedDocuments,
   SpaceDocument,
-  documentStatusOption,
   documentTypeLabel,
   DOCUMENT_MAX_TAGS,
   tagList
@@ -47,7 +51,9 @@ const OPENED_FILE_URL_LIFETIME_MS = 60_000;
     FormsModule,
     RouterModule,
     ConfirmationModalComponent,
-    DocumentMetadataModalComponent
+    DocumentMetadataModalComponent,
+    DocumentStatusBadgeComponent,
+    ProcessingDetailsModalComponent
   ],
   templateUrl: './space-document-list.component.html',
   styleUrls: ['./space-document-list.component.scss']
@@ -65,7 +71,6 @@ export class SpaceDocumentListComponent {
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
   readonly statusOptions = DOCUMENT_STATUS_OPTIONS;
   readonly typeOptions = DOCUMENT_TYPE_OPTIONS;
-  readonly statusOption = documentStatusOption;
   readonly typeLabel = documentTypeLabel;
   readonly tagsOf = tagList;
 
@@ -98,6 +103,8 @@ export class SpaceDocumentListComponent {
   readonly typeFilter = signal<DocumentType | ''>('');
 
   readonly editTarget = signal<SpaceDocument | null>(null);
+  /** The document whose processing details are open (#118). */
+  readonly detailsTarget = signal<ProcessingDetailsTarget | null>(null);
   readonly deleteTarget = signal<SpaceDocument | null>(null);
   readonly isDeleting = signal(false);
   /** Documents whose file is being downloaded to open it (each row on its own). */
@@ -277,6 +284,14 @@ export class SpaceDocumentListComponent {
 
   isOpening(id: string): boolean {
     return this.openingIds().has(id);
+  }
+
+  openDetails(doc: SpaceDocument): void {
+    this.detailsTarget.set({ id: doc.id, title: doc.title });
+  }
+
+  closeDetails(): void {
+    this.detailsTarget.set(null);
   }
 
   openEditModal(doc: SpaceDocument): void {

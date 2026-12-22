@@ -28,6 +28,7 @@ from orvia_rag.indexing_pipeline.trigger.service import IndexingTriggerService
 from orvia_rag.stores.relational_store.models import RagCollectionConfig, RagReindexRun, utc_now
 from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
 from orvia_rag.stores.vector_store.qdrant_store import QdrantVectorStore
+from orvia_rag.support.cache import AnswerCacheInvalidator
 from orvia_rag.support.observability import (
     bind_request_id,
     get_logger,
@@ -52,6 +53,7 @@ class CollectionReindexService:
         queue: IngestionQueue | None = None,
         trigger_service: IndexingTriggerService | None = None,
         vector_store: QdrantVectorStore | None = None,
+        answer_cache: AnswerCacheInvalidator | None = None,
     ) -> None:
         self._settings = settings
         self._repository = repository
@@ -67,6 +69,11 @@ class CollectionReindexService:
         else:
             self._trigger = None
         self._vector_store = vector_store
+        self._answer_cache = answer_cache
+
+    def set_answer_cache(self, answer_cache: AnswerCacheInvalidator | None) -> None:
+        """Bind answer cache invalidator after async lifespan resource creation."""
+        self._answer_cache = answer_cache
 
     def _validate_and_resolve_mode(self, payload: RagReindexRequest) -> RagReindexBuildMode:
         role = payload.requested_by_role.strip().upper()
@@ -575,6 +582,8 @@ class CollectionReindexService:
 
         # Step 2: Atomically activate new collection config and bump cache counter.
         await asyncio.to_thread(self._repository.activate_collection_config, target_cfg.id)
+        if self._answer_cache is not None:
+            await self._answer_cache.invalidate_on_change(purge=True)
 
         # Step 3: Remove obsolete source collection and tomb-stone its registry rows.
         old_deleted = False

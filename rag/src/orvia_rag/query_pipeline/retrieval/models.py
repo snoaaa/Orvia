@@ -39,6 +39,44 @@ def _int_tuple(raw: object) -> tuple[int, ...]:
 
 
 @dataclass(slots=True, frozen=True)
+class ChunkSpanInfo:
+    """Per-block or per-page provenance span used for fine-grained citation mapping (#260)."""
+
+    page_number: int
+    page_or_image_id: str
+    block_ids: tuple[str, ...]
+    zone: CitationZone | None
+    text: str | None = None
+    score: float | None = None
+
+
+def _parse_page_zones(raw: object, *, chunk_text: str, score: float) -> tuple[ChunkSpanInfo, ...]:
+    if not isinstance(raw, (list, tuple)):
+        return ()
+    spans: list[ChunkSpanInfo] = []
+    for item in raw:
+        if not isinstance(item, Mapping):
+            continue
+        pno = int(item.get("page_number") or 1)
+        pid = str(item.get("page_or_image_id") or f"page-{pno}")
+        raw_text = item.get("text")
+        span_text = (
+            str(raw_text).strip() if isinstance(raw_text, str) and raw_text.strip() else None
+        )
+        spans.append(
+            ChunkSpanInfo(
+                page_number=pno,
+                page_or_image_id=pid,
+                block_ids=_str_tuple(item.get("block_ids")),
+                zone=_parse_zone(item.get("zone")),
+                text=span_text or (chunk_text if len(raw) == 1 else None),
+                score=score,
+            )
+        )
+    return tuple(spans)
+
+
+@dataclass(slots=True, frozen=True)
 class RetrievedChunkCandidate:
     """Retrieved Qdrant chunk carrying full citation provenance & channel scores (#244-#247)."""
 
@@ -68,6 +106,7 @@ class RetrievedChunkCandidate:
     dense_rank: int | None = None
     sparse_rank: int | None = None
     sub_query_indices: tuple[int, ...] = ()
+    page_zones: tuple[ChunkSpanInfo, ...] = ()
 
     @classmethod
     def from_qdrant_point(
@@ -90,6 +129,7 @@ class RetrievedChunkCandidate:
         section_title = (
             raw_section.strip() if isinstance(raw_section, str) and raw_section.strip() else None
         )
+        text = str(payload.get("text") or "")
         return cls(
             chunk_id=chunk_id,
             score=score,
@@ -109,12 +149,17 @@ class RetrievedChunkCandidate:
             is_table=bool(payload.get("is_table", False)),
             chunk_index=max(0, int(payload.get("chunk_index") or 0)),
             zone=_parse_zone(payload.get("zone")),
-            text=str(payload.get("text") or ""),
+            text=text,
             dense_score=score if channel == "dense" else None,
             sparse_score=score if channel == "sparse" else None,
             dense_rank=rank if channel == "dense" else None,
             sparse_rank=rank if channel == "sparse" else None,
             sub_query_indices=(sub_query_index,) if sub_query_index is not None else (),
+            page_zones=_parse_page_zones(
+                payload.get("page_zones"),
+                chunk_text=text,
+                score=score,
+            ),
         )
 
     def with_scores(

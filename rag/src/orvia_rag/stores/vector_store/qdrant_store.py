@@ -6,7 +6,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from qdrant_client import AsyncQdrantClient, models
-from qdrant_client.http.exceptions import UnexpectedResponse
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from orvia_rag.contracts import AccessFilter, ContractError, ContractErrorCode
 from orvia_rag.core.config import RagSettings
@@ -14,6 +14,14 @@ from orvia_rag.indexing_pipeline.worker.models import PermanentJobError, Retryab
 from orvia_rag.support.observability import get_logger, redact_credentials
 
 _logger = get_logger("orvia_rag.stores.vector_store")
+
+_QDRANT_TRANSPORT_ERRORS = (
+    UnexpectedResponse,
+    ResponseHandlingException,
+    OSError,
+    TimeoutError,
+    ValueError,
+)
 
 _KEYWORD_PAYLOAD_FIELDS: tuple[str, ...] = (
     "school_id",
@@ -358,7 +366,7 @@ class QdrantVectorStore:
             )
         except VectorCollectionDimensionError:
             raise
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to ensure collection '{collection_name}': {type(exc).__name__}"
             ) from exc
@@ -378,7 +386,7 @@ class QdrantVectorStore:
                 wait=True,
             )
             return len(points)
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to upsert {len(points)} points into '{collection_name}': "
                 f"{type(exc).__name__}"
@@ -388,7 +396,7 @@ class QdrantVectorStore:
         """Return True when the target Qdrant collection already exists."""
         try:
             return bool(await self._client.collection_exists(collection_name))
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to check collection '{collection_name}': {type(exc).__name__}"
             ) from exc
@@ -422,7 +430,7 @@ class QdrantVectorStore:
                 exact=True,
             )
             return int(res.count)
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to count points in '{collection_name}': {type(exc).__name__}"
             ) from exc
@@ -453,7 +461,7 @@ class QdrantVectorStore:
                 points=filt,
                 wait=True,
             )
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to update payload in '{collection_name}': {type(exc).__name__}"
             ) from exc
@@ -480,7 +488,7 @@ class QdrantVectorStore:
                 points_selector=filt,
                 wait=True,
             )
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to delete points from '{collection_name}': {type(exc).__name__}"
             ) from exc
@@ -535,7 +543,7 @@ class QdrantVectorStore:
                 wait=True,
             )
             return len(ids)
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to delete specific points in '{collection_name}': {type(exc).__name__}"
             ) from exc
@@ -559,7 +567,7 @@ class QdrantVectorStore:
                     )
                 ]
             )
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to switch Qdrant alias '{cleaned_alias}' -> '{cleaned_col}': "
                 f"{type(exc).__name__}"
@@ -578,7 +586,7 @@ class QdrantVectorStore:
             if await self._client.collection_exists(cleaned):
                 return cleaned
             return None
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to resolve collection or alias '{cleaned}': {type(exc).__name__}"
             ) from exc
@@ -592,10 +600,67 @@ class QdrantVectorStore:
             await self._client.delete_collection(collection_name=collection_name)
             self._ensured_dims.pop(collection_name, None)
             return True
-        except (UnexpectedResponse, OSError, ValueError) as exc:
+        except _QDRANT_TRANSPORT_ERRORS as exc:
             raise VectorStoreWriteError(
                 f"Failed to delete collection '{collection_name}': {type(exc).__name__}"
             ) from exc
+
+    async def _query_points_with_retry(
+        self,
+        *,
+        collection_name: str,
+        mode: str,
+        query: list[float] | models.SparseVector,
+        using: str,
+        query_filter: models.Filter,
+        limit: int,
+        search_params: models.SearchParams | None = None,
+    ) -> list[models.ScoredPoint]:
+        """Run dense or sparse query with one keepalive retry and 404 -> empty list."""
+        kwargs: dict[str, Any] = {
+            "collection_name": collection_name,
+            "query": query,
+            "using": using,
+            "query_filter": query_filter,
+            "limit": max(1, int(limit)),
+            "with_payload": True,
+            "with_vectors": False,
+        }
+        if search_params is not None:
+            kwargs["search_params"] = search_params
+
+        for attempt in range(2):
+            try:
+                res = await self._client.query_points(**kwargs)
+                return list(res.points)
+            except UnexpectedResponse as exc:
+                if getattr(exc, "status_code", None) == 404:
+                    return []
+                raise ContractError(
+                    ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                    f"Vector store {mode} search failed for '{collection_name}': "
+                    f"{redact_credentials(type(exc).__name__)}",
+                    retryable=True,
+                ) from exc
+            except (ResponseHandlingException, OSError, TimeoutError) as exc:
+                if attempt == 0:
+                    continue
+                raise ContractError(
+                    ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                    f"Vector store {mode} search failed for '{collection_name}': "
+                    f"{redact_credentials(type(exc).__name__)}",
+                    retryable=True,
+                ) from exc
+            except ValueError as exc:
+                if "not found" in str(exc).lower():
+                    return []
+                raise ContractError(
+                    ContractErrorCode.RAG_STORE_UNAVAILABLE,
+                    f"Vector store {mode} search failed for '{collection_name}': "
+                    f"{redact_credentials(type(exc).__name__)}",
+                    retryable=True,
+                ) from exc
+        return []  # pragma: no cover
 
     async def query_dense(
         self,
@@ -607,27 +672,15 @@ class QdrantVectorStore:
         search_params: models.SearchParams | None = None,
     ) -> list[models.ScoredPoint]:
         """Run nearest-neighbor dense search with ACL filter enforced inside Qdrant (#244)."""
-        try:
-            if not await self._client.collection_exists(collection_name):
-                return []
-            res = await self._client.query_points(
-                collection_name=collection_name,
-                query=list(query_vector),
-                using="dense",
-                query_filter=query_filter,
-                limit=max(1, int(limit)),
-                with_payload=True,
-                with_vectors=False,
-                search_params=search_params,
-            )
-            return list(res.points)
-        except (UnexpectedResponse, OSError, TimeoutError, ValueError) as exc:
-            raise ContractError(
-                ContractErrorCode.RAG_STORE_UNAVAILABLE,
-                f"Vector store dense search failed for '{collection_name}': "
-                f"{redact_credentials(type(exc).__name__)}",
-                retryable=True,
-            ) from exc
+        return await self._query_points_with_retry(
+            collection_name=collection_name,
+            mode="dense",
+            query=list(query_vector),
+            using="dense",
+            query_filter=query_filter,
+            limit=limit,
+            search_params=search_params,
+        )
 
     async def query_sparse(
         self,
@@ -641,26 +694,14 @@ class QdrantVectorStore:
         """Run sparse vector search with ACL filter enforced inside Qdrant (#245)."""
         if not indices or not values:
             return []
-        try:
-            if not await self._client.collection_exists(collection_name):
-                return []
-            res = await self._client.query_points(
-                collection_name=collection_name,
-                query=models.SparseVector(
-                    indices=[int(i) for i in indices],
-                    values=[float(v) for v in values],
-                ),
-                using="sparse",
-                query_filter=query_filter,
-                limit=max(1, int(limit)),
-                with_payload=True,
-                with_vectors=False,
-            )
-            return list(res.points)
-        except (UnexpectedResponse, OSError, TimeoutError, ValueError) as exc:
-            raise ContractError(
-                ContractErrorCode.RAG_STORE_UNAVAILABLE,
-                f"Vector store sparse search failed for '{collection_name}': "
-                f"{redact_credentials(type(exc).__name__)}",
-                retryable=True,
-            ) from exc
+        return await self._query_points_with_retry(
+            collection_name=collection_name,
+            mode="sparse",
+            query=models.SparseVector(
+                indices=[int(i) for i in indices],
+                values=[float(v) for v in values],
+            ),
+            using="sparse",
+            query_filter=query_filter,
+            limit=limit,
+        )

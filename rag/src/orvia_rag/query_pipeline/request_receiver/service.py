@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from sqlalchemy.exc import SQLAlchemyError
 
 if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.generation.streamer import AnswerStreamEvent
     from orvia_rag.query_pipeline.query_preprocessor.decomposer import QuestionDecomposer
     from orvia_rag.query_pipeline.query_preprocessor.expander import QueryExpander
     from orvia_rag.query_pipeline.query_preprocessor.models import (
@@ -20,15 +21,19 @@ if TYPE_CHECKING:
 
 from orvia_rag.contracts import (
     SUPPORTED_CONTRACT_VERSION,
+    AccessFilter,
     ContractError,
     ContractErrorCode,
     ContractErrorDetail,
+    ContractErrorResponse,
     RagAnswerResponse,
     RagQueryRequest,
     RagRequestMetricsPayload,
     RagTracePayload,
 )
 from orvia_rag.core.config import RagSettings
+from orvia_rag.model_providers.contract_errors import map_model_error_to_contract_error
+from orvia_rag.model_providers.types import ModelProviderError
 from orvia_rag.query_pipeline.request_receiver.models import (
     CollectionResolutionSource,
     PreparedQueryContext,
@@ -39,8 +44,11 @@ from orvia_rag.query_pipeline.request_receiver.models import (
 from orvia_rag.stores.relational_store.models import RagCollectionConfig
 from orvia_rag.stores.relational_store.repository import RelationalStoreRepository
 from orvia_rag.support.observability import (
+    QueryTraceRecorder,
+    TraceExporter,
     get_logger,
     get_request_id,
+    normalize_stage_timings,
     redact_credentials,
     sanitize_request_id,
     text_fingerprint,
@@ -49,20 +57,38 @@ from orvia_rag.support.observability import (
 _logger = get_logger("orvia_rag.query.request_receiver")
 
 
+class CollectionScopedRequest(Protocol):
+    """Minimal request surface needed for space & school collection resolution."""
+
+    space_ids: list[str]
+    access_filter: AccessFilter
+
+
 class QueryPipelineRunner(Protocol):
     """Downstream query execution interface invoked only after ACL & collection resolution."""
 
     async def execute(self, context: PreparedQueryContext) -> RagAnswerResponse: ...
 
 
-def has_effective_access_scope(request: RagQueryRequest) -> tuple[bool, str | None]:
-    """Verify the request carries a non-empty authorization scope before any search (#239)."""
-    af = request.access_filter
-    if not af.has_any_scope():
+@runtime_checkable
+class QueryPipelineStreamRunner(Protocol):
+    """Optional streaming query execution interface invoked after ACL & collection resolution."""
+
+    def execute_stream(self, context: PreparedQueryContext) -> AsyncIterator[AnswerStreamEvent]: ...
+
+
+def has_effective_acl_scope(access_filter: AccessFilter) -> tuple[bool, str | None]:
+    """Verify an AccessFilter carries a non-empty authorization scope before any search (#239)."""
+    if not access_filter.has_any_scope():
         return False, "empty_access_filter"
-    if not af.allow_all_schools and not af.school_ids:
+    if not access_filter.allow_all_schools and not access_filter.school_ids:
         return False, "no_school_scope"
     return True, None
+
+
+def has_effective_access_scope(request: RagQueryRequest) -> tuple[bool, str | None]:
+    """Verify the query request carries a non-empty authorization scope before any search (#239)."""
+    return has_effective_acl_scope(request.access_filter)
 
 
 def build_empty_access_answer(
@@ -82,6 +108,7 @@ def build_empty_access_answer(
         "sélectionné ; aucune recherche n'a été effectuée."
     )
     total_ms = timer.total_ms()
+    normalized_timings = normalize_stage_timings(timer.stage_timings_ms)
     trace_payload = (
         RagTracePayload(
             config_version=None,
@@ -89,12 +116,14 @@ def build_empty_access_answer(
             retrieved_chunk_ids=[],
             reranked_chunk_ids=[],
             final_context_tokens=0,
-            stage_timings_ms=dict(timer.stage_timings_ms),
+            stage_timings_ms=normalized_timings,
         )
         if request.trace
         else None
     )
-    params = {"emptyAccessReason": reason} if reason else None
+    params: dict[str, object] = {"stageTimingsMs": normalized_timings}
+    if reason:
+        params["emptyAccessReason"] = reason
     return RagAnswerResponse(
         contract_version=SUPPORTED_CONTRACT_VERSION,
         request_id=request_id,
@@ -145,6 +174,7 @@ def build_unconfigured_pipeline_answer(
         else "Le pipeline de recherche n'est pas encore configuré pour cette instance."
     )
     total_ms = context.timer.total_ms()
+    normalized_timings = normalize_stage_timings(context.timer.stage_timings_ms)
     trace_payload = (
         RagTracePayload(
             config_version=col.config_version if col else None,
@@ -152,11 +182,12 @@ def build_unconfigured_pipeline_answer(
             retrieved_chunk_ids=[],
             reranked_chunk_ids=[],
             final_context_tokens=0,
-            stage_timings_ms=dict(context.timer.stage_timings_ms),
+            stage_timings_ms=normalized_timings,
         )
         if req.trace
         else None
     )
+    merged_params = {**(parameters or {}), "stageTimingsMs": normalized_timings}
     return RagAnswerResponse(
         contract_version=SUPPORTED_CONTRACT_VERSION,
         request_id=context.request_id,
@@ -165,7 +196,7 @@ def build_unconfigured_pipeline_answer(
         role="assistant",
         content=content,
         model_used="retrieval-unconfigured",
-        parameters=parameters,
+        parameters=merged_params,
         status="done",
         not_enough_evidence=True,
         citations=[],
@@ -268,7 +299,7 @@ class CollectionResolver:
             space_collections=space_collections or {},
         )
 
-    def resolve(self, request: RagQueryRequest) -> ResolvedCollection:
+    def resolve(self, request: CollectionScopedRequest) -> ResolvedCollection:
         """Resolve target collection(s) for a validated request and reject unknown spaces."""
         active_cfg: RagCollectionConfig | None = None
         if self._repository is not None:
@@ -475,16 +506,28 @@ class QueryRequestReceiver:
         repository: RelationalStoreRepository | None = None,
         collection_resolver: CollectionResolver | None = None,
         pipeline_runner: QueryPipelineRunner | None = None,
+        stream_runner: QueryPipelineStreamRunner | None = None,
         query_rewriter: FollowUpQueryRewriter | None = None,
         query_expander: QueryExpander | None = None,
         question_decomposer: QuestionDecomposer | None = None,
+        trace_exporter: TraceExporter | None = None,
     ) -> None:
         self._settings = settings
         self._resolver = collection_resolver or CollectionResolver(settings, repository=repository)
         self._pipeline_runner = pipeline_runner
+        self._stream_runner = stream_runner
         self._query_rewriter = query_rewriter
         self._query_expander = query_expander
         self._question_decomposer = question_decomposer
+        self._trace_exporter = trace_exporter
+
+    def set_stream_runner(self, stream_runner: QueryPipelineStreamRunner | None) -> None:
+        """Bind or replace the streaming query pipeline runner (#257)."""
+        self._stream_runner = stream_runner
+
+    def set_pipeline_runner(self, pipeline_runner: QueryPipelineRunner | None) -> None:
+        """Bind or replace the end-to-end query pipeline runner (#252)."""
+        self._pipeline_runner = pipeline_runner
 
     def set_query_rewriter(self, query_rewriter: FollowUpQueryRewriter | None) -> None:
         """Bind or replace the active follow-up query rewriter (e.g., on lifespan startup)."""
@@ -578,22 +621,10 @@ class QueryRequestReceiver:
             timer=timer,
         )
 
-    async def handle_query(
+    async def _preprocess_context(
         self,
-        payload: RagQueryRequest,
-        *,
-        request_id: str | None = None,
-    ) -> RagAnswerResponse:
-        """Validate, enforce ACL gate, resolve collection, and execute downstream pipeline."""
-        ctx = self.prepare_request(payload, request_id=request_id)
-        if not ctx.has_access:
-            return build_empty_access_answer(
-                ctx.request,
-                request_id=ctx.request_id,
-                timer=ctx.timer,
-                reason=ctx.empty_access_reason,
-            )
-
+        ctx: PreparedQueryContext,
+    ) -> tuple[PreparedQueryContext, dict[str, object] | None]:
         if self._query_rewriter is not None:
             with ctx.timer.measure("query_rewrite"):
                 rewrite_outcome = await self._query_rewriter.rewrite(ctx.request)
@@ -620,23 +651,214 @@ class QueryRequestReceiver:
             ctx.expansion_outcome,
             ctx.decomposition_outcome,
         )
+        return ctx, meta_params
+
+    @staticmethod
+    def _enrich_answer_response(
+        ctx: PreparedQueryContext,
+        response: RagAnswerResponse,
+        meta_params: dict[str, object] | None,
+        *,
+        normalized_timings: dict[str, float] | None = None,
+        trace_id: str | None = None,
+    ) -> RagAnswerResponse:
+        existing_trace_timings = response.trace.stage_timings_ms if response.trace else {}
+        timings = normalized_timings or normalize_stage_timings(
+            {**ctx.timer.stage_timings_ms, **existing_trace_timings}
+        )
+        merged_params: dict[str, object] = {
+            **(meta_params or {}),
+            **(response.parameters or {}),
+            "stageTimingsMs": timings,
+        }
+        if trace_id:
+            merged_params["traceId"] = trace_id
+        updates: dict[str, object] = {"parameters": merged_params}
+        if ctx.request.trace:
+            col = ctx.collection
+            base_trace = response.trace or RagTracePayload(
+                config_version=col.config_version if col else None,
+                collection=col.collection_name if col else None,
+            )
+            updates["trace"] = base_trace.model_copy(update={"stage_timings_ms": timings})
+        return response.model_copy(update=updates)
+
+    def _finalize_trace(
+        self,
+        ctx: PreparedQueryContext,
+        response: RagAnswerResponse,
+        recorder: QueryTraceRecorder,
+        meta_params: dict[str, object] | None,
+    ) -> RagAnswerResponse:
+        existing_trace = response.trace.stage_timings_ms if response.trace else {}
+        merged_raw = {**ctx.timer.stage_timings_ms, **existing_trace}
+        normalized = recorder.finalize_from_timings(
+            merged_raw,
+            total_ms=ctx.timer.total_ms(),
+            extra_attributes={
+                "collection": ctx.collection.collection_name if ctx.collection else "none",
+                "not_enough_evidence": response.not_enough_evidence,
+            },
+        )
+        return self._enrich_answer_response(
+            ctx,
+            response,
+            meta_params,
+            normalized_timings=normalized,
+            trace_id=recorder.trace_id,
+        )
+
+    def _new_trace_recorder(self, ctx: PreparedQueryContext) -> QueryTraceRecorder:
+        return QueryTraceRecorder(
+            request_id=ctx.request_id,
+            service_name=self._settings.service_name,
+            exporter=self._trace_exporter,
+            slow_threshold_ms=self._settings.slow_query_threshold_ms,
+            enabled=self._settings.tracing_enabled,
+        )
+
+    async def handle_query(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+    ) -> RagAnswerResponse:
+        """Validate, enforce ACL gate, resolve collection, and execute downstream pipeline."""
+        ctx = self.prepare_request(payload, request_id=request_id)
+        recorder = self._new_trace_recorder(ctx)
+        if not ctx.has_access:
+            ans = build_empty_access_answer(
+                ctx.request,
+                request_id=ctx.request_id,
+                timer=ctx.timer,
+                reason=ctx.empty_access_reason,
+            )
+            return self._finalize_trace(ctx, ans, recorder, None)
+
+        ctx, meta_params = await self._preprocess_context(ctx)
         if self._pipeline_runner is not None:
             response = await self._pipeline_runner.execute(ctx)
-            updates: dict[str, object] = {}
-            if meta_params:
-                updates["parameters"] = {**meta_params, **(response.parameters or {})}
-            if ctx.request.trace:
-                col = ctx.collection
-                base_trace = response.trace or RagTracePayload(
-                    config_version=col.config_version if col else None,
-                    collection=col.collection_name if col else None,
+            return self._finalize_trace(ctx, response, recorder, meta_params)
+        fallback_ans = build_unconfigured_pipeline_answer(ctx, parameters=meta_params)
+        return self._finalize_trace(ctx, fallback_ans, recorder, meta_params)
+
+    async def stream_prepared_query(
+        self,
+        ctx: PreparedQueryContext,
+        *,
+        cancel_check: Callable[[], Awaitable[bool]] | None = None,
+    ) -> AsyncIterator[AnswerStreamEvent]:
+        """Execute a prepared query context and yield SSE frames with safe error mapping (#257)."""
+        import asyncio
+
+        from orvia_rag.query_pipeline.generation.streamer import AnswerStreamEvent
+
+        recorder = self._new_trace_recorder(ctx)
+        if not ctx.has_access:
+            answer = self._finalize_trace(
+                ctx,
+                build_empty_access_answer(
+                    ctx.request,
+                    request_id=ctx.request_id,
+                    timer=ctx.timer,
+                    reason=ctx.empty_access_reason,
+                ),
+                recorder,
+                None,
+            )
+            yield AnswerStreamEvent(
+                type="final",
+                request_id=ctx.request_id,
+                index=0,
+                replaced_text=False,
+                answer=answer,
+            )
+            return
+
+        def _error_frame(contract_err: ContractError) -> AnswerStreamEvent:
+            return AnswerStreamEvent(
+                type="error",
+                request_id=ctx.request_id,
+                index=0,
+                error=ContractErrorResponse(
+                    error_code=contract_err.error_code,
+                    message=contract_err.message,
+                    request_id=ctx.request_id,
+                    retryable=contract_err.retryable,
+                    details=contract_err.details,
+                ),
+            )
+
+        try:
+            ctx, meta_params = await self._preprocess_context(ctx)
+
+            stream_source: QueryPipelineStreamRunner | None = self._stream_runner or (
+                self._pipeline_runner
+                if isinstance(self._pipeline_runner, QueryPipelineStreamRunner)
+                else None
+            )
+            if stream_source is not None:
+                async for event in stream_source.execute_stream(ctx):
+                    if cancel_check is not None and await cancel_check():
+                        break
+                    if event.type == "final" and event.answer is not None:
+                        enriched = self._finalize_trace(ctx, event.answer, recorder, meta_params)
+                        yield event.model_copy(update={"answer": enriched})
+                    else:
+                        yield event
+                return
+
+            if self._pipeline_runner is not None:
+                response = await self._pipeline_runner.execute(ctx)
+                enriched = self._finalize_trace(ctx, response, recorder, meta_params)
+            else:
+                enriched = self._finalize_trace(
+                    ctx,
+                    build_unconfigured_pipeline_answer(ctx, parameters=meta_params),
+                    recorder,
+                    meta_params,
                 )
-                merged_timings = {
-                    **ctx.timer.stage_timings_ms,
-                    **base_trace.stage_timings_ms,
-                }
-                updates["trace"] = base_trace.model_copy(
-                    update={"stage_timings_ms": merged_timings}
+            yield AnswerStreamEvent(
+                type="delta",
+                request_id=ctx.request_id,
+                index=0,
+                delta=enriched.content,
+            )
+            yield AnswerStreamEvent(
+                type="final",
+                request_id=ctx.request_id,
+                index=1,
+                replaced_text=False,
+                answer=enriched,
+            )
+        except asyncio.CancelledError:
+            raise
+        except ContractError as exc:
+            yield _error_frame(exc)
+        except ModelProviderError as exc:
+            yield _error_frame(map_model_error_to_contract_error(exc))
+        except Exception as exc:
+            _logger.warning(
+                "Unhandled streaming failure: %s",
+                redact_credentials(type(exc).__name__),
+                extra={"request_id": ctx.request_id, "stage": "query_stream", "result": "error"},
+            )
+            yield _error_frame(
+                ContractError(
+                    ContractErrorCode.RAG_INTERNAL_ERROR,
+                    "Unexpected failure while streaming RAG answer.",
+                    retryable=True,
                 )
-            return response.model_copy(update=updates) if updates else response
-        return build_unconfigured_pipeline_answer(ctx, parameters=meta_params)
+            )
+
+    async def handle_query_stream(
+        self,
+        payload: RagQueryRequest,
+        *,
+        request_id: str | None = None,
+        cancel_check: Callable[[], Awaitable[bool]] | None = None,
+    ) -> AsyncIterator[AnswerStreamEvent]:
+        """Validate, enforce ACL gate, resolve collection, and yield SSE frames (#257)."""
+        ctx = self.prepare_request(payload, request_id=request_id)
+        async for event in self.stream_prepared_query(ctx, cancel_check=cancel_check):
+            yield event
