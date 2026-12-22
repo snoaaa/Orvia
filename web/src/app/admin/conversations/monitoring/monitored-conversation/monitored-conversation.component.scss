@@ -1,0 +1,50 @@
+.text-xs {
+  font-size: 0.72rem;
+  letter-spacing: 0.02em;
+}
+
+.min-w-0 {
+  min-width: 0;
+}
+
+.conversation-meta dt {
+  font-weight: 500;
+  color: var(--bs-secondary, #6c757d);
+}
+
+// The question as the user asked it, and the answer as it was given: keep their line breaks.
+.question-bubble,
+.answer-text,
+.report-feedback,
+.citation-excerpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question-bubble {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background-color: var(--bs-light, #f8f9fa);
+}
+
+.citation + .citation {
+  margin-top: 0.5rem;
+}
+
+.citation-excerpt {
+  margin-top: 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--bs-border-color, #dee2e6);
+  color: var(--bs-secondary, #6c757d);
+  font-size: 0.875rem;
+}
+
+.citation-unavailable .citation-excerpt {
+  opacity: 0.7;
+}
+
+.report + .report {
+  margin-top: 0.5rem;
+}

@@ -10,3 +10,4 @@ export * from './paginated-saved-answers.entity.js';
 export * from './shared-answer.entity.js';
 export * from './answer-report.entity.js';
 export * from './paginated-answer-reports.entity.js';
+export * from './monitored-conversation.entity.js';

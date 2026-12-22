@@ -6,3 +6,4 @@ export * from './list-saved-answers-query.dto.js';
 export * from './update-conversation.dto.js';
 export * from './save-answer.dto.js';
 export * from './report-answer.dto.js';
+export * from './list-monitored-conversations-query.dto.js';

@@ -18,6 +18,7 @@ import {
   CreateConversationDto,
   AskQuestionDto,
   ListConversationsQueryDto,
+  ListMonitoredConversationsQueryDto,
   ListReportsQueryDto,
   ListSavedAnswersQueryDto,
   ReportAnswerDto,
@@ -30,13 +31,16 @@ import {
   ConversationEntity,
   MessageEntity,
   MessageGenerationStatusEntity,
+  MonitoredConversationDetailEntity,
   PaginatedAnswerReportsEntity,
   PaginatedConversationsEntity,
+  PaginatedMonitoredConversationsEntity,
   PaginatedSavedAnswersEntity,
   SavedAnswerEntity,
   ShareAnswerResultEntity,
   SharedAnswerViewEntity,
 } from '../entities/index.js';
+import { ConversationMonitoringService, MONITORING_PERMISSION } from '../services/conversation-monitoring.service.js';
 import { ConversationsService } from '../services/conversations.service.js';
 
 @ApiTags('Conversations')
@@ -45,7 +49,10 @@ import { ConversationsService } from '../services/conversations.service.js';
 @ApiResponse({ status: 403, description: 'Missing permission or suspended account' })
 @Controller('conversations')
 export class ConversationsController {
-  constructor(private readonly conversationsService: ConversationsService) {}
+  constructor(
+    private readonly conversationsService: ConversationsService,
+    private readonly monitoringService: ConversationMonitoringService,
+  ) {}
 
   @Get()
   @RequirePermission('conversations:read')
@@ -170,6 +177,45 @@ export class ConversationsController {
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<AnswerReportEntity> {
     return this.conversationsService.reportAnswer(dto, actor);
+  }
+
+  @Get('monitoring')
+  @RequirePermission(MONITORING_PERMISSION)
+  @ApiOperation({
+    summary: 'Monitor the conversations of your scope (#129)',
+    description:
+      'Admin monitoring: platform admins see every school, school admins only their own (`metrics:view`). ' +
+      'Metadata only (user, school, space, counts, dates), never the messages. Newest activity first. ' +
+      'Filters: schoolId, user (name or email), from/to (activity dates), reported.',
+  })
+  @ApiResponse({ status: 200, description: 'Paginated conversations', type: PaginatedMonitoredConversationsEntity })
+  @ApiResponse({ status: 400, description: 'Invalid filter value' })
+  @ApiResponse({ status: 403, description: 'Missing metrics:view' })
+  async getMonitoredConversations(
+    @Query() query: ListMonitoredConversationsQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<PaginatedMonitoredConversationsEntity> {
+    return this.monitoringService.list(actor, query);
+  }
+
+  @Get('monitoring/:id')
+  @RequirePermission(MONITORING_PERMISSION)
+  @ApiOperation({
+    summary: 'Reported answers of a monitored conversation (#129)',
+    description:
+      'The conversation metadata and only its reported answers, each with the question before it, its ' +
+      'citations and its reports (reason, comment, reporter). Other messages are never returned. A conversation ' +
+      "outside the admin's schools answers 404.",
+  })
+  @ApiParam({ name: 'id', description: 'Conversation UUID' })
+  @ApiResponse({ status: 200, description: 'Monitored conversation', type: MonitoredConversationDetailEntity })
+  @ApiResponse({ status: 400, description: 'Invalid conversation id' })
+  @ApiResponse({ status: 404, description: "Unknown or deleted conversation, or another school's" })
+  async getMonitoredConversation(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<MonitoredConversationDetailEntity> {
+    return this.monitoringService.findOne(id, actor);
   }
 
   @Get(':id')
