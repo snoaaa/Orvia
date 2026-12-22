@@ -1,0 +1,151 @@
+<div class="row justify-content-center">
+  <div class="col-12 col-xl-10">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <a
+        routerLink="/admin/conversations"
+        [queryParams]="backTab ? { tab: backTab } : {}"
+        class="btn btn-icon btn-link-secondary"
+        aria-label="Back to conversation monitoring"
+      >
+        <i class="ti ti-arrow-left f-18"></i>
+      </a>
+      <h5 class="mb-0 text-truncate" id="monitored-conversation-title">
+        {{ conversation()?.title ?? 'Conversation' }}
+      </h5>
+    </div>
+
+    @if (isLoading()) {
+      <div class="py-5 text-center text-muted">
+        <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+        Loading the conversation...
+      </div>
+    } @else if (errorMessage()) {
+      <div
+        class="alert d-flex align-items-center justify-content-between gap-2"
+        [class.alert-warning]="notFound()"
+        [class.alert-danger]="!notFound()"
+        role="alert"
+        id="monitored-conversation-error"
+      >
+        <span>{{ errorMessage() }}</span>
+        @if (!notFound()) {
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="load()">
+            Retry
+          </button>
+        }
+      </div>
+    } @else if (conversation(); as c) {
+      <div class="card mb-3">
+        <div class="card-body">
+          <dl class="row mb-0 conversation-meta" id="monitored-conversation-meta">
+            <dt class="col-sm-3">User</dt>
+            <dd class="col-sm-9">
+              {{ c.user.fullName }} <span class="text-muted">· {{ c.user.email }}</span>
+            </dd>
+            @if (session.isPlatformAdmin()) {
+              <dt class="col-sm-3">School</dt>
+              <dd class="col-sm-9">{{ c.school.name }}</dd>
+            }
+            <dt class="col-sm-3">Space</dt>
+            <dd class="col-sm-9">{{ c.space.name }}</dd>
+            <dt class="col-sm-3">Messages</dt>
+            <dd class="col-sm-9">{{ c.messageCount }}</dd>
+            <dt class="col-sm-3">Reports</dt>
+            <dd class="col-sm-9">{{ c.reportCount }}</dd>
+            <dt class="col-sm-3">Started</dt>
+            <dd class="col-sm-9">{{ c.createdAt | date: 'medium' }}</dd>
+            <dt class="col-sm-3">Last activity</dt>
+            <dd class="col-sm-9 mb-0">{{ c.updatedAt | date: 'medium' }}</dd>
+          </dl>
+        </div>
+      </div>
+
+      <p class="text-muted text-sm" id="monitored-conversation-privacy">
+        <i class="ti ti-lock me-1" aria-hidden="true"></i>
+        For privacy, only the reported answers of this conversation are shown, with the question
+        each one answers.
+      </p>
+
+      @if (c.reportedAnswers.length === 0) {
+        <div class="card">
+          <div class="card-body text-center text-muted py-5" id="monitored-conversation-empty">
+            No answer of this conversation was reported.
+          </div>
+        </div>
+      }
+
+      @for (answer of c.reportedAnswers; track answer.id) {
+        <div class="card mb-3 reported-answer">
+          <div class="card-body">
+            @if (answer.question; as question) {
+              <div class="mb-3">
+                <div class="text-muted text-xs text-uppercase f-w-600 mb-1">
+                  Question · {{ question.createdAt | date: 'short' }}
+                </div>
+                <div class="question-bubble">{{ question.content }}</div>
+              </div>
+            }
+
+            <div class="mb-3">
+              <div class="text-muted text-xs text-uppercase f-w-600 mb-1">
+                Reported answer · {{ answer.createdAt | date: 'short' }} · {{ answer.modelUsed }}
+              </div>
+              <div class="answer-text">{{ answer.content }}</div>
+              @if (answer.notEnoughEvidence) {
+                <span class="badge bg-light-secondary text-secondary mt-2"
+                  >Not enough evidence</span
+                >
+              }
+            </div>
+
+            @if (answer.citations.length > 0) {
+              <div class="mb-3">
+                <div class="text-muted text-xs text-uppercase f-w-600 mb-1">Sources</div>
+                <ul class="list-unstyled mb-0 citations">
+                  @for (citation of answer.citations; track citation.id) {
+                    <li class="citation" [class.citation-unavailable]="!citation.available">
+                      <span class="badge bg-light-primary text-primary me-2"
+                        >[{{ citation.marker }}]</span
+                      >
+                      <span class="f-w-500">{{ citation.documentName }}</span>
+                      <span class="text-muted">
+                        · v{{ citation.versionNumber }} · {{ pageLabel(citation.pageOrImageId) }}
+                      </span>
+                      @if (!citation.available) {
+                        <span class="badge bg-light-warning text-warning ms-1"
+                          >Source no longer available</span
+                        >
+                      }
+                      <blockquote class="citation-excerpt mb-0">{{ citation.excerpt }}</blockquote>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+
+            <div>
+              <div class="text-muted text-xs text-uppercase f-w-600 mb-1">
+                {{ answer.reports.length === 1 ? 'Report' : 'Reports' }}
+              </div>
+              @for (report of answer.reports; track report.id) {
+                <div class="report d-flex flex-wrap align-items-start gap-2">
+                  <span class="badge bg-light-danger text-danger">{{
+                    reasonLabel(report.reason)
+                  }}</span>
+                  <div class="flex-grow-1 min-w-0">
+                    @if (report.feedback) {
+                      <div class="report-feedback">“{{ report.feedback }}”</div>
+                    }
+                    <small class="text-muted">
+                      {{ report.reporter.fullName }} · {{ report.createdAt | date: 'medium' }}
+                    </small>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</div>

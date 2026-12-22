@@ -82,15 +82,25 @@ function makeQuery(overrides: Partial<RagQueryRequest> = {}): RagQueryRequest {
 
 describe('HttpRagClient, MockRagService & RagClientModule (#217)', () => {
   it('RagClientModule switches cleanly between MockRagService and HttpRagClient via RAG_PROVIDER config', async () => {
-    const modMock = await Test.createTestingModule({
-      imports: [RagClientModule],
-      providers: [{ provide: 'CONFIG_OVERRIDE', useValue: null }],
-    })
-      .overrideProvider(MockRagService)
-      .useClass(MockRagService)
-      .compile();
-    expect(modMock.get<RagService>(RAG_SERVICE).providerName).toBe('mock');
-    await modMock.close();
+    const prevProvider = process.env.RAG_PROVIDER;
+    process.env.RAG_PROVIDER = 'mock';
+    try {
+      const modMock = await Test.createTestingModule({
+        imports: [RagClientModule],
+        providers: [{ provide: 'CONFIG_OVERRIDE', useValue: null }],
+      })
+        .overrideProvider(MockRagService)
+        .useClass(MockRagService)
+        .compile();
+      expect(modMock.get<RagService>(RAG_SERVICE).providerName).toBe('mock');
+      await modMock.close();
+    } finally {
+      if (prevProvider === undefined) {
+        delete process.env.RAG_PROVIDER;
+      } else {
+        process.env.RAG_PROVIDER = prevProvider;
+      }
+    }
 
     const realModule = await Test.createTestingModule({
       imports: [RagClientModule],

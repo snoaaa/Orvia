@@ -214,15 +214,11 @@ export const adminRoutes: Routes = [
       },
       {
         path: 'documents',
-        canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['documents'])],
-        data: {
-          sectionId: 'documents',
-          title: 'Documents',
-          description: 'Upload, version, publish, and monitor documents in your school scope.'
-        },
+        // Processing overview (#118): every document the user manages, by processing state.
+        canActivate: [apiPermissionGuard('documents:manage')],
         loadComponent: () =>
-          import('./identity/components/portal-section/portal-section.component').then(
-            (c) => c.PortalSectionComponent
+          import('./documents/processing/processing-overview/processing-overview.component').then(
+            (c) => c.ProcessingOverviewComponent
           )
       },
       {
@@ -251,16 +247,20 @@ export const adminRoutes: Routes = [
       },
       {
         path: 'conversations',
-        canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['conversations'])],
-        data: {
-          sectionId: 'conversations',
-          title: 'Conversations',
-          description: 'Monitor conversations and reported answers within your scope.'
-        },
+        // Conversation monitoring (#129): platform and school admins, like the monitoring API (metrics:view).
+        canActivate: [apiPermissionGuard('metrics:view')],
         loadComponent: () =>
-          import('./identity/components/portal-section/portal-section.component').then(
-            (c) => c.PortalSectionComponent
-          )
+          import(
+            './conversations/monitoring/conversation-monitoring/conversation-monitoring.component'
+          ).then((c) => c.ConversationMonitoringComponent)
+      },
+      {
+        path: 'conversations/:id',
+        canActivate: [apiPermissionGuard('metrics:view')],
+        loadComponent: () =>
+          import(
+            './conversations/monitoring/monitored-conversation/monitored-conversation.component'
+          ).then((c) => c.MonitoredConversationComponent)
       },
       {
         path: 'metrics',

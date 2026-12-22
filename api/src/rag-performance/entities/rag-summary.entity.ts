@@ -1,11 +1,11 @@
 import { ApiProperty } from '@nestjs/swagger';
 
-/** Totals of the chat assistant (RAG) over the period (#130). Latencies and rates are null without requests. */
+/** Totals of the chat assistant (RAG) over the period (#130, #264). Latencies and rates are null without requests. */
 export class RagSummaryTotalsEntity {
-  @ApiProperty({ example: 120, description: 'Questions answered by the assistant (RAG requests)' })
+  @ApiProperty({ example: 120, description: 'Questions answered or attempted by the assistant (RAG requests)' })
   requests: number;
 
-  @ApiProperty({ example: 3, description: 'Requests that did not succeed (status other than success)' })
+  @ApiProperty({ example: 3, description: 'Requests that did not succeed (status error or timeout)' })
   errors: number;
 
   @ApiProperty({ example: 0.025, nullable: true, type: Number, description: 'errors / requests, from 0 to 1' })
@@ -22,6 +22,18 @@ export class RagSummaryTotalsEntity {
 
   @ApiProperty({ example: 0.067, nullable: true, type: Number, description: 'notEnoughEvidence / requests, from 0 to 1' })
   notEnoughEvidenceRate: number | null;
+
+  @ApiProperty({ example: 0.0412, description: 'Total LLM spend in USD across the period' })
+  totalCost: number;
+
+  @ApiProperty({ example: 0.000343, nullable: true, type: Number, description: 'Average USD cost per request' })
+  avgCost: number | null;
+
+  @ApiProperty({ example: 86400, description: 'Total input tokens consumed across the period' })
+  totalTokensIn: number;
+
+  @ApiProperty({ example: 19200, description: 'Total output tokens generated across the period' })
+  totalTokensOut: number;
 
   @ApiProperty({ example: 2, description: 'Answers reported by users in the period' })
   reports: number;
@@ -45,6 +57,9 @@ export class RagSummaryPointEntity {
   @ApiProperty({ example: 1020, nullable: true, type: Number, description: 'Average latency of the point, in ms' })
   avgLatencyMs: number | null;
 
+  @ApiProperty({ example: 0.0061, description: 'Total USD cost in this bucket' })
+  cost: number;
+
   @ApiProperty({ example: 0 })
   reports: number;
 
@@ -53,12 +68,12 @@ export class RagSummaryPointEntity {
   }
 }
 
-/** `GET /rag-performance/summary`: the dashboard's chat assistant metrics (#130). */
+/** `GET /rag-performance/summary`: the dashboard's chat assistant metrics (#130, #264). */
 export class RagSummaryEntity {
   @ApiProperty({ example: '7d', enum: ['7d', '30d', '12m'] })
   range: string;
 
-  @ApiProperty({ example: 'school', enum: ['platform', 'school'], description: 'Every school, or the admin\'s school(s)' })
+  @ApiProperty({ example: 'school', enum: ['platform', 'school'], description: "Every school, or the admin's school(s)" })
   scope: 'platform' | 'school';
 
   @ApiProperty({ example: '2026-12-02T00:00:00.000Z', description: 'Start of the period (UTC)' })

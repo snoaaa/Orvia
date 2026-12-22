@@ -22,17 +22,21 @@ export class SpaceDocumentService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/documents`;
 
-  /** One page of the documents of a space, newest first, with their current version (#111, #112). */
+  /**
+   * One page of documents, newest first, with their current version (#111, #112): those of a space, or
+   * every document the user may see when `spaceId` is left out.
+   */
   getDocuments(filter: DocumentListFilter): Observable<PaginatedDocuments> {
     let params = new HttpParams()
-      .set('spaceId', filter.spaceId)
       .set('page', String(filter.page))
       .set('limit', String(filter.limit));
+    if (filter.spaceId) params = params.set('spaceId', filter.spaceId);
     const q = filter.q?.trim();
     if (q) params = params.set('q', q);
     const tags = filter.tags?.trim();
     if (tags) params = params.set('tags', tags);
-    if (filter.status) params = params.set('status', filter.status);
+    const statuses = typeof filter.status === 'string' ? [filter.status] : (filter.status ?? []);
+    if (statuses.length > 0) params = params.set('status', statuses.join(','));
     if (filter.type) params = params.set('type', filter.type);
     return this.http.get<PaginatedDocuments>(this.baseUrl, { params });
   }

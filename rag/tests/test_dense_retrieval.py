@@ -7,8 +7,10 @@ import logging
 import math
 from uuid import uuid4
 
+import httpx
 import pytest
 from qdrant_client import models
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from orvia_rag.contracts import AccessFilter, CitationZone, ContractError, ContractErrorCode
 from orvia_rag.query_pipeline.retrieval import DenseRetriever
@@ -284,3 +286,67 @@ async def test_dense_retrieval_document_language_filters_empty_acl_and_missing_c
     assert exc_to.value.error_code == ContractErrorCode.RAG_TIMEOUT
 
     await store.aclose()
+
+
+@pytest.mark.asyncio
+async def test_qdrant_query_retries_keepalive_handles_404_and_maps_unavailable() -> None:
+    """Transient HTTP disconnects retry once; repeated failures return RAG_STORE_UNAVAILABLE."""
+
+    class _FakeClient:
+        def __init__(self, outcomes: list[object]) -> None:
+            self._outcomes = list(outcomes)
+            self.calls = 0
+
+        async def query_points(self, **kwargs: object) -> object:
+            del kwargs
+            self.calls += 1
+            outcome = self._outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+    from orvia_rag.stores.vector_store.qdrant_store import build_access_qdrant_filter
+
+    af = AccessFilter(user_id=str(uuid4()), school_ids=[str(uuid4())])
+    acl_filter = build_access_qdrant_filter(access_filter=af)
+    hit = models.ScoredPoint(id=str(uuid4()), version=1, score=0.9, payload={"chunk_id": "c1"})
+    ok_res = type("_Res", (), {"points": [hit]})()
+
+    # 1. Single ResponseHandlingException succeeds on retry without raising.
+    retry_client = _FakeClient([ResponseHandlingException(RuntimeError("disconnect")), ok_res])
+    retry_store = QdrantVectorStore(retry_client)  # type: ignore[arg-type]
+    pts = await retry_store.query_dense("col", query_vector=[1.0, 0.0], query_filter=acl_filter)
+    assert len(pts) == 1
+    assert retry_client.calls == 2
+
+    # 2. HTTP 404 returns empty list cleanly (no redundant collection_exists call).
+    missing_client = _FakeClient(
+        [
+            UnexpectedResponse(
+                status_code=404,
+                reason_phrase="Not Found",
+                content=b"not found",
+                headers=httpx.Headers({}),
+            )
+        ]
+    )
+    missing_store = QdrantVectorStore(missing_client)  # type: ignore[arg-type]
+    missing_pts = await missing_store.query_sparse(
+        "col", indices=[1], values=[0.5], query_filter=acl_filter
+    )
+    assert missing_pts == []
+    assert missing_client.calls == 1
+
+    # 3. Persistent ResponseHandlingException maps to canonical retryable RAG_STORE_UNAVAILABLE.
+    failing_client = _FakeClient(
+        [
+            ResponseHandlingException(RuntimeError("disconnect-1")),
+            ResponseHandlingException(RuntimeError("disconnect-2")),
+        ]
+    )
+    failing_store = QdrantVectorStore(failing_client)  # type: ignore[arg-type]
+    with pytest.raises(ContractError) as exc_unavail:
+        await failing_store.query_dense("col", query_vector=[1.0, 0.0], query_filter=acl_filter)
+    assert exc_unavail.value.error_code == ContractErrorCode.RAG_STORE_UNAVAILABLE
+    assert exc_unavail.value.retryable is True
+    assert failing_client.calls == 2

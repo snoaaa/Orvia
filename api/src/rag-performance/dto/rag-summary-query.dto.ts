@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { OVERVIEW_RANGES, type OverviewRange } from '../../overview/dto/overview-query.dto.js';
 
-/** Query of `GET /rag-performance/summary` (#130). Same periods as the dashboard overview. */
+/** Query of `GET /rag-performance/summary` (#130, #264). */
 export class RagSummaryQueryDto {
   @ApiPropertyOptional({
     enum: OVERVIEW_RANGES,
@@ -15,9 +15,8 @@ export class RagSummaryQueryDto {
 
   @ApiPropertyOptional({
     example: '123e4567-e89b-12d3-a456-426614174001',
-    description: 'Only this school (platform admins; for a school admin it can only narrow their own schools)',
+    description: 'Filter by school UUID (platform admins see any school; school admins only their own)',
   })
-  // 'loose': the platform's own school has the fixed id 00000000-0000-0000-0000-000000000001.
   @IsUUID('loose')
   @IsOptional()
   schoolId?: string;

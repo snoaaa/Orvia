@@ -1,0 +1,124 @@
+services:
+  clamav:
+    profiles: ["clamav"]
+
+  bge-m3-embedder:
+    build:
+      context: ./embedder
+      dockerfile: Dockerfile
+    image: orvia-embedder:vps
+    restart: unless-stopped
+    environment:
+      RERANK_MODEL_REPO: ${RERANK_MODEL_REPO:-jinaai/jina-reranker-v2-base-multilingual}
+      RERANK_MODEL_FILE: ${RERANK_MODEL_FILE:-onnx/model_int8.onnx}
+      RERANK_MAX_LENGTH: ${RERANK_MAX_LENGTH:-256}
+      ORT_INTRA_THREADS: ${ORT_INTRA_THREADS:-3}
+    volumes:
+      - bge_m3_models:/models
+    networks:
+      - rag_internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health', timeout=3).read()",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 120s
+    deploy:
+      resources:
+        limits:
+          cpus: "3.0"
+          memory: 2560M
+
+  rag-migrate:
+    build:
+      context: .
+      dockerfile: embedder/Dockerfile.rag-vps
+      target: runtime
+    image: orvia-rag:vps
+
+  rag:
+    build:
+      context: .
+      dockerfile: embedder/Dockerfile.rag-vps
+      target: runtime
+    image: orvia-rag:vps
+    depends_on: !reset
+      mysql-rag:
+        condition: service_healthy
+      rag-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      bge-m3-embedder:
+        condition: service_healthy
+    environment:
+      RAG_EMBEDDING__PRIMARY__PROVIDER: tei
+      RAG_EMBEDDING__PRIMARY__DEPLOYMENT_TYPE: self_hosted
+      RAG_EMBEDDING__PRIMARY__MODEL_NAME: BAAI/bge-m3
+      RAG_EMBEDDING__PRIMARY__BASE_URL: http://bge-m3-embedder:8081
+      RAG_EMBEDDING__PRIMARY__TIMEOUT_SECONDS: "60.0"
+      RAG_EMBEDDING__PRIMARY__EXTRA_PARAMS: '{"sparse_endpoint_path":"/embed_sparse"}'
+      RAG_RERANKER__PRIMARY__PROVIDER: tei
+      RAG_RERANKER__PRIMARY__DEPLOYMENT_TYPE: self_hosted
+      RAG_RERANKER__PRIMARY__MODEL_NAME: jinaai/jina-reranker-v2-base-multilingual
+      RAG_RERANKER__PRIMARY__BASE_URL: http://bge-m3-embedder:8081
+      RAG_RERANKER__PRIMARY__TIMEOUT_SECONDS: "10.0"
+      RAG_RERANK_CANDIDATE_LIMIT: "12"
+      RAG_RERANK_TOP_N: "6"
+      RAG_RERANK_TIMEOUT_SECONDS: "10.0"
+      RAG_EVIDENCE_MIN_TOP_RERANK_SCORE: "0.10"
+      RAG_EVIDENCE_MIN_PASSAGE_RERANK_SCORE: "0.05"
+
+  rag-worker:
+    build:
+      context: .
+      dockerfile: embedder/Dockerfile.rag-vps
+      target: runtime
+    image: orvia-rag:vps
+    depends_on: !reset
+      mysql-rag:
+        condition: service_healthy
+      rag-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      bge-m3-embedder:
+        condition: service_healthy
+    environment:
+      RAG_EMBEDDING__PRIMARY__PROVIDER: tei
+      RAG_EMBEDDING__PRIMARY__DEPLOYMENT_TYPE: self_hosted
+      RAG_EMBEDDING__PRIMARY__MODEL_NAME: BAAI/bge-m3
+      RAG_EMBEDDING__PRIMARY__BASE_URL: http://bge-m3-embedder:8081
+      RAG_EMBEDDING__PRIMARY__TIMEOUT_SECONDS: "60.0"
+      RAG_EMBEDDING__PRIMARY__EXTRA_PARAMS: '{"sparse_endpoint_path":"/embed_sparse"}'
+      RAG_RERANKER__PRIMARY__PROVIDER: tei
+      RAG_RERANKER__PRIMARY__DEPLOYMENT_TYPE: self_hosted
+      RAG_RERANKER__PRIMARY__MODEL_NAME: jinaai/jina-reranker-v2-base-multilingual
+      RAG_RERANKER__PRIMARY__BASE_URL: http://bge-m3-embedder:8081
+      RAG_RERANKER__PRIMARY__TIMEOUT_SECONDS: "10.0"
+      RAG_RERANK_CANDIDATE_LIMIT: "12"
+      RAG_RERANK_TOP_N: "6"
+      RAG_RERANK_TIMEOUT_SECONDS: "10.0"
+      RAG_EVIDENCE_MIN_TOP_RERANK_SCORE: "0.10"
+      RAG_EVIDENCE_MIN_PASSAGE_RERANK_SCORE: "0.05"
+
+volumes:
+  bge_m3_models:

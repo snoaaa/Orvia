@@ -25,6 +25,19 @@ Evaluated on the VPS against the live `BAAI/bge-m3` INT8 sidecar across the `83`
 | **`PARAPHRASE_5`** (`5` q) | Lexical Sparse Only | `0.2000` -> `0.2000` | `0.6000` -> `0.6000` | `0.3867` -> **`0.4286`** | Helps lexical ranking (`+0.0419` MRR) |
 | **`PARAPHRASE_5`** (`5` q) | Hybrid (`0.65` BGE-M3 + `0.35` Lexical) | `0.4000` -> **`0.6000`** | `1.0000` -> `1.0000` | `0.6500` -> **`0.7667`** | Strong paraphrase boost (`+0.20` R@1, `+0.1167` MRR) |
 
+### Full Pipeline End-to-End A/B Confirmation (Phase G Live VPS: `tuned` vs `expanded`)
+
+Re-evaluated end-to-end through the live FastAPI query pipeline (`2026-12-14`, `tuned` ID `1797283056-5aad06` vs `expanded` ID `1797283542-a41739`):
+
+| Metric | `tuned` (`expand=false`) | `expanded` (`expand=true`) | Delta |
+| :--- | ---: | ---: | ---: |
+| `recall_at_5` / `recall_at_10` | `0.988` / `0.988` | `0.988` / `0.988` | `+0.000` |
+| `mrr_at_10` / `citation_doc_accuracy` | `0.9819` / `0.9639` | `0.9819` / `0.9639` | `+0.000` |
+| `groundedness_score` / `fact_coverage` | `0.9036` / `0.8114` | `0.8976` / `0.8096` | `-0.006` / `-0.0018` |
+| `latency_p50_ms` / **`latency_p95_ms`** | `3041.0` / **`5089.5`** | `3088.13` / **`6143.37`** | `+47.13` / **`+1053.87 ms`** |
+
+`RAG_QUERY_EXPANSION_ENABLED` is now also forwarded explicitly via [`x-rag-environment`](../../compose.yaml).
+
 ## Decision
 
 1. **Keep `RAG_QUERY_EXPANSION_ENABLED=false` by default** because `BAAI/bge-m3` dense+sparse hybrid retrieval already captures semantic phrasing on the `83`-question corpus without extra query-embedding latency or `-0.002` MRR dilution on well-phrased questions.

@@ -58,6 +58,7 @@ from orvia_rag.contracts.ingestion import (
     RagReindexStatusResponse,
     RagVersionStatusCallback,
 )
+from orvia_rag.contracts.search import RagSearchHit, RagSearchRequest, RagSearchResponse
 
 __all__ = [
     "CONVERSATION_TURNS_MAX",
@@ -100,6 +101,9 @@ __all__ = [
     "RagReindexStatus",
     "RagReindexStatusResponse",
     "RagRequestMetricsPayload",
+    "RagSearchHit",
+    "RagSearchRequest",
+    "RagSearchResponse",
     "RagTracePayload",
     "RagVersionStatusCallback",
     "ReadinessResponse",

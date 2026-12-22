@@ -1,3 +1,5 @@
 """Query Pipeline (online) package matching every online box in docs/ragSystemModeling.png."""
 
-__all__: list[str] = []
+from orvia_rag.query_pipeline.runner import RagQueryPipelineRunner
+
+__all__ = ["RagQueryPipelineRunner"]

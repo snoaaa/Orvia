@@ -201,6 +201,21 @@ class GenerationResult(ProviderResponseMeta):
     finish_reason: str | None = None
 
 
+class GenerationStreamChunk(BaseModel):
+    """Incremental delta or terminal metadata chunk emitted during streaming generation (#257)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    delta: str = ""
+    finish_reason: str | None = None
+    provider_used: str | None = None
+    model_used: str | None = None
+    fallback_used: bool = False
+    attempt_count: int = Field(default=1, ge=1)
+    usage: ModelUsage | None = None
+    is_final: bool = False
+
+
 class QueryRewriteRequest(BaseModel):
     """Input payload for conversational query rewriting & search expansion."""
 

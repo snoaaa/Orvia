@@ -623,4 +623,179 @@ describe('ConversationsService (#123)', () => {
       );
     });
   });
+
+  describe('RAG quota & budget guard integration (#265)', () => {
+    it('blocks with friendly message when guard rejects quota without invoking ragService', async () => {
+      const ragService = { query: vi.fn() };
+      const accessFilterService = {
+        buildUserQueryContext: vi.fn().mockResolvedValue({
+          hasAccess: true,
+          emptyAccessReason: null,
+          requestId: 'req-265-1',
+          accessFilter: {
+            userId: student.id,
+            schoolIds: ['school-1'],
+            roleIds: [],
+            groupIds: [],
+            spaceIds: ['space-1'],
+          },
+          authorizedSpaceIds: ['space-1'],
+          accessFilterSha256: 'a'.repeat(64),
+          language: 'en',
+          recentTurns: [],
+          rollingSummary: null,
+          queryRequest: {
+            contractVersion: '1.0',
+            requestId: 'req-265-1',
+            conversationId: 'conv-1',
+            messageId: 'msg-1',
+            question: 'Any updates?',
+            spaceIds: ['space-1'],
+            language: 'en',
+            accessFilter: { userId: student.id, schoolIds: ['school-1'], roleIds: [], groupIds: [], spaceIds: ['space-1'] },
+            recentTurns: [],
+            rollingSummary: null,
+          },
+        }),
+        createEmptyAccessResponse: vi.fn(),
+      };
+      const blockedAnswer = {
+        contractVersion: '1.0',
+        requestId: 'req-265-1',
+        id: 'msg-1',
+        conversationId: 'conv-1',
+        role: 'assistant' as const,
+        content: 'You have reached your daily question limit (5). Please try again tomorrow.',
+        modelUsed: 'policy-budget-limit',
+        status: 'done' as const,
+        notEnoughEvidence: true,
+        citations: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const budgetGuardService = {
+        evaluateBeforeQuery: vi.fn().mockResolvedValue({
+          decision: 'block',
+          limitScope: 'user',
+          warningReached: false,
+          budgetExceeded: false,
+          userQuestionsToday: 5,
+          schoolQuestionsToday: 5,
+          dailySpendUsd: 0,
+          utilizationRatio: 0,
+          blockedAnswer,
+        }),
+        executeFallbackQuery: vi.fn(),
+        buildFriendlyLimitAnswer: vi.fn(),
+      };
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({
+        id: 'conv-1',
+        spaceId: 'space-1',
+        space: { language: 'en', schoolId: 'school-1' },
+      });
+
+      const svc = new ConversationsService(
+        mockPrisma as unknown as PrismaService,
+        undefined,
+        ragService as never,
+        accessFilterService as never,
+        undefined,
+        budgetGuardService as never,
+      );
+
+      const res = await svc.queryRagWithUserContext('conv-1', { question: 'Any updates?' }, student, {
+        messageId: 'msg-1',
+      });
+      expect(ragService.query).not.toHaveBeenCalled();
+      expect(res.answer.status).toBe('done');
+      expect(res.answer.modelUsed).toBe('policy-budget-limit');
+      expect(res.answer.content).toContain('daily question limit');
+    });
+
+    it('falls back to friendly budget notice if configured fallback provider fails at 100% spend', async () => {
+      const ragService = { query: vi.fn() };
+      const accessFilterService = {
+        buildUserQueryContext: vi.fn().mockResolvedValue({
+          hasAccess: true,
+          emptyAccessReason: null,
+          requestId: 'req-265-2',
+          accessFilter: {
+            userId: student.id,
+            schoolIds: ['school-1'],
+            roleIds: [],
+            groupIds: [],
+            spaceIds: ['space-1'],
+          },
+          authorizedSpaceIds: ['space-1'],
+          accessFilterSha256: 'b'.repeat(64),
+          language: 'en',
+          recentTurns: [],
+          rollingSummary: null,
+          queryRequest: {
+            contractVersion: '1.0',
+            requestId: 'req-265-2',
+            conversationId: 'conv-1',
+            messageId: 'msg-2',
+            question: 'What is the syllabus?',
+            spaceIds: ['space-1'],
+            language: 'en',
+            accessFilter: { userId: student.id, schoolIds: ['school-1'], roleIds: [], groupIds: [], spaceIds: ['space-1'] },
+            recentTurns: [],
+            rollingSummary: null,
+          },
+        }),
+        createEmptyAccessResponse: vi.fn(),
+      };
+      const friendlyFallbackFailed = {
+        contractVersion: '1.0',
+        requestId: 'req-265-2',
+        id: 'msg-2',
+        conversationId: 'conv-1',
+        role: 'assistant' as const,
+        content: "The AI assistant's daily credit has been reached for today.",
+        modelUsed: 'policy-budget-limit',
+        status: 'done' as const,
+        notEnoughEvidence: true,
+        citations: [],
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      const budgetGuardService = {
+        evaluateBeforeQuery: vi.fn().mockResolvedValue({
+          decision: 'fallback',
+          limitScope: 'global_budget',
+          warningReached: true,
+          budgetExceeded: true,
+          userQuestionsToday: 1,
+          schoolQuestionsToday: 1,
+          dailySpendUsd: 10.5,
+          utilizationRatio: 1.05,
+        }),
+        executeFallbackQuery: vi.fn().mockRejectedValue(new Error('Fallback unreachable')),
+        buildFriendlyLimitAnswer: vi.fn().mockReturnValue(friendlyFallbackFailed),
+      };
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({
+        id: 'conv-1',
+        spaceId: 'space-1',
+        space: { language: 'en', schoolId: 'school-1' },
+      });
+
+      const svc = new ConversationsService(
+        mockPrisma as unknown as PrismaService,
+        undefined,
+        ragService as never,
+        accessFilterService as never,
+        undefined,
+        budgetGuardService as never,
+      );
+
+      const res = await svc.queryRagWithUserContext('conv-1', { question: 'What is the syllabus?' }, student, {
+        messageId: 'msg-2',
+      });
+      expect(ragService.query).not.toHaveBeenCalled();
+      expect(budgetGuardService.executeFallbackQuery).toHaveBeenCalledTimes(1);
+      expect(res.answer.status).toBe('done');
+      expect(res.answer.modelUsed).toBe('policy-budget-limit');
+    });
+  });
 });

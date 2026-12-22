@@ -278,22 +278,14 @@ Each section is included only if the caller may read it — users (`users:read`)
 series and recent activity (`audit:read`) — and every number is scoped like the matching list endpoint,
 so a school admin gets their own school's numbers from the same URL.
 
-### Chat assistant metrics: `GET /rag-performance/summary` (#130, `metrics:view`)
+### RAG performance metrics, dashboard summary & consumption guard: `GET /rag-performance/*` (`metrics:view`)
 
-The dashboard's "Chat assistant" section. `range=7d|30d|12m` (same periods and points as the overview) and
-`schoolId` (platform admins pick any school; for a school admin it can only narrow their own schools, another
-school gives zeros). Platform admins see every school; school admins only theirs. A metric belongs to the school
-of its conversation's space.
-
-- `totals`: `requests`, `errors` (status other than `success`) and `errorRate`, `avgLatencyMs` and
-  `p95LatencyMs` (nearest-rank 95th percentile), `notEnoughEvidence` and its rate, and `reports` (answers
-  reported in the period). Rates and latencies are `null` without requests.
-- `series`: one point per day (`7d`, `30d`) or month (`12m`), oldest first, with `requests`, `errors`,
-  `avgLatencyMs` and `reports`; empty points are 0.
-
-Computed in the database from `rag_request_metrics` and `answer_reports`. **The metrics table is filled per
-request by #128 (and #264 for real timings): until then every number is 0.** The older
-`GET /rag-performance/metrics` still answers a fixed sample.
+- `GET /rag-performance/metrics`: paginated list of persisted `rag_request_metrics` rows with optional filters (`schoolId`, `status`, `model`), school-scoped for school administrators and unrestricted for platform administrators.
+- `GET /rag-performance/summary`: aggregated metrics for dashboard cards and time-series charts (`totals`: `requests`, `errors`, `errorRate`, `avgLatencyMs`, `p95LatencyMs`, `notEnoughEvidence`, `notEnoughEvidenceRate`, `totalCost`, `avgCost`, `totalTokensIn`, `totalTokensOut`, `reports`; `series[]`: bucketed counts, latency, `cost`, and `reports`). Supports `range` (`7d | 30d | 12m`) and `schoolId`.
+- `GET /rag-performance/consumption`: daily UTC question quotas and global USD credit utilization (`limits`, platform-wide `global` spend for platform admins only, per-school breakdown `schools`, and `topUsers`).
+- `POST /rag-performance/metrics`: idempotent metric ingestion by `messageId` (`recordMetric`).
+- Real request recording & pricing: every live `askQuestion` / RAG query records a `rag_request_metrics` row (`recordFromRagAnswer` on success, `recordFailure` with normalized `error` / `timeout` status and `errorCode` on failure). USD cost is computed from reported tokens using `RAG_LLM_INPUT_PRICE_PER_1M`, `RAG_LLM_OUTPUT_PRICE_PER_1M`, and optional per-model overrides in `RAG_MODEL_PRICING_JSON`.
+- Quota & daily budget guard (#265): enforces configurable `RAG_DAILY_USER_QUESTION_LIMIT` and `RAG_DAILY_SCHOOL_QUESTION_LIMIT`, emits a structured warning log at `RAG_DAILY_BUDGET_WARN_RATIO` (default `0.70`) of `RAG_DAILY_BUDGET_USD`, routes over-budget queries to optional `RAG_BUDGET_FALLBACK_URL` when configured, and serves a clear localized message (status `done`, `notEnoughEvidence: true`, never an unhandled error) when limits are reached.
 
 ### Servers and database: `GET /system/status` (platform administrators, `system:manage`)
 
@@ -748,7 +740,7 @@ does `GET /documents/{id}`.
 | `spaceId` | one space |
 | `q` | title contains the text, ignoring case (1-200 characters) |
 | `tags=math,exam` | carries **all** these tags, as whole tags (`math` does not match `mathematics`), up to 10; `tags` may be repeated (`tags=math&tags=exam`) |
-| `status` | status of the current version: `pending`, `ocr`, `segmentation`, `indexing`, `available`, `error` (spec §3.1) |
+| `status` | status of the current version: `pending`, `ocr`, `segmentation`, `indexing`, `available`, `error` (spec §3.1). Several comma-separated values match any of them, e.g. `status=pending,ocr,segmentation,indexing` for everything still in processing (#118) |
 | `type` | file type of the current version: `pdf`, `image`, `word`, `presentation`, `spreadsheet`, `text` |
 | `page`, `limit` | the shared pagination contract (`limit` 1-100), newest first |
 
@@ -1141,6 +1133,24 @@ Requires `conversations:read`. Every user (including platform and school admins)
 - `POST /conversations/saved-answers` & `GET /conversations/saved-answers` & `DELETE /conversations/saved-answers/:id` (#125): bookmark, list (newest first, paginated), and unbookmark completed assistant answers (`answers:save` / `conversations:read`).
 - `POST /conversations/:id/messages/:messageId/share` & `GET /conversations/shared/:token` (#125): generate a signed share link/text and resolve it for a receiver, stripping any citations whose source documents are not visible to the receiver (`redactedCitationsCount`).
 - `POST /conversations/reports` (`answers:report`, #125) & `GET /conversations/reports` (`metrics:view`, #125): report an assistant answer (`hallucination`, `toxic`, `incorrect_citation`, `irrelevant`, `incomplete`, `other`) and list reports scoped to the admin's school(s) (or all schools for platform admins).
+- The reports list also gives the `reporter` (id, name, email) and the `conversationTitle` (#129).
+
+### Conversation monitoring (#129)
+
+For platform and school admins (`metrics:view`, the same as the reports list). Platform admins see every school;
+school admins only their own school(s), filtered inside the database query, so another school's conversation is never
+loaded (it answers **404**, like an unknown one).
+
+**Privacy:** admins see the **metadata of every conversation** of their scope, but the **text only of reported answers**
+and of the question just before each. The other messages are counted, never read nor returned. (Option chosen for
+student privacy; full conversations would need an explicit decision and an audit event for each opening.)
+
+- `GET /conversations/monitoring`: conversations newest activity first, each with its `user` (id, name, email),
+  `school`, `space`, `messageCount`, `reportCount` and dates. Paginated (`page`, `limit` up to 100). Filters,
+  combined with AND: `schoolId` (for a school admin it can only narrow their own schools), `user` (name or email
+  contains), `from` / `to` (activity dates; a date alone includes that whole day), `reported=true|false`.
+- `GET /conversations/monitoring/{id}`: the same metadata plus `reportedAnswers`: each reported answer with its text,
+  `citations` (chat contract, #119), the `question` it answers, and its `reports` (reason, comment, reporter, date).
 
 ### Chat contract (#119)
 
@@ -1203,4 +1213,4 @@ A "not enough evidence" answer: `{ ..., "content": "The documents available to y
 
 **Storage** (migration `13_chat_answer_contract`): `messages.not_enough_evidence` (false by default) and
 `message_references.marker` (unique per message). Existing references were numbered 1, 2, 3... per message in the
-order they were listed so far. Whoever stores an answer (#121) writes the markers that its text uses.
+order they were listed so far. `ConversationsService.queryRagWithUserContext` persists citations (`message_references` filtered to valid `DocumentVersion` rows), `retrieved_passages`, and real `rag_request_metrics` telemetry (latency, tokens, configured LLM cost, or failure `errorCode`).

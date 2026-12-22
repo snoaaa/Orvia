@@ -1,0 +1,35 @@
+@use '../../shared/table-loading' as table;
+
+@include table.table-loading();
+
+.search-input {
+  width: 220px;
+}
+
+.page-size-select {
+  width: 75px;
+}
+
+.title-cell {
+  max-width: 360px;
+}
+
+.space-cell {
+  max-width: 200px;
+}
+
+.type-column {
+  width: 110px;
+}
+
+.version-column {
+  width: 90px;
+}
+
+.status-column {
+  width: 150px;
+}
+
+.date-column {
+  width: 130px;
+}
