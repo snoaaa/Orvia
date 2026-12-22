@@ -44,6 +44,7 @@ jobs:
         working-directory: api
         run: |
           npm ci
+          npx prisma generate
           npm run lint
           npm run build
           npm run test:contracts
