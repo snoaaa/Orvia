@@ -161,7 +161,7 @@ export class ConversationMonitoringService {
     });
 
     const reportCount = reportedAnswers.reduce((sum, a) => sum + a.reports.length, 0);
-    return new MonitoredConversationDetailEntity({ ...toListEntity(conversation, reportCount), reportedAnswers });
+    return new MonitoredConversationDetailEntity({ ...toListFields(conversation, reportCount), reportedAnswers });
   }
 
   /**
@@ -189,8 +189,8 @@ export class ConversationMonitoringService {
   }
 }
 
-function toListEntity(c: ListedConversation, reportCount: number): MonitoredConversationEntity {
-  return new MonitoredConversationEntity({
+function toListFields(c: ListedConversation, reportCount: number) {
+  return {
     id: c.id,
     title: c.title,
     user: new MonitoredUserEntity(c.user),
@@ -200,7 +200,11 @@ function toListEntity(c: ListedConversation, reportCount: number): MonitoredConv
     reportCount,
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
-  });
+  };
+}
+
+function toListEntity(c: ListedConversation, reportCount: number): MonitoredConversationEntity {
+  return new MonitoredConversationEntity(toListFields(c, reportCount));
 }
 
 /** End of the period: a date alone (`2026-11-30`) includes that whole day. */

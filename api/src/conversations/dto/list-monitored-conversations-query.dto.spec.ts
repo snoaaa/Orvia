@@ -23,6 +23,7 @@ describe('ListMonitoredConversationsQueryDto (#129)', () => {
     expect(fields).toEqual([]);
     expect(dto).toMatchObject({ page: 2, limit: 25, user: 'dupont', reported: true });
     expect(check({ reported: 'false' }).dto.reported).toBe(false);
+    expect(check({ schoolId: '00000000-0000-0000-0000-000000000001' }).fields).toEqual([]);
   });
 
   it.each([

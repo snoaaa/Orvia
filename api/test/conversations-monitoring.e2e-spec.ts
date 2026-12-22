@@ -167,6 +167,7 @@ describe('Conversation monitoring (e2e)', () => {
       expect(titles(check(await list(platformAdminId, { user: tag }), 200).body)).toEqual(['Quiet', 'Reported']);
       expect(titles(check(await list(platformAdminId), 200).body)).toEqual(['OtherSchool', 'Quiet', 'Reported']);
       expect(titles(check(await list(platformAdminId, { schoolId: schools.B }), 200).body)).toEqual(['OtherSchool']);
+      expect(titles(check(await list(platformAdminId, { schoolId: '00000000-0000-0000-0000-000000000001' }), 200).body)).toEqual([]);
     });
 
     it('filters on reports, user and activity dates', async () => {

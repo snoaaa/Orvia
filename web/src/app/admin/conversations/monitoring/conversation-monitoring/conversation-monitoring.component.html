@@ -142,7 +142,7 @@
             <tbody>
               @if (conversations.loading()) {
                 <tr>
-                  <td colspan="6" class="text-center py-5 text-muted">
+                  <td [attr.colspan]="session.isPlatformAdmin() ? 6 : 5" class="text-center py-5 text-muted">
                     <div
                       class="spinner-border spinner-border-sm text-primary me-2"
                       role="status"
@@ -153,7 +153,7 @@
               } @else if (conversations.items().length === 0) {
                 <tr>
                   <td
-                    colspan="6"
+                    [attr.colspan]="session.isPlatformAdmin() ? 6 : 5"
                     class="text-center py-5 text-muted"
                     id="monitoring-conversations-empty"
                   >
@@ -294,7 +294,7 @@
             <tbody>
               @if (reports.loading()) {
                 <tr>
-                  <td colspan="6" class="text-center py-5 text-muted">
+                  <td [attr.colspan]="session.isPlatformAdmin() ? 6 : 5" class="text-center py-5 text-muted">
                     <div
                       class="spinner-border spinner-border-sm text-primary me-2"
                       role="status"
@@ -304,7 +304,11 @@
                 </tr>
               } @else if (reports.items().length === 0) {
                 <tr>
-                  <td colspan="6" class="text-center py-5 text-muted" id="monitoring-reports-empty">
+                  <td
+                    [attr.colspan]="session.isPlatformAdmin() ? 6 : 5"
+                    class="text-center py-5 text-muted"
+                    id="monitoring-reports-empty"
+                  >
                     {{
                       reasonFilter()
                         ? 'No answer was reported for this reason.'
