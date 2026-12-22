@@ -65,7 +65,7 @@ jobs:
         if: ${{ vars.RAG_BASE_URL == '' }}
         run: cp .env.example .env
       - name: Run Sample Corpus Evaluation + §9 Acceptance Gates
-        if: ${{ inputs.target == 'eval-and-acceptance' && secrets.RAG_SERVICE_TOKEN != '' }}
+        if: ${{ inputs.target == 'eval-and-acceptance' }}
         working-directory: rag
         env:
           RAG_URL: ${{ vars.RAG_BASE_URL || 'http://127.0.0.1:8090' }}
@@ -74,11 +74,15 @@ jobs:
           MINIO_ROOT_USER: ${{ vars.MINIO_ROOT_USER || 'orvia-minio-admin' }}
           MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
         run: |
+          if [ -z "${RAG_SERVICE_TOKEN:-}" ]; then
+            echo "RAG_SERVICE_TOKEN secret not configured; skipping."
+            exit 0
+          fi
           pip install -e ".[dev,eval]"
           python -m orvia_rag.eval run --label ci --fail-on-threshold --out eval/out/ci_eval.json
           python -m orvia_rag.eval acceptance --eval-json eval/out/ci_eval.json --out eval/out/ci_ac.json
       - name: Run 10x Scaling Load Test (#273)
-        if: ${{ inputs.target == 'load-test' && secrets.RAG_SERVICE_TOKEN != '' }}
+        if: ${{ inputs.target == 'load-test' }}
         working-directory: rag
         env:
           RAG_URL: ${{ vars.RAG_BASE_URL || 'http://127.0.0.1:8090' }}
@@ -87,10 +91,14 @@ jobs:
           MINIO_ROOT_USER: ${{ vars.MINIO_ROOT_USER || 'orvia-minio-admin' }}
           MINIO_ROOT_PASSWORD: ${{ secrets.MINIO_ROOT_PASSWORD }}
         run: |
+          if [ -z "${RAG_SERVICE_TOKEN:-}" ]; then
+            echo "RAG_SERVICE_TOKEN secret not configured; skipping."
+            exit 0
+          fi
           pip install -e ".[dev,eval]"
           python -m orvia_rag.eval load-test --docs 200 --out eval/out/ci_load.json
       - name: Run Full Backend <-> Real RAG E2E (#298, #278)
-        if: ${{ inputs.target == 'full-flow-e2e' && secrets.RAG_SERVICE_TOKEN != '' }}
+        if: ${{ inputs.target == 'full-flow-e2e' }}
         working-directory: api
         env:
           RUN_REAL_RAG_E2E: "1"
@@ -106,6 +114,10 @@ jobs:
           S3_ACCESS_KEY: ${{ vars.MINIO_ROOT_USER || 'orvia-minio-admin' }}
           S3_SECRET_KEY: ${{ secrets.MINIO_ROOT_PASSWORD }}
         run: |
+          if [ -z "${RAG_SERVICE_TOKEN:-}" ]; then
+            echo "RAG_SERVICE_TOKEN secret not configured; skipping."
+            exit 0
+          fi
           npm ci
           npx prisma generate
           npm run test:e2e:real-rag
