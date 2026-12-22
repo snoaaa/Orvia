@@ -35,5 +35,11 @@ describe('ListDocumentsQueryDto tags (#111)', () => {
       expect(statusOf('pending,done').errors).toEqual(['status']);
       expect(statusOf('ocr,ocr').errors).toEqual(['status']);
     });
+
+    it('leaves omitted status as undefined', () => {
+      const dto = plainToInstance(ListDocumentsQueryDto, {});
+      expect(validateSync(dto)).toEqual([]);
+      expect(dto.status).toBeUndefined();
+    });
   });
 });

@@ -76,6 +76,7 @@ export class ListDocumentsQueryDto {
   })
   // `?status=error`, `?status=pending,ocr` and repeated `?status=pending&status=ocr` are all accepted.
   @Transform(({ value }) => {
+    if (value === undefined || value === null) return value;
     const split = (v: unknown) => (typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [v]);
     return Array.isArray(value) ? value.flatMap(split) : split(value);
   })
