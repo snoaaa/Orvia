@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -21,6 +22,8 @@ import {
 } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
+import { ACTIVE_SPACE } from '../../documents/utils/active-space.util.js';
+import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents/utils/space-visibility.util.js';
 import {
   RAG_SERVICE,
   RagAccessFilterService,
@@ -303,17 +306,49 @@ export class ConversationsService implements OnModuleDestroy {
     });
   }
 
-  async create(dto: CreateConversationDto): Promise<ConversationEntity> {
-    const id = randomUUID();
-    return ConversationMapper.fromDtoToCreateInput(dto, id);
+  /**
+   * Creates (persists) a conversation owned by the authenticated user (#121).
+   *
+   * - The `userId` in the body must be the caller: a user can only open conversations for their own account.
+   * - The space must exist, be active and be visible to the caller with the same rule as GET /documents/spaces:
+   *   document managers see every space of their school; a student or staff member sees a space only when it
+   *   holds at least one available document published to them. Unknown or invisible spaces answer 404.
+   */
+  async create(dto: CreateConversationDto, actor: AuthenticatedUser): Promise<ConversationEntity> {
+    const requestedUserId = dto.userId?.trim();
+    if (requestedUserId && requestedUserId.toLowerCase() !== actor.id.toLowerCase()) {
+      throw new ForbiddenException('Conversations can only be created for your own account');
+    }
+
+    const visibility = buildVisibilityContext(actor);
+    const space = await this.prisma.space.findFirst({
+      where: {
+        AND: [ACTIVE_SPACE, { id: dto.spaceId.trim() }, buildVisibleSpacesWhere(visibility)],
+      },
+      select: { id: true, name: true },
+    });
+    if (!space) {
+      throw new NotFoundException(`Space with ID ${dto.spaceId} not found`);
+    }
+
+    const created = await this.prisma.conversation.create({
+      data: {
+        id: randomUUID(),
+        userId: actor.id,
+        spaceId: space.id,
+        title: dto.title.trim(),
+      },
+      include: { space: { select: { name: true } } },
+    });
+    return ConversationMapper.toEntity(created);
   }
 
   /**
-   * Asks a question in one of the caller's conversations (#119): answers with the pending answer, whose status
-   * the client polls (`GET /conversations/:id/messages/:messageId/status`, #122). 404 for an unknown or deleted
-   * conversation, or someone else's.
-   *
-   * Contract only: storing the question and its answer and running retrieval on `dto.spaceIds` is #121.
+   * Asks a question in one of the caller's conversations (#119, #121): stores the question and a pending
+   * assistant message, then resolves the answer in the background (retrieval on the caller's authorized
+   * spaces with the server-side access filter; the answer, citations, passages, model and parameters are
+   * persisted). Poll `GET /conversations/:id/messages/:messageId/status` (#122) until done/failed.
+   * 404 for an unknown or deleted conversation, or someone else's.
    */
   async askQuestion(conversationId: string, dto: AskQuestionDto, actor: AuthenticatedUser): Promise<MessageEntity> {
     const startedAt = performance.now();
