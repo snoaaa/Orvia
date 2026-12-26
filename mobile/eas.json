@@ -9,7 +9,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://10.249.109.77:8084"
+        "EXPO_PUBLIC_API_URL": "http://10.249.109.77:8084",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "914322029670-38rtk1a8enu127ht753ifsr9h3haehhe.apps.googleusercontent.com"
       }
     },
     "production": {}
