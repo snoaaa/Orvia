@@ -15,6 +15,7 @@ import {
   ProcessingDetailsModalComponent,
   ProcessingDetailsTarget
 } from '../../processing/processing-details-modal/processing-details-modal.component';
+import { RetryProcessingButtonComponent } from '../../processing/retry-processing-button/retry-processing-button.component';
 import { DocumentMetadataModalComponent } from '../document-metadata-modal/document-metadata-modal.component';
 import {
   DOCUMENT_SEARCH_MAX_LENGTH,
@@ -27,6 +28,7 @@ import {
   SpaceDocument,
   documentTypeLabel,
   DOCUMENT_MAX_TAGS,
+  lastIndexedAt,
   tagList
 } from '../models/document.model';
 import { SpaceDocumentService } from '../services/space-document.service';
@@ -53,7 +55,8 @@ const OPENED_FILE_URL_LIFETIME_MS = 60_000;
     ConfirmationModalComponent,
     DocumentMetadataModalComponent,
     DocumentStatusBadgeComponent,
-    ProcessingDetailsModalComponent
+    ProcessingDetailsModalComponent,
+    RetryProcessingButtonComponent
   ],
   templateUrl: './space-document-list.component.html',
   styleUrls: ['./space-document-list.component.scss']
@@ -72,6 +75,7 @@ export class SpaceDocumentListComponent {
   readonly statusOptions = DOCUMENT_STATUS_OPTIONS;
   readonly typeOptions = DOCUMENT_TYPE_OPTIONS;
   readonly typeLabel = documentTypeLabel;
+  readonly lastIndexedAt = lastIndexedAt;
   readonly tagsOf = tagList;
 
   readonly spaceId = this.route.snapshot.paramMap.get('spaceId') ?? '';

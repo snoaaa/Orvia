@@ -102,6 +102,24 @@ describe('ProcessingDetailsModalComponent', () => {
     expect(element().textContent).toContain('Version 2');
   });
 
+  it('gives the last indexing time, also while the document is indexed again (#274)', () => {
+    const indexed = () => element().querySelector('#processing-details-indexed')?.textContent;
+    const steps = details('error').steps;
+    open();
+    expect(indexed()).toContain('Never indexed yet');
+
+    const done = { ...steps[0], id: 'j0', status: 'completed', updatedAt: '2026-12-01T09:00:00Z' };
+    service.getStatus.mockReturnValue(of(details('indexing', { steps: [done, steps[0]] })));
+    component.load();
+    fixture.detectChanges();
+    expect(indexed()).toContain('Dec 1, 2026');
+
+    service.getStatus.mockReturnValue(of(details('available', { steps: [done] })));
+    component.load();
+    fixture.detectChanges();
+    expect(indexed()).toContain('Dec 8, 2026');
+  });
+
   it('retries a failed document, then follows it while it is processed again', () => {
     open();
     vi.useFakeTimers();

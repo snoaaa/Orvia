@@ -64,6 +64,7 @@ const doc = (
         mimeType: 'application/pdf',
         status,
         statusError: status === 'error' ? 'Page 3 is unreadable' : null,
+        statusChangedAt: '2026-11-05T10:00:00Z',
         pageCount: 3,
         createdAt: '2026-11-01T10:00:00Z',
         updatedAt: '2026-11-01T10:00:00Z'
@@ -206,6 +207,26 @@ describe('SpaceDocumentListComponent', () => {
       expect(rows[0].textContent).toContain('v2');
       expect(rows[0].textContent).toContain('Available');
       expect(rows[0].textContent).toContain('Nov 2, 2026');
+    });
+
+    it('shows the last indexing time, the failure reason and "Retry" to managers (#274)', () => {
+      create();
+      const rows = element().querySelectorAll('tbody tr');
+      expect(rows[0].querySelector('.document-indexed-at')?.textContent).toContain('Nov 5, 2026');
+      expect(rows[1].querySelector('.document-indexed-at')).toBeNull();
+      expect(rows[1].querySelector('.document-status-error')?.textContent).toContain(
+        'Page 3 is unreadable'
+      );
+
+      const before = loads();
+      (rows[1].querySelector('.retry-processing') as HTMLButtonElement).click();
+      expect(processingService.retry).toHaveBeenCalledWith('d2');
+      expect(loads()).toBe(before + 1);
+    });
+
+    it('does not offer "Retry" to readers (#274)', () => {
+      create(READER);
+      expect(element().querySelector('.retry-processing')).toBeNull();
     });
 
     it('shows why processing failed', () => {
@@ -721,7 +742,13 @@ describe('SpaceDocumentListComponent', () => {
       processingService.getStatus.mockReturnValue(
         of({
           documentId: 'd2',
-          currentVersion: { id: 'd2-v', versionNo: 2, status: 'pending', statusError: null, statusChangedAt: '' },
+          currentVersion: {
+            id: 'd2-v',
+            versionNo: 2,
+            status: 'pending',
+            statusError: null,
+            statusChangedAt: ''
+          },
           steps: []
         })
       );

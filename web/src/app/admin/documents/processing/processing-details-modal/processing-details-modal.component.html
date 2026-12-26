@@ -61,6 +61,14 @@
                 }
               </div>
 
+              <p class="text-muted text-sm mb-3" id="processing-details-indexed">
+                @if (lastIndexing(); as indexedAt) {
+                  Last indexed {{ indexedAt | date: 'medium' }}
+                } @else {
+                  Never indexed yet
+                }
+              </p>
+
               @if (failed()) {
                 <div class="alert alert-danger" role="alert" id="processing-details-reason">
                   <div class="f-w-600 mb-1">Why processing failed</div>

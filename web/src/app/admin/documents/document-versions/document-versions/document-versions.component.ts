@@ -1,4 +1,4 @@
-import { CommonModule, DatePipe } from '@angular/common';
+import { CommonModule, DOCUMENT, DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
@@ -8,6 +8,8 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
 import { formatFileSize } from '../../document-upload/models/upload.model';
 import { apiErrorStatus } from '../../shared/api-error.util';
+import { RetryProcessingButtonComponent } from '../../processing/retry-processing-button/retry-processing-button.component';
+import { PROCESSING_STATUSES } from '../../space-documents/models/document.model';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
 import {
   DocumentSummary,
@@ -17,11 +19,17 @@ import {
 } from '../models/document-version.model';
 import { DocumentVersionService } from '../services/document-version.service';
 
-/** Version history of one document (#116, §4.5): list the versions and download or replace them. */
+/** How often the list refreshes while a version is being processed. */
+export const VERSIONS_REFRESH_MS = 5000;
+
+/**
+ * Version history of one document (#116, §4.5): list the versions and download or replace them. The statuses
+ * update by themselves while a version is being processed (#274).
+ */
 @Component({
   selector: 'app-document-versions',
   standalone: true,
-  imports: [CommonModule, RouterModule, CardComponent, DatePipe],
+  imports: [CommonModule, RouterModule, CardComponent, DatePipe, RetryProcessingButtonComponent],
   templateUrl: './document-versions.component.html'
 })
 export class DocumentVersionsComponent implements OnInit {
@@ -30,6 +38,7 @@ export class DocumentVersionsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
+  private readonly browserDocument = inject(DOCUMENT);
   readonly session = inject(PortalSessionService);
 
   readonly formatFileSize = formatFileSize;
@@ -64,13 +73,25 @@ export class DocumentVersionsComponent implements OnInit {
 
   private readonly loadTrigger$ = new Subject<void>();
   private replaceSub?: Subscription;
+  private refreshTimer?: ReturnType<typeof setTimeout>;
+  /** Whether the request in flight is an automatic refresh: no loading indicator, no error message. */
+  private quietLoad = false;
 
   constructor() {
-    this.destroyRef.onDestroy(() => this.replaceSub?.unsubscribe());
+    const onVisibilityChange = () => {
+      if (!this.browserDocument.hidden && this.hasProcessing()) this.load(true);
+    };
+    this.browserDocument.addEventListener('visibilitychange', onVisibilityChange);
+    this.destroyRef.onDestroy(() => {
+      this.replaceSub?.unsubscribe();
+      clearTimeout(this.refreshTimer);
+      this.browserDocument.removeEventListener('visibilitychange', onVisibilityChange);
+    });
 
     this.loadTrigger$
       .pipe(
         tap(() => {
+          if (this.quietLoad) return;
           this.loading.set(true);
           this.error.set(null);
         }),
@@ -82,6 +103,11 @@ export class DocumentVersionsComponent implements OnInit {
           }).pipe(
             catchError((error: unknown) => {
               const status = apiErrorStatus(error);
+              if (this.quietLoad) {
+                // Tried again later; a document deleted meanwhile is reported by the next action.
+                if (status !== 403 && status !== 404) this.scheduleRefresh();
+                return of(null);
+              }
               const msg = this.versionService.errorMessage(error, 'load');
               this.loading.set(false);
               if (status === 400 || status === 403 || status === 404) {
@@ -103,6 +129,8 @@ export class DocumentVersionsComponent implements OnInit {
           [...result.list].sort((a, b) => b.versionNumber - a.versionNumber)
         );
         this.loading.set(false);
+        this.error.set(null);
+        this.scheduleRefresh();
       });
   }
 
@@ -128,9 +156,23 @@ export class DocumentVersionsComponent implements OnInit {
     if (this.canManage()) this.load();
   }
 
-  load(): void {
+  load(quiet = false): void {
     if (!this.documentId()) return;
+    clearTimeout(this.refreshTimer);
+    this.quietLoad = quiet;
     this.loadTrigger$.next();
+  }
+
+  private hasProcessing(): boolean {
+    return this.versions().some((v) => PROCESSING_STATUSES.has(v.status));
+  }
+
+  private scheduleRefresh(): void {
+    clearTimeout(this.refreshTimer);
+    if (!this.hasProcessing()) return;
+    this.refreshTimer = setTimeout(() => {
+      if (!this.browserDocument.hidden) this.load(true);
+    }, VERSIONS_REFRESH_MS);
   }
 
   /** Uploads the picked file as a new version, then reloads the list. */

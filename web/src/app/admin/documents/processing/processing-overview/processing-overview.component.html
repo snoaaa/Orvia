@@ -199,6 +199,18 @@
                       [interactive]="canManage(doc) && !!doc.currentVersion"
                       (pressed)="openDetails(doc)"
                     />
+                    @if (lastIndexedAt(doc.currentVersion); as indexedAt) {
+                      <small class="text-muted d-block mt-1 document-indexed-at">
+                        Indexed {{ indexedAt | date: 'MMM d, y, h:mm a' }}
+                      </small>
+                    } @else if (doc.currentVersion?.status === 'error' && canManage(doc)) {
+                      <app-retry-processing-button
+                        class="d-block mt-1"
+                        [documentId]="doc.id"
+                        [documentTitle]="doc.title"
+                        (changed)="loadDocuments(true)"
+                      />
+                    }
                   </td>
                   <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate' }}</td>
                 </tr>

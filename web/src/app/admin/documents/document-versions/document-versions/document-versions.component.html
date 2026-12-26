@@ -115,6 +115,14 @@
                           {{ version.statusError }}
                         </small>
                       }
+                      @if (version.status === 'error' && version.isCurrent) {
+                        <app-retry-processing-button
+                          class="d-block mt-1"
+                          [documentId]="documentId()"
+                          [documentTitle]="document()?.title ?? ''"
+                          (changed)="load(true)"
+                        />
+                      }
                     </td>
                     <td class="text-end">
                       <button

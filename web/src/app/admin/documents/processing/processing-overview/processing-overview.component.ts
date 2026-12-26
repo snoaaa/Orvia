@@ -13,7 +13,8 @@ import {
   PROCESSING_STATUSES,
   PaginatedDocuments,
   SpaceDocument,
-  documentTypeLabel
+  documentTypeLabel,
+  lastIndexedAt
 } from '../../space-documents/models/document.model';
 import { SpaceDocumentService } from '../../space-documents/services/space-document.service';
 import { SpaceEntity } from '../../spaces/models/space.model';
@@ -23,6 +24,7 @@ import {
   ProcessingDetailsModalComponent,
   ProcessingDetailsTarget
 } from '../processing-details-modal/processing-details-modal.component';
+import { RetryProcessingButtonComponent } from '../retry-processing-button/retry-processing-button.component';
 
 export type ProcessingTab = 'errors' | 'processing' | 'all';
 
@@ -52,7 +54,8 @@ const TAB_STATUSES: Record<ProcessingTab, readonly DocumentStatus[] | undefined>
     FormsModule,
     RouterModule,
     DocumentStatusBadgeComponent,
-    ProcessingDetailsModalComponent
+    ProcessingDetailsModalComponent,
+    RetryProcessingButtonComponent
   ],
   templateUrl: './processing-overview.component.html',
   styleUrls: ['./processing-overview.component.scss']
@@ -67,6 +70,7 @@ export class ProcessingOverviewComponent {
 
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
   readonly typeLabel = documentTypeLabel;
+  readonly lastIndexedAt = lastIndexedAt;
 
   readonly tab = signal<ProcessingTab>('errors');
   /** Number of documents in error and in processing, shown on the tabs. */
