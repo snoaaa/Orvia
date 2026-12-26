@@ -226,6 +226,13 @@ describe('Conversations read (e2e)', () => {
           modelUsed: 'mock-rag-v1',
           parameters: { temperature: 0.2 },
           status: 'completed',
+          authSnapshot: {
+            userId: users.StudentA,
+            schoolIds: [schoolId],
+            roleNames: ['STUDENT'],
+            groupIds: [],
+            allowAllSchools: false,
+          },
           createdAt: new Date('2026-11-20T10:00:05Z'),
           references: {
             create: [
@@ -383,6 +390,42 @@ describe('Conversations read (e2e)', () => {
       );
       expect(msgsRes.body).toHaveLength(2);
       expect(msgsRes.body[1].citations).toHaveLength(2);
+
+      // #126: the access context stored at generation time is read back with the answer, not on the question.
+      expect(res.body.messages[1].authSnapshot).toEqual({
+        userId: users.StudentA,
+        schoolIds: [schoolId],
+        roleNames: ['STUDENT'],
+        groupIds: [],
+        allowAllSchools: false,
+      });
+      expect(res.body.messages[0]).not.toHaveProperty('authSnapshot');
+    });
+
+    it('keeps an old answer pointing to the exact document version it used after a newer version is added (#126)', async () => {
+      const newer = await prisma.documentVersion.create({
+        data: {
+          documentId: docActiveId,
+          versionNo: 3,
+          storageKey: `e2e/conv-active-v3-${stamp}.pdf`,
+          mimeType: 'application/pdf',
+          checksum: `chk-a3-${stamp}`,
+          status: 'available',
+        },
+      });
+      await prisma.document.update({ where: { id: docActiveId }, data: { currentVersionId: newer.id } });
+
+      const res = check(
+        await http().get(`/conversations/${convNewId}`).set('Authorization', await bearer(users.StudentA)),
+        200,
+      );
+      expect(res.body.messages[1].citations[0]).toMatchObject({
+        documentId: docActiveId,
+        versionId: docActiveVerId,
+        versionNumber: 2,
+        available: true,
+      });
+      expect(res.body.messages[1].citations[0].versionId).not.toBe(newer.id);
     });
   });
 });

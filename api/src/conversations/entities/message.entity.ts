@@ -53,7 +53,20 @@ export class MessageEntity {
   })
   citations: MessageCitationEntity[];
 
-  @ApiPropertyOptional({ example: null, nullable: true, description: 'Auth snapshot (internal/monitoring only)' })
+  @ApiPropertyOptional({
+    example: {
+      userId: '123e4567-e89b-12d3-a456-426614174000',
+      schoolIds: ['123e4567-e89b-12d3-a456-426614174001'],
+      roleNames: ['STUDENT'],
+      groupIds: ['123e4567-e89b-12d3-a456-426614174002'],
+      allowAllSchools: false,
+    },
+    nullable: true,
+    type: Object,
+    description:
+      'Access-context snapshot stored at generation time (#126): who asked and the schools, roles and groups ' +
+      'the retrieval was limited to. Absent when no snapshot was stored (questions, legacy messages).',
+  })
   authSnapshot?: Record<string, unknown> | null;
 
   @ApiProperty({ example: '2026-10-17T12:00:00.000Z', description: 'Creation timestamp' })

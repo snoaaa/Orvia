@@ -31,6 +31,7 @@ export interface RawMessage {
   parameters?: Prisma.JsonValue | Record<string, unknown> | null;
   status?: string | null;
   notEnoughEvidence?: boolean | null;
+  authSnapshot?: Prisma.JsonValue | Record<string, unknown> | null;
   references?: RawMessageReference[];
   createdAt?: Date;
   updatedAt?: Date;
@@ -86,6 +87,7 @@ export class MessageMapper {
 
   static toEntity(raw: RawMessage): MessageEntity {
     const notEnoughEvidence = Boolean(raw.notEnoughEvidence);
+    const authSnapshot = asRecord(raw.authSnapshot);
     return new MessageEntity({
       id: raw.id,
       conversationId: raw.conversationId,
@@ -105,6 +107,8 @@ export class MessageMapper {
             .map((ref) => MessageMapper.toCitationEntity(ref)),
       createdAt: raw.createdAt || new Date(),
       updatedAt: raw.updatedAt || new Date(),
+      // #126: the access context used when this message was answered, read back as it was stored.
+      ...(authSnapshot ? { authSnapshot } : {}),
     });
   }
 

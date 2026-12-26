@@ -87,6 +87,22 @@ describe('MessageMapper (#119 chat contract)', () => {
     expect(entity.citations).toEqual([]);
   });
 
+  it('reads back the access-context snapshot stored on an answer (#126)', () => {
+    const snapshot = {
+      userId: 'user-1',
+      schoolIds: ['school-1'],
+      roleNames: ['STUDENT'],
+      roleIds: ['role-1'],
+      groupIds: ['group-1'],
+      allowAllSchools: false,
+    };
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot })).authSnapshot).toEqual(snapshot);
+    // No snapshot stored (questions, legacy messages): the field stays absent instead of pretending to be one.
+    expect(MessageMapper.toEntity(answer()).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: 'legacy-value' })).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: [1, 2] })).authSnapshot).toBeUndefined();
+  });
+
   it('builds the pending answer of a question', () => {
     const now = new Date('2026-11-21T10:00:00Z');
     expect(MessageMapper.pendingAnswer('msg-2', 'conv-1', now)).toEqual({

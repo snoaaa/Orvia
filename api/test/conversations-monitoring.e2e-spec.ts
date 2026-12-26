@@ -75,6 +75,13 @@ describe('Conversation monitoring (e2e)', () => {
           content: turn.answer,
           modelUsed: 'mock-rag-v1',
           status: 'done',
+          authSnapshot: {
+            userId: ids[owner],
+            schoolIds: [schools[space]],
+            roleNames: ['STUDENT'],
+            groupIds: [],
+            allowAllSchools: false,
+          },
           createdAt: new Date(t++),
           references: {
             create: [{ marker: 1, documentVersionId: versionId, pageOrImageId: 'page_3', excerpt: 'Rate of change' }],
@@ -195,6 +202,13 @@ describe('Conversation monitoring (e2e)', () => {
         content: 'A rate of change [1].',
         question: { id: msg['Reported.q0'], content: 'What is a derivative?' },
         citations: [expect.objectContaining({ marker: 1, documentName: `${tag} Calculus`, available: true })],
+        authSnapshot: {
+          userId: ids.StudentA,
+          schoolIds: [schools.A],
+          roleNames: ['STUDENT'],
+          groupIds: [],
+          allowAllSchools: false,
+        },
         reports: [
           expect.objectContaining({
             reason: 'incorrect_citation',
@@ -217,6 +231,12 @@ describe('Conversation monitoring (e2e)', () => {
       check(await detail(ids.AdminA, conv.OtherSchool), 404);
       check(await detail(ids.AdminB, conv.Reported), 404);
       check(await detail(platformAdminId, conv.OtherSchool), 200);
+      // A platform admin reads the snapshot stored with an answer in any school (#126).
+      const otherSchool = check(await detail(platformAdminId, conv.OtherSchool), 200);
+      expect(otherSchool.body.reportedAnswers[0].authSnapshot).toMatchObject({
+        userId: ids.StudentB,
+        schoolIds: [schools.B],
+      });
       check(await detail(ids.AdminA, '00000000-0000-4000-8000-000000000000'), 404);
       check(await detail(ids.AdminA, 'abc'), 400);
       check(await detail(ids.StudentA, conv.Reported), 403);

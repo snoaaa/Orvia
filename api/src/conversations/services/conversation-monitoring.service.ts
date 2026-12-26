@@ -145,6 +145,7 @@ export class ConversationMonitoringService {
         modelUsed: entity.modelUsed,
         notEnoughEvidence: entity.notEnoughEvidence,
         citations: entity.citations,
+        authSnapshot: entity.authSnapshot ?? null,
         question: question ? new MonitoredQuestionEntity(question) : null,
         reports: answer.reports.map(
           (r) =>
