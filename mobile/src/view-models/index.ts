@@ -11,3 +11,4 @@ export * from "./use-drawer-view-model";
 export * from "./use-model-picker-view-model";
 export * from "./use-profile-view-model";
 export * from "./use-settings-view-model";
+export * from "./use-spaces-view-model";
