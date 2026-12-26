@@ -75,9 +75,27 @@ Same Google Cloud project as the web portal:
    keystore that signs the APK. With EAS the signing key is the EAS-managed keystore:
    `eas credentials -p android` → Android Keystore → SHA-1 (add the debug and Play App Signing
    fingerprints too if you also build locally / ship to Play).
-4. **iOS** (later): iOS client + `["react-native-nitro-google-signin", { "iosUrlScheme":
-   "com.googleusercontent.apps.<reversed client id>" }]` in `app.json` `plugins` and
-   `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Not needed for the Android APK.
+4. **iOS** — needed for iPhone teammates:
+   - Google Cloud: OAuth client ID of type **iOS** with bundle ID `com.wamdp.orvia` (matches
+     `mobile/app.json` → `expo.ios.bundleIdentifier`). Gives the **iOS client ID**
+     (`xxxxx.apps.googleusercontent.com`) and the reversed client ID
+     (`com.googleusercontent.apps.xxxxx`).
+   - `app.json` `plugins`: `["react-native-nitro-google-signin", { "iosUrlScheme":
+     "com.googleusercontent.apps.xxxxx" }]` (the plugin refuses to run without either Firebase
+     files or `iosUrlScheme`; when `iosUrlScheme` is present it only appends the iOS URL scheme
+     and touches nothing on Android).
+   - Build env: `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID=<ios client id>` (passed as `iosClientId` to
+     `GoogleOneTapSignIn.configure`; the code already reads it).
+   - API `GOOGLE_CLIENT_IDS`: append the iOS client ID after the Web client ID
+     (`GOOGLE_CLIENT_IDS=<web>,<ios>` — first entry stays the portal's Web client ID).
+   - Building for iPhone: on a Mac with Xcode: `cd mobile && npx expo run:ios --device` (a free
+     Apple ID personal team works; installs expire after 7 days), or an EAS iOS build (device
+     installs need an Apple Developer Program account). EAS iOS builds run on EAS's macOS runners,
+     so they can be started from Windows too, but still need Apple signing credentials.
+   - The API must be reachable from the iPhone: `EXPO_PUBLIC_API_URL` on the phone's network —
+     the PC's LAN IP while both are on the same Wi-Fi, or the deployed API URL.
+   - Without an Apple Developer account / Mac, iPhone users can use the deployed web portal
+     ("Se connecter avec Google" with the same Web client ID) instead.
 
 No `google-services.json` / Firebase: `GoogleOneTapSignIn.configure({ webClientId })` is called with
 the explicit Web client ID (documented "without Firebase" path of the library).
