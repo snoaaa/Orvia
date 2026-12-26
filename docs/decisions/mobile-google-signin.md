@@ -60,14 +60,17 @@ Logout (Settings → Se déconnecter)
 
 Same Google Cloud project as the web portal:
 
-1. **OAuth consent screen** configured (app name, support email, scopes `openid`, `email`, `profile`).
-2. **Web** OAuth client — reuse the portal's; value `xxxxx.apps.googleusercontent.com`.
-   It is public (not a secret) and is:
-   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (the SDK's `webClientId`), and
-   - the `aud` of the Google ID token → the API must list it in `GOOGLE_CLIENT_IDS`
-     (comma-separated, **keep the portal's web client ID first** since `GET /auth/google/config`
-     returns the first one). Required in production; empty locally only works because
-     `NODE_ENV !== production` skips the audience check.
+1. **OAuth consent screen** configured (app name, support email, scopes `openid`, `email`, `profile`;
+   if *Testing*, add the Google accounts you will sign in with as **Test users**).
+2. **Web** OAuth client — **create your own in the team's Google Cloud project** (one client serves
+   the portal and the mobile app). Authorized JavaScript origins: `http://localhost:4200` (dev
+   portal) + the deployed portal URL if any; Authorized redirect URIs: `http://localhost:4200/admin/login`
+   (+ deployed `/admin/login`). Its value `xxxxx.apps.googleusercontent.com` is public (not a secret):
+   - `GOOGLE_CLIENT_IDS` in `api/.env` — the portal reads it from `GET /auth/google/config` (the
+     web `environment.ts` has `googleClientId: ''`), and it is the `aud` of the Google ID token the
+     API verifies (comma-separated; **first entry = the portal's web client**). Required in
+     production; empty locally only works because `NODE_ENV !== production` skips the audience check.
+   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in `mobile/eas.json` → `build.preview.env` (the SDK's `webClientId`).
 3. **Android** OAuth client: package `com.wamdp.orvia` (`mobile/app.json`) + **SHA-1** of the
    keystore that signs the APK. With EAS the signing key is the EAS-managed keystore:
    `eas credentials -p android` → Android Keystore → SHA-1 (add the debug and Play App Signing
