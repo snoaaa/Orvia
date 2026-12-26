@@ -87,7 +87,7 @@ describe('MessageMapper (#119 chat contract)', () => {
     expect(entity.citations).toEqual([]);
   });
 
-  it('reads back the access-context snapshot stored on an answer (#126)', () => {
+  it('keeps authSnapshot monitoring-only by default and maps it when requested (#126)', () => {
     const snapshot = {
       userId: 'user-1',
       schoolIds: ['school-1'],
@@ -96,11 +96,15 @@ describe('MessageMapper (#119 chat contract)', () => {
       groupIds: ['group-1'],
       allowAllSchools: false,
     };
-    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot })).authSnapshot).toEqual(snapshot);
+    // Standard user chat endpoints never expose internal authorization snapshots.
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot })).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot }), { includeAuthSnapshot: true }).authSnapshot).toEqual(
+      snapshot,
+    );
     // No snapshot stored (questions, legacy messages): the field stays absent instead of pretending to be one.
-    expect(MessageMapper.toEntity(answer()).authSnapshot).toBeUndefined();
-    expect(MessageMapper.toEntity(answer({ authSnapshot: 'legacy-value' })).authSnapshot).toBeUndefined();
-    expect(MessageMapper.toEntity(answer({ authSnapshot: [1, 2] })).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer(), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: 'legacy-value' }), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: [1, 2] }), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
   });
 
   it('builds the pending answer of a question', () => {

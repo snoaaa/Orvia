@@ -391,15 +391,17 @@ describe('Conversations read (e2e)', () => {
       expect(msgsRes.body).toHaveLength(2);
       expect(msgsRes.body[1].citations).toHaveLength(2);
 
-      // #126: the access context stored at generation time is read back with the answer, not on the question.
-      expect(res.body.messages[1].authSnapshot).toEqual({
+      // #126: the stored access snapshot stays monitoring-only and is never leaked on end-user chat routes.
+      expect(res.body.messages[0]).not.toHaveProperty('authSnapshot');
+      expect(res.body.messages[1]).not.toHaveProperty('authSnapshot');
+      const storedAnswer = await prisma.message.findUniqueOrThrow({ where: { id: res.body.messages[1].id as string } });
+      expect(storedAnswer.authSnapshot).toEqual({
         userId: users.StudentA,
         schoolIds: [schoolId],
         roleNames: ['STUDENT'],
         groupIds: [],
         allowAllSchools: false,
       });
-      expect(res.body.messages[0]).not.toHaveProperty('authSnapshot');
     });
 
     it('keeps an old answer pointing to the exact document version it used after a newer version is added (#126)', async () => {

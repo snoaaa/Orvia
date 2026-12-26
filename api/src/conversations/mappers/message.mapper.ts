@@ -37,6 +37,10 @@ export interface RawMessage {
   updatedAt?: Date;
 }
 
+export interface MessageReadOptions {
+  includeAuthSnapshot?: boolean;
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (value && typeof value === 'object' && !Array.isArray(value)) {
     return value as Record<string, unknown>;
@@ -85,9 +89,9 @@ export class MessageMapper {
     });
   }
 
-  static toEntity(raw: RawMessage): MessageEntity {
+  static toEntity(raw: RawMessage, options?: MessageReadOptions): MessageEntity {
     const notEnoughEvidence = Boolean(raw.notEnoughEvidence);
-    const authSnapshot = asRecord(raw.authSnapshot);
+    const authSnapshot = options?.includeAuthSnapshot ? asRecord(raw.authSnapshot) : null;
     return new MessageEntity({
       id: raw.id,
       conversationId: raw.conversationId,
@@ -107,7 +111,7 @@ export class MessageMapper {
             .map((ref) => MessageMapper.toCitationEntity(ref)),
       createdAt: raw.createdAt || new Date(),
       updatedAt: raw.updatedAt || new Date(),
-      // #126: the access context used when this message was answered, read back as it was stored.
+      // #126: only monitoring reads expose the stored access snapshot; user chat responses omit it.
       ...(authSnapshot ? { authSnapshot } : {}),
     });
   }

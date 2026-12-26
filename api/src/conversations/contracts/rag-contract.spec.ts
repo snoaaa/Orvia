@@ -90,6 +90,13 @@ describe('Shared RAG contract schema interoperability (#119, #215)', () => {
       parameters: { temperature: 0.1 },
       status: 'completed',
       notEnoughEvidence: false,
+      authSnapshot: {
+        userId: randomUUID(),
+        schoolIds: [randomUUID()],
+        roleNames: ['STUDENT'],
+        groupIds: [],
+        allowAllSchools: false,
+      },
       createdAt,
       updatedAt,
       references: [
