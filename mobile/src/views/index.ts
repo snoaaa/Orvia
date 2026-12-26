@@ -1,4 +1,5 @@
 export * from "./attachments/attachments-view";
+export * from "./auth/login-view";
 export * from "./chat/chat-view";
 export * from "./chats/chats-view";
 export * from "./documents/document-viewer-view";

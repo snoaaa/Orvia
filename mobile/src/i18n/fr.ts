@@ -311,4 +311,10 @@ export const fr = {
     zoomReset: "Réinitialiser",
     versionBadge: "v{{version}}",
   },
+  auth: {
+    slogan: "Vos documents, vos réponses.",
+    signInWithGoogle: "Connectez-vous avec votre compte Google",
+    continueWithGoogle: "Continuer avec Google",
+    schoolAccountsOnly: "Réservé aux membres de votre établissement.",
+  },
 } as const;

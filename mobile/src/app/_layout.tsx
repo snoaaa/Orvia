@@ -88,6 +88,16 @@ function StackLayout() {
       }}
     >
       <Stack.Screen
+        name="login"
+        options={{
+          // Sign-in screen (#132): full-screen, no header/back chrome.
+          headerShown: false,
+          animation: "fade",
+          gestureEnabled: false,
+        }}
+      />
+
+      <Stack.Screen
         name="index"
         dangerouslySingular
         options={{

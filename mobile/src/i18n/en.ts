@@ -313,4 +313,10 @@ export const en: AppTranslations = {
     zoomReset: "Reset",
     versionBadge: "v{{version}}",
   },
+  auth: {
+    slogan: "Your documents, answered.",
+    signInWithGoogle: "Sign in with your Google account",
+    continueWithGoogle: "Continue with Google",
+    schoolAccountsOnly: "Only members of your school can sign in.",
+  },
 };
