@@ -20,12 +20,14 @@ from xml.etree import ElementTree as ET
 from orvia_rag.contracts import CitationZone
 from orvia_rag.indexing_pipeline.parsing_ocr.models import (
     BlockType,
+    DocumentCorruptedError,
     DocumentParseResult,
     ExtractedBlock,
     ExtractedPage,
     ExtractionSource,
     UnsupportedDocumentFormatError,
 )
+from orvia_rag.indexing_pipeline.worker.models import JobProcessingError
 from orvia_rag.support.observability import get_logger, get_request_id
 
 _logger = get_logger("orvia_rag.parsing.office_text")
@@ -39,6 +41,9 @@ _MAX_SPREADSHEET_ROWS_PER_SHEET = 5000
 _MAX_SPREADSHEET_COLS = 64
 _ROWS_PER_TABLE_PAGE = 40
 _CHARS_PER_TEXT_PAGE = 2800
+_SUPPORTED_KINDS = frozenset(
+    {"docx", "pptx", "xlsx", "odt", "ods", "odp", "txt", "md", "csv", "doc", "ppt", "xls"}
+)
 
 _WHITESPACE_RE = re.compile(r"\s+")
 _MD_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
@@ -203,8 +208,19 @@ def _extract_docx_sync(path: Path) -> list[ExtractedPage]:
     items: list[tuple[BlockType, str, int | None, list[list[str]] | None, CitationZone | None]] = []
     explicit_breaks: set[int] = set()
 
+    def _iter_block_elements(parent: Any) -> Any:
+        # Content controls (w:sdt) wrap whole paragraphs/tables in templates, forms, covers and
+        # tables of contents; descend into their w:sdtContent so that text is not silently lost.
+        for el in parent.iterchildren():
+            if el.tag == f"{{{_WORD_NS}}}sdt":
+                content = el.find(f"{{{_WORD_NS}}}sdtContent")
+                if content is not None:
+                    yield from _iter_block_elements(content)
+            else:
+                yield el
+
     body = doc.element.body
-    for child in body.iterchildren():
+    for child in _iter_block_elements(body):
         tag = child.tag
         if tag.endswith("}p"):
             para = Paragraph(child, doc)
@@ -242,7 +258,9 @@ def _extract_docx_sync(path: Path) -> list[ExtractedPage]:
 
 def _extract_pptx_sync(path: Path) -> list[ExtractedPage]:
     from pptx import Presentation
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
 
+    group_shape_type = MSO_SHAPE_TYPE.GROUP
     prs = Presentation(str(path))
     slide_w = float(prs.slide_width or _SLIDE_WIDTH)
     slide_h = float(prs.slide_height or _SLIDE_HEIGHT)
@@ -257,13 +275,24 @@ def _extract_pptx_sync(path: Path) -> list[ExtractedPage]:
             slide.shapes,
             key=lambda s: (int(getattr(s, "top", 0) or 0), int(getattr(s, "left", 0) or 0)),
         )
-        for shp in ordered_shapes:
+
+        def _flatten(shapes: Any, anchor: Any | None) -> Any:
+            # Grouped shapes keep their text in nested .shapes; child offsets live in the group's
+            # own coordinate space, so anchor citation zones on the outermost group's box.
+            for s in shapes:
+                nested = getattr(s, "shapes", None)
+                if nested is not None and getattr(s, "shape_type", None) == group_shape_type:
+                    yield from _flatten(nested, anchor if anchor is not None else s)
+                else:
+                    yield s, (anchor if anchor is not None else s)
+
+        for shp, geom in _flatten(ordered_shapes, None):
             zone: CitationZone | None = None
             try:
-                sx = _clamp01(float(shp.left) / slide_w)
-                sy = _clamp01(float(shp.top) / slide_h)
-                sw = min(_clamp01(1.0 - sx), max(0.02, _clamp01(float(shp.width) / slide_w)))
-                sh = min(_clamp01(1.0 - sy), max(0.02, _clamp01(float(shp.height) / slide_h)))
+                sx = _clamp01(float(geom.left) / slide_w)
+                sy = _clamp01(float(geom.top) / slide_h)
+                sw = min(_clamp01(1.0 - sx), max(0.02, _clamp01(float(geom.width) / slide_w)))
+                sh = min(_clamp01(1.0 - sy), max(0.02, _clamp01(float(geom.height) / slide_h)))
                 if sw > 0 and sh > 0:
                     zone = CitationZone(x=sx, y=sy, width=sw, height=sh)
             except (TypeError, ValueError, ZeroDivisionError):
@@ -587,14 +616,26 @@ def _extract_ole2_legacy_sync(path: Path) -> list[ExtractedPage]:
         suffix = path.suffix.lower()
         target_ext = {".doc": "docx", ".ppt": "pptx", ".xls": "xlsx"}.get(suffix, "docx")
         with tempfile.TemporaryDirectory(prefix="orvia-ole2-") as tmpdir:
-            proc = subprocess.run(
-                [soffice, "--headless", "--convert-to", target_ext, "--outdir", tmpdir, str(path)],
-                capture_output=True,
-                timeout=30,
-                check=False,
-            )
+            try:
+                proc = subprocess.run(
+                    [
+                        soffice,
+                        "--headless",
+                        "--convert-to",
+                        target_ext,
+                        "--outdir",
+                        tmpdir,
+                        str(path),
+                    ],
+                    capture_output=True,
+                    timeout=30,
+                    check=False,
+                )
+            except (subprocess.TimeoutExpired, OSError):
+                # Conversion hung or could not start: fall back to binary string scraping below.
+                proc = None
             converted = Path(tmpdir) / f"{path.stem}.{target_ext}"
-            if proc.returncode == 0 and converted.is_file():
+            if proc is not None and proc.returncode == 0 and converted.is_file():
                 if target_ext == "docx":
                     return _extract_docx_sync(converted)
                 if target_ext == "pptx":
@@ -624,21 +665,31 @@ def _extract_ole2_legacy_sync(path: Path) -> list[ExtractedPage]:
 def extract_office_or_text_sync(path: Path, *, kind: str, mime_type: str) -> DocumentParseResult:
     """Extract structured reading-order pages from Office, OpenDocument, Text, and OLE2 files."""
     started = time.perf_counter()
-    if kind == "docx":
-        pages = _extract_docx_sync(path)
-    elif kind == "pptx":
-        pages = _extract_pptx_sync(path)
-    elif kind == "xlsx":
-        pages = _extract_xlsx_sync(path)
-    elif kind in {"odt", "ods", "odp"}:
-        pages = _extract_opendocument_sync(path, kind)
-    elif kind in {"txt", "md", "csv"}:
-        text_kind = "csv" if kind == "csv" else ("markdown" if kind == "md" else "txt")
-        pages = _extract_structured_text_sync(path, text_kind)
-    elif kind in {"doc", "ppt", "xls"}:
-        pages = _extract_ole2_legacy_sync(path)
-    else:
+    if kind not in _SUPPORTED_KINDS:
         raise UnsupportedDocumentFormatError(mime_type)
+    try:
+        if kind == "docx":
+            pages = _extract_docx_sync(path)
+        elif kind == "pptx":
+            pages = _extract_pptx_sync(path)
+        elif kind == "xlsx":
+            pages = _extract_xlsx_sync(path)
+        elif kind in {"odt", "ods", "odp"}:
+            pages = _extract_opendocument_sync(path, kind)
+        elif kind in {"txt", "md", "csv"}:
+            text_kind = "csv" if kind == "csv" else ("markdown" if kind == "md" else "txt")
+            pages = _extract_structured_text_sync(path, text_kind)
+        else:
+            pages = _extract_ole2_legacy_sync(path)
+    except (JobProcessingError, OSError, MemoryError):
+        # Already classified, or an environment fault (disk/IO/memory) worth retrying.
+        raise
+    except Exception as exc:
+        # Parsing a verified local file is deterministic: a corrupt/truncated container fails
+        # identically on every retry, so report it permanently instead of burning attempts.
+        raise DocumentCorruptedError(
+            f"Could not parse {kind} document: {type(exc).__name__}",
+        ) from exc
 
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 2)
     confs = [p.mean_confidence for p in pages if p.mean_confidence is not None]

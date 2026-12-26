@@ -40,6 +40,13 @@ class PdfExtractionError(PermanentJobError):
         super().__init__(message, error_code=error_code)
 
 
+class DocumentCorruptedError(PermanentJobError):
+    """Non-retryable failure raised when an Office/OpenDocument/text container cannot be read."""
+
+    def __init__(self, message: str, *, error_code: str = "RAG_DOCUMENT_CORRUPTED") -> None:
+        super().__init__(message, error_code=error_code)
+
+
 class UnsupportedDocumentFormatError(PermanentJobError):
     """Non-retryable failure raised when a document MIME/signature cannot be parsed."""
 
