@@ -12,11 +12,28 @@ function check(body: Record<string, unknown>) {
   return { dto, fields: errors.map((e) => e.property) };
 }
 
-describe('AskQuestionDto (#119)', () => {
+const messages = (body: Record<string, unknown>) =>
+  validateSync(plainToInstance(AskQuestionDto, body)).flatMap((e) => Object.values(e.constraints ?? {}));
+
+describe('AskQuestionDto (#119, #266)', () => {
   it('accepts a question, trimmed', () => {
     const { dto, fields } = check({ question: '  How does backpropagation work?  ' });
     expect(fields).toEqual([]);
     expect(dto.question).toBe('How does backpropagation work?');
+  });
+
+  it('counts the length once the question is cleaned', () => {
+    const { dto, fields } = check({ question: `${'x'.repeat(2000)}${' '.repeat(500)}${'y'.repeat(1999)}` });
+    expect(fields).toEqual([]);
+    expect(dto.question).toHaveLength(4000);
+  });
+
+  it.each([
+    [{ question: '  ' }, 'The question is empty'],
+    [{ question: 'x'.repeat(4001) }, 'The question is too long: 4000 characters at most'],
+    [{ question: 'a\u0000b' }, 'The question must be plain text: files and binary content are not accepted'],
+  ])('says why it refuses %j', (body, message) => {
+    expect(messages(body)).toEqual([message]);
   });
 
   it('accepts up to 10 different spaces', () => {
@@ -30,6 +47,8 @@ describe('AskQuestionDto (#119)', () => {
     ['an empty question', { question: '   ' }],
     ['a question that is not text', { question: 42 }],
     ['a question over 4000 characters', { question: 'x'.repeat(4001) }],
+    ['a question of invisible characters only', { question: ' \u200B\uFEFF\u202E ' }],
+    ['a binary question', { question: '%PDF-1.7\u0000\u0001' }],
   ])('refuses %s', (_label, body) => {
     expect(check(body).fields).toContain('question');
   });

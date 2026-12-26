@@ -49,7 +49,7 @@ async function bootstrap() {
       }
     },
     credentials: true,
-    exposedHeaders: [REQUEST_ID_HEADER],
+    exposedHeaders: [REQUEST_ID_HEADER, 'Retry-After'],
   });
 
   app.enableShutdownHooks();

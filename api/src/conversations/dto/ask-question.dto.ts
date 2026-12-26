@@ -1,8 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsOptional, IsUUID } from 'class-validator';
+import { IsQuestionText, QUESTION_MAX_LENGTH } from '../utils/question-text.util.js';
 
-export const QUESTION_MAX_LENGTH = 4000;
+export { QUESTION_MAX_LENGTH };
 export const QUESTION_MAX_SPACES = 10;
 
 /**
@@ -13,14 +14,11 @@ export const QUESTION_MAX_SPACES = 10;
 export class AskQuestionDto {
   @ApiProperty({
     example: 'How does backpropagation use the chain rule?',
-    description: 'The question, trimmed',
+    description: 'The question, as plain text. Control characters are removed and spaces normalised before it is stored',
     minLength: 1,
     maxLength: QUESTION_MAX_LENGTH,
   })
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(QUESTION_MAX_LENGTH)
+  @IsQuestionText()
   question: string;
 
   @ApiPropertyOptional({

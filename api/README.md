@@ -1162,8 +1162,18 @@ The format shared by the mobile app, the portal and the chat backend (spec §4.2
 
 | Field | Rules |
 |---|---|
-| `question` | Required, trimmed, 1 to 4000 characters |
+| `question` | Required plain text, 1 to 4000 characters once cleaned (see below) |
 | `spaceIds` | Optional, up to 10 different space UUIDs to search; left out: the conversation's space. Spaces the caller may not see never contribute |
+
+**Cleaning (#266).** Before it is checked and stored, the question is put in NFC form, control and invisible characters
+(zero-width, direction overrides) are removed, spaces are reduced to one and empty lines to one in a row. Binary content
+(NUL, broken Unicode, mostly unreadable characters, a `data:...;base64,` file) is a **400**, and a body over 100 kB a
+**413**. Questions queued offline (`POST /mobile-sync/pending-questions`) follow the same rules.
+
+**Rate limit (#266).** Each user may send `CHAT_QUESTIONS_PER_MINUTE` questions (20 by default, refused ones included) and
+`CHAT_REQUESTS_PER_MINUTE` other `/conversations` requests (240 by default). Above that: **429**, with the seconds to wait
+in the `Retry-After` header and in the message. The count is kept in memory by each API process; the daily quotas (#265)
+come on top of it.
 
 Any other field (`role`, `content`, `modelUsed`, `parameters`...) is a **400**: the client never chooses the role or
 the model. Someone else's conversation, or a deleted one, is a **404**. The answer is `201` with the **pending answer**;

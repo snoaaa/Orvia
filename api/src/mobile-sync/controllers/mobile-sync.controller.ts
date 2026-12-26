@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   CreateOfflineSelectionDto,
@@ -12,6 +12,7 @@ import {
   PendingQuestionEntity,
 } from '../entities/index.js';
 import { RequirePermission } from '../../auth/decorators/auth.decorators.js';
+import { ChatRateLimitGuard, CountsAsQuestion } from '../../conversations/guards/chat-rate-limit.guard.js';
 import { MobileSyncService } from '../services/mobile-sync.service.js';
 
 @ApiTags('Mobile & Synchronization')
@@ -49,8 +50,12 @@ export class MobileSyncController {
 
   @Post('pending-questions')
   @RequirePermission('messages:send')
+  @UseGuards(ChatRateLimitGuard)
+  @CountsAsQuestion()
   @ApiOperation({ summary: 'Queue an offline question submitted from mobile client' })
   @ApiResponse({ status: 201, description: 'Question queued for resolution', type: PendingQuestionEntity })
+  @ApiResponse({ status: 400, description: 'Empty, too long or binary question, or any other field' })
+  @ApiResponse({ status: 429, description: 'Too many questions in a minute; the `Retry-After` header gives the seconds to wait' })
   async submitPendingQuestion(@Body() dto: SubmitPendingQuestionDto): Promise<PendingQuestionEntity> {
     return this.mobileSyncService.queuePendingQuestion(dto);
   }

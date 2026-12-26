@@ -10,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, RequirePermission } from '../../auth/decorators/auth.decorators.js';
@@ -40,6 +41,7 @@ import {
   ShareAnswerResultEntity,
   SharedAnswerViewEntity,
 } from '../entities/index.js';
+import { ChatRateLimitGuard, CountsAsQuestion } from '../guards/chat-rate-limit.guard.js';
 import { ConversationMonitoringService, MONITORING_PERMISSION } from '../services/conversation-monitoring.service.js';
 import { ConversationsService } from '../services/conversations.service.js';
 
@@ -47,6 +49,8 @@ import { ConversationsService } from '../services/conversations.service.js';
 @ApiBearerAuth('bearer-jwt')
 @ApiResponse({ status: 401, description: 'Missing, invalid or expired token' })
 @ApiResponse({ status: 403, description: 'Missing permission or suspended account' })
+@ApiResponse({ status: 429, description: 'Too many requests in a minute; the `Retry-After` header gives the seconds to wait' })
+@UseGuards(ChatRateLimitGuard)
 @Controller('conversations')
 export class ConversationsController {
   constructor(
@@ -298,6 +302,7 @@ export class ConversationsController {
 
   @Post(':id/messages')
   @RequirePermission('messages:send')
+  @CountsAsQuestion()
   @ApiOperation({
     summary: 'Ask a question in a conversation (#119)',
     description:
@@ -322,7 +327,7 @@ export class ConversationsController {
     },
   })
   @ApiResponse({ status: 201, description: 'Question accepted; the answer is pending', type: MessageEntity })
-  @ApiResponse({ status: 400, description: 'Invalid conversation id, empty or too long question, invalid spaceIds, or any other field' })
+  @ApiResponse({ status: 400, description: 'Invalid conversation id, empty, too long or binary question, invalid spaceIds, or any other field' })
   @ApiResponse({ status: 404, description: "Unknown or deleted conversation, or another user's" })
   async askQuestion(
     @Param('id', new ParseUUIDPipe()) id: string,
