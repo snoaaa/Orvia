@@ -71,14 +71,12 @@ Same Google Cloud project as the web portal:
      API verifies (comma-separated; **first entry = the portal's web client**). Required in
      production; empty locally only works because `NODE_ENV !== production` skips the audience check.
    - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` in `mobile/eas.json` → `build.preview.env` (the SDK's `webClientId`).
-3. **Android** OAuth client: package `com.mobile.orvia` (`mobile/app.json` → `expo.android.package`,
-   the **final** application id — the OAuth client must use exactly the same package the APK
-   ships with) + **SHA-1** of the
+3. **Android** OAuth client: package `com.wamdp.orvia` (`mobile/app.json`) + **SHA-1** of the
    keystore that signs the APK. With EAS the signing key is the EAS-managed keystore:
    `eas credentials -p android` → Android Keystore → SHA-1 (add the debug and Play App Signing
    fingerprints too if you also build locally / ship to Play).
 4. **iOS** — needed for iPhone teammates:
-   - Google Cloud: OAuth client ID of type **iOS** with bundle ID `com.mobile.orvia` (matches
+   - Google Cloud: OAuth client ID of type **iOS** with bundle ID `com.wamdp.orvia` (matches
      `mobile/app.json` → `expo.ios.bundleIdentifier`). Gives the **iOS client ID**
      (`xxxxx.apps.googleusercontent.com`) and the reversed client ID
      (`com.googleusercontent.apps.xxxxx`).
