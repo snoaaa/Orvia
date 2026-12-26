@@ -159,6 +159,20 @@ python -m orvia_rag
 - Store readiness: `http://127.0.0.1:8090/internal/v1/ready`
 - See [rag/README.md](rag/README.md) and [docs/decisions/rag-architecture-ragflow-reference.md](docs/decisions/rag-architecture-ragflow-reference.md) for architecture mapping.
 
+### 3b. Local API + RAG on a VPS (SSH tunnel)
+
+When the RAG stack runs on a VPS and `api/`, `web/` and `mobile/` stay on your machine,
+open the tunnel (auto-reconnects if the connection drops):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\rag-tunnel.ps1
+```
+
+It forwards `8090` (RAG), `9000`/`9001` (MinIO) locally and `VPS:18084 -> local:8084`
+for the rag-worker status callbacks. `-Check` only tests SSH and lists listeners. The one-time
+VPS settings, the `api/.env` values and troubleshooting are in
+[docs/decisions/rag-local-tunnel.md](docs/decisions/rag-local-tunnel.md).
+
 ### 4. Web Client (`web/`)
 
 ```bash

@@ -1,6 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { getRequestId, sanitizeRequestId } from '../common/observability/index.js';
+import { PrismaService } from '../database/prisma.service.js';
+import { ACTIVE_SPACE } from '../documents/utils/active-space.util.js';
+import { AVAILABLE_STATUS } from '../documents/utils/document-filters.util.js';
+import { GUEST_ROLE } from '../documents/utils/space-visibility.util.js';
 import { RagContractError } from './rag-contract.error.js';
 import type {
   ContractErrorCode,
@@ -52,6 +57,141 @@ export class MockRagService implements RagService {
   >();
   private nextFault: MockFaultSpec | null = null;
 
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
+
+  private buildRefusalResponse(request: RagQueryRequest, requestId: string, now: string): RagAnswerResponse {
+    const refusalText =
+      request.language === 'en'
+        ? 'I do not have enough verified evidence in your authorized documents to answer this question.'
+        : 'Je ne dispose pas de suffisamment d’éléments vérifiés dans les documents autorisés pour répondre à cette question.';
+
+    const refusalResponse: RagAnswerResponse = {
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
+      requestId,
+      id: request.messageId.toLowerCase(),
+      conversationId: request.conversationId.toLowerCase(),
+      role: 'assistant',
+      content: refusalText,
+      modelUsed: 'mock-rag-v1',
+      status: 'done',
+      notEnoughEvidence: true,
+      citations: [],
+      metrics: {
+        modelUsed: 'mock-rag-v1',
+        latencyTotalMs: 4.5,
+        retrievalMs: 2.0,
+        rerankMs: 0.0,
+        generationMs: 2.5,
+        tokensIn: 32,
+        tokensOut: 18,
+        cost: 0,
+        chunksRetrieved: 0,
+        chunksUsed: 0,
+        citationsValid: 0,
+        citationsInvalid: 0,
+        insufficientEvidence: true,
+        status: 'success',
+      },
+      createdAt: now,
+      updatedAt: now,
+    };
+    validateRagAnswerResponse(refusalResponse, requestId);
+    return refusalResponse;
+  }
+
+  /**
+   * Resolves a real, published, available document inside `request.spaceIds` that matches the caller's
+   * server-computed `accessFilter` (#120). Returns null when no accessible document exists in DB.
+   */
+  private async findAccessibleCitationTarget(
+    request: RagQueryRequest,
+  ): Promise<{ documentId: string; versionId: string; documentName: string; versionNumber: number } | null> {
+    if (!this.prisma || typeof this.prisma.document?.findMany !== 'function') {
+      return null;
+    }
+
+    const spaceIds = [...new Set(request.spaceIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
+    if (spaceIds.length === 0) return null;
+
+    const { accessFilter } = request;
+    let accessSome: Prisma.DocumentAccessWhereInput;
+    if (accessFilter.allowAllSchools) {
+      accessSome = {};
+    } else {
+      const schoolIds = [...new Set(accessFilter.schoolIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
+      if (schoolIds.length === 0) return null;
+
+      const roleNames = [...new Set(accessFilter.roleNames.map((r) => r.trim()).filter(Boolean))];
+      const roleIds = [...new Set((accessFilter.roleIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))];
+      const groupIds = [...new Set(accessFilter.groupIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
+      const isGuestOnly =
+        roleNames.length > 0 && roleNames.every((role) => role.toUpperCase() === GUEST_ROLE);
+
+      const accessOr: Prisma.DocumentAccessWhereInput[] = [
+        { targetType: 'user', userId: accessFilter.userId },
+      ];
+      if (!isGuestOnly) {
+        accessOr.push({ targetType: 'school' });
+      }
+      if (roleIds.length > 0 || roleNames.length > 0) {
+        accessOr.push({
+          targetType: 'role',
+          OR: [
+            ...(roleIds.length > 0 ? [{ roleId: { in: roleIds } }] : []),
+            ...(roleNames.length > 0 ? [{ role: { name: { in: roleNames } } }] : []),
+          ],
+        });
+      }
+      if (groupIds.length > 0) {
+        accessOr.push({
+          targetType: { in: ['class', 'group'] },
+          groupId: { in: groupIds },
+          group: { deletedAt: null },
+        });
+      }
+      accessSome = { schoolId: { in: schoolIds }, OR: accessOr };
+    }
+
+    const candidates = await this.prisma.document.findMany({
+      where: {
+        deletedAt: null,
+        space: { ...ACTIVE_SPACE, school: { status: 'active' } },
+        spaceId: { in: spaceIds },
+        versions: { some: { status: AVAILABLE_STATUS } },
+        access: { some: accessSome },
+      },
+      select: {
+        id: true,
+        title: true,
+        versions: {
+          where: { status: AVAILABLE_STATUS },
+          orderBy: { versionNo: 'desc' },
+          take: 1,
+          select: { id: true, versionNo: true },
+        },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: 25,
+    });
+
+    const preferredIds = (request.preferredDocumentIds ?? []).map((id) => id.trim().toLowerCase());
+    const preferredMatch = preferredIds
+      .map((prefId) => candidates.find((doc) => doc.id.toLowerCase() === prefId && doc.versions.length > 0))
+      .find((doc) => doc !== undefined);
+    const chosen = preferredMatch ?? candidates.find((doc) => doc.versions.length > 0);
+    if (!chosen || chosen.versions.length === 0) {
+      return null;
+    }
+
+    const version = chosen.versions[0];
+    return {
+      documentId: chosen.id.toLowerCase(),
+      versionId: version.id.toLowerCase(),
+      documentName: chosen.title,
+      versionNumber: version.versionNo,
+    };
+  }
+
   /**
    * Inject a one-shot simulated provider failure for contract/resilience tests (no-op in production).
    */
@@ -85,47 +225,22 @@ export class MockRagService implements RagService {
       request.spaceIds.length === 0 || INSUFFICIENT_EVIDENCE_PATTERNS.some((re) => re.test(request.question));
 
     if (shouldRefuse) {
-      const refusalText =
-        request.language === 'en'
-          ? 'I do not have enough verified evidence in your authorized documents to answer this question.'
-          : 'Je ne dispose pas de suffisamment d’éléments vérifiés dans les documents autorisés pour répondre à cette question.';
-
-      const refusalResponse: RagAnswerResponse = {
-        contractVersion: SUPPORTED_CONTRACT_VERSION,
-        requestId,
-        id: request.messageId.toLowerCase(),
-        conversationId: request.conversationId.toLowerCase(),
-        role: 'assistant',
-        content: refusalText,
-        modelUsed: 'mock-rag-v1',
-        status: 'done',
-        notEnoughEvidence: true,
-        citations: [],
-        metrics: {
-          modelUsed: 'mock-rag-v1',
-          latencyTotalMs: 4.5,
-          retrievalMs: 2.0,
-          rerankMs: 0.0,
-          generationMs: 2.5,
-          tokensIn: 32,
-          tokensOut: 18,
-          cost: 0,
-          chunksRetrieved: 0,
-          chunksUsed: 0,
-          citationsValid: 0,
-          citationsInvalid: 0,
-          insufficientEvidence: true,
-          status: 'success',
-        },
-        createdAt: now,
-        updatedAt: now,
-      };
-      validateRagAnswerResponse(refusalResponse, requestId);
-      return refusalResponse;
+      return this.buildRefusalResponse(request, requestId, now);
     }
 
-    const docId = (request.preferredDocumentIds?.[0] ?? '00000000-0000-4000-8000-000000000101').toLowerCase();
-    const versionId = '00000000-0000-4000-8000-000000000201';
+    const hasPrisma = Boolean(this.prisma && typeof this.prisma.document?.findMany === 'function');
+    const dbTarget = hasPrisma ? await this.findAccessibleCitationTarget(request) : null;
+    if (hasPrisma && !dbTarget) {
+      return this.buildRefusalResponse(request, requestId, now);
+    }
+
+    const docId =
+      dbTarget?.documentId ??
+      (request.preferredDocumentIds?.[0] ?? '00000000-0000-4000-8000-000000000101').toLowerCase();
+    const versionId = dbTarget?.versionId ?? '00000000-0000-4000-8000-000000000201';
+    const documentName =
+      dbTarget?.documentName ?? (request.language === 'en' ? 'Sample_Handbook.pdf' : 'Reglement_Scolaire.pdf');
+    const versionNumber = dbTarget?.versionNumber ?? 1;
     const safeQuestionSnippet = sanitizeEchoedQuestionText(request.question.trim());
     const excerpt =
       request.language === 'en'
@@ -152,8 +267,8 @@ export class MockRagService implements RagService {
           marker: 1,
           documentId: docId,
           versionId,
-          documentName: request.language === 'en' ? 'Sample_Handbook.pdf' : 'Reglement_Scolaire.pdf',
-          versionNumber: 1,
+          documentName,
+          versionNumber,
           pageOrImageId: 'page-1',
           excerpt,
           zone: { x: 0.08, y: 0.14, width: 0.84, height: 0.12 },

@@ -141,6 +141,48 @@ describe('HttpRagClient, MockRagService & RagClientModule (#217)', () => {
     ).rejects.toMatchObject({ errorCode: 'RAG_ACCESS_FILTER_REQUIRED' });
   });
 
+  it('MockRagService resolves real DB citations matching accessFilter and refuses when none match (#120)', async () => {
+    const docId = randomUUID();
+    const verId = randomUUID();
+    const prefDocId = randomUUID();
+    const prefVerId = randomUUID();
+    const findMany = vi.fn().mockResolvedValueOnce([
+      { id: docId, title: 'School Guide.pdf', versions: [{ id: verId, versionNo: 1 }] },
+      { id: prefDocId, title: 'Preferred Guide.pdf', versions: [{ id: prefVerId, versionNo: 3 }] },
+    ]);
+    const mockPrisma = { document: { findMany } } as never;
+    const mockSvc = new MockRagService(mockPrisma);
+
+    const query = makeQuery({
+      preferredDocumentIds: [prefDocId],
+      accessFilter: {
+        userId: randomUUID(),
+        schoolIds: [randomUUID()],
+        roleNames: ['PARENT_GUEST'],
+        roleIds: [randomUUID()],
+        groupIds: [randomUUID()],
+        allowAllSchools: false,
+      },
+    });
+    const res = await mockSvc.query(query);
+    expect(res.notEnoughEvidence).toBe(false);
+    expect(res.citations[0]).toMatchObject({
+      documentId: prefDocId,
+      versionId: prefVerId,
+      documentName: 'Preferred Guide.pdf',
+      versionNumber: 3,
+      available: true,
+    });
+    const whereArg = findMany.mock.calls[0][0].where;
+    // Guest-only accessFilter never matches school-wide rules
+    expect(whereArg.access.some.OR).not.toContainEqual({ targetType: 'school' });
+
+    findMany.mockResolvedValueOnce([]);
+    const refused = await mockSvc.query(makeQuery());
+    expect(refused.notEnoughEvidence).toBe(true);
+    expect(refused.citations).toEqual([]);
+  });
+
   it('carries Authorization Bearer service token, X-Request-Id, and X-Orvia-Contract-Version on every call', async () => {
     const calls: Array<{ url: string; headers: HeadersInit | undefined }> = [];
     const mockFetch: FetchLike = async (url, init) => {
