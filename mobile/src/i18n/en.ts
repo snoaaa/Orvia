@@ -315,7 +315,7 @@ export const en: AppTranslations = {
   },
   auth: {
     slogan: "Your documents, answered.",
-    signInWithGoogle: "Sign in with your Google account",
+    signInWithEmail: "Sign in with your email.",
     continueWithGoogle: "Continue with Google",
     schoolAccountsOnly: "Only members of your school can sign in.",
   },

@@ -313,7 +313,7 @@ export const fr = {
   },
   auth: {
     slogan: "Vos documents, vos réponses.",
-    signInWithGoogle: "Connectez-vous avec votre compte Google",
+    signInWithEmail: "Connectez-vous avec votre mail.",
     continueWithGoogle: "Continuer avec Google",
     schoolAccountsOnly: "Réservé aux membres de votre établissement.",
   },

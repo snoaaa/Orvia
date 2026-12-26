@@ -30,7 +30,7 @@ export function LoginView() {
         {/* The only sign-in method: a Google account */}
         <View className="mt-16 w-full max-w-[380px] self-center">
           <Text className="mb-5 text-center text-[16px] font-medium text-foreground">
-            {translations.auth.signInWithGoogle}
+            {translations.auth.signInWithEmail}
           </Text>
           <GoogleSignInButton />
           <Text className="mt-4 text-center text-[13px] leading-5 text-muted-foreground">
