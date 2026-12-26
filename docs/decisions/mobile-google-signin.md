@@ -90,8 +90,11 @@ the explicit Web client ID (documented "without Firebase" path of the library).
      `http://10.249.109.77:8084`). The phone must reach it: same Wi-Fi, Windows Firewall inbound
      TCP 8084 allowed, API running, PC online (the API verifies tokens via
      `oauth2.googleapis.com/tokeninfo`).
-   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`: the Web client ID (empty → the screen reports
-     "Google sign-in is not configured in this app").
+   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`: the Web client ID, e.g.
+     `"EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "xxxxx.apps.googleusercontent.com"`. EAS CLI rejects
+     empty values in `eas.json`, so the key is only added once you have the ID — until then the
+     build fails at runtime with "Google sign-in is not configured in this app" (alternatively set
+     it as an EAS environment variable: `npx eas-cli env:create`).
    (`EXPO_PUBLIC_*` in `.env*` files is **not** uploaded to EAS — `.env` files are gitignored.)
 2. Build: `cd mobile && eas build -p android --profile preview` → download the APK from the link.
 3. Local DB prerequisite: **invite a non-admin user with your real Google email** (e.g. your Gmail)
