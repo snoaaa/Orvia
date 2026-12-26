@@ -6,6 +6,14 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 export default function DocumentsIndexRoute() {
-  const params = useLocalSearchParams<{ spaceId?: string | string[] }>();
-  return <DocumentsView spaceId={firstParam(params.spaceId)} />;
+  const params = useLocalSearchParams<{
+    spaceId?: string | string[];
+    spaceName?: string | string[];
+  }>();
+  return (
+    <DocumentsView
+      spaceId={firstParam(params.spaceId)}
+      spaceName={firstParam(params.spaceName)}
+    />
+  );
 }

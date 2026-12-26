@@ -7,3 +7,4 @@ export * from "./model-picker/model-picker-view";
 export * from "./settings/capabilities-view";
 export * from "./settings/profile-view";
 export * from "./settings/settings-view";
+export * from "./spaces/spaces-view";

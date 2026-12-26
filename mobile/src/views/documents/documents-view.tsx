@@ -109,7 +109,13 @@ function DocumentRow({
   );
 }
 
-export function DocumentsView({ spaceId }: { spaceId?: string }) {
+export function DocumentsView({
+  spaceId,
+  spaceName,
+}: {
+  spaceId?: string;
+  spaceName?: string;
+}) {
   const vm = useDocumentsViewModel({ spaceId });
   const { translations, format } = useI18n();
   const router = useRouter();
@@ -262,6 +268,28 @@ export function DocumentsView({ spaceId }: { spaceId?: string }) {
           <Text className="text-[17px] font-semibold text-foreground">
             {translations.documents.title}
           </Text>
+        </View>
+      )}
+
+      {spaceId?.trim() && (
+        <View className="flex-row items-center px-4 pt-3 bg-background">
+          <View className="flex-row items-center gap-1.5 rounded-full bg-muted border border-border pl-3 pr-1.5 py-1 max-w-full">
+            <Icon icon={FolderOpen} className="w-3.5 h-3.5 text-muted-foreground" />
+            <Text numberOfLines={1} className="text-[13px] font-medium text-foreground shrink">
+              {format(translations.documents.filteredBySpace, {
+                space: spaceName?.trim() || translations.nav.spaces,
+              })}
+            </Text>
+            <Pressable
+              onPress={() => router.setParams({ spaceId: undefined, spaceName: undefined })}
+              accessibilityRole="button"
+              accessibilityLabel={translations.documents.clearSpaceFilter}
+              hitSlop={8}
+              className="p-1 rounded-full active:opacity-60"
+            >
+              <Icon icon={X} className="w-3.5 h-3.5 text-muted-foreground" />
+            </Pressable>
+          </View>
         </View>
       )}
 
