@@ -223,15 +223,21 @@ async function main(): Promise<void> {
   console.log(`✓ Seeded ${permissionsByCode.size} permissions.`);
 
   // 3. Link Role-Permissions
+  // ROLE_PERMISSIONS_MATRIX is the source of truth for the seeded roles: links that are in the
+  // database but no longer in the matrix (an older seed, or a manual change) are removed, so
+  // re-running the seed brings an existing database back in line. Runtime roles are untouched.
   let linkCount = 0;
+  let removedLinkCount = 0;
   for (const [roleName, permissionCodes] of Object.entries(ROLE_PERMISSIONS_MATRIX)) {
     const roleId = rolesByName.get(roleName);
     if (!roleId) continue;
 
+    const wantedPermissionIds = new Set<string>();
     for (const code of permissionCodes) {
       const permissionId = permissionsByCode.get(code);
       if (!permissionId) continue;
 
+      wantedPermissionIds.add(permissionId);
       await prisma.rolePermission.upsert({
         where: {
           roleId_permissionId: {
@@ -247,8 +253,22 @@ async function main(): Promise<void> {
       });
       linkCount++;
     }
+
+    const existingLinks = await prisma.rolePermission.findMany({
+      where: { roleId },
+      select: { permissionId: true },
+    });
+    const stalePermissionIds = existingLinks
+      .map((link) => link.permissionId)
+      .filter((permissionId) => !wantedPermissionIds.has(permissionId));
+    if (stalePermissionIds.length > 0) {
+      const { count } = await prisma.rolePermission.deleteMany({
+        where: { roleId, permissionId: { in: stalePermissionIds } },
+      });
+      removedLinkCount += count;
+    }
   }
-  console.log(`✓ Linked ${linkCount} role-permission mappings.`);
+  console.log(`✓ Linked ${linkCount} role-permission mappings (${removedLinkCount} stale removed).`);
 
   // 4. Ensure System School exists for platform-level scoping
   const systemSchool = await prisma.school.upsert({
