@@ -84,6 +84,9 @@ describe('Conversations read (e2e)', () => {
       },
     });
     docActiveVerId = verActive.id;
+    await prisma.documentAccess.create({
+      data: { documentId: docActiveId, schoolId, targetType: 'school', targetId: schoolId },
+    });
 
     const docDeleted = await prisma.document.create({
       data: { spaceId: spaceAId, title: `Archived Guide ${stamp}`, deletedAt: new Date() },

@@ -119,5 +119,30 @@ export async function isDocumentVisibleTo(
     where: { AND: [{ id: documentId, ...ACTIVE_DOCUMENT }, ...(visible ? [visible] : [])] },
     select: { id: true },
   });
-  return found !== null;
+  return found != null;
+}
+
+/**
+ * Subset of `documentIds` currently visible to `actor` (#127), applying {@link visibleDocumentsWhere}
+ * and excluding soft-deleted documents or spaces. Returns `undefined` only when a test double omits
+ * `document.findMany`.
+ */
+export async function visibleDocumentIds(
+  prisma: {
+    document?: {
+      findMany?: (args: Prisma.DocumentFindManyArgs) => Promise<Array<{ id: string }>>;
+    };
+  },
+  actor: AuthenticatedUser,
+  documentIds: readonly string[],
+): Promise<ReadonlySet<string> | undefined> {
+  const uniqueIds = [...new Set(documentIds)];
+  if (uniqueIds.length === 0) return new Set<string>();
+  if (typeof prisma.document?.findMany !== 'function') return undefined;
+  const visible = visibleDocumentsWhere(actor);
+  const rows = await prisma.document.findMany({
+    where: { AND: [{ id: { in: uniqueIds }, ...ACTIVE_DOCUMENT }, ...(visible ? [visible] : [])] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
 }

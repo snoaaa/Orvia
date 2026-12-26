@@ -15,7 +15,7 @@ import {
   ReportedAnswerEntity,
 } from '../entities/monitored-conversation.entity.js';
 import { MessageMapper } from '../mappers/index.js';
-import { MESSAGE_INCLUDE } from './conversations.service.js';
+import { MESSAGE_INCLUDE, resolveCitationVisibilityOptions } from './conversations.service.js';
 
 /** Permission of the monitoring routes: the same as the reports list (platform and school admins). */
 export const MONITORING_PERMISSION = 'metrics:view';
@@ -135,9 +135,10 @@ export class ConversationMonitoringService {
           }),
     ]);
     const questionById = new Map(questions.map((q) => [q.id, q]));
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, answers);
 
     const reportedAnswers = answers.map((answer) => {
-      const entity = MessageMapper.toEntity(answer, { includeAuthSnapshot: true });
+      const entity = MessageMapper.toEntity(answer, { ...citationOptions, includeAuthSnapshot: true });
       const question = questionById.get(questionOf.get(answer.id) ?? '');
       return new ReportedAnswerEntity({
         id: answer.id,

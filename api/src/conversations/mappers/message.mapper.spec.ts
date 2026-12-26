@@ -60,6 +60,19 @@ describe('MessageMapper (#119 chat contract)', () => {
     expect(entity.citations.map((c) => c.available)).toEqual([false, false, true]);
   });
 
+  it('marks a citation unavailable when visibleDocumentIds excludes its document for the reader (#127)', () => {
+    const entity = MessageMapper.toEntity(answer({ references: [ref(1), ref(2)] }), {
+      visibleDocumentIds: new Set(['doc-1']),
+    });
+    expect(entity.citations.map((c) => c.available)).toEqual([true, false]);
+    expect(entity.citations[1]).toMatchObject({
+      documentId: 'doc-2',
+      documentName: 'Document 2',
+      marker: 2,
+      available: false,
+    });
+  });
+
   it('gives a "not enough evidence" answer without citations', () => {
     const entity = MessageMapper.toEntity(
       answer({ content: 'The documents do not contain this information.', notEnoughEvidence: true, references: [ref(1)] }),
