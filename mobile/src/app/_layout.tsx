@@ -1,3 +1,4 @@
+import { BootSplash } from "@/components/boot-splash";
 import { DrawerContent } from "@/components/drawer-content";
 import { DrawerLayout } from "@/components/drawer-layout";
 import "@/global.css";
@@ -5,9 +6,10 @@ import { useI18n } from "@/i18n";
 import { AppProviders } from "@/providers";
 import { useAppTheme } from "@/theme";
 import { useSystemBackgroundColor } from "@/utils/use-system-background-color";
-import { useDrawer } from "@/view-models";
+import { useAppSession, useDrawer } from "@/view-models";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 import { useCSSVariable } from "uniwind";
 
@@ -21,10 +23,37 @@ export const unstable_settings = {
 export default function RootLayout() {
   return (
     <AppProviders>
-      <RootDrawer />
+      <RootNavigator />
       <AppStatusBar />
     </AppProviders>
   );
+}
+
+/**
+ * Session gate (#132): nothing is routed while the stored session is being restored (splash),
+ * then an unauthenticated session is sent to the sign-in screen and an authenticated one to the
+ * app home. `index.tsx` and `login.tsx` also redirect on their own so the switch is immediate
+ * when the sign-in state changes.
+ */
+function RootNavigator() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { isReady, isAuthenticated } = useAppSession();
+
+  useEffect(() => {
+    if (!isReady) return;
+    if (!isAuthenticated && pathname !== "/login") {
+      router.replace("/login");
+    } else if (isAuthenticated && pathname === "/login") {
+      router.replace("/");
+    }
+  }, [isReady, isAuthenticated, pathname, router]);
+
+  if (!isReady) {
+    return <BootSplash />;
+  }
+
+  return <RootDrawer />;
 }
 
 function AppStatusBar() {
@@ -46,8 +75,7 @@ function RootDrawer() {
 
   useSystemBackgroundColor();
 
-  // Sign-in screen (#132): full-screen, without the drawer shell. Temporary until the auth
-  // logic decides the initial route; the login screen is the only route outside the drawer.
+  // Sign-in screen (#132): full-screen, without the drawer shell — no swipe drawer before login.
   if (pathname === "/login") {
     return <StackLayout />;
   }

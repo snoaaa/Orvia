@@ -1,13 +1,15 @@
 import { GoogleIcon } from "@/components/auth/google-icon";
 import { useI18n } from "@/i18n";
 import { cn } from "@/utils/tailwind";
-import { Pressable, Text } from "react-native";
+import { ActivityIndicator, Pressable, Text } from "react-native";
+import { useCSSVariable } from "uniwind";
 
 export interface GoogleSignInButtonProps {
-  /** Overrides the localized default label ("Continuer avec Google"). */
+  /** Overrides the localized default label ("Se connecter avec Google"). */
   label?: string;
-  /** Handler to wire to the Google OAuth flow; omitted on the presentation-only screen. */
   onPress?: () => void;
+  /** Shows a spinner and the "Connexion…" label while the Google flow / API call runs. */
+  loading?: boolean;
   disabled?: boolean;
   className?: string;
 }
@@ -19,25 +21,33 @@ export interface GoogleSignInButtonProps {
 export function GoogleSignInButton({
   label,
   onPress,
+  loading = false,
   disabled = false,
   className,
 }: GoogleSignInButtonProps) {
   const { translations } = useI18n();
-  const text = label ?? translations.auth.continueWithGoogle;
+  const foreground = useCSSVariable("--app-foreground");
+  const text = label ?? (loading ? translations.auth.signingIn : translations.auth.continueWithGoogle);
+  const isDisabled = disabled || loading;
 
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={text}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       onPress={onPress}
-      disabled={disabled}
+      disabled={isDisabled}
       className={cn(
         "h-14 w-full flex-row items-center justify-center gap-3 rounded-2xl border border-border bg-card px-5 active:opacity-80",
-        disabled && "opacity-50",
+        isDisabled && "opacity-60",
         className,
       )}
     >
-      <GoogleIcon size={20} />
+      {loading ? (
+        <ActivityIndicator size="small" color={foreground} />
+      ) : (
+        <GoogleIcon size={20} />
+      )}
       <Text className="text-[16px] font-medium text-foreground">{text}</Text>
     </Pressable>
   );

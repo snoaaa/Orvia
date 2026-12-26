@@ -40,14 +40,49 @@ export function notifyUnauthorized(status: number, message: string): void {
   }
 }
 
+type TokenRefresher = () => Promise<boolean>;
+let tokenRefresher: TokenRefresher | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Registers the function that exchanges the stored refresh token for a new access token (#132).
+ * Called once by the auth service; `apiRequest` uses it to retry a request that got a 401.
+ */
+export function registerTokenRefresher(refresher: TokenRefresher | null): void {
+  tokenRefresher = refresher;
+}
+
+/** Single-flight refresh so concurrent 401s trigger only one `/auth/refresh` call. */
+function refreshAccessTokenOnce(): Promise<boolean> {
+  if (!tokenRefresher) return Promise.resolve(false);
+  if (!refreshInFlight) {
+    refreshInFlight = tokenRefresher()
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+/** Auth routes that must never trigger a token refresh on 401 (prevents loops). */
+const NO_REFRESH_PATHS = new Set([
+  "/auth/refresh",
+  "/auth/google",
+  "/auth/dev/token",
+  "/auth/admin/login",
+  "/auth/password/setup",
+]);
+
 const REQUEST_TIMEOUT_MS = 12_000;
 
 export async function apiRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
   const baseUrl = getApiBaseUrl();
-  const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+  const url = `${baseUrl}${normalizedPath}`;
 
   const controller = new AbortController();
   let timedOut = false;
@@ -66,20 +101,28 @@ export async function apiRequest<T>(
     }
   }
 
-  const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (inMemoryAccessToken && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
-  }
+  // Headers are rebuilt for each attempt so a refreshed access token is picked up.
+  const send = (): Promise<Response> => {
+    const headers = new Headers(init.headers);
+    if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
+    if (inMemoryAccessToken && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
+    }
+    return fetch(url, { ...init, headers, signal: controller.signal });
+  };
 
   try {
-    const response = await fetch(url, {
-      ...init,
-      headers,
-      signal: controller.signal,
-    });
+    let response = await send();
+
+    // Access token expired or revoked? Refresh once, then replay the request once (#132).
+    if (response.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
+      const refreshed = await refreshAccessTokenOnce();
+      if (refreshed) {
+        response = await send();
+      }
+    }
 
     const text = await response.text();
     let parsed: unknown = null;

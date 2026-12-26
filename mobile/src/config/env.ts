@@ -46,3 +46,17 @@ export function getEnvAccessToken(): string | null {
 export function getEnvDevEmail(): string | null {
   return process.env.EXPO_PUBLIC_DEV_EMAIL?.trim() || null;
 }
+
+/**
+ * Google OAuth **Web** client ID (#132) — the audience of the Google ID token the API verifies
+ * (same Google Cloud project as the web portal). Passed explicitly to the native Google
+ * Sign-In SDK, so no `google-services.json` / Firebase is needed.
+ */
+export function getGoogleWebClientId(): string | null {
+  return process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || null;
+}
+
+/** Google OAuth iOS client ID (#132) — only needed to sign in on iOS without Firebase config. */
+export function getGoogleIosClientId(): string | null {
+  return process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || null;
+}

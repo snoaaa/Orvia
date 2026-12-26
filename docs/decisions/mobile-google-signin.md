@@ -1,0 +1,132 @@
+# Mobile Google sign-in (#132)
+
+Real Google sign-in for the Orvia mobile app, replacing the in-memory dev session as the entry point
+of the app. The web portal keeps its own Google login; both surfaces share the same Google Cloud
+project, the same `POST /auth/google` endpoint and therefore the same account repository (spec §4.6).
+
+## Who uses the mobile app
+
+| Internal profile | Mobile sign-in | Notes |
+| --- | --- | --- |
+| Staff, students, guests (parents) | **Google only** | Created by an admin invite (`POST /identity/users/invite`: email + full name + school + role), status `INVITED`, **no password** (`authProvider: google`). First Google sign-in links `google_sub` and activates the account. |
+| Content managers (`CONTENT_MANAGER`) | Google | Non-admin content role: still a mobile/web user with `documents:manage`. |
+| School admin, platform admin | **Refused by `/auth/google`** | Admin accounts use email + password on the web portal (spec §4.6 NB). Any account with a local password is refused by the Google endpoint. |
+
+The admin who invites a user must use **the user's own Google account email** — the backend links
+the Google identity to the internal profile by email (`google_sub` first, then email). An email
+without an internal profile gets `401 Authentication failed` (generic for `client: "mobile"`).
+
+The platform admin's own email is only the admin's portal login (email + password); it does not need
+to be a real Google account or an existing mailbox (the API sends no mail).
+
+### Allowed email domains (not hardcoded)
+
+Domain restrictions live in the `school_domains` table per school and are managed through
+`GET/POST/DELETE /schools/:id/domains` by platform admins (every school) or school admins (their own
+school) with `schools:read`/`schools:update`. A school with **no domains configured accepts any
+domain**; otherwise the email domain (or a subdomain) must match, and the check runs both at
+invitation and at Google login. Demo School A currently allows `demo-a.edu` and
+`students.demo-a.edu` (Demo School B allows `demo-b.edu`): to invite/test with a personal Gmail
+there, an admin must first add `gmail.com` to that school's allowed domains (or use a school with no
+domains configured).
+
+## Flow
+
+```
+App start
+  └─ AppSessionProvider restores the session (BootSplash while `status === "booting"`)
+       ├─ stored refresh token → POST /auth/refresh (rotation) → GET /auth/me
+       ├─ no session → dev bypass if EXPO_PUBLIC_DEV_EMAIL is set (/auth/dev/token, AUTH_DEV_TOOLS)
+       └─ otherwise → unauthenticated → /login
+
+"Se connecter avec Google"
+  └─ react-native-nitro-google-signin: signIn → createAccount → presentExplicitSignIn
+       └─ Google ID token (JWT) + deviceId (UUID per install) + client: "mobile"
+            └─ POST /auth/google
+                 ├─ 200 → { accessToken (15 min), refreshToken (30 d, rotating), sessionId, … }
+                 │        accessToken in memory, refreshToken + deviceId in the OS keystore
+                 │        (expo-secure-store) → GET /auth/me → authenticated → drawer + chat
+                 └─ 401/403 → "Aucun compte Orvia n'est associé à ce compte Google…"
+
+Every API call
+  └─ 401 → one single-flight POST /auth/refresh → replay the request once
+           └─ refresh fails → session cleared → login screen
+
+Logout (Settings → Se déconnecter)
+  └─ POST /auth/logout → clear tokens + offline data + Google SDK credential → login screen
+```
+
+## Google Cloud setup — no Firebase
+
+Same Google Cloud project as the web portal:
+
+1. **OAuth consent screen** configured (app name, support email, scopes `openid`, `email`, `profile`).
+2. **Web** OAuth client — reuse the portal's; value `xxxxx.apps.googleusercontent.com`.
+   It is public (not a secret) and is:
+   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (the SDK's `webClientId`), and
+   - the `aud` of the Google ID token → the API must list it in `GOOGLE_CLIENT_IDS`
+     (comma-separated, **keep the portal's web client ID first** since `GET /auth/google/config`
+     returns the first one). Required in production; empty locally only works because
+     `NODE_ENV !== production` skips the audience check.
+3. **Android** OAuth client: package `com.wamdp.orvia` (`mobile/app.json`) + **SHA-1** of the
+   keystore that signs the APK. With EAS the signing key is the EAS-managed keystore:
+   `eas credentials -p android` → Android Keystore → SHA-1 (add the debug and Play App Signing
+   fingerprints too if you also build locally / ship to Play).
+4. **iOS** (later): iOS client + `["react-native-nitro-google-signin", { "iosUrlScheme":
+   "com.googleusercontent.apps.<reversed client id>" }]` in `app.json` `plugins` and
+   `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`. Not needed for the Android APK.
+
+No `google-services.json` / Firebase: `GoogleOneTapSignIn.configure({ webClientId })` is called with
+the explicit Web client ID (documented "without Firebase" path of the library).
+
+> The config plugin of `react-native-nitro-google-signin` refuses to run without either Firebase
+> files or `iosUrlScheme`, and only produces iOS output in that mode — so it is **not** listed in
+> `app.json` for the Android-only build. Add it, with `iosUrlScheme`, when iOS is configured.
+
+## Build & test (EAS preview APK)
+
+1. Fill `mobile/eas.json` → `build.preview.env`:
+   - `EXPO_PUBLIC_API_URL`: the PC's LAN IPv4, e.g. `http://192.168.1.20:8084` (currently
+     `http://10.249.109.77:8084`). The phone must reach it: same Wi-Fi, Windows Firewall inbound
+     TCP 8084 allowed, API running, PC online (the API verifies tokens via
+     `oauth2.googleapis.com/tokeninfo`).
+   - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`: the Web client ID (empty → the screen reports
+     "Google sign-in is not configured in this app").
+   (`EXPO_PUBLIC_*` in `.env*` files is **not** uploaded to EAS — `.env` files are gitignored.)
+2. Build: `cd mobile && eas build -p android --profile preview` → download the APK from the link.
+3. Local DB prerequisite: **invite a non-admin user with your real Google email** (e.g. your Gmail)
+   as platform/school admin. Demo School A has allowed domains `demo-a.edu` / `students.demo-a.edu`,
+   so either add your Gmail domain to the school first (`POST /schools/<schoolId>/domains
+   { "domain": "gmail.com" }`, admin-only) or invite into an unrestricted school; then
+   `POST /identity/users/invite { email, fullName, schoolId, role: "STAFF" }`. The first Google
+   sign-in links the Google identity and activates that profile.
+4. Acceptance checks:
+   - APK opens on the sign-in screen (logo + slogan + "Se connecter avec Google").
+   - Tapping the button shows the Google account picker; choosing the invited Google account logs
+     in and opens the app (chat + drawer).
+   - Reopen the app → still signed in (refresh token restored); access token refresh on 401 works.
+   - Sign in with a Google account that has no internal profile → refused with the French message.
+   - Sign in with an internal admin account's Google email → refused (admins use the portal).
+   - Settings → Se déconnecter → back to the sign-in screen; reopening stays signed out.
+
+Notes:
+- `react-native-nitro-google-signin` is native code: **Expo Go no longer opens this app**; every
+  run is a dev build or the APK. A JS-only change needs a new EAS build for the standalone APK
+  (unless you switch to a development build with Metro).
+- Web bundle: `google-sign-in.web.ts` throws `GoogleSignInUnavailableError` (the web target is just
+  a preview; the portal is the web surface). `token-store.web.ts` stores the refresh token in
+  `localStorage` instead of `expo-secure-store`.
+- Dev bypass (`EXPO_PUBLIC_DEV_EMAIL`) still works locally via `/auth/dev/token`; never set it in
+  the preview/production EAS profiles.
+
+## Backend contract used (all already implemented)
+
+- `POST /auth/google { idToken, deviceId?, client?: "mobile" }` → token pair (`accessToken`,
+  `refreshToken`, `tokenType`, `expiresIn`, `sessionId`, `refreshExpiresAt`). `client: "mobile"`
+  skips the portal-only permission check; unknown users / admins / suspended accounts /
+  deactivated schools / disallowed domains → generic `401 Authentication failed`.
+- `POST /auth/refresh { refreshToken }` → new pair (rotation; reuse of an old token revokes the
+  session).
+- `POST /auth/logout` (Bearer access token of the session) → 204.
+- `GET /auth/me` → authenticated profile (roles/permissions used by the existing UI gates).
+- Dev: `idToken: "dev-google:<email>"` accepted when `AUTH_DEV_TOOLS=true` and not production.

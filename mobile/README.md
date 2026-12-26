@@ -19,6 +19,12 @@ Cross-platform React Native (Expo SDK 58) mobile client for **Orvia (WAMDP)**, s
 
    Set `EXPO_PUBLIC_API_URL` to your Orvia API address (defaults to your Metro packager LAN host on port `8084`, `http://10.0.2.2:8084` on Android emulator, or `http://localhost:8084` elsewhere).
 
+   Google sign-in (#132) also needs `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (the web portal's Google
+   OAuth **Web** client ID). The app requires the native Google Sign-In module, so **Expo Go
+   cannot open it**: use `npm run android` (dev build) or an EAS build. Setup, EAS preview APK
+   (`eas build -p android --profile preview`, values in `eas.json` → `build.preview.env`) and the
+   acceptance checklist are in [`docs/decisions/mobile-google-signin.md`](../docs/decisions/mobile-google-signin.md).
+
 3. **Run & verify**
 
    ```bash

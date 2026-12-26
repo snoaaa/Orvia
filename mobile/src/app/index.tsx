@@ -1,10 +1,25 @@
-import { Redirect } from "expo-router";
+import { useAppSession } from "@/view-models";
+import { ChatView } from "@/views";
+import { Redirect, useLocalSearchParams } from "expo-router";
 
-/**
- * Temporary (#132): open the mobile app on the sign-in screen so the design can be reviewed.
- * Restore the ChatView route (or replace this with the real auth gating) when the sign-in
- * logic lands.
- */
-export default function IndexRoute() {
-  return <Redirect href="/login" />;
+function firstParam(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** App home (#132 gated): unauthenticated sessions are sent to the sign-in screen. */
+export default function ChatRoute() {
+  const { isAuthenticated } = useAppSession();
+  const params = useLocalSearchParams<{
+    spaceId?: string | string[];
+    conversationId?: string | string[];
+  }>();
+  if (!isAuthenticated) {
+    return <Redirect href="/login" />;
+  }
+  return (
+    <ChatView
+      spaceId={firstParam(params.spaceId)}
+      conversationId={firstParam(params.conversationId)}
+    />
+  );
 }

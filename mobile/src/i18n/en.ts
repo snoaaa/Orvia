@@ -316,7 +316,15 @@ export const en: AppTranslations = {
   auth: {
     slogan: "Your documents, answered.",
     signInWithEmail: "Sign in with your email.",
-    continueWithGoogle: "Continue with Google",
+    continueWithGoogle: "Sign in with Google",
     schoolAccountsOnly: "Only members of your school can sign in.",
+    signingIn: "Signing in…",
+    errorDenied:
+      "No Orvia account is linked to this Google account. Contact your administrator.",
+    errorNetwork:
+      "Could not reach the Orvia server. Check your connection and try again.",
+    errorGeneric: "Sign-in failed. Please try again.",
+    errorNotConfigured: "Google sign-in is not configured in this app.",
+    errorUnavailable: "Google sign-in is only available in the mobile app.",
   },
 };
