@@ -130,6 +130,113 @@ export async function apiRequest<T>(
   }
 }
 
+export interface UploadProgress {
+  loaded: number;
+  total: number;
+}
+
+export interface ApiUploadOptions {
+  onProgress?: (progress: UploadProgress) => void;
+  signal?: AbortSignal;
+}
+
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
+
+function extractErrorMessage(parsed: unknown, status: number): string {
+  const msg = (parsed as { message?: string | string[] } | null)?.message;
+  if (Array.isArray(msg)) return msg.join(", ");
+  return msg ?? `Request failed with status ${status}`;
+}
+
+/**
+ * Sends a multipart body with upload progress. `fetch` cannot report upload
+ * progress, so this uses XMLHttpRequest, which behaves the same in React
+ * Native and in the browser. It has its own (long) timeout instead of the
+ * short JSON request timeout, and reuses the Bearer token, ApiError and 401
+ * handler of `apiRequest`.
+ */
+export function apiUpload<T>(
+  path: string,
+  body: FormData,
+  { onProgress, signal }: ApiUploadOptions = {},
+): Promise<T> {
+  const baseUrl = getApiBaseUrl();
+  const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+
+  return new Promise<T>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new ApiError("The upload was cancelled.", { code: "ABORTED" }));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
+    xhr.setRequestHeader("Accept", "application/json");
+    if (inMemoryAccessToken) {
+      xhr.setRequestHeader("Authorization", `Bearer ${inMemoryAccessToken}`);
+    }
+
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener("abort", onAbort);
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress?.({ loaded: event.loaded, total: event.total });
+      }
+    };
+
+    xhr.onload = () => {
+      cleanup();
+      let parsed: unknown = null;
+      const text = xhr.responseText;
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = { message: text };
+        }
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(parsed as T);
+        return;
+      }
+      const message = extractErrorMessage(parsed, xhr.status);
+      if (xhr.status === 401 && onUnauthorizedCallback) {
+        onUnauthorizedCallback(xhr.status, message);
+      }
+      reject(
+        new ApiError(message, {
+          status: xhr.status,
+          code: (parsed as { code?: string } | null)?.code,
+        }),
+      );
+    };
+    xhr.onerror = () => {
+      cleanup();
+      reject(
+        new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+          isNetworkError: true,
+          code: "NETWORK_ERROR",
+        }),
+      );
+    };
+    xhr.ontimeout = () => {
+      cleanup();
+      reject(
+        new ApiError("The upload timed out.", { isNetworkError: true, code: "TIMEOUT" }),
+      );
+    };
+    xhr.onabort = () => {
+      cleanup();
+      reject(new ApiError("The upload was cancelled.", { code: "ABORTED" }));
+    };
+
+    xhr.send(body);
+  });
+}
+
 export interface ApiHealthResponse {
   status: string;
   database?: string;
@@ -159,6 +266,7 @@ export const apiClient = {
     }),
   delete: <T>(path: string, init?: RequestInit) =>
     apiRequest<T>(path, { ...init, method: "DELETE" }),
+  upload: apiUpload,
   getHealth: () => apiRequest<ApiHealthResponse>("/health", { method: "GET" }),
 };
 
