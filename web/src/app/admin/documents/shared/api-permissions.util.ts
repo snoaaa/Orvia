@@ -4,7 +4,7 @@ import { GoeyToastService } from 'goey-toast-angular';
 import { map } from 'rxjs';
 import { PortalSessionService } from '../../identity/services/portal-session.service';
 
-/** Same lists as the API's PermissionsGuard (`api/src/auth/guards/permissions.guard.ts`). */
+/** Same lists as the API's `grantsPermission` (`api/src/auth/utils/permission-rules.util.ts`). */
 const DOC_MANAGE_PERMISSIONS: ReadonlySet<string> = new Set([
   'documents:manage',
   'documents.manage'
@@ -29,20 +29,17 @@ const DOC_COVERED_PERMISSIONS: ReadonlySet<string> = new Set([
 /**
  * Whether `permissions` let the API accept a route that requires `required`, with exactly the API's rules:
  * - `*` or the permission itself;
- * - `documents:manage` is also granted by any document or space management permission;
- * - each of those (`spaces:create`...) is also granted by `documents:manage`, but not by one another
- *   (`spaces:update` does not allow `spaces:create`).
+ * - each document or space management permission (`spaces:create`...) is also granted by `documents:manage`,
+ *   but not by one another, and none of them grants `documents:manage` (#276).
  *
  * The portal's menu check (`hasMenuPermission`) is looser on purpose (it only decides what to show in the
  * sidebar); buttons and routes that call the API use this one, so they never lead to a 403.
  */
 export function grantsApiPermission(permissions: readonly string[], required: string): boolean {
   if (permissions.includes('*') || permissions.includes(required)) return true;
-  const hasDocManage = permissions.some((p) => DOC_MANAGE_PERMISSIONS.has(p));
-  if (DOC_MANAGE_PERMISSIONS.has(required)) {
-    return hasDocManage || permissions.some((p) => DOC_COVERED_PERMISSIONS.has(p));
-  }
-  return DOC_COVERED_PERMISSIONS.has(required) && hasDocManage;
+  return (
+    DOC_COVERED_PERMISSIONS.has(required) && permissions.some((p) => DOC_MANAGE_PERMISSIONS.has(p))
+  );
 }
 
 /** True when the signed-in user may use `required` in the active school, as the API decides. */

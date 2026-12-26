@@ -3,7 +3,11 @@ import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/ro
 import { GoeyToastService } from 'goey-toast-angular';
 import { Observable, firstValueFrom, of } from 'rxjs';
 import { PortalSessionService } from '../../identity/services/portal-session.service';
-import { apiPermissionGuard, grantsApiPermission, sessionGrantsInSchool } from './api-permissions.util';
+import {
+  apiPermissionGuard,
+  grantsApiPermission,
+  sessionGrantsInSchool
+} from './api-permissions.util';
 
 describe('grantsApiPermission (same rules as the API)', () => {
   it.each([
@@ -12,10 +16,10 @@ describe('grantsApiPermission (same rules as the API)', () => {
     // documents:manage covers each document and space permission...
     [['documents:manage'], 'spaces:create', true],
     [['documents:manage'], 'spaces:delete', true],
-    // ...and any of them grants documents:manage, like the API's PermissionsGuard.
-    [['spaces:update'], 'documents:manage', true],
-    [['documents:publish'], 'documents:manage', true],
-    // But they do not grant one another.
+    [['documents.manage'], 'documents:manage', true],
+    // ...but none of them grants documents:manage (#276), nor one another.
+    [['spaces:update'], 'documents:manage', false],
+    [['documents:publish'], 'documents:manage', false],
     [['spaces:update'], 'spaces:create', false],
     [['spaces:create'], 'spaces:delete', false],
     [['documents:read', 'spaces:read'], 'documents:manage', false],
@@ -93,7 +97,11 @@ describe('sessionGrantsInSchool', () => {
     const sess = makeSession({
       activePermissions: ['documents:manage', 'documents:read', 'spaces:create'],
       assignments: [
-        { schoolId: 'school-a', scope: 'school', permissions: ['documents:manage', 'spaces:create'] },
+        {
+          schoolId: 'school-a',
+          scope: 'school',
+          permissions: ['documents:manage', 'spaces:create']
+        },
         { schoolId: 'school-b', scope: 'school', permissions: ['documents:read'] }
       ]
     });
