@@ -77,10 +77,23 @@ export class ConversationsController {
 
   @Post()
   @RequirePermission('conversations:create')
-  @ApiOperation({ summary: 'Start a new conversation thread' })
-  @ApiResponse({ status: 201, description: 'Conversation started', type: ConversationEntity })
-  async createConversation(@Body() dto: CreateConversationDto): Promise<ConversationEntity> {
-    return this.conversationsService.create(dto);
+  @ApiOperation({
+    summary: 'Start a new conversation thread (#121)',
+    description:
+      'Persists a conversation owned by the authenticated user for a space visible to them. ' +
+      'The userId in the body must be the caller. Visibility follows the space list rules: document managers ' +
+      'see every space of their school; a student or staff member sees a space only when it holds at least ' +
+      'one available document published to them.',
+  })
+  @ApiResponse({ status: 201, description: 'Conversation created and persisted', type: ConversationEntity })
+  @ApiResponse({ status: 400, description: 'Validation failed (title trimmed, 1-191 characters)' })
+  @ApiResponse({ status: 403, description: 'Caller cannot create a conversation for another user' })
+  @ApiResponse({ status: 404, description: 'Space not found or not visible to the caller' })
+  async createConversation(
+    @Body() dto: CreateConversationDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<ConversationEntity> {
+    return this.conversationsService.create(dto, actor);
   }
 
   // Static prefix routes must precede `@Get(':id')` so NestJS doesn't route them into `ParseUUIDPipe`.
@@ -299,13 +312,13 @@ export class ConversationsController {
   @Post(':id/messages')
   @RequirePermission('messages:send')
   @ApiOperation({
-    summary: 'Ask a question in a conversation (#119)',
+    summary: 'Ask a question in a conversation (#119, #121)',
     description:
       'Body: the `question` and, optionally, `spaceIds` to search only some spaces. Answers 201 with the **pending ' +
       'answer**: poll `GET /conversations/{id}/messages/{messageId}/status` with its `id` until `status` is ' +
       '`done` (or `failed`); the final answer has its text with citation markers `[n]`, its `citations` and ' +
-      '`notEnoughEvidence`. See "Chat contract (#119)" in the API README. Storing the question and generating ' +
-      'the answer come with #120 and #121.',
+      '`notEnoughEvidence`. The question and the pending assistant message are stored immediately and the answer, ' +
+      'citations and retrieved passages are stored when it completes (#121). See "Chat contract (#119)" in the API README.',
   })
   @ApiParam({ name: 'id', description: 'Conversation UUID' })
   @ApiBody({

@@ -572,6 +572,13 @@ describe.runIf(ENABLED)(
     it(
       'propagates access changes, unpublish, and document deletion immediately with zero leakage (#298, #278)',
       async () => {
+        // Start conversations while each student still sees at least one published doc in the space.
+        const convRestricted = await startConversation(
+          users.StudentOther,
+          `${tag} Conv After Restrict`,
+        );
+        const convDel = await startConversation(users.StudentInGroup, `${tag} Conv After Delete`);
+
         // 1. Restrict nativeDoc from schoolA -> STAFF role only
         await http()
           .put(`/documents/${nativeDocId}/access`)
@@ -596,10 +603,6 @@ describe.runIf(ENABLED)(
         );
         expect(searchStudentAfterRestrict).not.toContain(nativeDocId);
 
-        const convRestricted = await startConversation(
-          users.StudentOther,
-          `${tag} Conv After Restrict`,
-        );
         const ansRestricted = await askAndAwaitAnswer(
           users.StudentOther,
           convRestricted,
@@ -649,7 +652,6 @@ describe.runIf(ENABLED)(
         );
         expect(studentHitsAfterDel).not.toContain(photoDocId);
 
-        const convDel = await startConversation(users.StudentInGroup, `${tag} Conv After Delete`);
         const ansAfterDel = await askAndAwaitAnswer(
           users.StudentInGroup,
           convDel,

@@ -14,6 +14,7 @@ describe('ConversationsController (#123)', () => {
     getMessageStatus: ReturnType<typeof vi.fn>;
     rename: ReturnType<typeof vi.fn>;
     remove: ReturnType<typeof vi.fn>;
+    create: ReturnType<typeof vi.fn>;
   };
 
   const actor: AuthenticatedUser = {
@@ -38,8 +39,20 @@ describe('ConversationsController (#123)', () => {
       getMessageStatus: vi.fn(),
       rename: vi.fn(),
       remove: vi.fn(),
+      create: vi.fn(),
     };
-    controller = new ConversationsController(mockService as unknown as ConversationsService);
+    controller = new ConversationsController(mockService as unknown as ConversationsService, {} as never);
+  });
+
+  it('delegates createConversation to service.create with the dto and the current user (#121)', async () => {
+    const expected = { id: 'conv-1' };
+    mockService.create.mockResolvedValueOnce(expected);
+    const dto = { userId: actor.id, spaceId: 'space-1', title: 'Hello' };
+
+    const res = await controller.createConversation(dto, actor);
+
+    expect(mockService.create).toHaveBeenCalledWith(dto, actor);
+    expect(res).toBe(expected);
   });
 
   it('delegates getConversations to service.findAll with actor and query', async () => {

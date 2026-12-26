@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import type { PrismaService } from '../../database/prisma.service.js';
@@ -12,6 +12,10 @@ describe('ConversationsService (#123)', () => {
       findMany: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+    };
+    space: {
+      findFirst: ReturnType<typeof vi.fn>;
     };
     message: {
       findMany: ReturnType<typeof vi.fn>;
@@ -66,6 +70,10 @@ describe('ConversationsService (#123)', () => {
         findMany: vi.fn(),
         findFirst: vi.fn(),
         updateMany: vi.fn(),
+        create: vi.fn(),
+      },
+      space: {
+        findFirst: vi.fn(),
       },
       message: {
         findMany: vi.fn(),
@@ -796,6 +804,70 @@ describe('ConversationsService (#123)', () => {
       expect(budgetGuardService.executeFallbackQuery).toHaveBeenCalledTimes(1);
       expect(res.answer.status).toBe('done');
       expect(res.answer.modelUsed).toBe('policy-budget-limit');
+    });
+  });
+
+  describe('create (#121)', () => {
+    it('persists a conversation owned by the caller for a visible space', async () => {
+      mockPrisma.space.findFirst.mockResolvedValueOnce({ id: 'space-1', name: 'Math Space' });
+      const now = new Date('2026-12-01T10:00:00Z');
+      mockPrisma.conversation.create.mockResolvedValueOnce({
+        id: 'conv-new',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'New chat',
+        createdAt: now,
+        updatedAt: now,
+        space: { name: 'Math Space' },
+      });
+
+      const result = await service.create(
+        { userId: student.id, spaceId: 'space-1', title: '  New chat  ' },
+        student,
+      );
+
+      expect(mockPrisma.space.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ AND: expect.any(Array) }),
+          select: { id: true, name: true },
+        }),
+      );
+      expect(mockPrisma.conversation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: student.id,
+            spaceId: 'space-1',
+            title: 'New chat',
+          }),
+          include: { space: { select: { name: true } } },
+        }),
+      );
+      expect(result).toMatchObject({
+        id: 'conv-new',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'New chat',
+        spaceName: 'Math Space',
+      });
+    });
+
+    it('rejects a conversation for another user with 403 before touching the database', async () => {
+      await expect(
+        service.create({ userId: 'SOMEONE-ELSE', spaceId: 'space-1', title: 'Hi' }, student),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(mockPrisma.space.findFirst).not.toHaveBeenCalled();
+      expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the space is unknown or not visible to the caller', async () => {
+      mockPrisma.space.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create({ userId: student.id, spaceId: 'space-hidden', title: 'Hi' }, student),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
     });
   });
 });
