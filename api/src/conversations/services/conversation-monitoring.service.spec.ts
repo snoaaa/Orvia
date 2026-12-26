@@ -242,5 +242,20 @@ describe('ConversationMonitoringService (#129)', () => {
       expect(res.reportedAnswers).toEqual([]);
       expect(prisma.message.findMany).toHaveBeenCalledTimes(1);
     });
+
+    it('marks citations unavailable when visibleDocumentIds excludes a cited document (#127)', async () => {
+      const monitorWithDb = {
+        ...prisma,
+        document: { findMany: vi.fn().mockResolvedValue([]) },
+      };
+      const monitorService = new ConversationMonitoringService(monitorWithDb as unknown as PrismaService);
+      const auditor = admin('school');
+      auditor.assignments = [
+        { role: 'AUDITOR', scope: 'school', schoolId: 'school-a', groupId: null, permissions: ['metrics:view'] },
+      ];
+
+      const res = await monitorService.findOne('c1', auditor);
+      expect(res.reportedAnswers[0].citations[0].available).toBe(false);
+    });
   });
 });

@@ -21,7 +21,7 @@ import {
   summarizeTextForLog,
 } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
+import { isDocumentVisibleTo, visibleDocumentIds } from '../../documents/utils/document-visibility.util.js';
 import { ACTIVE_SPACE } from '../../documents/utils/active-space.util.js';
 import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents/utils/space-visibility.util.js';
 import {
@@ -59,8 +59,26 @@ import {
   ShareAnswerResultEntity,
   SharedAnswerViewEntity,
 } from '../entities/index.js';
-import { ConversationMapper, MessageMapper } from '../mappers/index.js';
+import { ConversationMapper, MessageMapper, type MessageReadOptions } from '../mappers/index.js';
 import { signShareToken, verifyShareToken } from '../utils/share-token.util.js';
+
+export interface CitedMessageLike {
+  notEnoughEvidence?: boolean | null;
+  references?: ReadonlyArray<{ documentVersion: { documentId: string } }>;
+}
+
+/** Batches per-reader citation availability across a set of messages (#127). */
+export async function resolveCitationVisibilityOptions(
+  prisma: PrismaService,
+  actor: AuthenticatedUser,
+  messages: readonly CitedMessageLike[],
+): Promise<MessageReadOptions | undefined> {
+  const documentIds = messages.flatMap((m) =>
+    m.notEnoughEvidence ? [] : (m.references ?? []).map((ref) => ref.documentVersion.documentId),
+  );
+  const visibleIds = await visibleDocumentIds(prisma, actor, documentIds);
+  return visibleIds === undefined ? undefined : { visibleDocumentIds: visibleIds };
+}
 
 export const MESSAGE_INCLUDE = {
   references: {
@@ -179,7 +197,8 @@ export class ConversationsService implements OnModuleDestroy {
       throw new NotFoundException(`Conversation with ID ${id} not found`);
     }
 
-    return ConversationMapper.toDetailEntity(conversation);
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, conversation.messages);
+    return ConversationMapper.toDetailEntity(conversation, citationOptions);
   }
 
   /**
@@ -202,7 +221,8 @@ export class ConversationsService implements OnModuleDestroy {
       include: MESSAGE_INCLUDE,
     });
 
-    return messages.map((m) => MessageMapper.toEntity(m));
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, messages);
+    return messages.map((m) => MessageMapper.toEntity(m, citationOptions));
   }
 
   /**
@@ -293,6 +313,9 @@ export class ConversationsService implements OnModuleDestroy {
 
     const status = normalizeGenerationStatus(message.status);
     const ready = status === 'done';
+    const citationOptions = ready
+      ? await resolveCitationVisibilityOptions(this.prisma, actor, [message])
+      : undefined;
 
     return new MessageGenerationStatusEntity({
       messageId: message.id,
@@ -302,7 +325,7 @@ export class ConversationsService implements OnModuleDestroy {
       modelUsed: message.modelUsed,
       errorCode: status === 'failed' ? (message.ragMetric?.errorCode ?? null) : null,
       updatedAt: message.updatedAt,
-      answer: ready ? MessageMapper.toEntity(message) : null,
+      answer: ready ? MessageMapper.toEntity(message, citationOptions) : null,
     });
   }
 
@@ -902,13 +925,14 @@ export class ConversationsService implements OnModuleDestroy {
         data: { userId: actor.id, messageId: dto.messageId },
       }));
 
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, [message]);
     return new SavedAnswerEntity({
       id: record.id,
       userId: record.userId,
       messageId: record.messageId,
       conversationId: message.conversation.id,
       conversationTitle: message.conversation.title,
-      message: MessageMapper.toEntity(message),
+      message: MessageMapper.toEntity(message, citationOptions),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });
@@ -946,6 +970,12 @@ export class ConversationsService implements OnModuleDestroy {
       }),
     ]);
 
+    const citationOptions = await resolveCitationVisibilityOptions(
+      this.prisma,
+      actor,
+      items.map((item) => item.message),
+    );
+
     return new PaginatedSavedAnswersEntity({
       data: items.map(
         (item) =>
@@ -955,7 +985,7 @@ export class ConversationsService implements OnModuleDestroy {
             messageId: item.messageId,
             conversationId: item.message.conversation.id,
             conversationTitle: item.message.conversation.title,
-            message: MessageMapper.toEntity(item.message),
+            message: MessageMapper.toEntity(item.message, citationOptions),
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
           }),

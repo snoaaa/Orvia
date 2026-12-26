@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
-import { isDocumentVisibleTo, matchingAccessRulesWhere, versionFiltersWhere, visibleDocumentsWhere } from './document-visibility.util.js';
+import {
+  isDocumentVisibleTo,
+  matchingAccessRulesWhere,
+  versionFiltersWhere,
+  visibleDocumentIds,
+  visibleDocumentsWhere,
+} from './document-visibility.util.js';
 
 const user = (assignments: { role: string; scope?: string; schoolId: string; permissions: string[] }[]) =>
   ({
@@ -72,6 +78,25 @@ describe('document visibility (#109)', () => {
     expect(await isDocumentVisibleTo(prisma, admin, 'd1')).toBe(true);
     expect(prisma.document.findFirst).toHaveBeenLastCalledWith({
       where: { AND: [{ id: 'd1', deletedAt: null, space: { deletedAt: null } }] },
+      select: { id: true },
+    });
+  });
+
+  it('batches visibility across cited document IDs (#127)', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ id: 'd1' }]);
+    const prisma = { document: { findMany } };
+    const reader = user([{ role: 'STAFF', schoolId: 's1', permissions: ['documents:read'] }]);
+
+    const empty = await visibleDocumentIds(prisma, reader, []);
+    expect(empty).toEqual(new Set());
+    expect(findMany).not.toHaveBeenCalled();
+
+    const visible = await visibleDocumentIds(prisma, reader, ['d1', 'd2', 'd1']);
+    expect(visible).toEqual(new Set(['d1']));
+    expect(findMany).toHaveBeenCalledWith({
+      where: {
+        AND: [{ id: { in: ['d1', 'd2'] }, deletedAt: null, space: { deletedAt: null } }, visibleDocumentsWhere(reader)],
+      },
       select: { id: true },
     });
   });
