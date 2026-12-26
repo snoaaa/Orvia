@@ -6,7 +6,7 @@ import { AppProviders } from "@/providers";
 import { useAppTheme } from "@/theme";
 import { useSystemBackgroundColor } from "@/utils/use-system-background-color";
 import { useDrawer } from "@/view-models";
-import { Stack, useRouter } from "expo-router";
+import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { Platform } from "react-native";
 import { useCSSVariable } from "uniwind";
@@ -41,9 +41,16 @@ function AppStatusBar() {
 
 function RootDrawer() {
   const router = useRouter();
+  const pathname = usePathname();
   const { isOpen, openDrawer, closeDrawer } = useDrawer();
 
   useSystemBackgroundColor();
+
+  // Sign-in screen (#132): full-screen, without the drawer shell. Temporary until the auth
+  // logic decides the initial route; the login screen is the only route outside the drawer.
+  if (pathname === "/login") {
+    return <StackLayout />;
+  }
 
   return (
     <DrawerLayout

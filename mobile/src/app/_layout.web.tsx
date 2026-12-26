@@ -2,7 +2,7 @@ import { Sidebar, SidebarToggle } from "@/components/sidebar";
 import "@/global.css";
 import { useI18n } from "@/i18n";
 import { AppProviders } from "@/providers";
-import { Link, Slot } from "expo-router";
+import { Link, Slot, usePathname } from "expo-router";
 import { Glasses } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -17,8 +17,18 @@ export default function RootLayout() {
 
 function WebShell() {
   const { translations } = useI18n();
+  const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Sign-in screen (#132): full-screen, without the sidebar/header shell (temporary).
+  if (pathname === "/login") {
+    return (
+      <View className="flex h-dvh w-full bg-background">
+        <Slot />
+      </View>
+    );
+  }
 
   return (
     <View className="flex h-dvh w-full flex-row bg-sidebar">

@@ -1,19 +1,10 @@
-import { ChatView } from "@/views";
-import { useLocalSearchParams } from "expo-router";
+import { Redirect } from "expo-router";
 
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-export default function ChatRoute() {
-  const params = useLocalSearchParams<{
-    spaceId?: string | string[];
-    conversationId?: string | string[];
-  }>();
-  return (
-    <ChatView
-      spaceId={firstParam(params.spaceId)}
-      conversationId={firstParam(params.conversationId)}
-    />
-  );
+/**
+ * Temporary (#132): open the mobile app on the sign-in screen so the design can be reviewed.
+ * Restore the ChatView route (or replace this with the real auth gating) when the sign-in
+ * logic lands.
+ */
+export default function IndexRoute() {
+  return <Redirect href="/login" />;
 }
