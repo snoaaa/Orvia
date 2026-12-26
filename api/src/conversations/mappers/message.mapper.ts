@@ -31,9 +31,14 @@ export interface RawMessage {
   parameters?: Prisma.JsonValue | Record<string, unknown> | null;
   status?: string | null;
   notEnoughEvidence?: boolean | null;
+  authSnapshot?: Prisma.JsonValue | Record<string, unknown> | null;
   references?: RawMessageReference[];
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export interface MessageReadOptions {
+  includeAuthSnapshot?: boolean;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -84,8 +89,9 @@ export class MessageMapper {
     });
   }
 
-  static toEntity(raw: RawMessage): MessageEntity {
+  static toEntity(raw: RawMessage, options?: MessageReadOptions): MessageEntity {
     const notEnoughEvidence = Boolean(raw.notEnoughEvidence);
+    const authSnapshot = options?.includeAuthSnapshot ? asRecord(raw.authSnapshot) : null;
     return new MessageEntity({
       id: raw.id,
       conversationId: raw.conversationId,
@@ -105,6 +111,8 @@ export class MessageMapper {
             .map((ref) => MessageMapper.toCitationEntity(ref)),
       createdAt: raw.createdAt || new Date(),
       updatedAt: raw.updatedAt || new Date(),
+      // #126: only monitoring reads expose the stored access snapshot; user chat responses omit it.
+      ...(authSnapshot ? { authSnapshot } : {}),
     });
   }
 

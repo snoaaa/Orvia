@@ -137,7 +137,7 @@ export class ConversationMonitoringService {
     const questionById = new Map(questions.map((q) => [q.id, q]));
 
     const reportedAnswers = answers.map((answer) => {
-      const entity = MessageMapper.toEntity(answer);
+      const entity = MessageMapper.toEntity(answer, { includeAuthSnapshot: true });
       const question = questionById.get(questionOf.get(answer.id) ?? '');
       return new ReportedAnswerEntity({
         id: answer.id,
@@ -145,6 +145,7 @@ export class ConversationMonitoringService {
         modelUsed: entity.modelUsed,
         notEnoughEvidence: entity.notEnoughEvidence,
         citations: entity.citations,
+        authSnapshot: entity.authSnapshot ?? null,
         question: question ? new MonitoredQuestionEntity(question) : null,
         reports: answer.reports.map(
           (r) =>

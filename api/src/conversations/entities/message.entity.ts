@@ -53,7 +53,13 @@ export class MessageEntity {
   })
   citations: MessageCitationEntity[];
 
-  @ApiPropertyOptional({ example: null, nullable: true, description: 'Auth snapshot (internal/monitoring only)' })
+  @ApiPropertyOptional({
+    example: null,
+    nullable: true,
+    type: Object,
+    description:
+      'Auth snapshot (internal/monitoring only, #126); omitted from standard user chat responses and exposed in admin monitoring.',
+  })
   authSnapshot?: Record<string, unknown> | null;
 
   @ApiProperty({ example: '2026-10-17T12:00:00.000Z', description: 'Creation timestamp' })

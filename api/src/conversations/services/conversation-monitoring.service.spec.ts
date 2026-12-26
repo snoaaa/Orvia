@@ -133,6 +133,13 @@ describe('ConversationMonitoringService (#129)', () => {
       parameters: null,
       status: 'done',
       notEnoughEvidence: false,
+      authSnapshot: {
+        userId: 'student-1',
+        schoolIds: ['school-a'],
+        roleNames: ['STUDENT'],
+        groupIds: ['group-1'],
+        allowAllSchools: false,
+      },
       createdAt: now,
       updatedAt: now,
       references: [
@@ -180,8 +187,28 @@ describe('ConversationMonitoringService (#129)', () => {
         content: 'A derivative measures a rate of change [1].',
         question: { id: 'm1', content: 'What is a derivative?' },
         citations: [expect.objectContaining({ marker: 1, documentName: 'Calculus', available: true })],
+        authSnapshot: {
+          userId: 'student-1',
+          schoolIds: ['school-a'],
+          roleNames: ['STUDENT'],
+          groupIds: ['group-1'],
+          allowAllSchools: false,
+        },
         reports: [{ id: 'r1', reason: 'incorrect_citation', feedback: 'Wrong page', reporter: { fullName: 'Jane Dupont' } }],
       });
+    });
+
+    it('returns null for an answer stored without an access-context snapshot (#126)', async () => {
+      prisma.message.findMany.mockReset();
+      prisma.message.findMany
+        .mockResolvedValueOnce([
+          { id: 'm1', role: 'user', _count: { reports: 0 } },
+          { id: 'm2', role: 'assistant', _count: { reports: 1 } },
+        ])
+        .mockResolvedValueOnce([{ ...reportedAnswer, authSnapshot: null }])
+        .mockResolvedValueOnce([{ id: 'm1', content: 'What is a derivative?', createdAt: now }]);
+      const res = await service.findOne('c1', admin('school'));
+      expect(res.reportedAnswers[0].authSnapshot).toBeNull();
     });
 
     it('never reads the text of the other messages', async () => {
