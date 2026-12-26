@@ -8,7 +8,7 @@
     "scheme": "mobile",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "bundleIdentifier": "com.wamdp.orvia",
+      "bundleIdentifier": "com.mobile.orvia",
       "infoPlist": {
         "UIViewControllerBasedStatusBarAppearance": true,
         "ITSAppUsesNonExemptEncryption": false
@@ -16,7 +16,7 @@
       "icon": "./assets/expo.icon"
     },
     "android": {
-      "package": "com.wamdp.orvia",
+      "package": "com.mobile.orvia",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
