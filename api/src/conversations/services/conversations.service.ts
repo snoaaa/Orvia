@@ -315,8 +315,7 @@ export class ConversationsService implements OnModuleDestroy {
    *   holds at least one available document published to them. Unknown or invisible spaces answer 404.
    */
   async create(dto: CreateConversationDto, actor: AuthenticatedUser): Promise<ConversationEntity> {
-    const requestedUserId = dto.userId?.trim();
-    if (requestedUserId && requestedUserId.toLowerCase() !== actor.id.toLowerCase()) {
+    if (dto.userId.trim().toLowerCase() !== actor.id.toLowerCase()) {
       throw new ForbiddenException('Conversations can only be created for your own account');
     }
 

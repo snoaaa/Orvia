@@ -256,6 +256,9 @@ describe('Start a conversation (e2e)', () => {
       check(await send({ userId: users.StudentA, spaceId, title: 'a'.repeat(192) }), 400);
       check(await send({ userId: users.StudentA, spaceId, title: 'Ok', extra: true }), 400);
       check(await send({ userId: users.StudentA, spaceId }), 400);
+      check(await send({ userId: '   ', spaceId, title: 'Ok' }), 400);
+      check(await send({ userId: 'not-a-uuid', spaceId, title: 'Ok' }), 400);
+      check(await send({ userId: users.StudentA, spaceId: 'not-a-uuid', title: 'Ok' }), 400);
     });
   });
 });
