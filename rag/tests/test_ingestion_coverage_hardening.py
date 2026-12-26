@@ -117,6 +117,12 @@ def test_magic_sniffing_without_extension_or_specific_mime(
     assert _detect_file_kind(path, "application/octet-stream") == expected
 
 
+def test_unsupported_text_markup_mimes_are_rejected(tmp_path: Path) -> None:
+    path = tmp_path / "page.html"
+    path.write_text("<html><body>Hello</body></html>", encoding="utf-8")
+    assert _detect_file_kind(path, "text/html") == "unknown"
+
+
 def _page(blocks: list[ExtractedBlock], *, number: int = 1) -> ExtractedPage:
     return ExtractedPage(
         page_number=number,

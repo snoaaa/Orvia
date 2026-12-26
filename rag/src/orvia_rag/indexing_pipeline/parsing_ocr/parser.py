@@ -67,6 +67,9 @@ _SUFFIX_KIND_MAP: dict[str, str] = {
 _STRUCTURED_TEXT_AND_OFFICE_KINDS = frozenset(
     {"docx", "pptx", "xlsx", "odt", "ods", "odp", "txt", "md", "csv", "doc", "ppt", "xls"}
 )
+_UNSUPPORTED_TEXT_MIME_TYPES = frozenset(
+    {"text/html", "text/xml", "text/css", "text/javascript", "text/ecmascript", "text/rtf"}
+)
 
 
 def _detect_zip_container_kind(path: Path) -> str | None:
@@ -154,7 +157,9 @@ def _detect_file_kind(path: Path, mime_type: str) -> str:
             return zip_kind
     if header.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
         return _detect_ole2_kind(path)
-    if lowered_mime.startswith("text/") or _looks_like_text(path):
+    if lowered_mime not in _UNSUPPORTED_TEXT_MIME_TYPES and (
+        lowered_mime.startswith("text/") or _looks_like_text(path)
+    ):
         return "txt"
     return "unknown"
 

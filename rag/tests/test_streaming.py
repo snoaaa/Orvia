@@ -35,6 +35,7 @@ from orvia_rag.model_providers import (
 )
 from orvia_rag.query_pipeline.context_assembly import ContextAssembler
 from orvia_rag.query_pipeline.generation import AnswerStreamEvent, AnswerStreamService
+from orvia_rag.query_pipeline.post_processor import GroundednessCheckerService
 from orvia_rag.query_pipeline.prompt_builder import PromptBuilder
 from orvia_rag.query_pipeline.request_receiver import PreparedQueryContext, QueryTimer
 from orvia_rag.query_pipeline.retrieval import RetrievedChunkCandidate
@@ -401,3 +402,44 @@ def test_http_query_supports_both_streaming_sse_and_non_streaming_json() -> None
             assert fail_events[0]["error"]["errorCode"] == "RAG_MODEL_UNAVAILABLE"
     finally:
         asyncio.run(router.aclose())
+
+
+@pytest.mark.asyncio
+async def test_stream_applies_groundedness_checker_and_sets_replaced_text() -> None:
+    _, router, req, assembler, cands = _build_query_context(
+        "La bibliothèque ferme à 19h30 [1]. La cafétéria coûte exactement 99 euros par repas [1].",
+        stream_chunk_size=16,
+    )
+    checker = GroundednessCheckerService(
+        enabled=True,
+        mode="heuristic",
+        min_supported_ratio=0.99,
+        on_failure="soften",
+    )
+    svc = AnswerStreamService(model_router=router, groundedness_checker=checker)
+    ctx = assembler.assemble(cands)
+    prompt = PromptBuilder().build(question=req.question, context=ctx, language="fr")
+
+    events: list[AnswerStreamEvent] = []
+    try:
+        async for ev in svc.stream_answer(
+            prompt=prompt,
+            context=ctx,
+            query_request=req,
+            source_candidates=cands,
+            chunks_retrieved=1,
+        ):
+            events.append(ev)
+    finally:
+        await router.aclose()
+
+    finals = [ev for ev in events if ev.type == "final"]
+    assert len(finals) == 1
+    final_ev = finals[0]
+    assert final_ev.replaced_text is True
+    assert final_ev.answer is not None
+    assert "19h30" in final_ev.answer.content
+    assert "99 euros" not in final_ev.answer.content
+    assert final_ev.answer.parameters is not None
+    assert final_ev.answer.parameters["groundednessChecked"] is True
+    assert final_ev.answer.parameters["groundednessAction"] == "softened"
