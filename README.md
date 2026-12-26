@@ -172,6 +172,7 @@ It forwards `8090` (RAG), `9000`/`9001` (MinIO) locally and `VPS:18084 -> local:
 for the rag-worker status callbacks. `-Check` only tests SSH and lists listeners. The one-time
 VPS settings, the `api/.env` values and troubleshooting are in
 [docs/decisions/rag-local-tunnel.md](docs/decisions/rag-local-tunnel.md).
+
 ### 4. Web Client (`web/`)
 
 ```bash

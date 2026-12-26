@@ -137,12 +137,13 @@ if (-not $apiListening) {
 $sshArgs = @(
   '-N', '-i', $KeyPath,
   '-o', 'BatchMode=yes',
+  '-o', 'ExitOnForwardFailure=yes',
   '-o', 'ServerAliveInterval=20',
   '-o', 'ServerAliveCountMax=3',
   '-o', 'ConnectTimeout=15',
-  '-L', "$($RagPort):127.0.0.1:$($RagPort)",
-  '-L', "$($MinioPort):127.0.0.1:$($MinioPort)",
-  '-L', "$($MinioConsolePort):127.0.0.1:$($MinioConsolePort)",
+  '-L', "127.0.0.1:$($RagPort):127.0.0.1:$($RagPort)",
+  '-L', "127.0.0.1:$($MinioPort):127.0.0.1:$($MinioPort)",
+  '-L', "127.0.0.1:$($MinioConsolePort):127.0.0.1:$($MinioConsolePort)",
   '-R', "0.0.0.0:$($CallbackPort):127.0.0.1:$($ApiPort)",
   $target
 )

@@ -38,5 +38,3 @@ credentials/
 # Local RAG tunnel helpers and test state (contain ephemeral tokens and logs).
 # The reusable tunnel script is tracked at scripts/rag-tunnel.ps1 instead.
 .orvia-*
-.orvia-tunnel.log
-.orvia-test.json

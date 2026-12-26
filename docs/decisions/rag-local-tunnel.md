@@ -67,14 +67,14 @@ On the VPS (`/opt/orvia-rag`):
 
 ## Local machine setup
 
-1. **SSH key** — the tunnel script uses a dedicated key (`~/.ssh/orvia_agent`). The first run
-   creates it and prints the public key; authorize it on the VPS once:
+1. **SSH key** — the tunnel script uses a dedicated key (`~/.ssh/orvia_agent`) with
+   `BatchMode=yes` (passwordless key auth required). The first run creates the key and prints
+   the public key; authorize it on the VPS once:
    ```bash
    mkdir -p ~/.ssh && chmod 700 ~/.ssh
    echo '<public key from the script>' >> ~/.ssh/authorized_keys
    chmod 600 ~/.ssh/authorized_keys
    ```
-   (Or simply press Enter and type the VPS password once; the script's own key avoids that.)
 
 2. **`api/.env`** — the RAG block:
    ```dotenv
@@ -98,8 +98,8 @@ On the VPS (`/opt/orvia-rag`):
    ```powershell
    powershell -ExecutionPolicy Bypass -File scripts\rag-tunnel.ps1
    ```
-   It prints the port map, runs `ssh -N` with `ServerAliveInterval=20` and restarts it
-   3 seconds after any drop. Options: `-Check` (test SSH + list local listeners, open nothing),
+   It prints the port map, runs `ssh -N` with `ExitOnForwardFailure=yes` and
+   `ServerAliveInterval=20`, and restarts it 3 seconds after any drop or forward-bind failure. Options: `-Check` (test SSH + list local listeners, open nothing),
    `-Once` (single run), `-VpsHost`, `-VpsUser`, `-KeyPath`, `-ApiPort`, `-CallbackPort`.
 
 4. **Start the API**: `cd api && npm run start:dev` (port 8084). The reverse tunnel target is
