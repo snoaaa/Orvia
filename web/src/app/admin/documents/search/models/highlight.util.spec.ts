@@ -24,6 +24,7 @@ describe('highlight (#282)', () => {
   it('matches from the start of a word and skips very short words', () => {
     expect(marked('Il écarte les cartes de la salle', 'la carte')).toEqual(['carte']);
     expect(marked('Le TD de la salle B2', 'TD')).toEqual(['TD']);
+    expect(marked('Une carte étudiante', 'car carte')).toEqual(['carte']);
   });
 
   it('keeps the text when nothing matches, and takes special characters literally', () => {

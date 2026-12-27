@@ -27,7 +27,8 @@ function searchedWords(query: string): string[] {
     )
   ];
   const long = words.filter((word) => word.length > 2);
-  return long.length > 0 ? long : words;
+  const selected = long.length > 0 ? long : words;
+  return selected.sort((a, b) => b.length - a.length);
 }
 
 /**
