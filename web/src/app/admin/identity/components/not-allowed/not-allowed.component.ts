@@ -32,12 +32,14 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
             </p>
             @if (documentStaff()) {
               <p class="text-muted mb-4" id="document-staff-scope">
-                Your account manages documents: you can open <strong>Spaces</strong> and
-                <strong>Documents</strong>. Ask a school administrator if you need another page.
+                Your account manages documents: you can open <strong>Spaces</strong>,
+                <strong>Documents</strong> and <strong>Search</strong>. Ask a school administrator
+                if you need another page.
               </p>
             }
             <a [routerLink]="[session.defaultLandingUrl()]" class="btn btn-primary">
-              Return to {{ session.defaultLandingUrl().includes('spaces') ? 'Spaces' : 'Dashboard' }}
+              Return to
+              {{ session.defaultLandingUrl().includes('spaces') ? 'Spaces' : 'Dashboard' }}
             </a>
           </div>
         </app-card>
