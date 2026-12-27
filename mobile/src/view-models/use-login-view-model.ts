@@ -15,9 +15,12 @@ import { useAppSession } from "./app-session-context";
  */
 export function useLoginViewModel() {
   const { translations } = useI18n();
-  const { signInWithGoogle } = useAppSession();
+  const { signInWithGoogle, sessionEndNotice } = useAppSession();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Explanation kept after a session ended by itself (#134) — e.g. the account was suspended.
+  const notice =
+    sessionEndNotice === "suspended" ? translations.auth.accountSuspended : null;
 
   const signIn = useCallback(async () => {
     if (isSigningIn) return;
@@ -47,5 +50,5 @@ export function useLoginViewModel() {
     }
   }, [isSigningIn, signInWithGoogle, translations]);
 
-  return { isSigningIn, error, signIn };
+  return { isSigningIn, error, notice, signIn };
 }

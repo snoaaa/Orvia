@@ -350,5 +350,7 @@ export const en: AppTranslations = {
     errorGeneric: "Sign-in failed. Please try again.",
     errorNotConfigured: "Google sign-in is not configured in this app.",
     errorUnavailable: "Google sign-in is only available in the mobile app.",
+    accountSuspended:
+      "Your account has been suspended. Contact your administrator.",
   },
 };

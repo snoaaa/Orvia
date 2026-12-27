@@ -98,6 +98,12 @@ export class SessionService {
     if (!session) return this.rejectRefresh('session_not_found', context);
 
     const failure = { userId: session.userId, sessionId: session.id };
+    // Suspended accounts always get 403 "Account suspended" (the mobile app signs the user out
+    // with an explanation, #134) — even though suspending the account also revoked its
+    // sessions, which would otherwise make the revoked/expired checks answer a generic 401.
+    if (session.user.status === 'SUSPENDED') {
+      return this.rejectRefresh('user_suspended', context, failure, true);
+    }
     if (session.revokedAt) return this.rejectRefresh('revoked', context, failure);
     if (session.expiresAt <= new Date()) return this.rejectRefresh('expired', context, failure);
 
@@ -107,9 +113,6 @@ export class SessionService {
     if (!isCurrent && !isGraceRetry) {
       await this.revokeSession(session.id, 'token_reuse', null, context);
       return this.rejectRefresh('reused', context, failure);
-    }
-    if (session.user.status === 'SUSPENDED') {
-      return this.rejectRefresh('user_suspended', context, failure, true);
     }
 
     const isPlatformAdmin = session.user.assignments?.some(

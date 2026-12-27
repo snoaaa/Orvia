@@ -4,6 +4,7 @@ import {
   chatService,
   getAccessToken,
   localStorage,
+  registerSuspendedAccountHandler,
   registerUnauthorizedHandler,
   setAccessToken,
 } from "@/services";
@@ -30,12 +31,17 @@ import React, { createContext, use, useCallback, useEffect, useMemo, useState } 
  */
 export type SessionStatus = "booting" | "unauthenticated" | "authenticated";
 
+/** Why the session ended on its own, so the sign-in screen can explain it (#134). */
+export type SessionEndNotice = "suspended" | null;
+
 interface AppSessionContextValue {
   user: AuthenticatedUser | null;
   status: SessionStatus;
   isReady: boolean;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** Set when the API refused the account as suspended; cleared on the next successful sign-in. */
+  sessionEndNotice: SessionEndNotice;
   roles: string[];
   permissionsCount: number;
   canManageDocuments: boolean;
@@ -59,6 +65,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionEndNotice, setSessionEndNotice] = useState<SessionEndNotice>(null);
 
   const loadSession = useCallback(async () => {
     await localStorage.init();
@@ -87,6 +94,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
 
   const signInWithGoogle = useCallback(async (): Promise<AuthenticatedUser> => {
     const me = await authService.signInWithGoogle();
+    setSessionEndNotice(null);
     setUser(me);
     return me;
   }, []);
@@ -94,15 +102,24 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
   const signOut = useCallback(async () => {
     await authService.logout();
     await localStorage.clearOfflineData().catch(() => {});
+    setSessionEndNotice(null);
     setUser(null);
   }, []);
 
   useEffect(() => {
     let active = true;
-    // After the token refresh failed, the 401 handler below drops the session → login screen.
+    // Session ended by the API (expired/revoked): drop the user, wipe cached data → login screen.
     registerUnauthorizedHandler(() => {
       setAccessToken(null);
       setUser(null);
+      void localStorage.clearOfflineData().catch(() => {});
+    });
+    // The account was suspended (#134): same sign-out, but keep a notice for the login screen.
+    registerSuspendedAccountHandler(() => {
+      setAccessToken(null);
+      setUser(null);
+      setSessionEndNotice("suspended");
+      void localStorage.clearOfflineData().catch(() => {});
     });
     loadSession()
       .then((me) => {
@@ -120,6 +137,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     return () => {
       active = false;
       registerUnauthorizedHandler(null);
+      registerSuspendedAccountHandler(null);
     };
   }, [loadSession]);
 
@@ -136,6 +154,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       isReady,
       isLoading,
       isAuthenticated,
+      sessionEndNotice,
       roles: getUserRoles(user),
       permissionsCount: getUserPermissions(user).size,
       canManageDocuments: canManageDocuments(user),
@@ -151,7 +170,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       refreshSession,
       signOut,
     };
-  }, [user, isReady, isLoading, signInWithGoogle, refreshSession, signOut]);
+  }, [user, isReady, isLoading, sessionEndNotice, signInWithGoogle, refreshSession, signOut]);
 
   return <AppSessionContext value={value}>{children}</AppSessionContext>;
 }

@@ -1,4 +1,5 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
+import { isSuspendedAccountMessage } from "@/utils/account-status";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -38,6 +39,17 @@ export function notifyUnauthorized(status: number, message: string): void {
   if (status === 401 && onUnauthorizedCallback) {
     onUnauthorizedCallback(status, message);
   }
+}
+
+type SuspendedAccountHandler = () => void;
+let onSuspendedAccountCallback: SuspendedAccountHandler | null = null;
+
+/**
+ * Registers the handler called when the API answers `403 Account suspended` (#134) — the app
+ * signs the user out, clears offline data and shows an explanation on the sign-in screen.
+ */
+export function registerSuspendedAccountHandler(handler: SuspendedAccountHandler | null): void {
+  onSuspendedAccountCallback = handler;
 }
 
 type TokenRefresher = () => Promise<boolean>;
@@ -203,6 +215,13 @@ async function attemptRequest<T>(
 
       if (response.status === 401 && onUnauthorizedCallback) {
         onUnauthorizedCallback(response.status, normalizedMsg);
+      }
+      if (
+        response.status === 403 &&
+        onSuspendedAccountCallback &&
+        isSuspendedAccountMessage(normalizedMsg)
+      ) {
+        onSuspendedAccountCallback();
       }
 
       return {

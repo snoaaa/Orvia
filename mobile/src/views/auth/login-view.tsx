@@ -15,7 +15,10 @@ const ORVIA_LOGO = require("../../../assets/images/orvia-logo.png");
  */
 export function LoginView() {
   const { translations } = useI18n();
-  const { isSigningIn, error, signIn } = useLoginViewModel();
+  const { isSigningIn, error, notice, signIn } = useLoginViewModel();
+  // A session ended by the API (e.g. account suspended, #134) takes precedence over a fresh
+  // sign-in error so the user always sees the explanation for being signed out.
+  const message = notice ?? error;
 
   return (
     <SafeAreaView className="flex-1 bg-background" edges={["top", "bottom"]}>
@@ -37,12 +40,12 @@ export function LoginView() {
             onPress={() => void signIn()}
             loading={isSigningIn}
           />
-          {error ? (
+          {message ? (
             <Text
               accessibilityRole="alert"
               className="mt-3 text-center text-[13px] leading-5 text-red-500"
             >
-              {error}
+              {message}
             </Text>
           ) : null}
           <Text className="mt-4 text-center text-[13px] leading-5 text-muted-foreground">

@@ -350,5 +350,7 @@ export const fr = {
       "La connexion Google n'est pas configurée dans cette application.",
     errorUnavailable:
       "La connexion Google n'est disponible que dans l'application mobile.",
+    accountSuspended:
+      "Votre compte a été suspendu. Contactez votre administrateur.",
   },
 } as const;
