@@ -1,4 +1,4 @@
-import { getApiBaseUrl, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
+import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -40,14 +40,67 @@ export function notifyUnauthorized(status: number, message: string): void {
   }
 }
 
+type TokenRefresher = () => Promise<boolean>;
+let tokenRefresher: TokenRefresher | null = null;
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * Registers the function that exchanges the stored refresh token for a new access token (#132).
+ * Called once by the auth service; `apiRequest` uses it to retry a request that got a 401.
+ */
+export function registerTokenRefresher(refresher: TokenRefresher | null): void {
+  tokenRefresher = refresher;
+}
+
+/** Single-flight refresh so concurrent 401s trigger only one `/auth/refresh` call. */
+function refreshAccessTokenOnce(): Promise<boolean> {
+  if (!tokenRefresher) return Promise.resolve(false);
+  if (!refreshInFlight) {
+    refreshInFlight = tokenRefresher()
+      .catch(() => false)
+      .finally(() => {
+        refreshInFlight = null;
+      });
+  }
+  return refreshInFlight;
+}
+
+/** Auth routes that must never trigger a token refresh on 401 (prevents loops). */
+const NO_REFRESH_PATHS = new Set([
+  "/auth/refresh",
+  "/auth/google",
+  "/auth/dev/token",
+  "/auth/admin/login",
+  "/auth/password/setup",
+]);
+
 const REQUEST_TIMEOUT_MS = 12_000;
 
-export async function apiRequest<T>(
-  path: string,
-  init: RequestInit = {},
-): Promise<T> {
-  const baseUrl = getApiBaseUrl();
-  const url = `${baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
+/**
+ * Last API base URL that answered (#132). Preferred on the next request so an APK built with
+ * several candidate URLs (primary + `EXPO_PUBLIC_API_URL_ALT` for another Wi-Fi) switches
+ * networks without a rebuild.
+ */
+let preferredBaseUrl: string | null = null;
+
+function candidateBaseUrls(): string[] {
+  const all = getApiBaseUrls();
+  if (preferredBaseUrl && all.includes(preferredBaseUrl)) {
+    return [preferredBaseUrl, ...all.filter((baseUrl) => baseUrl !== preferredBaseUrl)];
+  }
+  return all;
+}
+
+type AttemptResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; retryable: boolean; error: ApiError };
+
+async function attemptRequest<T>(
+  baseUrl: string,
+  normalizedPath: string,
+  init: RequestInit,
+): Promise<AttemptResult<T>> {
+  const url = `${baseUrl}${normalizedPath}`;
 
   const controller = new AbortController();
   let timedOut = false;
@@ -66,20 +119,70 @@ export async function apiRequest<T>(
     }
   }
 
-  const headers = new Headers(init.headers);
-  if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-  if (inMemoryAccessToken && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
-  }
+  // Headers are rebuilt for each attempt so a refreshed access token is picked up.
+  const send = (): Promise<Response> => {
+    const headers = new Headers(init.headers);
+    if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
+      headers.set("Content-Type", "application/json");
+    }
+    if (inMemoryAccessToken && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
+    }
+    return fetch(url, { ...init, headers, signal: controller.signal });
+  };
 
   try {
-    const response = await fetch(url, {
-      ...init,
-      headers,
-      signal: controller.signal,
-    });
+    let response: Response;
+    try {
+      response = await send();
+    } catch (err) {
+      if (externalSignal?.aborted && !timedOut) {
+        return {
+          ok: false,
+          retryable: false,
+          error: new ApiError("The request was cancelled.", {
+            isNetworkError: false,
+            code: "ABORTED",
+          }),
+        };
+      }
+      const isTimeout = timedOut || (err instanceof Error && err.name === "AbortError");
+      return {
+        ok: false,
+        retryable: true,
+        error: isTimeout
+          ? new ApiError(
+              "The request timed out. Check that the Orvia API is running and reachable.",
+              { isNetworkError: true, code: "TIMEOUT" },
+            )
+          : new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+              isNetworkError: true,
+              code: "NETWORK_ERROR",
+            }),
+      };
+    }
+
+    // A real HTTP response means this host is the Orvia API — remember it for the next requests.
+    preferredBaseUrl = baseUrl;
+
+    // Access token expired or revoked? Refresh once, then replay the request once (#132).
+    if (response.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
+      const refreshed = await refreshAccessTokenOnce();
+      if (refreshed) {
+        try {
+          response = await send();
+        } catch {
+          return {
+            ok: false,
+            retryable: false,
+            error: new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+              isNetworkError: true,
+              code: "NETWORK_ERROR",
+            }),
+          };
+        }
+      }
+    }
 
     const text = await response.text();
     let parsed: unknown = null;
@@ -102,32 +205,48 @@ export async function apiRequest<T>(
         onUnauthorizedCallback(response.status, normalizedMsg);
       }
 
-      throw new ApiError(normalizedMsg, { status: response.status, code });
+      return {
+        ok: false,
+        retryable: false,
+        error: new ApiError(normalizedMsg, { status: response.status, code }),
+      };
     }
 
-    return parsed as T;
-  } catch (err) {
-    if (err instanceof ApiError) throw err;
-    if (err instanceof Error && err.name === "AbortError") {
-      if (!timedOut && externalSignal?.aborted) {
-        throw new ApiError("The request was cancelled.", {
-          isNetworkError: false,
-          code: "ABORTED",
-        });
-      }
-      throw new ApiError(
-        "The request timed out. Check that the Orvia API is running and reachable.",
-        { isNetworkError: true, code: "TIMEOUT" },
-      );
-    }
-    throw new ApiError(
-      `Could not reach the Orvia server at ${baseUrl}.`,
-      { isNetworkError: true, code: "NETWORK_ERROR" },
-    );
+    return { ok: true, data: parsed as T };
   } finally {
     clearTimeout(timeout);
     externalSignal?.removeEventListener("abort", onExternalAbort);
   }
+}
+
+/** Base URL currently in use (the one that last answered, or the primary). */
+export function getCurrentBaseUrl(): string {
+  return candidateBaseUrls()[0] ?? getApiBaseUrl();
+}
+
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+): Promise<T> {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const candidates = candidateBaseUrls();
+  let lastError: ApiError | null = null;
+
+  // Try the primary API URL, then the alternates when the host is unreachable (#132).
+  for (let index = 0; index < candidates.length; index++) {
+    const result = await attemptRequest<T>(candidates[index], normalizedPath, init);
+    if (result.ok) return result.data;
+    if (!result.retryable || index === candidates.length - 1) throw result.error;
+    lastError = result.error;
+  }
+
+  throw (
+    lastError ??
+    new ApiError("Could not reach the Orvia server.", {
+      isNetworkError: true,
+      code: "NETWORK_ERROR",
+    })
+  );
 }
 
 export interface ApiHealthResponse {
@@ -136,7 +255,7 @@ export interface ApiHealthResponse {
 }
 
 export const apiClient = {
-  getBaseUrl: getApiBaseUrl,
+  getBaseUrl: getCurrentBaseUrl,
   get: <T>(path: string, init?: RequestInit) =>
     apiRequest<T>(path, { ...init, method: "GET" }),
   post: <T>(path: string, body?: unknown, init?: RequestInit) =>

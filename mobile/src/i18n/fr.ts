@@ -392,4 +392,20 @@ export const fr = {
     zoomReset: "Réinitialiser",
     versionBadge: "v{{version}}",
   },
+  auth: {
+    slogan: "Vos documents, vos réponses.",
+    signInWithEmail: "Connectez-vous avec votre mail.",
+    continueWithGoogle: "Se connecter avec Google",
+    schoolAccountsOnly: "Réservé aux membres de votre établissement.",
+    signingIn: "Connexion…",
+    errorDenied:
+      "Aucun compte Orvia n'est associé à ce compte Google. Contactez votre administrateur.",
+    errorNetwork:
+      "Impossible de contacter le serveur Orvia. Vérifiez votre connexion et réessayez.",
+    errorGeneric: "La connexion a échoué. Réessayez.",
+    errorNotConfigured:
+      "La connexion Google n'est pas configurée dans cette application.",
+    errorUnavailable:
+      "La connexion Google n'est disponible que dans l'application mobile.",
+  },
 } as const;

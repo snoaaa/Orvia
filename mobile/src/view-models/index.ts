@@ -8,6 +8,7 @@ export * from "./use-chats-view-model";
 export * from "./use-document-viewer-view-model";
 export * from "./use-documents-view-model";
 export * from "./use-drawer-view-model";
+export * from "./use-login-view-model";
 export * from "./use-model-picker-view-model";
 export * from "./use-profile-view-model";
 export * from "./use-search-view-model";

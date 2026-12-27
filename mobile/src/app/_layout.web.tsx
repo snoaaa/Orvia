@@ -1,10 +1,12 @@
+import { BootSplash } from "@/components/boot-splash";
 import { Sidebar, SidebarToggle } from "@/components/sidebar";
 import "@/global.css";
 import { useI18n } from "@/i18n";
 import { AppProviders } from "@/providers";
-import { Link, Slot } from "expo-router";
+import { useAppSession } from "@/view-models";
+import { Link, Slot, usePathname, useRouter } from "expo-router";
 import { Glasses } from "lucide-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 export default function RootLayout() {
@@ -17,8 +19,34 @@ export default function RootLayout() {
 
 function WebShell() {
   const { translations } = useI18n();
+  const router = useRouter();
+  const pathname = usePathname();
+  const { isReady, isAuthenticated } = useAppSession();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  // Same session gate as the native layout (#132).
+  useEffect(() => {
+    if (!isReady) return;
+    if (!isAuthenticated && pathname !== "/login") {
+      router.replace("/login");
+    } else if (isAuthenticated && pathname === "/login") {
+      router.replace("/");
+    }
+  }, [isReady, isAuthenticated, pathname, router]);
+
+  if (!isReady) {
+    return <BootSplash />;
+  }
+
+  // Sign-in screen (#132): full-screen, without the sidebar/header shell.
+  if (!isAuthenticated || pathname === "/login") {
+    return (
+      <View className="flex h-dvh w-full bg-background">
+        <Slot />
+      </View>
+    );
+  }
 
   return (
     <View className="flex h-dvh w-full flex-row bg-sidebar">
