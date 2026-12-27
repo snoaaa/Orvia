@@ -41,6 +41,7 @@ export async function audienceOf(db: AudienceClient, schoolId: string, rules: Au
     reach.push({ assignments: { some: { deletedAt: null, group: liveGroup } } });
   }
   if (userIds.length) reach.push({ id: { in: userIds } });
+  if (reach.length === 0) return new Set();
 
   const users = await db.user.findMany({
     where: { assignments: { some: inSchool }, OR: reach },

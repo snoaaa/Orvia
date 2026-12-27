@@ -50,6 +50,12 @@ describe('document audience (#110)', () => {
     });
   });
 
+  it('returns an empty set without querying when rules carry no target ids', async () => {
+    const client = db([]);
+    expect(await audienceOf(client as never, 's1', [{ targetType: 'role', roleId: null }])).toEqual(new Set());
+    expect(client.user.findMany).not.toHaveBeenCalled();
+  });
+
   it('finds the managers among some users: platform roles, or a document-management permission in the school', async () => {
     const client = db([{ id: 'u2' }]);
     expect(await documentManagerIds(client as never, 's1', ['u1', 'u2'])).toEqual(new Set(['u2']));

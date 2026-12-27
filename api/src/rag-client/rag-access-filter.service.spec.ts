@@ -448,11 +448,36 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
       expect(findMany.mock.calls[0][0].where.AND[0]).toEqual({ id: { in: [readableDoc, revokedDoc] } });
     });
 
-    it('replaces the whole answer when one source is out of reach', async () => {
+    it('replaces the whole answer and updates metrics when one source is out of reach', async () => {
       vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
       const { service } = setup();
-      const withheld = await service.withholdRevokedSources(makeActor(), context, answer([readableDoc, revokedDoc]));
-      expect(withheld).toMatchObject({ notEnoughEvidence: true, citations: [], retrievedPassages: [] });
+      const input = {
+        ...answer([readableDoc, revokedDoc]),
+        metrics: {
+          modelUsed: 'mock-rag',
+          latencyTotalMs: 12,
+          retrievalMs: 5,
+          rerankMs: 0,
+          generationMs: 7,
+          tokensIn: 10,
+          tokensOut: 5,
+          cost: 0,
+          chunksRetrieved: 2,
+          chunksUsed: 2,
+          citationsValid: 2,
+          citationsInvalid: 0,
+          insufficientEvidence: false,
+          status: 'success' as const,
+          errorCode: null,
+        },
+      } as RagAnswerResponse;
+      const withheld = await service.withholdRevokedSources(makeActor(), context, input);
+      expect(withheld).toMatchObject({
+        notEnoughEvidence: true,
+        citations: [],
+        retrievedPassages: [],
+        metrics: { insufficientEvidence: true, chunksUsed: 0, citationsValid: 0 },
+      });
       expect(withheld.content).toContain('no longer available to you');
     });
 

@@ -439,6 +439,16 @@ export class RagAccessFilterService {
       citations: [],
       retrievedPassages: [],
       trace: null,
+      ...(answer.metrics
+        ? {
+            metrics: {
+              ...answer.metrics,
+              insufficientEvidence: true,
+              chunksUsed: 0,
+              citationsValid: 0,
+            },
+          }
+        : {}),
     };
   }
 
