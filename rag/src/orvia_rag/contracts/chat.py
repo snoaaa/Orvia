@@ -112,9 +112,11 @@ class AccessFilter(ContractBaseModel):
     role_names: list[TrimmedNonEmptyStr] = Field(default_factory=list, max_length=50)
     role_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=50)
     group_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=200)
+    # Schools where the caller manages documents: every published one is readable (#281).
+    managed_school_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=100)
     allow_all_schools: bool = False
 
-    @field_validator("school_ids", "role_ids", "group_ids")
+    @field_validator("school_ids", "role_ids", "group_ids", "managed_school_ids")
     @classmethod
     def _dedupe_uuid_lists(cls, items: list[str]) -> list[str]:
         return list(dict.fromkeys(items))

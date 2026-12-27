@@ -12,7 +12,7 @@ import type { StorageService } from '../src/storage/storage.service.js';
 
 /**
  * Access-control matrix (#278, §4.7, §9): every kind of user against every state of a document, on each path
- * that can show it: document list, details, download, preview, space list and chat. Each document has its own
+ * that can show it: document list, details, download, preview, space list, search (#281) and chat. Each document has its own
  * space, so a chat answer can only come from that document.
  *
  * Runs with the mock RAG provider, whose retrieval applies the access filter the API builds to the real rules in
@@ -70,6 +70,16 @@ describe('Access-control matrix (e2e) (#278)', () => {
     docNames(
       check(await get(actor, `/documents?q=${tag}&limit=100`), 200).body.data.map((d: { id: string }) => d.id),
     );
+  /** Documents found by the search (#281), and those it shows a passage of. */
+  const searched = async (actor: Actor) => {
+    const { data } = check(await get(actor, `/search?q=${tag}&limit=50`), 200).body as {
+      data: { documentId: string; passages: unknown[] }[];
+    };
+    return {
+      found: docNames(data.map((d) => d.documentId)),
+      quoted: docNames(data.filter((d) => d.passages.length > 0).map((d) => d.documentId)),
+    };
+  };
   const listedSpaces = async (actor: Actor) => {
     const res = check(await get(actor, `/documents/spaces?search=${tag}&limit=100`), 200);
     const ids = res.body.data.map((s: { id: string }) => s.id);
@@ -189,6 +199,13 @@ describe('Access-control matrix (e2e) (#278)', () => {
       expect(await listed(actor)).toEqual(MAY_OPEN[actor]);
     });
 
+    it('finds exactly the documents in scope, and quotes only published ones', async () => {
+      expect(await searched(actor)).toEqual({
+        found: MAY_OPEN[actor],
+        quoted: MAY_OPEN[actor].filter((doc) => doc !== 'Draft' && doc !== 'Unpublished'),
+      });
+    });
+
     it('opens, downloads and previews exactly the documents in scope', async () => {
       expect(await opened(actor, '')).toEqual(MAY_OPEN[actor]);
       expect(await opened(actor, '/download')).toEqual(MAY_OPEN[actor]);
@@ -222,6 +239,7 @@ describe('Access-control matrix (e2e) (#278)', () => {
       await setRules('School', [{ type: 'role', id: roles.STAFF }]);
       expect(await listed('Student')).toEqual(['Group']);
       expect(await listedSpaces('Student')).toEqual(['Group']);
+      expect(await searched('Student')).toEqual({ found: ['Group'], quoted: ['Group'] });
       expect(await opened('Student', '')).toEqual(['Group']);
       expect(await opened('Student', '/download')).toEqual(['Group']);
       expect(cited((await ask('Student', 'School')).answer)).toEqual([]);

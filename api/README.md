@@ -777,6 +777,32 @@ when one of its available versions has that type (a replacement still in process
 
 After pulling, run `npx prisma generate` and `npm run db:migrate`.
 
+### Search the documents: `GET /search` (#281, `documents:read`)
+
+Finds passages by words and by meaning (the RAG search, no generated answer), plus the documents whose title or tags
+hold every word. Results are grouped by document, most relevant first.
+
+| Query | Effect |
+|---|---|
+| `q` | required, 2-200 characters |
+| `spaceId` | one space |
+| `type` | same values as `GET /documents` |
+| `language` | `fr` or `en`: language of the passage |
+| `from`, `to` | day the document was added, both included (`YYYY-MM-DD`, UTC) |
+| `page`, `limit` | the shared pagination contract (`limit` 1-50), counted in documents |
+
+Each document carries its title, space, school, `versionId` and `mimeType`, `passageCount`, and its five best `passages`
+(`excerpt`, `sectionTitle`, `pageNumber`, `pageOrImageId`, `versionId`, `zone`). Open a passage like a chat citation.
+`passages` is empty when only the title or the tags match.
+
+- **Scope:** the one of `GET /documents`, limited to documents with an `available` version. The API sends the ids it
+  allows to the search, then checks every hit again, so a document withdrawn a moment ago never shows.
+- **Not published to anyone:** its managers find it by title and tags only; its text is not searched.
+- **Limits:** the groups come from the 50 best passages. When more than 1000 documents match the `type` or date
+  filters, only the newest 1000 are searched.
+- **Errors:** 503 or 504 when the search service is down or slow, 429 above the chat request limit (#266).
+- With `RAG_PROVIDER=mock`, only titles and tags are searched and the passages are placeholders.
+
 ### Processing status (#112)
 
 Each version has a `status` (database enum since migration `12_document_version_status`), a `status_error`

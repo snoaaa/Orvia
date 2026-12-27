@@ -83,6 +83,7 @@ export function setupSwagger(app: INestApplication, options?: SwaggerConfigOptio
     .addTag('Roles', 'Roles with their documentary scope and permissions (Section 4.5)')
     .addTag('Documents', 'Spaces, documents, versions, access control, and processing jobs')
     .addTag('Conversations', 'Conversations, messages, references, and saved answers')
+    .addTag('Search', 'Search in the documents the user may read (Section 4.4)')
     .addTag('RAG Performance', 'RAG request metrics, retrieval latency, and evaluation')
     .addTag('Mobile & Synchronization', 'Devices, offline selections, and sync changes')
     .addTag('Audit Trail', 'Append-only verifiable audit event logs')

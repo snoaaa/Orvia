@@ -21,6 +21,9 @@ from orvia_rag.contracts.chat import (
     CitationZone,
 )
 
+# The API resolves the type, date and access filters to document ids (#281).
+SEARCH_MAX_DOCUMENTS = 1000
+
 
 def _apply_search_schema_constraints(schema: dict[str, Any]) -> None:
     props = schema.get("properties")
@@ -45,7 +48,7 @@ class RagSearchRequest(ContractBaseModel):
     query: TrimmedNonEmptyStr = Field(min_length=1, max_length=QUESTION_MAX_LENGTH)
     access_filter: AccessFilter
     space_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=QUESTION_MAX_SPACES)
-    document_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=50)
+    document_ids: list[LowercaseUUID] = Field(default_factory=list, max_length=SEARCH_MAX_DOCUMENTS)
     languages: list[LanguageCode] = Field(default_factory=list, max_length=10)
     language: LanguageCode = "fr"
     top_k: int = Field(default=8, ge=1, le=50)

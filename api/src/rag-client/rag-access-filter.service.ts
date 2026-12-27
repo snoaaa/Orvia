@@ -78,6 +78,9 @@ export function hashRagAccessFilter(
     roleNames: [...new Set(accessFilter.roleNames.map((r) => r.trim()))].sort(),
     ...(normalizedRoleIds.length > 0 ? { roleIds: normalizedRoleIds } : {}),
     groupIds: [...new Set(accessFilter.groupIds.map((id) => id.trim().toLowerCase()))].sort(),
+    ...(accessFilter.managedSchoolIds?.length
+      ? { managedSchoolIds: [...new Set(accessFilter.managedSchoolIds.map((id) => id.trim().toLowerCase()))].sort() }
+      : {}),
     spaceIds: [...new Set(spaceIds.map((id) => id.trim().toLowerCase()))].sort(),
   };
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
@@ -388,6 +391,28 @@ export class RagAccessFilterService {
       recentTurns,
       rollingSummary,
       queryRequest,
+    };
+  }
+
+  /** Access filter of a corpus search (#281) in `schoolIds`, the schools of the documents the caller may read. */
+  async buildSearchAccessFilter(actor: AuthenticatedUser, schoolIds: readonly string[]): Promise<RagAccessFilter> {
+    const managed = schoolsWithPermission(actor, 'documents:manage');
+    const userId = actor.id.trim().toLowerCase();
+    if (managed === 'all') {
+      return { userId, schoolIds: [], roleNames: [], groupIds: [], allowAllSchools: true };
+    }
+    const scoped = [...new Set(schoolIds.map((id) => id.trim().toLowerCase()))].sort();
+    const assignments = actor.assignments.filter((a) => a.schoolId && scoped.includes(a.schoolId.toLowerCase()));
+    const roleIds = [...new Set(assignments.flatMap((a) => (a.roleId ? [a.roleId.toLowerCase()] : [])))].sort();
+    const managedSchoolIds = managed.map((id) => id.toLowerCase()).filter((id) => scoped.includes(id)).sort();
+    return {
+      userId,
+      schoolIds: scoped,
+      roleNames: [...new Set(assignments.map((a) => a.role))].sort(),
+      ...(roleIds.length > 0 ? { roleIds } : {}),
+      groupIds: await this.loadActiveGroupIds(actor, buildVisibilityContext(actor), scoped),
+      ...(managedSchoolIds.length > 0 ? { managedSchoolIds } : {}),
+      allowAllSchools: false,
     };
   }
 

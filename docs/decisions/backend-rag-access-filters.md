@@ -25,3 +25,9 @@ In Orvia, document authorization combines school assignments, role permissions, 
 4. **Content-Free Filter Hash Logging (`accessFilterSha256`)**
    - [`hashRagAccessFilter`](../../api/src/rag-client/rag-access-filter.service.ts) hashes canonical sorted `userId`, `allowAllSchools`, `schoolIds`, `roleNames`, `groupIds`, and `spaceIds` with SHA-256.
    - Stage logs record `accessFilterSha256`, `hasAccess`, and scalar counts (`spaceCount`, `recentTurnsCount`), never plaintext ACL identifiers or roles. [`log-redaction.ts`](../../api/src/common/observability/log-redaction.ts) also adds `accessFilter` / `access_filter` to `SENSITIVE_TEXT_FIELDS` as defense-in-depth.
+
+## Corpus search (`#281`)
+
+`GET /search` calls `POST /internal/v1/search` with two bounds: the caller's access filter, and the ids of the documents they may read (`documentIds`, up to 1000), computed from the rules of `GET /documents`. Every hit is then checked again in the database (document and version), because the index follows a change a few seconds later.
+
+`accessFilter.managedSchoolIds` lists the schools where the caller manages documents: the index then also returns published documents shared only with a class, a role or a person of those schools. Drafts stay excluded. The chat does not send this field.
