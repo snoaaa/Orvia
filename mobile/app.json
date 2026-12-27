@@ -52,7 +52,8 @@
       "expo-status-bar",
       "expo-sqlite",
       "expo-localization",
-      "./plugins/with-jitpack-blurview.js"
+      "./plugins/with-jitpack-blurview.js",
+      "./plugins/with-cleartext-http.js"
     ],
     "experiments": {
       "typedRoutes": true,
