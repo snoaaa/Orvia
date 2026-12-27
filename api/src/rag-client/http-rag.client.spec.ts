@@ -170,6 +170,25 @@ describe('HttpRagClient, MockRagService & RagClientModule (#217)', () => {
       ).rejects.toMatchObject({ errorCode: 'RAG_STORE_UNAVAILABLE' });
       expect(fetchImpl).toHaveBeenCalledTimes(1);
     });
+
+    it('MockRagService.search supports 2-character queries like TD (#281)', async () => {
+      const docId = randomUUID();
+      const verId = randomUUID();
+      const findMany = vi.fn().mockResolvedValueOnce([
+        {
+          id: docId,
+          title: 'TD Algèbre',
+          tags: 'maths',
+          space: { id: randomUUID(), schoolId: access.schoolIds[0], language: 'fr' },
+          versions: [{ id: verId, versionNo: 1 }],
+        },
+      ]);
+      const mockSvc = new MockRagService({ document: { findMany } } as never);
+      const res = await mockSvc.search({ query: 'TD', accessFilter: access });
+      expect(res.hits).toHaveLength(1);
+      expect(res.hits[0].documentId).toBe(docId);
+      expect(res.hits[0].score).toBe(1);
+    });
   });
 
   it('MockRagService enforces accessFilter, produces schema-valid answers and insufficient-evidence cases', async () => {

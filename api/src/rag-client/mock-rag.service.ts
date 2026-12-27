@@ -315,7 +315,9 @@ export class MockRagService implements RagService {
     const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
     this.consumeFaultIfArmed(requestId);
 
-    const words = request.query.toLowerCase().split(/\s+/).filter((word) => word.length > 2);
+    const rawWords = request.query.toLowerCase().split(/\s+/).filter(Boolean);
+    const longWords = rawWords.filter((word) => word.length > 2);
+    const words = longWords.length > 0 ? longWords : rawWords.filter((word) => word.length >= 2);
     const published = this.publishedToWhere(request.accessFilter);
     const documents =
       words.length > 0 && published && typeof this.prisma?.document?.findMany === 'function'

@@ -139,10 +139,11 @@ export class SearchService {
 
   /** Every word in the title or the tags. A document has no language of its own: its space gives it. */
   private titleWhere(query: SearchQueryDto): Prisma.DocumentWhereInput {
+    const words = query.q.trim().split(/\s+/).filter(Boolean);
     return {
       AND: [
         ...(query.language ? [{ space: { language: query.language } }] : []),
-        ...query.q.split(' ').map((word) => ({ OR: [{ title: { contains: word } }, { tags: { contains: word } }] })),
+        ...words.map((word) => ({ OR: [{ title: { contains: word } }, { tags: { contains: word } }] })),
       ],
     };
   }
