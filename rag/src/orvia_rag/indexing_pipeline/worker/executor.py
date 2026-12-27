@@ -11,6 +11,7 @@ from orvia_rag.indexing_pipeline.trigger.queue import RagIngestQueueMessage
 from orvia_rag.indexing_pipeline.worker.models import (
     JobCanceledError,
     JobExecutionResult,
+    PermanentJobError,
     StageExecutionContext,
 )
 from orvia_rag.support.observability import get_logger
@@ -164,6 +165,16 @@ class DefaultIndexingJobExecutor:
         )
         ctx.set_chunk_result(chunk_result)
         await ctx.checkpoint_progress(chunk_count=chunk_result.chunk_count)
+        if chunk_result.chunk_count == 0:
+            # A version with nothing indexable must not be reported "available": it would show
+            # as indexed in the backend while being unretrievable, and would leave the previous
+            # version's chunks live. Fail permanently so the uploader sees an actionable reason.
+            raise PermanentJobError(
+                f"No extractable text found in document '{doc_name}' "
+                f"({ctx.parse_result.page_count} page(s) parsed); the file may be blank, "
+                "image-only with unreadable OCR, or contain only unsupported embedded content.",
+                error_code="RAG_NO_EXTRACTABLE_TEXT",
+            )
         _chunk_logger.info(
             "Completed structure-aware document chunking",
             extra={

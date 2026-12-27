@@ -44,23 +44,11 @@ export interface NavigationItem {
 }
 
 /**
- * Permission codes that satisfy a `documents:manage` check (aligned with backend PermissionsGuard).
+ * Permission codes that make a user a document manager in the portal (#276).
  */
 export const DOCUMENT_MANAGEMENT_PERMISSIONS = new Set<string>([
   'documents:manage',
-  'documents.manage',
-  'documents:create',
-  'documents:update',
-  'documents:delete',
-  'documents:publish',
-  'documents:manage_access',
-  'documents:process',
-  'documents:access.manage',
-  'documents.access.manage',
-  'spaces:create',
-  'spaces:update',
-  'spaces:delete',
-  'spaces:manage'
+  'documents.manage'
 ]);
 
 /**
@@ -273,11 +261,7 @@ export function hasMenuPermission(
   if (userPermissions.includes('*')) return true;
   if (userPermissions.includes(requiredPermission)) return true;
 
-  if (
-    requiredPermission === 'documents:manage' ||
-    requiredPermission === 'documents.manage' ||
-    DOCUMENT_MANAGEMENT_PERMISSIONS.has(requiredPermission)
-  ) {
+  if (DOCUMENT_MANAGEMENT_PERMISSIONS.has(requiredPermission)) {
     return userPermissions.some((p) => DOCUMENT_MANAGEMENT_PERMISSIONS.has(p));
   }
 

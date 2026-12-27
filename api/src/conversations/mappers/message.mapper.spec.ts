@@ -60,6 +60,19 @@ describe('MessageMapper (#119 chat contract)', () => {
     expect(entity.citations.map((c) => c.available)).toEqual([false, false, true]);
   });
 
+  it('marks a citation unavailable when visibleDocumentIds excludes its document for the reader (#127)', () => {
+    const entity = MessageMapper.toEntity(answer({ references: [ref(1), ref(2)] }), {
+      visibleDocumentIds: new Set(['doc-1']),
+    });
+    expect(entity.citations.map((c) => c.available)).toEqual([true, false]);
+    expect(entity.citations[1]).toMatchObject({
+      documentId: 'doc-2',
+      documentName: 'Document 2',
+      marker: 2,
+      available: false,
+    });
+  });
+
   it('gives a "not enough evidence" answer without citations', () => {
     const entity = MessageMapper.toEntity(
       answer({ content: 'The documents do not contain this information.', notEnoughEvidence: true, references: [ref(1)] }),
@@ -85,6 +98,26 @@ describe('MessageMapper (#119 chat contract)', () => {
     const entity = MessageMapper.toEntity(answer({ role: 'user', notEnoughEvidence: undefined, references: undefined }));
     expect(entity.notEnoughEvidence).toBe(false);
     expect(entity.citations).toEqual([]);
+  });
+
+  it('keeps authSnapshot monitoring-only by default and maps it when requested (#126)', () => {
+    const snapshot = {
+      userId: 'user-1',
+      schoolIds: ['school-1'],
+      roleNames: ['STUDENT'],
+      roleIds: ['role-1'],
+      groupIds: ['group-1'],
+      allowAllSchools: false,
+    };
+    // Standard user chat endpoints never expose internal authorization snapshots.
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot })).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot }), { includeAuthSnapshot: true }).authSnapshot).toEqual(
+      snapshot,
+    );
+    // No snapshot stored (questions, legacy messages): the field stays absent instead of pretending to be one.
+    expect(MessageMapper.toEntity(answer(), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: 'legacy-value' }), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: [1, 2] }), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
   });
 
   it('builds the pending answer of a question', () => {

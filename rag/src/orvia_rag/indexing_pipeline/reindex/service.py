@@ -274,6 +274,7 @@ class CollectionReindexService:
                         target_cfg.collection_name,
                         vector_size=target_cfg.embedding_dimension,
                         sparse_enabled=self._settings.embedding_sparse_enabled,
+                        sparse_idf=not self._settings.embedding_provides_model_sparse(),
                     )
 
             run, created = await asyncio.to_thread(

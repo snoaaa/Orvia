@@ -6,7 +6,7 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from datetime import UTC, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field
 
@@ -40,6 +40,9 @@ from orvia_rag.query_pipeline.request_receiver.models import QueryTimer
 from orvia_rag.query_pipeline.retrieval.models import RetrievedChunkCandidate
 from orvia_rag.support.observability import get_logger, get_request_id
 
+if TYPE_CHECKING:
+    from orvia_rag.query_pipeline.post_processor.groundedness import GroundednessCheckerService
+
 _logger = get_logger("orvia_rag.query.streaming")
 
 StreamEventType = Literal["delta", "final", "error"]
@@ -71,6 +74,7 @@ class AnswerStreamService:
         model_router: ModelRouter,
         verifier: CitationVerifierService | None = None,
         mapper: CitationMapperService | None = None,
+        groundedness_checker: GroundednessCheckerService | None = None,
         temperature: float = 0.1,
         max_tokens: int = 1024,
         timeout_seconds: float | None = 15.0,
@@ -78,6 +82,7 @@ class AnswerStreamService:
         self._router = model_router
         self._verifier = verifier or CitationVerifierService()
         self._mapper = mapper or CitationMapperService()
+        self._groundedness_checker = groundedness_checker
         self._temperature = float(temperature)
         self._max_tokens = int(max_tokens)
         self._timeout_seconds = timeout_seconds
@@ -87,10 +92,13 @@ class AnswerStreamService:
         cls,
         settings: RagSettings,
         model_router: ModelRouter,
+        *,
+        groundedness_checker: GroundednessCheckerService | None = None,
     ) -> AnswerStreamService:
         """Instantiate AnswerStreamService from RagSettings."""
         return cls(
             model_router=model_router,
+            groundedness_checker=groundedness_checker,
             temperature=settings.generation_temperature,
             max_tokens=settings.generation_max_tokens,
             timeout_seconds=settings.generation.primary.timeout_seconds,
@@ -249,6 +257,23 @@ class AnswerStreamService:
             request_id=resolved_req,
             generated_answer=generated,
         )
+        groundedness_meta: dict[str, Any] = {}
+        if self._groundedness_checker is not None:
+            # Same claim-level check as the sync path. Deltas are already on the wire, so no
+            # regeneration: unsupported claims are softened/refused in the final event and the
+            # client swaps text via replaced_text=True.
+            grounded = await self._groundedness_checker.verify_and_enforce(
+                verification=verification,
+                generated_answer=generated,
+                prompt=prompt,
+                context=context,
+                regenerate_fn=None,
+                timer=active_timer,
+                request_id=resolved_req,
+            )
+            verification = grounded.verification
+            generated = grounded.generated_answer
+            groundedness_meta = dict(grounded.metadata)
         mapped = self._mapper.map_citations(
             verification=verification,
             context=context,
@@ -272,6 +297,7 @@ class AnswerStreamService:
         merged_params: dict[str, Any] = {
             **generated.parameters,
             **verification.metadata,
+            **groundedness_meta,
             **mapped.metadata,
         }
         trace_payload = (

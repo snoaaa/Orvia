@@ -63,12 +63,13 @@ mobile/src/
 
 ### Layer Rules
 
-1. **Routes (`src/app/`)**: Expo Router files only (`index`, `chats`, `attachments`, `model-picker`, `(settings)/*`, `_layout`, `_layout.web`). Routes hold no business logic or direct service calls.
+1. **Routes (`src/app/`)**: Expo Router files only (`index`, `chats`, `spaces`, `attachments`, `model-picker`, `(settings)/*`, `_layout`, `_layout.web`). Routes hold no business logic or direct service calls.
 2. **Views (`src/views/`)**: Pure presentation components. They read state/actions from `src/view-models/` and localized strings from `src/i18n/`, and never import from `src/services/`.
-3. **ViewModels (`src/view-models/`)**: Screen hooks (`useOrviaChatViewModel`, `useChatsViewModel`, `useAttachmentsViewModel`, `useModelPickerViewModel`, `useSettingsViewModel`, `useProfileViewModel`, `useCapabilitiesViewModel`, `useDrawerViewModel`) and app contexts (`AppSessionProvider`, `ModelProvider`, `DrawerProvider`).
+3. **ViewModels (`src/view-models/`)**: Screen hooks (`useOrviaChatViewModel`, `useChatsViewModel`, `useAttachmentsViewModel`, `useModelPickerViewModel`, `useSpacesViewModel`, `useSettingsViewModel`, `useProfileViewModel`, `useCapabilitiesViewModel`, `useDrawerViewModel`) and app contexts (`AppSessionProvider`, `ModelProvider`, `DrawerProvider`).
 4. **Models (`src/models/`)**: Pure TypeScript interfaces and types with no React or I/O dependencies.
 5. **Services (`src/services/`)**:
    - **API Client (`src/services/api/api-client.ts`)**: Reads base URL from `EXPO_PUBLIC_API_URL` (via `src/config/env.ts`), attaches `Authorization: Bearer <token>`, enforces request timeouts, and handles `401` callbacks.
+   - **Spaces (`src/services/space-service.ts`)**: one `spaceService.listSpaces()` over `GET /documents/spaces`, shared by the Spaces screen and the chat space filter; visibility is decided by the API. Opening a space navigates to `/documents?spaceId=…&spaceName=…`, which shows a "Filtered by <space>" chip that clears the filter.
    - **SQLite Storage (`src/services/storage/database.ts`)**: Initializes `orvia.db` via `expo-sqlite` with WAL mode, versioned `schema_migrations`, `app_preferences`, `spaces`, `conversations`, `messages`, `documents`, and `sync_queue`, paired with `database.web.ts` for web builds.
 
 ---

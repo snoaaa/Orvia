@@ -31,9 +31,20 @@ export interface RawMessage {
   parameters?: Prisma.JsonValue | Record<string, unknown> | null;
   status?: string | null;
   notEnoughEvidence?: boolean | null;
+  authSnapshot?: Prisma.JsonValue | Record<string, unknown> | null;
   references?: RawMessageReference[];
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export interface MessageReadOptions {
+  /** Include stored `authSnapshot` JSON in the mapped entity (restricted to admin monitoring). */
+  includeAuthSnapshot?: boolean;
+  /**
+   * Document IDs visible to the caller (#127). When provided, any citation pointing to a document outside
+   * this set is marked `available: false` even if the underlying row has not been deleted.
+   */
+  visibleDocumentIds?: ReadonlySet<string>;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -69,7 +80,7 @@ export function parseCitationZone(stored: string | null | undefined): CitationZo
 }
 
 export class MessageMapper {
-  static toCitationEntity(ref: RawMessageReference): MessageCitationEntity {
+  static toCitationEntity(ref: RawMessageReference, options?: MessageReadOptions): MessageCitationEntity {
     return new MessageCitationEntity({
       id: ref.id,
       marker: ref.marker,
@@ -80,12 +91,16 @@ export class MessageMapper {
       pageOrImageId: ref.pageOrImageId,
       excerpt: ref.excerpt,
       zone: parseCitationZone(ref.coordinates),
-      available: ref.documentVersion.document.deletedAt === null && ref.documentVersion.status === 'available',
+      available:
+        ref.documentVersion.document.deletedAt === null &&
+        ref.documentVersion.status === 'available' &&
+        (options?.visibleDocumentIds === undefined || options.visibleDocumentIds.has(ref.documentVersion.documentId)),
     });
   }
 
-  static toEntity(raw: RawMessage): MessageEntity {
+  static toEntity(raw: RawMessage, options?: MessageReadOptions): MessageEntity {
     const notEnoughEvidence = Boolean(raw.notEnoughEvidence);
+    const authSnapshot = options?.includeAuthSnapshot ? asRecord(raw.authSnapshot) : null;
     return new MessageEntity({
       id: raw.id,
       conversationId: raw.conversationId,
@@ -102,9 +117,11 @@ export class MessageMapper {
         ? []
         : [...(raw.references ?? [])]
             .sort((a, b) => a.marker - b.marker)
-            .map((ref) => MessageMapper.toCitationEntity(ref)),
+            .map((ref) => MessageMapper.toCitationEntity(ref, options)),
       createdAt: raw.createdAt || new Date(),
       updatedAt: raw.updatedAt || new Date(),
+      // #126: only monitoring reads expose the stored access snapshot; user chat responses omit it.
+      ...(authSnapshot ? { authSnapshot } : {}),
     });
   }
 

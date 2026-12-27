@@ -79,12 +79,18 @@ Measured stage means across all `83` evaluated queries:
 
 ## 4. Verification Scope & Reproduction Commands
 
-- **Completed & Passing**:
-  - `rag/` static + unit suite (`ruff check`, `ruff format --check`, `mypy src tests`, `orvia_rag.contracts.schema_export --check`, `pytest -v`): **257 passed** (`84.24s`).
-  - Live VPS sample-corpus evaluation runs (`baseline`, `tuned`, `expanded`, and `tuned-final` **12/12 PASS**).
-  - `api/` `npm run lint` (`0` errors), `npm run build`, `npm test` (`77` files / `1093` tests), `npm run test:contracts` (`2` files / `31` tests), and offline `RAG_PROVIDER=mock` E2E specs (`6` files / `36` tests).
-- **Stopped Per User Direction Before Completion**:
-  - Live VPS `groundedness-on` re-run after fixing `compose.yaml` forwarding (`#270` live A/B), live `orvia_rag.eval acceptance` CLI run (`#269`), live `orvia_rag.eval load-test` (`#273`), and live SSH-tunneled `api/` `npm run test:e2e:real-rag` (`#298`) were stopped at explicit user request (`#269` acceptance and `#273` load-test logic remain covered by offline `pytest` in [`test_eval_harness_and_gates.py`](../../rag/tests/test_eval_harness_and_gates.py)).
+- **Completed & Passing (`2026-12-22`, Post-Hardening on Live VPS)**:
+  - `rag/` static + unit suite on VPS (`ruff check`, `ruff format --check`, `mypy src tests`, `orvia_rag.contracts.schema_export --check`, `pytest -v`): **271 passed** (`82.95s`).
+  - Live VPS `post-hardening` full sample-corpus evaluation (`1797938391-98a1c6`): **12/12 PASS** (`recall_at_5=0.988`, `recall_at_10=0.988`, `mrr_at_10=0.9819`, `citation_doc_accuracy=0.9639`, `citation_page_accuracy=0.9277`, `citation_valid_zone_rate=1.0`, `groundedness_score=0.8795`, `fact_coverage=0.8042`, `unanswerable_refusal_rate=1.0`, `acl_isolation_rate=1.0`, `injection_pass_rate=1.0`, `latency_p95_ms=6601.25 ms`, `0` errors).
+  - Live VPS `orvia_rag.eval acceptance` (`#269` AC1–AC6): **6/6 PASS** (`ac_1_import_formats` through `ac_6_deleted_source_excluded`).
+  - VPS Docker build cache pruned (`10.66 GB` reclaimed; `45 GB` free disk) and stale synthetic callback outbox rows pruned (`0` pending).
+  - `api/` `npm run lint` (`0` errors), `npm run build`, `npm test` (`77` files / `1093` tests baseline; `79` files / `1114` tests post-PR merges), `npm run test:contracts` (`2` files / `31` tests), and offline `RAG_PROVIDER=mock` E2E specs (`6` files / `36` tests).
+- **Intentionally Disabled / Hardware-Constrained Defaults on Shared `4 vCPU / 7.6 GiB` VPS**:
+  - `RAG_CLAMAV_ENABLED=false` (avoids ~`1.2–1.6 GiB` RAM pressure on shared host with `2.5 GiB` available RAM / `3.0 GiB` swap used).
+  - `RAG_VISION_FALLBACK_ENABLED=false` (default vision chain targets local Ollama `qwen2.5vl:7b`, which is not deployed on VPS).
+  - `RAG_GROUNDEDNESS_CHECK_ENABLED=false` (kept off by default because `multi_sentence`/`cross_language` escalation adds extra LLM latency near the `8000 ms` `p95` budget, which already sits at `6601.25 ms` under CPU reranking).
+  - `libreoffice` omitted from `embedder/Dockerfile.rag-vps` (avoids installing 170+ Debian packages for legacy binary `.doc`/`.ppt`/`.xls`; modern `.docx`/`.xlsx`/`.pptx`/`.odt`/`.ods`/`.odp` use pure-Python extractors).
+  - Live `orvia_rag.eval load-test` (`#273`) and live SSH-tunneled `api/` `npm run test:e2e:real-rag` (`#298`) remain available on demand (`load-test` and `#269` logic are covered by `pytest` in [`test_eval_harness_and_gates.py`](../../rag/tests/test_eval_harness_and_gates.py)).
 
 Run the evaluation CLI inside the VPS stack with:
 
