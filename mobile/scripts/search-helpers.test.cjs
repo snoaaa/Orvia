@@ -115,6 +115,7 @@ describe("highlightMatches (#283)", () => {
     assert.deepEqual(marked("Une École, des écoles", "l'ecole"), ["École", "école"]);
     assert.deepEqual(marked("Il écarte les Cartes de la salle", "la carte"), ["Carte"]);
     assert.deepEqual(marked("Le TD de la salle B2", "TD"), ["TD"]);
+    assert.deepEqual(marked("Une carte étudiante", "car carte"), ["carte"]);
   });
 
   it("keeps the whole text", () => {

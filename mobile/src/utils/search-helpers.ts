@@ -129,7 +129,8 @@ function searchedWords(query: string): string[] {
     }
   }
   const long = words.filter((w) => w.length > 2);
-  return long.length > 0 ? long : words;
+  const selected = long.length > 0 ? long : words;
+  return selected.sort((a, b) => b.length - a.length);
 }
 
 /** Where a searched word starts a word of the text: "carte" matches "Cartes", not "écarte". */
