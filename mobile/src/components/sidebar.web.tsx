@@ -101,6 +101,7 @@ export function Sidebar({
 
   const navItems: readonly { href: string; label: string }[] = [
     { href: "/chats", label: translations.nav.chats },
+    { href: "/spaces", label: translations.nav.spaces },
     { href: "/documents", label: translations.nav.documents },
     { href: "/settings", label: translations.nav.settings },
   ];
