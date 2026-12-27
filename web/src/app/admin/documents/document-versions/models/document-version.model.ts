@@ -3,6 +3,8 @@
  * the replace upload reuses the upload model of #115.
  */
 
+import type { DocumentAccessSummary } from '../../space-documents/models/document.model';
+
 /** Processing status of a version (spec §3.1). */
 export type VersionStatus =
   | 'pending'
@@ -40,6 +42,8 @@ export interface DocumentSummary {
   title: string;
   spaceId?: string;
   schoolId?: string;
+  currentVersion?: { status: string } | null;
+  accessSummary?: DocumentAccessSummary;
 }
 
 export interface VersionStatusDisplay {

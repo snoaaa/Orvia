@@ -37,7 +37,8 @@ export class DocumentEntity {
   @ApiProperty({
     type: () => DocumentAccessSummaryEntity,
     required: false,
-    description: 'Who can see the document (#277). Only in `GET /documents`, for the managers of the document',
+    description:
+      'Who can see the document (#277). Only in `GET /documents` and `GET /documents/{id}`, for the managers of the document',
   })
   accessSummary?: DocumentAccessSummaryEntity;
 

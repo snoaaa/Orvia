@@ -97,7 +97,11 @@ export class DocumentAccessComponent implements OnInit {
     this.rules().length === 0
       ? ''
       : accessSentence({
-          readable: true,
+          readable:
+            this.document()?.accessSummary?.readable ??
+            (this.document()?.currentVersion
+              ? this.document()!.currentVersion!.status === 'available'
+              : true),
           targets: this.rules().map((r) => ({ type: r.type, name: ruleLabel(r) }))
         })
   );
