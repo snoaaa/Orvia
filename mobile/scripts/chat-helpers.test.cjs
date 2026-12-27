@@ -304,7 +304,15 @@ describe("citation notices (#279)", () => {
 
     const back = refreshCitationAvailability(lost, [{ id: "m1", citations: [citation("a")] }]);
     assert.equal(citationNotice(back[1].citations[0]), null);
+    assert.equal(back[1].citations[0].unavailableReason, null);
     assert.notEqual(buildDocumentViewerRouteParams(back[1].citations[0]), null);
+
+    const legacyDowngrade = refreshCitationAvailability(
+      [{ id: "m1", citations: [citation("a", reindexing)] }],
+      [{ id: "m1", citations: [{ id: "a", available: false }] }],
+    );
+    assert.equal(citationNotice(legacyDowngrade[0].citations[0]), "removed");
+    assert.equal(legacyDowngrade[0].citations[0].unavailableReason, null);
   });
 
   it("keeps the same list when nothing changed", () => {

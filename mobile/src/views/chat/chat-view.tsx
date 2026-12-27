@@ -303,7 +303,7 @@ function ChatScreenContent({
           onClose={() => setSpacePickerOpen(false)}
         />
         <CitationReferenceModal
-          visible={citationSheet !== null}
+          visible={citationSheet !== null && sheetCitations.length > 0}
           citations={sheetCitations}
           activeCitationId={citationSheet?.activeId ?? null}
           onSelectCitation={(citation) =>

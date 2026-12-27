@@ -19,6 +19,7 @@ const CITATION_GROUP_RE = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
 const ZONE_BOUNDS_EPSILON = 1e-9;
 
 const VALID_ANSWER_STATUSES = new Set(['pending', 'generating', 'done', 'failed']);
+const VALID_UNAVAILABLE_REASONS = new Set(['reindexing', 'removed']);
 const VALID_INGEST_ACTIONS = new Set(['index', 'reindex', 'delete', 'update_access']);
 const VALID_ACCESS_TARGET_TYPES = new Set(['school', 'role', 'class', 'group', 'user']);
 
@@ -458,6 +459,18 @@ export function validateRagAnswerResponse(answer: RagAnswerResponse, requestId: 
       throw new RagContractError({
         errorCode: 'RAG_INTERNAL_ERROR',
         message: `RAG returned invalid CitationZone bounds on citation marker ${cit.marker}`,
+        requestId,
+        retryable: false,
+      });
+    }
+    if (
+      cit.unavailableReason !== undefined &&
+      cit.unavailableReason !== null &&
+      !VALID_UNAVAILABLE_REASONS.has(cit.unavailableReason)
+    ) {
+      throw new RagContractError({
+        errorCode: 'RAG_INTERNAL_ERROR',
+        message: `RAG returned invalid unavailableReason on citation marker ${cit.marker}`,
         requestId,
         retryable: false,
       });
