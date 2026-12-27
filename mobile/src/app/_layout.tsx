@@ -169,6 +169,18 @@ function StackLayout() {
       />
 
       <Stack.Screen
+        name="search"
+        options={{
+          title: translations.nav.search,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
+        }}
+      />
+
+      <Stack.Screen
         name="documents/[id]"
         options={{
           title: translations.viewer.titleFallback,
