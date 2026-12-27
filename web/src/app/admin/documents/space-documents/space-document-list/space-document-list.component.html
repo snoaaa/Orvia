@@ -177,12 +177,30 @@
                       <div class="f-w-500 text-dark text-truncate" [title]="doc.title">
                         {{ doc.title }}
                       </div>
+                      @if (
+                        doc.currentVersion?.status === 'error' && doc.currentVersion?.statusError
+                      ) {
+                        <small
+                          class="text-danger d-block text-truncate document-status-error"
+                          [title]="doc.currentVersion?.statusError"
+                        >
+                          {{ doc.currentVersion?.statusError }}
+                        </small>
+                      }
                       @if (tagsOf(doc.tags).length > 0) {
                         <div class="d-flex flex-wrap gap-1 mt-1">
                           @for (tag of tagsOf(doc.tags); track tag) {
                             <span class="badge bg-light-secondary text-secondary">{{ tag }}</span>
                           }
                         </div>
+                      }
+                      @if (doc.accessSummary; as summary) {
+                        <small
+                          class="text-muted d-block mt-1 access-summary"
+                          [title]="accessSentence(summary)"
+                        >
+                          {{ accessSentence(summary, maxAccessTargets) }}
+                        </small>
                       }
                     </td>
                     <td class="text-nowrap">{{ typeLabel(doc.currentVersion?.mimeType) }}</td>
@@ -197,6 +215,18 @@
                         [interactive]="canManage() && !!doc.currentVersion"
                         (pressed)="openDetails(doc)"
                       />
+                      @if (lastIndexedAt(doc.currentVersion); as indexedAt) {
+                        <small class="text-muted d-block mt-1 document-indexed-at">
+                          Indexed {{ indexedAt | date: 'MMM d, y, h:mm a' }}
+                        </small>
+                      } @else if (doc.currentVersion?.status === 'error' && canManage()) {
+                        <app-retry-processing-button
+                          class="d-block mt-1"
+                          [documentId]="doc.id"
+                          [documentTitle]="doc.title"
+                          (changed)="loadDocuments(true)"
+                        />
+                      }
                     </td>
                     <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate' }}</td>
                     <td class="text-end text-nowrap pe-4">

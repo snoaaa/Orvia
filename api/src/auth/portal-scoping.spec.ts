@@ -12,6 +12,7 @@ import {
 } from './decorators/auth.decorators.js';
 import { PermissionsGuard } from './guards/permissions.guard.js';
 import type { AuthenticatedUser } from './types/authenticated-user.js';
+import { hasPortalAccess } from './utils/admin-role.util.js';
 
 describe('Portal Endpoints Role and School Scoping (§4.5, §4.7, #89)', () => {
   let reflector: Reflector;
@@ -239,6 +240,53 @@ describe('Portal Endpoints Role and School Scoping (§4.5, §4.7, #89)', () => {
       expect(testEndpointAccess(['users:read'], regularStaff)).toBe(false);
       expect(testEndpointAccess(['audit:read'], regularStaff)).toBe(false);
       expect(testEndpointAccess(['metrics:view'], regularStaff)).toBe(false);
+    });
+
+    it('Staff with narrower rights only (without documents:manage) is denied documents:manage and web portal access (#276)', () => {
+      const partialStaff: AuthenticatedUser = {
+        ...regularStaff,
+        id: 'user-partial-staff',
+        permissions: [
+          'spaces:read',
+          'documents:read',
+          'documents:create',
+          'documents:update',
+          'documents:delete',
+          'documents:publish',
+          'documents:manage_access',
+          'spaces:create',
+        ],
+        assignments: [
+          {
+            role: 'STAFF',
+            scope: 'school',
+            schoolId: 'school-1',
+            schoolStatus: 'active',
+            groupId: null,
+            permissions: [
+              'spaces:read',
+              'documents:read',
+              'documents:create',
+              'documents:update',
+              'documents:delete',
+              'documents:publish',
+              'documents:manage_access',
+              'spaces:create',
+            ],
+          },
+        ],
+      };
+      expect(testEndpointAccess(['documents:manage'], partialStaff)).toBe(false);
+      expect(
+        hasPortalAccess([
+          {
+            scope: 'school',
+            permissions: ['documents:update', 'documents:create', 'spaces:create', 'spaces:manage'],
+          },
+        ]),
+      ).toBe(false);
+      expect(hasPortalAccess([{ scope: 'school', permissions: ['documents:manage'] }])).toBe(true);
+      expect(hasPortalAccess([{ scope: 'school', permissions: ['documents.manage'] }])).toBe(true);
     });
 
     it('Student is denied all management endpoints', () => {

@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { portalLandingGuard, portalPermissionGuard } from '../guards/portal-permission.guard';
+import { PERMISSION_MENU_MAP } from '../../theme/layouts/admin-layout/navigation/navigation';
 import { PortalSessionService, PortalSessionUser } from './portal-session.service';
 
 describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
@@ -272,6 +273,28 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     expect(service.activeSchoolName()).toBe('Demo School B');
   });
 
+  it('denies portal access and manager menu items when staff only holds narrower rights without documents:manage (#276)', () => {
+    service.setUser({
+      ...singleSchoolStaffDocProfile,
+      id: 'staff-partial',
+      permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create', 'documents:publish'],
+      assignments: [
+        {
+          role: 'STAFF',
+          scope: 'school',
+          schoolId: 'school-a',
+          schoolName: 'Demo School A',
+          groupId: null,
+          permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create', 'documents:publish']
+        }
+      ]
+    });
+
+    expect(service.hasPortalAccess()).toBe(false);
+    expect(service.hasPermission('documents:manage')).toBe(false);
+    expect(flattenMenuIds()).toEqual([]);
+  });
+
   it('updates the sidebar menu reactively when switching accounts without page reload', () => {
     service.setUser(platformAdminProfile);
     expect(flattenMenuIds()).toContain('roles');
@@ -287,6 +310,30 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     service.clearSession();
     service.setUser(singleSchoolStaffDocProfile);
     expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+  });
+
+  it('keeps document staff out of Groups even when they hold groups:read to pick publication targets (#277)', () => {
+    const permissions = ['groups:read', 'spaces:read', 'documents:read', 'documents:manage'];
+    const documentStaff = (extra: string[] = []): PortalSessionUser => ({
+      ...singleSchoolStaffDocProfile,
+      permissions: [...permissions, ...extra],
+      assignments: [
+        {
+          ...singleSchoolStaffDocProfile.assignments[0],
+          permissions: [...permissions, ...extra]
+        }
+      ]
+    });
+
+    service.setUser(documentStaff());
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    for (const page of ['groups', 'users', 'roles', 'schools', 'audit', 'metrics', 'system']) {
+      expect(service.hasPermission(PERMISSION_MENU_MAP[page])).toBe(false);
+    }
+
+    // Someone who also manages groups keeps the page.
+    service.setUser(documentStaff(['groups:manage_members']));
+    expect(flattenMenuIds()).toEqual(['groups', 'spaces', 'documents']);
   });
 
   it('blocks direct URL access to hidden pages and redirects to /admin/forbidden via portalPermissionGuard', async () => {
