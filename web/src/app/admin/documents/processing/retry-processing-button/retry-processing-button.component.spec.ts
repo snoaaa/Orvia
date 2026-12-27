@@ -62,8 +62,17 @@ describe('RetryProcessingButtonComponent (#274)', () => {
     expect(status === 409 ? toast.info : toast.error).toHaveBeenCalledOnce();
   });
 
-  it('names the document for screen readers', () => {
+  it('names the document for screen readers and falls back cleanly when untitled', () => {
     service.retry.mockReturnValue(of({}));
     expect(button().getAttribute('aria-label')).toBe('Retry processing Algebra');
+
+    fixture.componentRef.setInput('documentTitle', '');
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-label')).toBe('Retry processing');
+
+    click();
+    expect(toast.success).toHaveBeenCalledWith('Processing restarted', {
+      description: 'This document is queued for processing again.'
+    });
   });
 });

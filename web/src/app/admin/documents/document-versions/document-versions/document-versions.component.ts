@@ -71,15 +71,13 @@ export class DocumentVersionsComponent implements OnInit {
     return doc ? `Version history - ${doc.title}` : 'Version history';
   });
 
-  private readonly loadTrigger$ = new Subject<void>();
+  private readonly loadTrigger$ = new Subject<boolean>();
   private replaceSub?: Subscription;
   private refreshTimer?: ReturnType<typeof setTimeout>;
-  /** Whether the request in flight is an automatic refresh: no loading indicator, no error message. */
-  private quietLoad = false;
 
   constructor() {
     const onVisibilityChange = () => {
-      if (!this.browserDocument.hidden && this.hasProcessing()) this.load(true);
+      if (!this.browserDocument.hidden && !this.loading() && this.hasProcessing()) this.load(true);
     };
     this.browserDocument.addEventListener('visibilitychange', onVisibilityChange);
     this.destroyRef.onDestroy(() => {
@@ -90,12 +88,12 @@ export class DocumentVersionsComponent implements OnInit {
 
     this.loadTrigger$
       .pipe(
-        tap(() => {
-          if (this.quietLoad) return;
+        tap((quiet) => {
+          if (quiet) return;
           this.loading.set(true);
           this.error.set(null);
         }),
-        switchMap(() => {
+        switchMap((quiet) => {
           const id = this.documentId();
           return forkJoin({
             doc: this.versionService.getDocument(id).pipe(catchError(() => of(null))),
@@ -103,7 +101,8 @@ export class DocumentVersionsComponent implements OnInit {
           }).pipe(
             catchError((error: unknown) => {
               const status = apiErrorStatus(error);
-              if (this.quietLoad) {
+              if (quiet) {
+                this.loading.set(false);
                 // Tried again later; a document deleted meanwhile is reported by the next action.
                 if (status !== 403 && status !== 404) this.scheduleRefresh();
                 return of(null);
@@ -159,8 +158,7 @@ export class DocumentVersionsComponent implements OnInit {
   load(quiet = false): void {
     if (!this.documentId()) return;
     clearTimeout(this.refreshTimer);
-    this.quietLoad = quiet;
-    this.loadTrigger$.next();
+    this.loadTrigger$.next(quiet);
   }
 
   private hasProcessing(): boolean {

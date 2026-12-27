@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
-import { EMPTY, Subject, catchError, finalize, switchMap } from 'rxjs';
+import { EMPTY, Subject, catchError, finalize, map, switchMap } from 'rxjs';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import { ConfirmationModalComponent } from '../../../identity/users/components/confirmation-modal/confirmation-modal.component';
 import { SpaceEntity } from '../../spaces/models/space.model';
@@ -137,17 +137,15 @@ export class SpaceDocumentListComponent {
     this.documents().some((d) => PROCESSING_STATUSES.has(d.currentVersion?.status ?? ''))
   );
 
-  private readonly reload$ = new Subject<void>();
+  private readonly reload$ = new Subject<boolean>();
   private filterTimer?: ReturnType<typeof setTimeout>;
   private refreshTimer?: ReturnType<typeof setTimeout>;
-  /** Whether the request in flight is an automatic status refresh. */
-  private quietLoad = false;
 
   constructor() {
     // switchMap keeps only the answer of the latest request; errors are handled per request.
     this.reload$
       .pipe(
-        switchMap(() =>
+        switchMap((quiet) =>
           this.documentService
             .getDocuments({
               spaceId: this.spaceId,
@@ -159,21 +157,29 @@ export class SpaceDocumentListComponent {
               type: this.typeFilter() || undefined
             })
             .pipe(
+              map((res) => ({ res, quiet })),
               catchError((error: unknown) => {
-                this.showLoadError(error);
+                this.showLoadError(error, quiet);
                 return EMPTY;
               })
             )
         ),
         takeUntilDestroyed()
       )
-      .subscribe((res) => this.showPage(res));
+      .subscribe(({ res, quiet }) => this.showPage(res, quiet));
 
     this.loadSpace();
     this.loadDocuments();
 
     const onVisibilityChange = () => {
-      if (!this.browserDocument.hidden && this.hasProcessing()) this.loadDocuments(true);
+      if (
+        !this.browserDocument.hidden &&
+        !this.isInitialLoading() &&
+        !this.isUpdating() &&
+        this.hasProcessing()
+      ) {
+        this.loadDocuments(true);
+      }
     };
     this.browserDocument.addEventListener('visibilitychange', onVisibilityChange);
     this.destroyRef.onDestroy(() => {
@@ -194,8 +200,7 @@ export class SpaceDocumentListComponent {
       if (this.documents().length > 0) this.isUpdating.set(true);
       this.errorMessage.set('');
     }
-    this.quietLoad = quiet;
-    this.reload$.next();
+    this.reload$.next(quiet);
   }
 
   onSearchChange(term: string): void {
@@ -429,12 +434,12 @@ export class SpaceDocumentListComponent {
       });
   }
 
-  private showPage(res: PaginatedDocuments): void {
+  private showPage(res: PaginatedDocuments, quiet: boolean): void {
     const totalPages = res.totalPages || Math.ceil(res.total / res.limit) || 1;
     // A page past the end (documents deleted meanwhile, by someone else too): show the last page instead.
     if (res.data.length === 0 && res.total > 0 && res.page > totalPages) {
       this.currentPage.set(totalPages);
-      this.loadDocuments(this.quietLoad);
+      this.loadDocuments(quiet);
       return;
     }
     this.documents.set(res.data);
@@ -448,10 +453,10 @@ export class SpaceDocumentListComponent {
     this.scheduleStatusRefresh();
   }
 
-  private showLoadError(error: unknown): void {
+  private showLoadError(error: unknown, quiet: boolean): void {
     this.isInitialLoading.set(false);
     this.isUpdating.set(false);
-    if (this.quietLoad) {
+    if (quiet) {
       // A failed automatic refresh (network blip...) is tried again later, without bothering the user.
       this.scheduleStatusRefresh();
       return;

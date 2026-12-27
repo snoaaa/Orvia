@@ -15,7 +15,7 @@ import { DocumentProcessingService } from '../services/document-processing.servi
     <button
       type="button"
       class="btn btn-sm btn-outline-danger d-inline-flex align-items-center gap-1 py-0 px-2 retry-processing"
-      [attr.aria-label]="'Retry processing ' + documentTitle"
+      [attr.aria-label]="documentTitle ? 'Retry processing ' + documentTitle : 'Retry processing'"
       [disabled]="isRetrying()"
       (click)="retry()"
     >
@@ -49,7 +49,9 @@ export class RetryProcessingButtonComponent {
         next: () => {
           this.isRetrying.set(false);
           this.toast?.success('Processing restarted', {
-            description: `"${this.documentTitle}" is queued for processing again.`
+            description: this.documentTitle
+              ? `"${this.documentTitle}" is queued for processing again.`
+              : 'This document is queued for processing again.'
           });
           this.changed.emit();
         },
