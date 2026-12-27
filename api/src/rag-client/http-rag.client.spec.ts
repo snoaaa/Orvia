@@ -11,7 +11,7 @@ import { RagCircuitBreaker } from './circuit-breaker.js';
 import { HttpRagClient, type FetchLike } from './http-rag.client.js';
 import { MockRagService } from './mock-rag.service.js';
 import { RagClientModule } from './rag-client.module.js';
-import type { RagQueryRequest } from './rag-client.types.js';
+import { type RagQueryRequest, SEARCH_MAX_DOCUMENTS, SEARCH_MAX_HITS } from './rag-client.types.js';
 import { RagContractError } from './rag-contract.error.js';
 import { RAG_SERVICE, type RagService } from './rag-service.interface.js';
 
@@ -25,6 +25,7 @@ const schemaBundle = JSON.parse(readFileSync(schemaPath, 'utf-8')) as {
 const ajv = new Ajv2020({ allErrors: true, strict: false });
 (addFormatsModule as unknown as (a: Ajv2020) => Ajv2020)(ajv);
 ajv.addSchema(schemaBundle, schemaBundle.$id);
+const validateSearch = ajv.getSchema(`${schemaBundle.$id}#/$defs/RagSearchRequest`)!;
 const validateAnswer = ajv.getSchema(`${schemaBundle.$id}#/$defs/RagAnswerResponse`)!;
 
 function makeConfigService(overrides: Record<string, unknown> = {}): ConfigService {
@@ -118,6 +119,76 @@ describe('HttpRagClient, MockRagService & RagClientModule (#217)', () => {
       .compile();
     expect(realModule.get<RagService>(RAG_SERVICE).providerName).toBe('real');
     await realModule.close();
+  });
+
+  describe('search (#281)', () => {
+    const access = { userId: randomUUID(), schoolIds: [randomUUID()], roleNames: ['STAFF'], groupIds: [], allowAllSchools: false };
+    const hit = {
+      chunkId: 'c1',
+      documentId: randomUUID(),
+      versionId: randomUUID(),
+      pageNumber: 3,
+      pageOrImageId: 'page-3',
+      excerpt: 'A passage',
+      zone: null,
+    };
+    const answering = (hits: unknown, contractVersion = '1.0') =>
+      vi.fn<FetchLike>(async () => new Response(JSON.stringify({ contractVersion, requestId: 'r', hits }), { status: 200 }));
+
+    it('posts a request that follows the shared contract', async () => {
+      const fetchImpl = answering([hit]);
+      const res = await new HttpRagClient(makeConfigService(), fetchImpl).search({
+        query: 'student card',
+        accessFilter: { ...access, managedSchoolIds: access.schoolIds },
+        documentIds: Array.from({ length: SEARCH_MAX_DOCUMENTS }, () => randomUUID()),
+        spaceIds: [],
+        languages: ['fr'],
+        language: 'fr',
+        topK: SEARCH_MAX_HITS,
+        expandQuery: false,
+      });
+      expect(res.hits).toHaveLength(1);
+      const [url, init] = fetchImpl.mock.calls[0];
+      expect(url).toBe('http://127.0.0.1:8090/internal/v1/search');
+      expect(validateSearch(JSON.parse(init!.body as string)), JSON.stringify(validateSearch.errors)).toBe(true);
+    });
+
+    it.each([
+      ['no hits', undefined, '1.0'],
+      ['another contract version', [], '9.9'],
+      ['a page 0', [{ ...hit, pageNumber: 0 }], '1.0'],
+      ['a zone outside the page', [{ ...hit, zone: { x: 0.9, y: 0, width: 0.5, height: 0.1 } }], '1.0'],
+    ])('rejects a response with %s', async (_case, hits, version) => {
+      const client = new HttpRagClient(makeConfigService(), answering(hits, version));
+      await expect(client.search({ query: 'card', accessFilter: access })).rejects.toMatchObject({ errorCode: 'RAG_INTERNAL_ERROR' });
+    });
+
+    it('does not repeat a failed search', async () => {
+      const fetchImpl = vi.fn<FetchLike>(async () => new Response('{}', { status: 503 }));
+      await expect(
+        new HttpRagClient(makeConfigService(), fetchImpl).search({ query: 'card', accessFilter: access }),
+      ).rejects.toMatchObject({ errorCode: 'RAG_STORE_UNAVAILABLE' });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('MockRagService.search supports 2-character queries like TD (#281)', async () => {
+      const docId = randomUUID();
+      const verId = randomUUID();
+      const findMany = vi.fn().mockResolvedValueOnce([
+        {
+          id: docId,
+          title: 'TD Algèbre',
+          tags: 'maths',
+          space: { id: randomUUID(), schoolId: access.schoolIds[0], language: 'fr' },
+          versions: [{ id: verId, versionNo: 1 }],
+        },
+      ]);
+      const mockSvc = new MockRagService({ document: { findMany } } as never);
+      const res = await mockSvc.search({ query: 'TD', accessFilter: access });
+      expect(res.hits).toHaveLength(1);
+      expect(res.hits[0].documentId).toBe(docId);
+      expect(res.hits[0].score).toBe(1);
+    });
   });
 
   it('MockRagService enforces accessFilter, produces schema-valid answers and insufficient-evidence cases', async () => {

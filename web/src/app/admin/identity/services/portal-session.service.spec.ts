@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
-import { portalLandingGuard, portalPermissionGuard } from '../guards/portal-permission.guard';
+import { portalLandingGuard, portalPermissionGuard, portalProfileGuard } from '../guards/portal-permission.guard';
 import { PERMISSION_MENU_MAP } from '../../theme/layouts/admin-layout/navigation/navigation';
 import { PortalSessionService, PortalSessionUser } from './portal-session.service';
 
@@ -368,5 +368,69 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
 
     expect(service.user()?.email).toBe('admin.a@demo.test');
     expect(service.activeSchoolId()).toBe('school-a');
+  });
+
+  it('synchronizes profile updates and fetches authenticated avatar blob (#394)', () => {
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-avatar');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    service.setUser(schoolAdminProfile);
+    expect(service.initials()).toBe('SA');
+
+    service.syncProfileIdentity({
+      fullName: 'Updated Admin',
+      avatarUrl: '/profile/avatar?v=abc'
+    });
+
+    const avatarReq = httpMock.expectOne(`${environment.apiUrl}/profile/avatar?v=abc`);
+    expect(avatarReq.request.method).toBe('GET');
+    expect(avatarReq.request.responseType).toBe('blob');
+    avatarReq.flush(new Blob(['img'], { type: 'image/png' }));
+
+    expect(service.user()?.fullName).toBe('Updated Admin');
+    expect(service.initials()).toBe('UA');
+    expect(service.avatarObjectUrl()).toBe('blob:mock-avatar');
+
+    service.syncProfileIdentity({ avatarUrl: null });
+    expect(service.avatarObjectUrl()).toBeNull();
+    expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-avatar');
+
+    createUrlSpy.mockRestore();
+    revokeUrlSpy.mockRestore();
+  });
+
+  it('allows all 3 portal user types through portalProfileGuard and blocks non-portal users (#394)', async () => {
+    for (const user of [platformAdminProfile, schoolAdminProfile, singleSchoolStaffDocProfile]) {
+      service.setUser(user);
+      const allowed = await firstValueFrom(
+        TestBed.runInInjectionContext(() =>
+          portalProfileGuard({} as any, { url: '/admin/profile' } as any)
+        ) as any
+      );
+      expect(allowed).toBe(true);
+    }
+
+    service.setUser({
+      ...singleSchoolStaffDocProfile,
+      permissions: ['documents:read'],
+      assignments: [
+        {
+          role: 'STUDENT',
+          scope: 'group',
+          schoolId: 'school-a',
+          groupId: null,
+          permissions: ['documents:read']
+        }
+      ]
+    });
+    const blocked = await firstValueFrom(
+      TestBed.runInInjectionContext(() =>
+        portalProfileGuard({} as any, { url: '/admin/profile' } as any)
+      ) as any
+    );
+    expect(blocked).toBe(false);
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/admin/forbidden'], {
+      queryParams: { blocked: '/admin/profile' }
+    });
   });
 });

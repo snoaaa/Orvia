@@ -45,6 +45,12 @@ export interface AuthenticatedUser {
   schoolId: string | null;
   /** Session id carried by the token, if any (set by #12). */
   sessionId: string | null;
+  /** Authentication provider ('local' or 'google'). */
+  authProvider?: string;
+  /** Relative URL for the user's profile picture when set, never a raw storage key (#393). */
+  avatarUrl?: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 /**

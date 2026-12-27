@@ -43,6 +43,9 @@ def hash_access_filter(access_filter: AccessFilter, space_ids: Sequence[str] = (
     canonical["groupIds"] = sorted(
         {g.strip().lower() for g in access_filter.group_ids if g.strip()}
     )
+    managed = sorted({s.strip().lower() for s in access_filter.managed_school_ids if s.strip()})
+    if managed:
+        canonical["managedSchoolIds"] = managed
     canonical["spaceIds"] = sorted({s.strip().lower() for s in space_ids if s.strip()})
     raw = json.dumps(canonical, separators=(",", ":"), sort_keys=False)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
