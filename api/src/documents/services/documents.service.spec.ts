@@ -58,10 +58,10 @@ describe('DocumentsService', () => {
         scope: 'school',
         schoolId: 'school-1',
         groupId: null,
-        permissions: ['documents:create', 'documents:read', 'documents:update', 'documents:delete', 'spaces:read', 'spaces:create'],
+        permissions: ['documents:manage', 'documents:read', 'spaces:read', 'spaces:create'],
       },
     ],
-    permissions: ['documents:create', 'documents:read', 'documents:update', 'documents:delete', 'spaces:read', 'spaces:create'],
+    permissions: ['documents:manage', 'documents:read', 'spaces:read', 'spaces:create'],
     schoolIds: ['school-1'],
     isPlatformAdmin: false,
     role: 'school_admin',
@@ -772,7 +772,7 @@ describe('DocumentsService', () => {
       ['a space of another school', updater, 'school-2'],
       ['a staff member without space rights', staffUser, 'school-1'],
       ['a student', studentUser, 'school-1'],
-      ['a holder of spaces:create only', schoolAdmin, 'school-1'],
+      ['a holder of spaces:create only', { ...schoolAdmin, permissions: ['spaces:create'], assignments: [{ ...schoolAdmin.assignments[0], permissions: ['spaces:create'] }] }, 'school-1'],
     ])('rejects %s with 403', async (_label, actor, schoolId) => {
       mockPrisma.space.findFirst.mockResolvedValueOnce({ ...stored, schoolId });
       await expect(service.updateSpace('space-1', { name: 'Maths' }, actor)).rejects.toBeInstanceOf(ForbiddenException);

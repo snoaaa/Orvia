@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
-import { EMPTY, Subject, catchError, forkJoin, switchMap } from 'rxjs';
+import { EMPTY, Subject, catchError, forkJoin, map, switchMap } from 'rxjs';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import {
   ACCESS_SENTENCE_MAX_TARGETS,
@@ -17,7 +17,8 @@ import {
   PROCESSING_STATUSES,
   PaginatedDocuments,
   SpaceDocument,
-  documentTypeLabel
+  documentTypeLabel,
+  lastIndexedAt
 } from '../../space-documents/models/document.model';
 import { SpaceDocumentService } from '../../space-documents/services/space-document.service';
 import { SpaceEntity } from '../../spaces/models/space.model';
@@ -27,6 +28,7 @@ import {
   ProcessingDetailsModalComponent,
   ProcessingDetailsTarget
 } from '../processing-details-modal/processing-details-modal.component';
+import { RetryProcessingButtonComponent } from '../retry-processing-button/retry-processing-button.component';
 
 export type ProcessingTab = 'errors' | 'processing' | 'all';
 
@@ -56,7 +58,8 @@ const TAB_STATUSES: Record<ProcessingTab, readonly DocumentStatus[] | undefined>
     FormsModule,
     RouterModule,
     DocumentStatusBadgeComponent,
-    ProcessingDetailsModalComponent
+    ProcessingDetailsModalComponent,
+    RetryProcessingButtonComponent
   ],
   templateUrl: './processing-overview.component.html',
   styleUrls: ['./processing-overview.component.scss']
@@ -73,6 +76,7 @@ export class ProcessingOverviewComponent {
   readonly typeLabel = documentTypeLabel;
   readonly accessSentence = accessSentence;
   readonly maxAccessTargets = ACCESS_SENTENCE_MAX_TARGETS;
+  readonly lastIndexedAt = lastIndexedAt;
 
   readonly tab = signal<ProcessingTab>('errors');
   /** Number of documents in error and in processing, shown on the tabs. */
@@ -101,16 +105,15 @@ export class ProcessingOverviewComponent {
     this.documents().some((d) => PROCESSING_STATUSES.has(d.currentVersion?.status ?? ''))
   );
 
-  private readonly reload$ = new Subject<void>();
+  private readonly reload$ = new Subject<boolean>();
   private searchTimer?: ReturnType<typeof setTimeout>;
   private refreshTimer?: ReturnType<typeof setTimeout>;
-  private quietLoad = false;
 
   constructor() {
     // switchMap keeps only the answer of the latest request; errors are handled per request.
     this.reload$
       .pipe(
-        switchMap(() =>
+        switchMap((quiet) =>
           this.documentService
             .getDocuments({
               page: this.currentPage(),
@@ -119,21 +122,29 @@ export class ProcessingOverviewComponent {
               status: TAB_STATUSES[this.tab()]
             })
             .pipe(
+              map((res) => ({ res, quiet })),
               catchError((error: unknown) => {
-                this.showLoadError(error);
+                this.showLoadError(error, quiet);
                 return EMPTY;
               })
             )
         ),
         takeUntilDestroyed()
       )
-      .subscribe((res) => this.showPage(res));
+      .subscribe(({ res, quiet }) => this.showPage(res, quiet));
 
     // Opens on the errors when there are any: they are what needs attention.
     this.loadCounts(true);
 
     const onVisibilityChange = () => {
-      if (!this.browserDocument.hidden && this.hasProcessing()) this.loadDocuments(true);
+      if (
+        !this.browserDocument.hidden &&
+        !this.isInitialLoading() &&
+        !this.isUpdating() &&
+        this.hasProcessing()
+      ) {
+        this.loadDocuments(true);
+      }
     };
     this.browserDocument.addEventListener('visibilitychange', onVisibilityChange);
     this.destroyRef.onDestroy(() => {
@@ -154,8 +165,7 @@ export class ProcessingOverviewComponent {
       if (this.documents().length > 0) this.isUpdating.set(true);
       this.errorMessage.set('');
     }
-    this.quietLoad = quiet;
-    this.reload$.next();
+    this.reload$.next(quiet);
     this.loadCounts(false);
   }
 
@@ -243,8 +253,7 @@ export class ProcessingOverviewComponent {
     this.tab.set(tab);
     this.currentPage.set(1);
     clearTimeout(this.refreshTimer);
-    this.quietLoad = false;
-    this.reload$.next();
+    this.reload$.next(false);
   }
 
   /** Applies the typed search before a request; a new search starts from the first page. */
@@ -257,12 +266,12 @@ export class ProcessingOverviewComponent {
     }
   }
 
-  private showPage(res: PaginatedDocuments): void {
+  private showPage(res: PaginatedDocuments, quiet: boolean): void {
     const totalPages = res.totalPages || Math.ceil(res.total / res.limit) || 1;
     // A page past the end (documents retried or deleted meanwhile): show the last page instead.
     if (res.data.length === 0 && res.total > 0 && res.page > totalPages) {
       this.currentPage.set(totalPages);
-      this.loadDocuments(this.quietLoad);
+      this.loadDocuments(quiet);
       return;
     }
     this.documents.set(res.data);
@@ -277,10 +286,10 @@ export class ProcessingOverviewComponent {
     this.scheduleRefresh();
   }
 
-  private showLoadError(error: unknown): void {
+  private showLoadError(error: unknown, quiet: boolean): void {
     this.isInitialLoading.set(false);
     this.isUpdating.set(false);
-    if (this.quietLoad) {
+    if (quiet) {
       this.scheduleRefresh();
       return;
     }

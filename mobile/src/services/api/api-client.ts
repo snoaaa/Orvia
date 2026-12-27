@@ -162,21 +162,35 @@ export const apiClient = {
   getHealth: () => apiRequest<ApiHealthResponse>("/health", { method: "GET" }),
 };
 
-export async function ensureDevSessionIfConfigured(): Promise<boolean> {
-  if (inMemoryAccessToken) return true;
-  const devEmail = getEnvDevEmail();
-  if (!devEmail) return false;
+let devSessionInFlight: Promise<boolean> | null = null;
 
-  try {
-    const res = await apiClient.post<{ accessToken?: string }>("/auth/dev/token", {
-      email: devEmail,
-    });
-    if (res?.accessToken) {
-      setAccessToken(res.accessToken);
-      return true;
+/**
+ * Concurrent callers (e.g. React StrictMode double effects) share one
+ * `/auth/dev/token` request instead of each creating a session.
+ */
+export function ensureDevSessionIfConfigured(): Promise<boolean> {
+  if (inMemoryAccessToken) return Promise.resolve(true);
+  if (devSessionInFlight) return devSessionInFlight;
+
+  const devEmail = getEnvDevEmail();
+  if (!devEmail) return Promise.resolve(false);
+
+  devSessionInFlight = (async () => {
+    try {
+      const res = await apiClient.post<{ accessToken?: string }>("/auth/dev/token", {
+        email: devEmail,
+      });
+      if (res?.accessToken) {
+        setAccessToken(res.accessToken);
+        return true;
+      }
+    } catch {
+      // Dev tools may be disabled on the API; caller stays unauthenticated.
     }
-  } catch {
-    // Dev tools may be disabled on the API; caller stays unauthenticated.
-  }
-  return false;
+    return false;
+  })().finally(() => {
+    devSessionInFlight = null;
+  });
+
+  return devSessionInFlight;
 }
