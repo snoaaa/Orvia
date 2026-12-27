@@ -53,8 +53,8 @@ Inside the mobile app (`mobile/src/config/legal.ts`), **Settings -> Privacy Poli
 - **Permissions Blocked**: `android.permission.RECORD_AUDIO` and `android.permission.READ_MEDIA_VIDEO` stripped (`tools:node="remove"`, `expo-image-picker` `microphonePermission: false`); `READ_MEDIA_IMAGES` absent (uses Android Photo Picker); storage permissions bounded to `maxSdkVersion="32"`
 - **Cleartext HTTP**: Disabled in production (`android:usesCleartextTraffic="false"` verified in merged release manifest)
 - **Signed Release AAB Path (local, gitignored)**: `docs/play-console/build/orvia-release.aab`
-  - **Built & Verified Size**: `76.27 MB` (`79,974,326` bytes)
-  - **AAB File SHA-256**: `91E0C6BC35B0B2E672CA60C75270FE9A627120679882F92E3CBB32B16CB6D66D`
+  - **Built & Verified Size**: `76.27 MB` (`79,975,673` bytes, includes `#133` Keystore session persistence & silent refresh)
+  - **AAB File SHA-256**: `08ABEBB4D781AE34AB17D7AF5C0CDC5FC86625DA1B30AB6B1AB0B27CB257115A`
   - **Signature Verified**: `jarsigner -verify` -> `jar verified.` (`SHA384withRSA`, `CN=Orvia, OU=Mobile, O=Orvia, L=Paris, ST=Ile-de-France, C=FR`)
 - **Upload Keystore (local only, gitignored)**: `mobile/orvia-upload.jks`
   - **Alias**: `orvia-upload`
