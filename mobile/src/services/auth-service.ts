@@ -29,6 +29,7 @@ export interface AuthTokenPair {
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
+let lastRefreshFailedTransiently = false;
 
 /** Persists the pair (SecureStore: access + refresh + expiry) and enables it in memory. */
 async function applyTokenPair(pair: AuthTokenPair): Promise<void> {
@@ -56,6 +57,7 @@ function isSessionRejected(error: unknown): boolean {
 }
 
 async function refreshWithStoredToken(): Promise<boolean> {
+  lastRefreshFailedTransiently = false;
   const { refreshToken } = await loadStoredTokens();
   if (!refreshToken) return false;
   try {
@@ -68,6 +70,8 @@ async function refreshWithStoredToken(): Promise<boolean> {
     // so the next start can restore the session.
     if (isSessionRejected(error)) {
       await clearStoredSession();
+    } else {
+      lastRefreshFailedTransiently = true;
     }
     return false;
   }
@@ -78,7 +82,9 @@ async function tryFetchCurrentUser(): Promise<AuthenticatedUser | null> {
   try {
     return await authService.fetchCurrentUser();
   } catch (error) {
-    if (isSessionRejected(error)) {
+    const preserveOnTransientRefreshFailure =
+      error instanceof ApiError && error.status === 401 && lastRefreshFailedTransiently;
+    if (isSessionRejected(error) && !preserveOnTransientRefreshFailure) {
       await clearStoredSession();
     }
     return null;
@@ -102,6 +108,7 @@ export const authService = {
       setAccessToken(stored.accessToken);
       const me = await tryFetchCurrentUser();
       if (me) return me;
+      if (lastRefreshFailedTransiently) return null;
     }
 
     if (await refreshWithStoredToken()) {
