@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Account &amp; Data Deletion — Orvia</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#ffffff; --fg:#0f172a; --muted:#475569; --card:#f8fafc; --border:#e2e8f0; --btn-bg:#0f172a; --btn-fg:#ffffff; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg:#0b0f17; --fg:#f8fafc; --muted:#94a3b8; --card:#111827; --border:#1f2937; --btn-bg:#f8fafc; --btn-fg:#0f172a; }
+    }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif; background:var(--bg); color:var(--fg); line-height:1.7; }
+    .container { max-width:780px; margin:0 auto; padding:44px 24px 72px; }
+    nav { margin-bottom:28px; font-size:0.92rem; }
+    nav a { color:var(--muted); text-decoration:none; margin-right:16px; }
+    nav a:hover { text-decoration:underline; }
+    h1 { font-size:2rem; letter-spacing:-0.02em; margin:0 0 8px; }
+    .meta { color:var(--muted); font-size:0.92rem; margin-bottom:28px; }
+    h2 { font-size:1.25rem; margin:28px 0 10px; }
+    .box { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px 22px; margin:20px 0; }
+    .btn { display:inline-block; background:var(--btn-bg); color:var(--btn-fg); text-decoration:none; font-weight:600; padding:12px 20px; border-radius:10px; margin-top:8px; }
+    ul, ol { padding-left:20px; }
+    li { margin-bottom:8px; }
+    footer { margin-top:48px; padding-top:20px; border-top:1px solid var(--border); font-size:0.875rem; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav>
+      <a href="./index.html">Orvia Legal Home</a>
+      <a href="./privacy-policy.html">Privacy Policy</a>
+      <a href="./account-deletion.html"><strong>Account Deletion</strong></a>
+      <a href="./support.html">Support</a>
+    </nav>
+
+    <h1>Orvia — Account &amp; Data Deletion</h1>
+    <div class="meta">Application: <strong>Orvia</strong> (<code>com.wamdp.orvia</code>) · Developer: Orvia (WAMDP)</div>
+
+    <p>
+      Orvia accounts are provisioned by your school or institution and linked to your Google account. You may request permanent deletion of your Orvia account and associated personal data at any time without needing to keep the app installed.
+    </p>
+
+    <div class="box">
+      <h2 style="margin-top:0;">How to Request Account Deletion</h2>
+      <ol>
+        <li>Send a deletion request email to <a href="mailto:ab.noumsi@gmail.com">ab.noumsi@gmail.com</a> from your registered Google email address (or ask your School Administrator directly).</li>
+        <li>Include the subject line <code>[Orvia Account Deletion]</code> along with your full name and institution/school name.</li>
+        <li>Your identity is verified and your account deletion is completed within <strong>30 days</strong> (typically within 48 hours during closed testing).</li>
+      </ol>
+      <a class="btn" href="mailto:ab.noumsi@gmail.com?subject=%5BOrvia%20Account%20Deletion%5D&body=Please%20permanently%20delete%20my%20Orvia%20account%20and%20associated%20personal%20data.%0A%0ARegistered%20Email%3A%20%0ASchool%20%2F%20Institution%3A%20">
+        Request Account Deletion via Email
+      </a>
+    </div>
+
+    <h2>What Data Is Deleted</h2>
+    <ul>
+      <li>Your Orvia user profile (name, email, avatar image file, and Google OpenID link <code>google_sub</code>).</li>
+      <li>All active sessions, device bindings, and refresh tokens.</li>
+      <li>All personal conversation threads, questions, assistant answers, and saved answer bookmarks.</li>
+      <li>On your device, signing out or uninstalling Orvia immediately removes the encrypted local keystore tokens and SQLite cache (<code>orvia.db</code>).</li>
+    </ul>
+
+    <h2>What Data May Be Retained Briefly</h2>
+    <ul>
+      <li><strong>Security &amp; Institutional Audit Logs:</strong> Tamper-evident administrative audit records required for institutional security or legal compliance may be retained in redacted/non-personal form for up to 90 days before automated archival/purging.</li>
+      <li><strong>Institutional Documents:</strong> Official school documents uploaded on behalf of an institution remain managed by that school unless removed by a school administrator.</li>
+    </ul>
+
+    <footer>
+      Orvia · <a href="./privacy-policy.html">Privacy Policy</a> · <a href="./support.html">Support</a>
+    </footer>
+  </div>
+</body>
+</html>
