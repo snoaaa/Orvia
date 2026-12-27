@@ -182,9 +182,9 @@
                   <h5 class="mb-1 passage-text" [id]="'result-' + result.documentId">
                     @for (part of highlight(result.title, searched()?.q ?? ''); track $index) {
                       @if (part.match) {
-                        <mark>{{ part.text }}</mark>
+                        <mark [textContent]="part.text"></mark>
                       } @else {
-                        {{ part.text }}
+                        <span [textContent]="part.text"></span>
                       }
                     }
                   </h5>
@@ -227,9 +227,9 @@
                             track $index
                           ) {
                             @if (part.match) {
-                              <mark>{{ part.text }}</mark>
+                              <mark [textContent]="part.text"></mark>
                             } @else {
-                              {{ part.text }}
+                              <span [textContent]="part.text"></span>
                             }
                           }
                         </span>

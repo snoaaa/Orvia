@@ -118,6 +118,20 @@ describe('DocumentSearchComponent (#282)', () => {
     expect(text('.search-open')).toBe('Open page 14');
   });
 
+  it('adds no space inside a word that is only partly highlighted', async () => {
+    const [passage] = result().passages;
+    search.mockReturnValue(
+      of(
+        found([result({ title: 'Cards', passages: [{ ...passage, excerpt: 'Lost cards: ask.' }] })])
+      )
+    );
+    await open('/search?q=card');
+    expect(element().querySelector('.search-result h5')?.textContent).toBe('Cards');
+    expect(element().querySelector('.search-passage .passage-text')?.textContent).toBe(
+      'Lost cards: ask.'
+    );
+  });
+
   it('restores a search from its address, ignoring values it does not know', async () => {
     await open('/search?q=card&type=virus&language=fr&page=2');
     expect(search.mock.calls[0][0]).toEqual({
