@@ -21,20 +21,39 @@
     </li>
   }
 
-  <li class="pc-h-item header-user-profile" ngbDropdown>
+  <li class="pc-h-item header-user-profile" ngbDropdown #profileDropdown="ngbDropdown">
     <a href="javascript:void(0)" class="pc-head-link arrow-none me-0" ngbDropdownToggle>
-      <img src="assets/images/user/avatar-2.jpg" alt="user-image" class="user-avatar me-2" />
+      @if (session.avatarObjectUrl(); as avatarSrc) {
+        <img
+          [src]="avatarSrc"
+          [alt]="session.user()?.fullName || 'User profile picture'"
+          class="user-avatar me-2"
+        />
+      } @else {
+        <span class="user-avatar user-avatar-initials me-2" aria-hidden="true">{{ session.initials() }}</span>
+      }
       <span class="f-w-600">{{ session.user()?.fullName || session.user()?.email || 'Portal User' }}</span>
     </a>
     <div class="dropdown-user-profile dropdown-menu-end pc-h-dropdown" ngbDropdownMenu>
       <div class="dropdown-header">
         <div class="d-flex mb-1 align-items-center">
           <div class="flex-shrink-0">
-            <img src="assets/images/user/avatar-2.jpg" alt="user-image" class="user-avatar wid-35" />
+            @if (session.avatarObjectUrl(); as avatarSrc) {
+              <img
+                [src]="avatarSrc"
+                [alt]="session.user()?.fullName || 'User profile picture'"
+                class="user-avatar wid-35"
+              />
+            } @else {
+              <span class="user-avatar user-avatar-initials wid-35" aria-hidden="true">{{ session.initials() }}</span>
+            }
           </div>
-          <div class="flex-grow-1 ms-3 text-start">
-            <h6 class="mb-0">{{ session.user()?.fullName || 'Portal User' }}</h6>
-            <span class="text-muted text-sm">{{ session.user()?.email || session.activeSchoolName() || '' }}</span>
+          <div class="flex-grow-1 ms-3 text-start overflow-hidden">
+            <h6 class="mb-0 text-truncate">{{ session.user()?.fullName || 'Portal User' }}</h6>
+            <span class="text-muted text-sm d-block text-truncate">{{ session.user()?.email || session.activeSchoolName() || '' }}</span>
+            <span class="badge bg-light-primary text-primary border border-primary-subtle mt-1 role-pill">
+              {{ session.portalRoleLabel() }}
+            </span>
           </div>
           <button
             type="button"

@@ -1,0 +1,654 @@
+<div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+  <div>
+    <h4 class="mb-1 f-w-600">My Profile</h4>
+    <p class="mb-0 text-muted text-sm">
+      Manage your profile picture and display name, and review your role-specific account details.
+    </p>
+  </div>
+  <a [routerLink]="[session.defaultLandingUrl()]" class="btn btn-sm btn-outline-secondary">
+    <i class="ti ti-arrow-left me-1"></i>
+    Back to {{ session.defaultLandingUrl().includes('spaces') ? 'Spaces' : 'Dashboard' }}
+  </a>
+</div>
+
+@if (isLoading()) {
+  <div class="card">
+    <div class="card-body py-5 text-center text-muted">
+      <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
+      <span>Loading your profile...</span>
+    </div>
+  </div>
+} @else if (loadError()) {
+  <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+    <span>{{ loadError() }}</span>
+    <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadProfile()">
+      Try again
+    </button>
+  </div>
+} @else if (profile(); as p) {
+  <div class="row">
+    <!-- Left Column: Profile Picture Management & Identity Form -->
+    <div class="col-12 col-xl-4">
+      <app-card cardTitle="Profile Identity">
+        <!-- Avatar Preview & Folder Storage Upload -->
+        <div class="text-center pb-4 mb-4 border-bottom">
+          <div class="profile-avatar-frame mx-auto mb-3">
+            @if (displayAvatarUrl(); as avatarSrc) {
+              <img
+                [src]="avatarSrc"
+                [alt]="p.fullName + ' profile picture'"
+                class="profile-avatar-img"
+                id="profile-avatar-image"
+              />
+            } @else {
+              <div class="profile-avatar-initials" id="profile-avatar-initials" aria-hidden="true">
+                {{ displayInitials() }}
+              </div>
+            }
+            @if (isUploadingAvatar()) {
+              <div class="profile-avatar-overlay">
+                <div class="spinner-border spinner-border-sm text-light" role="status"></div>
+              </div>
+            }
+          </div>
+
+          <h5 class="mb-1 f-w-600" id="profile-display-name">{{ p.fullName }}</h5>
+          <p class="text-muted text-sm mb-2">{{ p.email }}</p>
+
+          <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap mb-3">
+            <span
+              class="badge d-inline-flex align-items-center gap-1"
+              [ngClass]="roleBadgeClass()"
+              id="profile-user-type-badge"
+            >
+              <i class="ti f-13" [ngClass]="roleIconClass()"></i>
+              <span>{{ p.portalUserTypeLabel }}</span>
+            </span>
+            <span class="badge bg-light-success text-success border border-success-subtle">
+              {{ p.status | titlecase }}
+            </span>
+          </div>
+
+          <input
+            #avatarFileInput
+            type="file"
+            id="profile-avatar-input"
+            class="d-none"
+            accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+            (change)="onAvatarSelected($event)"
+          />
+
+          <div class="d-flex align-items-center justify-content-center gap-2 flex-wrap">
+            <button
+              type="button"
+              id="btn-upload-avatar"
+              class="btn btn-sm btn-primary d-inline-flex align-items-center gap-1"
+              [disabled]="isUploadingAvatar()"
+              (click)="avatarFileInput.click()"
+            >
+              <i class="ti ti-camera f-15"></i>
+              <span>{{ p.avatarUrl ? 'Change Photo' : 'Upload Photo' }}</span>
+            </button>
+            @if (p.avatarUrl) {
+              <button
+                type="button"
+                id="btn-remove-avatar"
+                class="btn btn-sm btn-light-danger d-inline-flex align-items-center gap-1"
+                [disabled]="isUploadingAvatar()"
+                (click)="openRemoveAvatarModal()"
+              >
+                <i class="ti ti-trash f-15"></i>
+                <span>Remove</span>
+              </button>
+            }
+          </div>
+
+          <small class="text-muted d-block mt-2"> JPEG, PNG, WebP or HEIC · Max 5 MB </small>
+
+          @if (avatarError()) {
+            <div
+              class="alert alert-danger py-2 px-3 mt-3 mb-0 text-start text-sm"
+              role="alert"
+              id="avatar-error-alert"
+            >
+              {{ avatarError() }}
+            </div>
+          }
+        </div>
+
+        <!-- Name Management Form -->
+        <form [formGroup]="nameForm" (ngSubmit)="saveFullName()" novalidate>
+          <div class="mb-3">
+            <label class="form-label" for="profile-full-name">Full Name</label>
+            <input
+              type="text"
+              id="profile-full-name"
+              class="form-control"
+              formControlName="fullName"
+              placeholder="Enter your full name"
+              [class.is-invalid]="
+                nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched
+              "
+            />
+            @if (nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched) {
+              <div class="invalid-feedback d-block">Full name is required (2–191 characters).</div>
+            }
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="profile-email">Email Address</label>
+            <input
+              type="email"
+              id="profile-email"
+              class="form-control"
+              [value]="p.email"
+              readonly
+            />
+            <div class="form-text">
+              @if (p.authProvider === 'google') {
+                Linked to your institutional Google account.
+              } @else {
+                Managed by an administrator.
+              }
+            </div>
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label" for="profile-user-id">User Identifier</label>
+            <div class="input-group input-group-sm">
+              <input
+                type="text"
+                id="profile-user-id"
+                class="form-control font-monospace"
+                [value]="p.id"
+                readonly
+              />
+              <button type="button" class="btn btn-outline-secondary" (click)="copyUserId()">
+                {{ copiedId() ? 'Copied' : 'Copy' }}
+              </button>
+            </div>
+          </div>
+
+          <div class="row g-2 mb-3 text-sm">
+            <div class="col-6">
+              <span class="text-muted d-block">Sign-in Method</span>
+              <span class="f-w-600 d-inline-flex align-items-center gap-1">
+                <i
+                  class="ti"
+                  [ngClass]="
+                    p.authProvider === 'google'
+                      ? 'ti-brand-google text-danger'
+                      : 'ti-key text-primary'
+                  "
+                ></i>
+                <span>{{ p.authProvider === 'google' ? 'Google OAuth' : 'Local Password' }}</span>
+              </span>
+            </div>
+            <div class="col-6">
+              <span class="text-muted d-block">Member Since</span>
+              <span class="f-w-600">{{ p.createdAt | date: 'mediumDate' }}</span>
+            </div>
+          </div>
+
+          @if (nameError()) {
+            <div class="alert alert-danger py-2 px-3 mb-3 text-sm" role="alert">
+              {{ nameError() }}
+            </div>
+          }
+          @if (nameSuccess()) {
+            <div class="alert alert-success py-2 px-3 mb-3 text-sm" role="alert">
+              {{ nameSuccess() }}
+            </div>
+          }
+
+          <div class="d-flex align-items-center justify-content-end gap-2 pt-3 border-top">
+            <button
+              type="button"
+              class="btn btn-sm btn-light"
+              [disabled]="nameForm.pristine || isSavingName()"
+              (click)="resetNameForm()"
+            >
+              Reset
+            </button>
+            <button
+              type="submit"
+              id="btn-save-profile-name"
+              class="btn btn-sm btn-primary"
+              [disabled]="nameForm.invalid || nameForm.pristine || isSavingName()"
+            >
+              {{ isSavingName() ? 'Saving...' : 'Save Name' }}
+            </button>
+          </div>
+        </form>
+      </app-card>
+    </div>
+
+    <!-- Right Column: User-Type-Specific Profile View -->
+    <div class="col-12 col-xl-8">
+      <!-- 1. Role-Specific Workspace & Accountability Overview -->
+      @if (isPlatformAdmin() && p.platformSummary; as platform) {
+        <app-card cardTitle="Platform Administrator Overview" id="platform-admin-profile-section">
+          <ng-template #headerOptionsTemplate>
+            <span class="badge bg-light-primary text-primary border border-primary">
+              Global Scope · All Schools
+            </span>
+          </ng-template>
+
+          <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
+
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Schools</span>
+                <h4 class="mb-1 mt-1 f-w-600">{{ platform.schoolsTotal }}</h4>
+                <small class="text-success">{{ platform.schoolsActive }} active</small>
+                @if (platform.schoolsDeactivated > 0) {
+                  <small class="text-danger ms-1"
+                    >· {{ platform.schoolsDeactivated }} inactive</small
+                  >
+                }
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Users</span>
+                <h4 class="mb-1 mt-1 f-w-600">{{ platform.usersTotal }}</h4>
+                <small class="text-muted"
+                  >{{ platform.usersActive }} active · {{ platform.usersInvited }} invited</small
+                >
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Knowledge Base</span>
+                <h4 class="mb-1 mt-1 f-w-600">{{ platform.documentsTotal }}</h4>
+                <small class="text-muted">{{ platform.spacesTotal }} spaces</small>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Governance</span>
+                <h4 class="mb-1 mt-1 f-w-600">{{ platform.rolesTotal }}</h4>
+                <small class="text-muted">roles · {{ platform.activeSessionsTotal }} online</small>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <a routerLink="/admin/schools" class="btn btn-sm btn-outline-primary">Manage Schools</a>
+            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">Manage Users</a>
+            <a routerLink="/admin/roles" class="btn btn-sm btn-outline-primary">Manage Roles</a>
+            <a routerLink="/admin/system" class="btn btn-sm btn-outline-secondary"
+              >Servers &amp; Database</a
+            >
+          </div>
+        </app-card>
+      } @else if (isSchoolAdmin() && p.schoolAdminSummary; as schoolSummary) {
+        <app-card cardTitle="School Administrator Overview" id="school-admin-profile-section">
+          <ng-template #headerOptionsTemplate>
+            <span class="badge bg-light-info text-info border border-info">
+              Institution Scope
+            </span>
+          </ng-template>
+
+          <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
+
+          @for (school of schoolSummary.schools; track school.schoolId) {
+            <div class="border rounded p-3 mb-3 bg-light-subtle">
+              <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                <div>
+                  <h6 class="mb-1 f-w-600">{{ school.schoolName }}</h6>
+                  <div class="d-flex align-items-center flex-wrap gap-1">
+                    @if (school.allowedDomains.length > 0) {
+                      @for (domain of school.allowedDomains; track domain) {
+                        <span class="badge bg-light text-dark border">&#64;{{ domain }}</span>
+                      }
+                    } @else {
+                      <span class="text-muted text-sm">No domain restrictions configured</span>
+                    }
+                  </div>
+                </div>
+                <span
+                  class="badge"
+                  [ngClass]="
+                    school.schoolStatus === 'deactivated'
+                      ? 'bg-light-danger text-danger border border-danger'
+                      : 'bg-light-success text-success border border-success'
+                  "
+                >
+                  {{ school.schoolStatus | titlecase }}
+                </span>
+              </div>
+
+              <div class="row g-2">
+                <div class="col-6 col-sm-3">
+                  <div class="stat-tile bg-white border rounded p-2 text-center">
+                    <span class="text-muted text-xs d-block">Users</span>
+                    <span class="f-w-600 fs-5">{{ school.usersCount }}</span>
+                  </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <div class="stat-tile bg-white border rounded p-2 text-center">
+                    <span class="text-muted text-xs d-block">Groups</span>
+                    <span class="f-w-600 fs-5">{{ school.groupsCount }}</span>
+                  </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <div class="stat-tile bg-white border rounded p-2 text-center">
+                    <span class="text-muted text-xs d-block">Spaces</span>
+                    <span class="f-w-600 fs-5">{{ school.spacesCount }}</span>
+                  </div>
+                </div>
+                <div class="col-6 col-sm-3">
+                  <div class="stat-tile bg-white border rounded p-2 text-center">
+                    <span class="text-muted text-xs d-block">Documents</span>
+                    <span class="f-w-600 fs-5">{{ school.documentsCount }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+
+          <div class="d-flex flex-wrap gap-2">
+            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">Manage Users</a>
+            <a routerLink="/admin/groups" class="btn btn-sm btn-outline-primary">Manage Groups</a>
+            <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary"
+              >Knowledge Spaces</a
+            >
+            <a routerLink="/admin/audit" class="btn btn-sm btn-outline-secondary">Audit Trail</a>
+          </div>
+        </app-card>
+      } @else if (isDocumentStaff() && p.documentManagerSummary; as docSummary) {
+        <app-card cardTitle="Document Management Scope" id="document-staff-profile-section">
+          <ng-template #headerOptionsTemplate>
+            <span class="badge bg-light-success text-success border border-success">
+              {{
+                docSummary.multiSchool
+                  ? 'Multi-School Document Portal'
+                  : 'Document Management Portal'
+              }}
+            </span>
+          </ng-template>
+
+          <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
+
+          <div class="row g-3 mb-3">
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Managed Spaces</span>
+                <h4 class="mb-0 mt-1 f-w-600">{{ docSummary.totals.spacesCount }}</h4>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Documents</span>
+                <h4 class="mb-0 mt-1 f-w-600">{{ docSummary.totals.documentsCount }}</h4>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Published</span>
+                <h4 class="mb-0 mt-1 f-w-600 text-success">
+                  {{ docSummary.totals.publishedDocumentsCount }}
+                </h4>
+              </div>
+            </div>
+            <div class="col-6 col-md-3">
+              <div class="stat-tile border rounded p-3 h-100">
+                <span class="text-muted text-sm d-block">Processing Errors</span>
+                <h4
+                  class="mb-0 mt-1 f-w-600"
+                  [ngClass]="
+                    docSummary.totals.processingErrorsCount > 0 ? 'text-danger' : 'text-dark'
+                  "
+                >
+                  {{ docSummary.totals.processingErrorsCount }}
+                </h4>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-responsive mb-3">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>ASSIGNED SCHOOL</th>
+                  <th>ROLE</th>
+                  <th>SPACES</th>
+                  <th>DOCUMENTS</th>
+                  <th>PUBLISHED</th>
+                  <th class="text-end">STATUS</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (school of docSummary.schools; track school.schoolId) {
+                  <tr>
+                    <td class="f-w-500">
+                      {{ school.schoolName }}
+                      @if (session.activeSchoolId() === school.schoolId) {
+                        <span
+                          class="badge bg-light-primary text-primary border border-primary-subtle ms-1"
+                        >
+                          Active
+                        </span>
+                      }
+                    </td>
+                    <td>
+                      <span class="badge bg-light-secondary text-dark border">{{
+                        school.role
+                      }}</span>
+                    </td>
+                    <td>{{ school.spacesCount }}</td>
+                    <td>{{ school.documentsCount }}</td>
+                    <td>{{ school.publishedDocumentsCount }}</td>
+                    <td class="text-end">
+                      <span
+                        class="badge"
+                        [ngClass]="
+                          school.schoolStatus === 'deactivated'
+                            ? 'bg-light-danger text-danger'
+                            : 'bg-light-success text-success'
+                        "
+                      >
+                        {{ school.schoolStatus | titlecase }}
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (p.groups.length > 0) {
+            <div class="mb-3">
+              <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+                Group &amp; Department Memberships
+              </h6>
+              <div class="d-flex flex-wrap gap-2">
+                @for (group of p.groups; track group.groupId) {
+                  <span class="badge bg-light text-dark border px-2 py-1">
+                    {{ group.groupName }} · {{ group.groupType | titlecase }} ({{
+                      group.schoolName
+                    }})
+                  </span>
+                }
+              </div>
+            </div>
+          }
+
+          <div class="d-flex flex-wrap gap-2">
+            <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary">Browse Spaces</a>
+            <a routerLink="/admin/documents" class="btn btn-sm btn-outline-primary"
+              >Documents Overview</a
+            >
+            <a routerLink="/admin/documents/upload" class="btn btn-sm btn-outline-secondary"
+              >Upload Document</a
+            >
+          </div>
+        </app-card>
+      }
+
+      <!-- 2. Role Assignments & Effective Permissions -->
+      <app-card cardTitle="Roles, Assignments &amp; Permissions">
+        <ng-template #headerOptionsTemplate>
+          <span class="badge bg-light-secondary text-dark border">
+            {{ p.permissions.length }} effective permission(s)
+          </span>
+        </ng-template>
+
+        @if (p.assignments.length > 0) {
+          <div class="table-responsive mb-3">
+            <table class="table table-sm table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>ROLE</th>
+                  <th>SCOPE</th>
+                  <th>SCHOOL</th>
+                  <th>GROUP</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (assignment of p.assignments; track assignment.id) {
+                  <tr>
+                    <td>
+                      <span
+                        class="badge bg-light-primary text-primary border border-primary-subtle"
+                      >
+                        {{ assignment.role }}
+                      </span>
+                    </td>
+                    <td>{{ assignment.scope | titlecase }}</td>
+                    <td>{{ assignment.schoolName || assignment.schoolId }}</td>
+                    <td>{{ assignment.groupName || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
+        <div>
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="text-muted text-sm f-w-600">Granted Permissions</span>
+            @if (hasMorePermissions()) {
+              <button
+                type="button"
+                class="btn btn-link btn-sm p-0"
+                (click)="togglePermissionsExpanded()"
+              >
+                {{
+                  showAllPermissions() ? 'Show fewer' : 'Show all (' + p.permissions.length + ')'
+                }}
+              </button>
+            }
+          </div>
+          <div class="d-flex flex-wrap gap-1">
+            @for (perm of displayedPermissions(); track perm) {
+              <code class="permission-chip">{{ perm }}</code>
+            }
+          </div>
+        </div>
+      </app-card>
+
+      <!-- 3. Active Devices & Sessions (Current session is view-only; no logout action here) -->
+      <app-card cardTitle="Active Sessions &amp; Devices">
+        @if (p.sessions.length === 0) {
+          <p class="text-muted text-center py-3 mb-0">No active sessions recorded.</p>
+        } @else {
+          <div class="table-responsive">
+            <table class="table table-hover mb-0">
+              <thead>
+                <tr>
+                  <th>DEVICE / CLIENT</th>
+                  <th>IP ADDRESS</th>
+                  <th>SIGNED IN</th>
+                  <th>LAST ACTIVE</th>
+                  @if (hasOtherSessions()) {
+                    <th class="text-end">ACTION</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (s of p.sessions; track s.id) {
+                  <tr>
+                    <td>
+                      <div class="d-flex align-items-center gap-2">
+                        <i
+                          class="ti text-primary f-18"
+                          [ngClass]="getDeviceIcon(s.device?.platform, s.userAgent)"
+                        ></i>
+                        <div>
+                          <span class="f-w-500">
+                            {{
+                              s.device?.platform ? (s.device?.platform | titlecase) : 'Web Browser'
+                            }}
+                          </span>
+                          @if (s.current) {
+                            <span
+                              class="badge bg-light-primary text-primary border border-primary-subtle ms-1"
+                            >
+                              Current
+                            </span>
+                          }
+                          <small
+                            class="text-muted d-block text-truncate session-ua"
+                            [title]="s.userAgent || ''"
+                          >
+                            {{ s.userAgent || '—' }}
+                          </small>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <code>{{ s.ip || '—' }}</code>
+                    </td>
+                    <td>{{ s.createdAt | date: 'short' }}</td>
+                    <td>{{ s.lastUsedAt ? (s.lastUsedAt | date: 'short') : 'Active' }}</td>
+                    @if (hasOtherSessions()) {
+                      <td class="text-end">
+                        @if (!s.current) {
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-light-danger"
+                            (click)="openRevokeSessionModal(s)"
+                          >
+                            Revoke
+                          </button>
+                        } @else {
+                          <span class="text-muted text-sm">This session</span>
+                        }
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </app-card>
+    </div>
+  </div>
+}
+
+<app-confirmation-modal
+  [isOpen]="modalType() === 'remove-avatar'"
+  title="Remove Profile Picture"
+  message="Are you sure you want to remove your profile picture? Your account initials will be displayed instead."
+  confirmText="Remove Photo"
+  confirmButtonClass="btn-danger"
+  [isLoading]="modalLoading()"
+  (confirmed)="handleModalConfirm()"
+  (cancelled)="closeModal()"
+/>
+
+<app-confirmation-modal
+  [isOpen]="modalType() === 'revoke-session'"
+  title="Revoke Other Session"
+  message="Are you sure you want to disconnect this device session? That device will need to sign in again."
+  [detailText]="'Session IP: ' + (selectedSessionToRevoke()?.ip || 'Unknown')"
+  confirmText="Revoke Session"
+  confirmButtonClass="btn-danger"
+  [isLoading]="modalLoading()"
+  (confirmed)="handleModalConfirm()"
+  (cancelled)="closeModal()"
+/>

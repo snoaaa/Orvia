@@ -11,12 +11,14 @@ import {
   Post,
   Query,
   Req,
+  Res,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { auditContextFromRequest } from '../../audit/utils/audit-request-context.util.js';
 import { CurrentUser, RequirePermission } from '../../auth/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
+import { pipeAvatarStream } from '../../storage/utils/avatar-stream.util.js';
 import { GrantDocumentManagementDto, ListUsersQueryDto, UpdateUserProfileDto } from '../dto/index.js';
 import { PaginatedUsersEntity, UserDetailEntity, UserEntity } from '../entities/index.js';
 import { IdentityAndAccessService } from '../services/identity-and-access.service.js';
@@ -69,6 +71,24 @@ export class UsersController {
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<UserDetailEntity> {
     return this.identityService.getUserDetail(id, actor);
+  }
+
+  @Get(':id/avatar')
+  @RequirePermission('users:read')
+  @ApiOperation({
+    summary: "Stream a user's profile picture (#393)",
+    description: 'Reads the image binary from the storage folder for a user in the caller’s school scope.',
+  })
+  @ApiParam({ name: 'id', description: 'User UUID' })
+  @ApiResponse({ status: 200, description: 'Profile picture image stream' })
+  @ApiResponse({ status: 404, description: 'User or profile picture not found' })
+  async getUserAvatar(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Res() res: Response,
+  ): Promise<void> {
+    const payload = await this.identityService.getUserAvatarStream(id, actor);
+    pipeAvatarStream(res, payload);
   }
 
   @Patch(':id')

@@ -1,7 +1,8 @@
 // angular import
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, input, output } from '@angular/core';
+import { Component, inject, input, output, viewChild } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
+import { NgbDropdown } from '@ng-bootstrap/ng-bootstrap';
 
 // project import
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
@@ -40,6 +41,7 @@ export class NavRightComponent {
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   readonly session = inject(PortalSessionService);
+  readonly profileDropdown = viewChild<NgbDropdown>('profileDropdown');
 
   // public props
   styleSelectorToggle = input<boolean>();
@@ -102,6 +104,11 @@ export class NavRightComponent {
   }
 
   onProfileTaskClick(action?: string): void {
+    this.profileDropdown()?.close();
+    if (action === 'profile') {
+      void this.router.navigateByUrl('/admin/profile');
+      return;
+    }
     if (action === 'logout') {
       this.logout();
     }

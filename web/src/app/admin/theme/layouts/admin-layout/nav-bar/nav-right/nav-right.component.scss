@@ -1,1 +1,31 @@
-// This file is intentionally left empty to allow customers to add custom CSS if needed.
+.user-avatar {
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.user-avatar-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: var(--bs-primary-bg-subtle, #e6f4ff);
+  color: var(--bs-primary, #1677ff);
+  border: 1px solid rgba(22, 119, 255, 0.25);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+
+  &.wid-35 {
+    width: 35px;
+    height: 35px;
+  }
+}
+
+.role-pill {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 0.2em 0.55em;
+}
+

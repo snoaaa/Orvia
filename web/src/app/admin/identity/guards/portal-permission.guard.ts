@@ -51,3 +51,28 @@ export const portalLandingGuard: CanActivateFn = () => {
     })
   );
 };
+
+/**
+ * Allows any signed-in user with web portal access (Platform Admin, School Admin, or Staff with
+ * document-management rights) to view and manage their own profile (#394).
+ */
+export const portalProfileGuard: CanActivateFn = (_route, state) => {
+  const session = inject(PortalSessionService);
+  const router = inject(Router);
+
+  return session.ensureLoaded().pipe(
+    map((user) => {
+      if (!user) {
+        void router.navigateByUrl('/admin/login');
+        return false;
+      }
+      if (session.hasPortalAccess()) {
+        return true;
+      }
+      void router.navigate(['/admin/forbidden'], {
+        queryParams: { blocked: state.url }
+      });
+      return false;
+    })
+  );
+};

@@ -3,7 +3,8 @@ import { Routes } from '@angular/router';
 // Project import
 import {
   portalLandingGuard,
-  portalPermissionGuard
+  portalPermissionGuard,
+  portalProfileGuard
 } from './identity/guards/portal-permission.guard';
 import { apiPermissionGuard } from './documents/shared/api-permissions.util';
 import { AdminLayout } from './theme/layouts/admin-layout/admin-layout.component';
@@ -29,6 +30,17 @@ export const adminRoutes: Routes = [
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['dashboard'])],
         loadComponent: () =>
           import('./demo/dashboard/default/default.component').then((c) => c.DefaultComponent)
+      },
+      {
+        path: 'profile',
+        canActivate: [portalProfileGuard],
+        data: {
+          sectionId: 'profile',
+          title: 'My Profile',
+          description: 'Manage your name and profile picture, and view your role-specific details.'
+        },
+        loadComponent: () =>
+          import('./identity/profile/user-profile.component').then((c) => c.UserProfileComponent)
       },
       {
         path: 'schools',
