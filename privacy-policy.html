@@ -54,7 +54,7 @@
     <ul>
       <li><strong>Account &amp; Profile Information:</strong> When you sign in via Google Sign-In, we receive your verified institutional email address, full name, profile avatar (if uploaded), and Google OpenID Connect subject identifier (<code>google_sub</code>) to link your session to your pre-invited school profile, school assignments, group memberships, and role permissions.</li>
       <li><strong>User-Generated Content &amp; Queries:</strong> Questions you submit in chat, conversation titles and history, saved answers, feedback/report submissions on cited answers, corpus search queries, and document images/files uploaded by authorized content managers.</li>
-      <li><strong>Device, Session &amp; Security Identifiers:</strong> A randomly generated per-install device UUID (<code>deviceId</code>), rotating refresh tokens stored in your device's encrypted OS keystore (Android Keystore via <code>expo-secure-store</code>), and server-side request metadata (IP address, user-agent, request timestamps) used for session authentication, rate limiting, and security audit trails.</li>
+      <li><strong>Device, Session &amp; Security Identifiers:</strong> A randomly generated per-install device UUID (<code>deviceId</code>), session tokens (short-lived access token with expiry and rotating refresh token) stored in your device's encrypted OS keystore (Android Keystore via <code>expo-secure-store</code>), and server-side request metadata (IP address, user-agent, request timestamps) used for session authentication, rate limiting, and security audit trails.</li>
       <li><strong>Local On-Device Storage:</strong> Cached spaces, conversation summaries, messages, and app preferences (language, theme, haptic feedback) stored locally in an SQLite database (<code>orvia.db</code>) for responsiveness and cleared automatically when you sign out.</li>
     </ul>
 
@@ -82,7 +82,7 @@
     <h2>6. Data Security &amp; Retention</h2>
     <ul>
       <li><strong>Encryption in Transit:</strong> All production communication between the Orvia Android app and the Orvia backend uses HTTPS/TLS encryption.</li>
-      <li><strong>Credential Security:</strong> Short-lived access tokens remain in volatile memory only; rotating refresh tokens and device IDs are stored in Android Keystore.</li>
+      <li><strong>Credential Security:</strong> Access tokens (15-minute expiry), rotating refresh tokens, and per-install device IDs are stored encrypted inside Android Keystore via <code>expo-secure-store</code> (never in plain SQLite or unencrypted files) and are cleared on sign-out or session revocation.</li>
       <li><strong>Retention:</strong> Account profiles, conversations, and uploaded files are retained while your institutional account remains active or until deleted by you or your school administrator.</li>
     </ul>
 
