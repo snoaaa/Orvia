@@ -9,6 +9,10 @@ import { PortalSessionService } from '../../../identity/services/portal-session.
 import { ConfirmationModalComponent } from '../../../identity/users/components/confirmation-modal/confirmation-modal.component';
 import { SpaceEntity } from '../../spaces/models/space.model';
 import { SpaceManagementService } from '../../spaces/services/space-management.service';
+import {
+  ACCESS_SENTENCE_MAX_TARGETS,
+  accessSentence
+} from '../../document-access/models/access-sentence.util';
 import { sessionGrantsInSchool } from '../../shared/api-permissions.util';
 import { DocumentStatusBadgeComponent } from '../../processing/document-status-badge/document-status-badge.component';
 import {
@@ -77,6 +81,8 @@ export class SpaceDocumentListComponent {
   readonly typeLabel = documentTypeLabel;
   readonly lastIndexedAt = lastIndexedAt;
   readonly tagsOf = tagList;
+  readonly accessSentence = accessSentence;
+  readonly maxAccessTargets = ACCESS_SENTENCE_MAX_TARGETS;
 
   readonly spaceId = this.route.snapshot.paramMap.get('spaceId') ?? '';
   readonly space = signal<SpaceEntity | null>(null);

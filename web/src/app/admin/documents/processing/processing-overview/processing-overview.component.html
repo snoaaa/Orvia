@@ -169,6 +169,14 @@
                         {{ doc.currentVersion?.statusError }}
                       </small>
                     }
+                    @if (doc.accessSummary; as summary) {
+                      <small
+                        class="text-muted d-block mt-1 access-summary"
+                        [title]="accessSentence(summary)"
+                      >
+                        {{ accessSentence(summary, maxAccessTargets) }}
+                      </small>
+                    }
                   </td>
                   <td class="space-cell">
                     @if (space(doc); as space) {

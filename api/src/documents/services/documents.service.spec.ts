@@ -409,6 +409,41 @@ describe('DocumentsService', () => {
       expect(sent.currentVersion).toMatchObject({ id: 'v1', status: 'available' });
       expect(sent.currentVersion).not.toHaveProperty('statusError');
       expect(sent).not.toHaveProperty('space');
+      expect(sent).not.toHaveProperty('accessSummary');
+    });
+
+    it('includes accessSummary for a manager without leaking it to a reader (#277)', async () => {
+      const now = new Date();
+      mockPrisma.document.findFirst.mockResolvedValueOnce({
+        id: 'doc-1',
+        title: 'Notes',
+        author: '',
+        tags: '',
+        space: { schoolId: 'school-1' },
+        currentVersionId: 'v1',
+        access: [
+          {
+            targetType: 'class',
+            schoolId: 'school-1',
+            school: { name: 'School 1' },
+            role: null,
+            group: { name: '6e A', deletedAt: null },
+            user: null,
+          },
+        ],
+        versions: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+      mockPrisma.documentVersion.findUnique = vi.fn().mockResolvedValueOnce({
+        id: 'v1', documentId: 'doc-1', versionNo: 1, storageKey: 'k', mimeType: 'application/pdf', checksum: 'c', status: 'ocr', pageCount: 1, createdAt: now, updatedAt: now,
+      });
+
+      const doc = await service.findDocumentById('doc-1', schoolAdmin);
+      expect(doc.accessSummary).toEqual({
+        readable: false,
+        targets: [{ type: 'class', name: '6e A' }],
+      });
     });
 
     describe('for a reader who does not manage documents (#109)', () => {

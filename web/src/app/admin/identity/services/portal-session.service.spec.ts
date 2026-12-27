@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
 import { portalLandingGuard, portalPermissionGuard } from '../guards/portal-permission.guard';
+import { PERMISSION_MENU_MAP } from '../../theme/layouts/admin-layout/navigation/navigation';
 import { PortalSessionService, PortalSessionUser } from './portal-session.service';
 
 describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
@@ -309,6 +310,30 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     service.clearSession();
     service.setUser(singleSchoolStaffDocProfile);
     expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+  });
+
+  it('keeps document staff out of Groups even when they hold groups:read to pick publication targets (#277)', () => {
+    const permissions = ['groups:read', 'spaces:read', 'documents:read', 'documents:manage'];
+    const documentStaff = (extra: string[] = []): PortalSessionUser => ({
+      ...singleSchoolStaffDocProfile,
+      permissions: [...permissions, ...extra],
+      assignments: [
+        {
+          ...singleSchoolStaffDocProfile.assignments[0],
+          permissions: [...permissions, ...extra]
+        }
+      ]
+    });
+
+    service.setUser(documentStaff());
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    for (const page of ['groups', 'users', 'roles', 'schools', 'audit', 'metrics', 'system']) {
+      expect(service.hasPermission(PERMISSION_MENU_MAP[page])).toBe(false);
+    }
+
+    // Someone who also manages groups keeps the page.
+    service.setUser(documentStaff(['groups:manage_members']));
+    expect(flattenMenuIds()).toEqual(['groups', 'spaces', 'documents']);
   });
 
   it('blocks direct URL access to hidden pages and redirects to /admin/forbidden via portalPermissionGuard', async () => {

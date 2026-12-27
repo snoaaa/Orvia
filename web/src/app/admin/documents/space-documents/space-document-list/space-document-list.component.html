@@ -194,6 +194,14 @@
                           }
                         </div>
                       }
+                      @if (doc.accessSummary; as summary) {
+                        <small
+                          class="text-muted d-block mt-1 access-summary"
+                          [title]="accessSentence(summary)"
+                        >
+                          {{ accessSentence(summary, maxAccessTargets) }}
+                        </small>
+                      }
                     </td>
                     <td class="text-nowrap">{{ typeLabel(doc.currentVersion?.mimeType) }}</td>
                     <td class="text-nowrap">
