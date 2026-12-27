@@ -2,7 +2,7 @@
   <div>
     <h4 class="mb-1 f-w-600">My Profile</h4>
     <p class="mb-0 text-muted text-sm">
-      Manage your profile picture and display name, and review your role-specific account details.
+      Account details and portal information tailored to your role.
     </p>
   </div>
   <a [routerLink]="[session.defaultLandingUrl()]" class="btn btn-sm btn-outline-secondary">
@@ -27,10 +27,9 @@
   </div>
 } @else if (profile(); as p) {
   <div class="row">
-    <!-- Left Column: Profile Picture Management & Identity Form -->
+    <!-- Left Column: User Account & Profile Picture / Name -->
     <div class="col-12 col-xl-4">
-      <app-card cardTitle="Profile Identity">
-        <!-- Avatar Preview & Folder Storage Upload -->
+      <app-card cardTitle="Account Information">
         <div class="text-center pb-4 mb-4 border-bottom">
           <div class="profile-avatar-frame mx-auto mb-3">
             @if (displayAvatarUrl(); as avatarSrc) {
@@ -103,7 +102,7 @@
             }
           </div>
 
-          <small class="text-muted d-block mt-2"> JPEG, PNG, WebP or HEIC · Max 5 MB </small>
+          <small class="text-muted d-block mt-2">JPEG, PNG, WebP or HEIC · Max 5 MB</small>
 
           @if (avatarError()) {
             <div
@@ -116,7 +115,6 @@
           }
         </div>
 
-        <!-- Name Management Form -->
         <form [formGroup]="nameForm" (ngSubmit)="saveFullName()" novalidate>
           <div class="mb-3">
             <label class="form-label" for="profile-full-name">Full Name</label>
@@ -188,6 +186,10 @@
               <span class="text-muted d-block">Member Since</span>
               <span class="f-w-600">{{ p.createdAt | date: 'mediumDate' }}</span>
             </div>
+            <div class="col-12 mt-2">
+              <span class="text-muted d-block">Last Profile Update</span>
+              <span class="f-w-600">{{ p.updatedAt | date: 'medium' }}</span>
+            </div>
           </div>
 
           @if (nameError()) {
@@ -223,56 +225,90 @@
       </app-card>
     </div>
 
-    <!-- Right Column: User-Type-Specific Profile View -->
+    <!-- Right Column: User-Type-Specific Profile Information -->
     <div class="col-12 col-xl-8">
-      <!-- 1. Role-Specific Workspace & Accountability Overview -->
+      <!-- 1. Platform Administrator Specific View -->
       @if (isPlatformAdmin() && p.platformSummary; as platform) {
-        <app-card cardTitle="Platform Administrator Overview" id="platform-admin-profile-section">
+        <app-card cardTitle="Platform Administrator Details" id="platform-admin-profile-section">
           <ng-template #headerOptionsTemplate>
             <span class="badge bg-light-primary text-primary border border-primary">
-              Global Scope · All Schools
+              Global Scope · All Institutions
             </span>
           </ng-template>
 
           <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
 
-          <div class="row g-3 mb-3">
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Schools</span>
-                <h4 class="mb-1 mt-1 f-w-600">{{ platform.schoolsTotal }}</h4>
-                <small class="text-success">{{ platform.schoolsActive }} active</small>
-                @if (platform.schoolsDeactivated > 0) {
-                  <small class="text-danger ms-1"
-                    >· {{ platform.schoolsDeactivated }} inactive</small
-                  >
-                }
+          <div class="border rounded p-3 mb-3 bg-light-subtle">
+            <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">Role &amp; Authority</h6>
+            <div class="row g-2 mb-3 text-sm">
+              <div class="col-sm-6">
+                <span class="text-muted d-block">Assigned Role</span>
+                <span class="badge bg-light-primary text-primary border border-primary-subtle mt-1">
+                  {{ p.roles.join(', ') || 'PLATFORM_ADMIN' }}
+                </span>
+              </div>
+              <div class="col-sm-6">
+                <span class="text-muted d-block">Access Scope</span>
+                <span class="f-w-600">Platform-wide (Global Administrator)</span>
               </div>
             </div>
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Users</span>
-                <h4 class="mb-1 mt-1 f-w-600">{{ platform.usersTotal }}</h4>
-                <small class="text-muted"
-                  >{{ platform.usersActive }} active · {{ platform.usersInvited }} invited</small
-                >
-              </div>
-            </div>
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Knowledge Base</span>
-                <h4 class="mb-1 mt-1 f-w-600">{{ platform.documentsTotal }}</h4>
-                <small class="text-muted">{{ platform.spacesTotal }} spaces</small>
-              </div>
-            </div>
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Governance</span>
-                <h4 class="mb-1 mt-1 f-w-600">{{ platform.rolesTotal }}</h4>
-                <small class="text-muted">roles · {{ platform.activeSessionsTotal }} online</small>
-              </div>
-            </div>
+            <ul class="mb-0 ps-3 text-sm text-body">
+              <li>Create, configure, activate, or deactivate schools and allowed email domains.</li>
+              <li>Manage administrator accounts, roles, and cross-institution policies.</li>
+              <li>Monitor system health, database status, and platform audit logs.</li>
+            </ul>
           </div>
+
+          @if (platform.governedSchools && platform.governedSchools.length > 0) {
+            <div class="mb-3">
+              <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+                Institutions Under Governance
+              </h6>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                  <thead>
+                    <tr>
+                      <th>SCHOOL</th>
+                      <th>ALLOWED DOMAINS</th>
+                      <th class="text-end">STATUS</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (school of platform.governedSchools; track school.schoolId) {
+                      <tr>
+                        <td class="f-w-500">{{ school.schoolName }}</td>
+                        <td>
+                          @if (school.allowedDomains.length > 0) {
+                            <div class="d-flex flex-wrap gap-1">
+                              @for (domain of school.allowedDomains; track domain) {
+                                <span class="badge bg-light text-dark border"
+                                  >&#64;{{ domain }}</span
+                                >
+                              }
+                            </div>
+                          } @else {
+                            <span class="text-muted text-sm">None configured</span>
+                          }
+                        </td>
+                        <td class="text-end">
+                          <span
+                            class="badge"
+                            [ngClass]="
+                              school.schoolStatus === 'deactivated'
+                                ? 'bg-light-danger text-danger'
+                                : 'bg-light-success text-success'
+                            "
+                          >
+                            {{ school.schoolStatus | titlecase }}
+                          </span>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
 
           <div class="d-flex flex-wrap gap-2">
             <a routerLink="/admin/schools" class="btn btn-sm btn-outline-primary">Manage Schools</a>
@@ -283,8 +319,11 @@
             >
           </div>
         </app-card>
-      } @else if (isSchoolAdmin() && p.schoolAdminSummary; as schoolSummary) {
-        <app-card cardTitle="School Administrator Overview" id="school-admin-profile-section">
+      }
+
+      <!-- 2. School Administrator Specific View -->
+      @else if (isSchoolAdmin() && p.schoolAdminSummary; as schoolSummary) {
+        <app-card cardTitle="School Administrator Details" id="school-admin-profile-section">
           <ng-template #headerOptionsTemplate>
             <span class="badge bg-light-info text-info border border-info">
               Institution Scope
@@ -298,14 +337,11 @@
               <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                 <div>
                   <h6 class="mb-1 f-w-600">{{ school.schoolName }}</h6>
-                  <div class="d-flex align-items-center flex-wrap gap-1">
-                    @if (school.allowedDomains.length > 0) {
-                      @for (domain of school.allowedDomains; track domain) {
-                        <span class="badge bg-light text-dark border">&#64;{{ domain }}</span>
-                      }
-                    } @else {
-                      <span class="text-muted text-sm">No domain restrictions configured</span>
-                    }
+                  <div class="d-flex align-items-center flex-wrap gap-2 text-sm">
+                    <span class="badge bg-light-info text-info border border-info-subtle">
+                      {{ school.role || 'SCHOOL_ADMIN' }}
+                    </span>
+                    <span class="text-muted">Institution-scoped administration</span>
                   </div>
                 </div>
                 <span
@@ -320,143 +356,36 @@
                 </span>
               </div>
 
-              <div class="row g-2">
-                <div class="col-6 col-sm-3">
-                  <div class="stat-tile bg-white border rounded p-2 text-center">
-                    <span class="text-muted text-xs d-block">Users</span>
-                    <span class="f-w-600 fs-5">{{ school.usersCount }}</span>
-                  </div>
-                </div>
-                <div class="col-6 col-sm-3">
-                  <div class="stat-tile bg-white border rounded p-2 text-center">
-                    <span class="text-muted text-xs d-block">Groups</span>
-                    <span class="f-w-600 fs-5">{{ school.groupsCount }}</span>
-                  </div>
-                </div>
-                <div class="col-6 col-sm-3">
-                  <div class="stat-tile bg-white border rounded p-2 text-center">
-                    <span class="text-muted text-xs d-block">Spaces</span>
-                    <span class="f-w-600 fs-5">{{ school.spacesCount }}</span>
-                  </div>
-                </div>
-                <div class="col-6 col-sm-3">
-                  <div class="stat-tile bg-white border rounded p-2 text-center">
-                    <span class="text-muted text-xs d-block">Documents</span>
-                    <span class="f-w-600 fs-5">{{ school.documentsCount }}</span>
-                  </div>
+              <div>
+                <span class="text-muted text-sm d-block mb-1">Authorized Institution Domains</span>
+                <div class="d-flex align-items-center flex-wrap gap-1">
+                  @if (school.allowedDomains.length > 0) {
+                    @for (domain of school.allowedDomains; track domain) {
+                      <span class="badge bg-white text-dark border">&#64;{{ domain }}</span>
+                    }
+                  } @else {
+                    <span class="text-muted text-sm">No domain restrictions configured</span>
+                  }
                 </div>
               </div>
             </div>
           }
 
-          <div class="d-flex flex-wrap gap-2">
-            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">Manage Users</a>
-            <a routerLink="/admin/groups" class="btn btn-sm btn-outline-primary">Manage Groups</a>
-            <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary"
-              >Knowledge Spaces</a
-            >
-            <a routerLink="/admin/audit" class="btn btn-sm btn-outline-secondary">Audit Trail</a>
-          </div>
-        </app-card>
-      } @else if (isDocumentStaff() && p.documentManagerSummary; as docSummary) {
-        <app-card cardTitle="Document Management Scope" id="document-staff-profile-section">
-          <ng-template #headerOptionsTemplate>
-            <span class="badge bg-light-success text-success border border-success">
-              {{
-                docSummary.multiSchool
-                  ? 'Multi-School Document Portal'
-                  : 'Document Management Portal'
-              }}
-            </span>
-          </ng-template>
-
-          <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
-
-          <div class="row g-3 mb-3">
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Managed Spaces</span>
-                <h4 class="mb-0 mt-1 f-w-600">{{ docSummary.totals.spacesCount }}</h4>
-              </div>
-            </div>
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Documents</span>
-                <h4 class="mb-0 mt-1 f-w-600">{{ docSummary.totals.documentsCount }}</h4>
-              </div>
-            </div>
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Published</span>
-                <h4 class="mb-0 mt-1 f-w-600 text-success">
-                  {{ docSummary.totals.publishedDocumentsCount }}
-                </h4>
-              </div>
-            </div>
-            <div class="col-6 col-md-3">
-              <div class="stat-tile border rounded p-3 h-100">
-                <span class="text-muted text-sm d-block">Processing Errors</span>
-                <h4
-                  class="mb-0 mt-1 f-w-600"
-                  [ngClass]="
-                    docSummary.totals.processingErrorsCount > 0 ? 'text-danger' : 'text-dark'
-                  "
-                >
-                  {{ docSummary.totals.processingErrorsCount }}
-                </h4>
-              </div>
-            </div>
-          </div>
-
-          <div class="table-responsive mb-3">
-            <table class="table table-hover mb-0">
-              <thead>
-                <tr>
-                  <th>ASSIGNED SCHOOL</th>
-                  <th>ROLE</th>
-                  <th>SPACES</th>
-                  <th>DOCUMENTS</th>
-                  <th>PUBLISHED</th>
-                  <th class="text-end">STATUS</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (school of docSummary.schools; track school.schoolId) {
-                  <tr>
-                    <td class="f-w-500">
-                      {{ school.schoolName }}
-                      @if (session.activeSchoolId() === school.schoolId) {
-                        <span
-                          class="badge bg-light-primary text-primary border border-primary-subtle ms-1"
-                        >
-                          Active
-                        </span>
-                      }
-                    </td>
-                    <td>
-                      <span class="badge bg-light-secondary text-dark border">{{
-                        school.role
-                      }}</span>
-                    </td>
-                    <td>{{ school.spacesCount }}</td>
-                    <td>{{ school.documentsCount }}</td>
-                    <td>{{ school.publishedDocumentsCount }}</td>
-                    <td class="text-end">
-                      <span
-                        class="badge"
-                        [ngClass]="
-                          school.schoolStatus === 'deactivated'
-                            ? 'bg-light-danger text-danger'
-                            : 'bg-light-success text-success'
-                        "
-                      >
-                        {{ school.schoolStatus | titlecase }}
-                      </span>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
+          <div class="border rounded p-3 mb-3">
+            <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+              Administrative Responsibilities
+            </h6>
+            <ul class="mb-0 ps-3 text-sm text-body">
+              <li>
+                Invite users, assign school/group roles, and manage staff rights inside your school.
+              </li>
+              <li>
+                Create and manage classes, departments, and knowledge spaces for your institution.
+              </li>
+              <li>
+                Review school audit events, active user sessions, and monitored conversations.
+              </li>
+            </ul>
           </div>
 
           @if (p.groups.length > 0) {
@@ -477,6 +406,170 @@
           }
 
           <div class="d-flex flex-wrap gap-2">
+            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">Manage Users</a>
+            <a routerLink="/admin/groups" class="btn btn-sm btn-outline-primary">Manage Groups</a>
+            <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary"
+              >Knowledge Spaces</a
+            >
+            <a routerLink="/admin/audit" class="btn btn-sm btn-outline-secondary">Audit Trail</a>
+          </div>
+        </app-card>
+      }
+
+      <!-- 3. Staff Member with Document-Management Rights Specific View -->
+      @else if (isDocumentStaff() && p.documentManagerSummary; as docSummary) {
+        <app-card cardTitle="Document Manager Details" id="document-staff-profile-section">
+          <ng-template #headerOptionsTemplate>
+            <span class="badge bg-light-success text-success border border-success">
+              {{
+                docSummary.multiSchool
+                  ? 'Multi-School Document Portal'
+                  : 'Document Management Portal'
+              }}
+            </span>
+          </ng-template>
+
+          <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
+
+          <div class="mb-3">
+            <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+              Assigned Schools &amp; Role
+            </h6>
+            <div class="table-responsive">
+              <table class="table table-hover mb-0">
+                <thead>
+                  <tr>
+                    <th>ASSIGNED SCHOOL</th>
+                    <th>ROLE</th>
+                    <th>ALLOWED DOMAINS</th>
+                    <th class="text-end">STATUS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (school of docSummary.schools; track school.schoolId) {
+                    <tr>
+                      <td class="f-w-500">
+                        {{ school.schoolName }}
+                        @if (session.activeSchoolId() === school.schoolId) {
+                          <span
+                            class="badge bg-light-primary text-primary border border-primary-subtle ms-1"
+                          >
+                            Active
+                          </span>
+                        }
+                      </td>
+                      <td>
+                        <span class="badge bg-light-secondary text-dark border">{{
+                          school.role
+                        }}</span>
+                      </td>
+                      <td>
+                        @for (s of p.schools; track s.id) {
+                          @if (s.id === school.schoolId) {
+                            @if (s.allowedDomains.length > 0) {
+                              @for (domain of s.allowedDomains; track domain) {
+                                <span class="badge bg-light text-dark border me-1"
+                                  >&#64;{{ domain }}</span
+                                >
+                              }
+                            } @else {
+                              <span class="text-muted text-sm">—</span>
+                            }
+                          }
+                        }
+                      </td>
+                      <td class="text-end">
+                        <span
+                          class="badge"
+                          [ngClass]="
+                            school.schoolStatus === 'deactivated'
+                              ? 'bg-light-danger text-danger'
+                              : 'bg-light-success text-success'
+                          "
+                        >
+                          {{ school.schoolStatus | titlecase }}
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          @if (p.groups.length > 0) {
+            <div class="mb-3">
+              <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+                Group &amp; Department Memberships
+              </h6>
+              <div class="d-flex flex-wrap gap-2">
+                @for (group of p.groups; track group.groupId) {
+                  <span class="badge bg-light text-dark border px-2 py-1">
+                    {{ group.groupName }} · {{ group.groupType | titlecase }} ({{
+                      group.schoolName
+                    }})
+                  </span>
+                }
+              </div>
+            </div>
+          }
+
+          @if (docSummary.managedSpaces && docSummary.managedSpaces.length > 0) {
+            <div class="mb-3">
+              <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+                Managed Knowledge Spaces
+              </h6>
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0">
+                  <thead>
+                    <tr>
+                      <th>SPACE</th>
+                      <th>SCHOOL</th>
+                      <th>LANGUAGE</th>
+                      <th class="text-end">OPEN</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (space of docSummary.managedSpaces; track space.spaceId) {
+                      <tr>
+                        <td class="f-w-500">{{ space.spaceName }}</td>
+                        <td>{{ space.schoolName }}</td>
+                        <td>
+                          <span class="badge bg-light text-dark border text-uppercase">{{
+                            space.language
+                          }}</span>
+                        </td>
+                        <td class="text-end">
+                          <a
+                            [routerLink]="['/admin/spaces', space.spaceId, 'documents']"
+                            class="btn btn-sm btn-light-primary"
+                          >
+                            View Space
+                          </a>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+
+          <div class="border rounded p-3 mb-3 bg-light-subtle">
+            <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
+              Granted Document-Management Capabilities
+            </h6>
+            <ul class="mb-0 ps-3 text-sm text-body">
+              <li>Create and update knowledge spaces within your assigned school(s).</li>
+              <li>Upload documents, manage versions, and control class/group/role visibility.</li>
+              <li>
+                User administration, school configuration, and platform governance remain
+                restricted.
+              </li>
+            </ul>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
             <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary">Browse Spaces</a>
             <a routerLink="/admin/documents" class="btn btn-sm btn-outline-primary"
               >Documents Overview</a
@@ -488,69 +581,7 @@
         </app-card>
       }
 
-      <!-- 2. Role Assignments & Effective Permissions -->
-      <app-card cardTitle="Roles, Assignments &amp; Permissions">
-        <ng-template #headerOptionsTemplate>
-          <span class="badge bg-light-secondary text-dark border">
-            {{ p.permissions.length }} effective permission(s)
-          </span>
-        </ng-template>
-
-        @if (p.assignments.length > 0) {
-          <div class="table-responsive mb-3">
-            <table class="table table-sm table-hover mb-0">
-              <thead>
-                <tr>
-                  <th>ROLE</th>
-                  <th>SCOPE</th>
-                  <th>SCHOOL</th>
-                  <th>GROUP</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (assignment of p.assignments; track assignment.id) {
-                  <tr>
-                    <td>
-                      <span
-                        class="badge bg-light-primary text-primary border border-primary-subtle"
-                      >
-                        {{ assignment.role }}
-                      </span>
-                    </td>
-                    <td>{{ assignment.scope | titlecase }}</td>
-                    <td>{{ assignment.schoolName || assignment.schoolId }}</td>
-                    <td>{{ assignment.groupName || '—' }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        }
-
-        <div>
-          <div class="d-flex align-items-center justify-content-between mb-2">
-            <span class="text-muted text-sm f-w-600">Granted Permissions</span>
-            @if (hasMorePermissions()) {
-              <button
-                type="button"
-                class="btn btn-link btn-sm p-0"
-                (click)="togglePermissionsExpanded()"
-              >
-                {{
-                  showAllPermissions() ? 'Show fewer' : 'Show all (' + p.permissions.length + ')'
-                }}
-              </button>
-            }
-          </div>
-          <div class="d-flex flex-wrap gap-1">
-            @for (perm of displayedPermissions(); track perm) {
-              <code class="permission-chip">{{ perm }}</code>
-            }
-          </div>
-        </div>
-      </app-card>
-
-      <!-- 3. Active Devices & Sessions (Current session is view-only; no logout action here) -->
+      <!-- Active Devices & Sessions (No logout functionality here) -->
       <app-card cardTitle="Active Sessions &amp; Devices">
         @if (p.sessions.length === 0) {
           <p class="text-muted text-center py-3 mb-0">No active sessions recorded.</p>

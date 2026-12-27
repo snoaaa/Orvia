@@ -53,10 +53,10 @@ describe('ProfileService (#393)', () => {
         groupBy: vi.fn().mockResolvedValue([]),
         count: vi.fn().mockResolvedValue(0),
       },
-      school: { groupBy: vi.fn().mockResolvedValue([]) },
+      school: { groupBy: vi.fn().mockResolvedValue([]), findMany: vi.fn().mockResolvedValue([]) },
       role: { count: vi.fn().mockResolvedValue(6) },
       group: { count: vi.fn().mockResolvedValue(2) },
-      space: { count: vi.fn().mockResolvedValue(3) },
+      space: { count: vi.fn().mockResolvedValue(3), findMany: vi.fn().mockResolvedValue([]) },
       document: { count: vi.fn().mockResolvedValue(9) },
       session: { count: vi.fn().mockResolvedValue(1) },
       $queryRaw: vi.fn().mockResolvedValue([{ id: 'user-1' }]),
@@ -250,11 +250,32 @@ describe('ProfileService (#393)', () => {
         groupMemberships: [],
       });
 
+      mockPrisma.space.findMany.mockResolvedValue([
+        {
+          id: 'space-1',
+          name: 'Academic Handbook',
+          language: 'en',
+          schoolId: 'school-1',
+          school: { name: 'School One' },
+          _count: { documents: 4 },
+        },
+      ]);
+
       const profile = await service.updateMyProfile(actor, { fullName: '  Staff Manager  ' });
       expect(mockPrisma.user.update).not.toHaveBeenCalled();
       expect(mockAudit.record).not.toHaveBeenCalled();
       expect(profile.portalUserType).toBe('document_staff');
       expect(profile.documentManagerSummary?.multiSchool).toBe(false);
+      expect(profile.documentManagerSummary?.managedSpaces).toEqual([
+        {
+          spaceId: 'space-1',
+          spaceName: 'Academic Handbook',
+          language: 'en',
+          schoolId: 'school-1',
+          schoolName: 'School One',
+          documentsCount: 4,
+        },
+      ]);
     });
   });
 });

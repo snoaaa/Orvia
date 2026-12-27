@@ -69,6 +69,20 @@ export class ProfileGroupEntity {
   schoolName!: string;
 }
 
+export class PlatformGovernedSchoolEntity {
+  @ApiProperty()
+  schoolId!: string;
+
+  @ApiProperty()
+  schoolName!: string;
+
+  @ApiProperty()
+  schoolStatus!: string;
+
+  @ApiProperty({ type: [String] })
+  allowedDomains!: string[];
+}
+
 export class PlatformProfileSummaryEntity {
   @ApiProperty()
   schoolsTotal!: number;
@@ -105,6 +119,9 @@ export class PlatformProfileSummaryEntity {
 
   @ApiProperty()
   activeSessionsTotal!: number;
+
+  @ApiPropertyOptional({ type: [PlatformGovernedSchoolEntity] })
+  governedSchools?: PlatformGovernedSchoolEntity[];
 }
 
 export class SchoolAdminSchoolSummaryEntity {
@@ -116,6 +133,9 @@ export class SchoolAdminSchoolSummaryEntity {
 
   @ApiProperty()
   schoolStatus!: string;
+
+  @ApiPropertyOptional()
+  role?: string;
 
   @ApiProperty({ type: [String] })
   allowedDomains!: string[];
@@ -144,6 +164,26 @@ export class SchoolAdminProfileSummaryEntity {
     spacesCount: number;
     documentsCount: number;
   };
+}
+
+export class ManagedSpaceSummaryEntity {
+  @ApiProperty()
+  spaceId!: string;
+
+  @ApiProperty()
+  spaceName!: string;
+
+  @ApiProperty()
+  language!: string;
+
+  @ApiProperty()
+  schoolId!: string;
+
+  @ApiProperty()
+  schoolName!: string;
+
+  @ApiProperty()
+  documentsCount!: number;
 }
 
 export class DocumentManagerSchoolSummaryEntity {
@@ -178,6 +218,9 @@ export class DocumentManagerProfileSummaryEntity {
 
   @ApiProperty({ type: [DocumentManagerSchoolSummaryEntity] })
   schools!: DocumentManagerSchoolSummaryEntity[];
+
+  @ApiPropertyOptional({ type: [ManagedSpaceSummaryEntity] })
+  managedSpaces?: ManagedSpaceSummaryEntity[];
 
   @ApiProperty()
   totals!: {

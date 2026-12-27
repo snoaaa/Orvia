@@ -148,7 +148,9 @@ export class ProfileService {
 
     const [platformSummary, schoolAdminSummary, documentManagerSummary] = await Promise.all([
       portalUserType === 'platform_admin' ? this.buildPlatformSummary() : Promise.resolve(undefined),
-      portalUserType === 'school_admin' ? this.buildSchoolAdminSummary(schools) : Promise.resolve(undefined),
+      portalUserType === 'school_admin'
+        ? this.buildSchoolAdminSummary(assignments, schools)
+        : Promise.resolve(undefined),
       portalUserType === 'document_staff'
         ? this.buildDocumentManagerSummary(assignments, schools)
         : Promise.resolve(undefined),
@@ -423,6 +425,7 @@ export class ProfileService {
     const now = new Date();
     const [
       schoolsGrouped,
+      schoolsList,
       usersGrouped,
       rolesTotal,
       groupsTotal,
@@ -431,6 +434,15 @@ export class ProfileService {
       activeSessionsTotal,
     ] = await Promise.all([
       this.prisma.school.groupBy({ by: ['status'], _count: true }),
+      this.prisma.school.findMany({
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          domains: { orderBy: { domain: 'asc' }, select: { domain: true } },
+        },
+      }),
       this.prisma.user.groupBy({ by: ['status'], _count: true }),
       this.prisma.role.count(),
       this.prisma.group.count({ where: { deletedAt: null } }),
@@ -455,14 +467,25 @@ export class ProfileService {
       spacesTotal,
       documentsTotal,
       activeSessionsTotal,
+      governedSchools: schoolsList.map((s) => ({
+        schoolId: s.id,
+        schoolName: s.name,
+        schoolStatus: s.status,
+        allowedDomains: s.domains.map((d) => d.domain),
+      })),
     };
   }
 
   private async buildSchoolAdminSummary(
+    assignments: Array<{
+      role: string;
+      schoolId: string;
+    }>,
     schools: ProfileSchoolEntity[],
   ): Promise<SchoolAdminProfileSummaryEntity> {
     const perSchool = await Promise.all(
       schools.map(async (school) => {
+        const assignment = assignments.find((a) => a.schoolId === school.id);
         const [usersCount, groupsCount, spacesCount, documentsCount] = await Promise.all([
           this.prisma.user.count({
             where: { assignments: { some: { schoolId: school.id, ...ACTIVE_ASSIGNMENT } } },
@@ -477,6 +500,7 @@ export class ProfileService {
           schoolId: school.id,
           schoolName: school.name,
           schoolStatus: school.status,
+          role: assignment?.role ?? school.roles[0] ?? 'SCHOOL_ADMIN',
           allowedDomains: school.allowedDomains,
           usersCount,
           groupsCount,
@@ -516,44 +540,61 @@ export class ProfileService {
       ),
     );
     const targetSchools = managedSchools.length > 0 ? managedSchools : schools;
+    const targetSchoolIds = targetSchools.map((s) => s.id);
 
-    const perSchool = await Promise.all(
-      targetSchools.map(async (school) => {
-        const assignment = assignments.find((a) => a.schoolId === school.id);
-        const [spacesCount, documentsCount, publishedDocumentsCount, processingErrorsCount] =
-          await Promise.all([
-            this.prisma.space.count({ where: { schoolId: school.id, deletedAt: null } }),
-            this.prisma.document.count({
-              where: { ...ACTIVE_DOCUMENT, space: { schoolId: school.id, ...ACTIVE_SPACE } },
-            }),
-            this.prisma.document.count({
-              where: {
-                ...ACTIVE_DOCUMENT,
-                space: { schoolId: school.id, ...ACTIVE_SPACE },
-                access: { some: {} },
-              },
-            }),
-            this.prisma.document.count({
-              where: {
-                ...ACTIVE_DOCUMENT,
-                space: { schoolId: school.id, ...ACTIVE_SPACE },
-                currentVersion: { status: 'error' },
-              },
-            }),
-          ]);
+    const [perSchool, rawSpaces] = await Promise.all([
+      Promise.all(
+        targetSchools.map(async (school) => {
+          const assignment = assignments.find((a) => a.schoolId === school.id);
+          const [spacesCount, documentsCount, publishedDocumentsCount, processingErrorsCount] =
+            await Promise.all([
+              this.prisma.space.count({ where: { schoolId: school.id, deletedAt: null } }),
+              this.prisma.document.count({
+                where: { ...ACTIVE_DOCUMENT, space: { schoolId: school.id, ...ACTIVE_SPACE } },
+              }),
+              this.prisma.document.count({
+                where: {
+                  ...ACTIVE_DOCUMENT,
+                  space: { schoolId: school.id, ...ACTIVE_SPACE },
+                  access: { some: {} },
+                },
+              }),
+              this.prisma.document.count({
+                where: {
+                  ...ACTIVE_DOCUMENT,
+                  space: { schoolId: school.id, ...ACTIVE_SPACE },
+                  currentVersion: { status: 'error' },
+                },
+              }),
+            ]);
 
-        return {
-          schoolId: school.id,
-          schoolName: school.name,
-          schoolStatus: school.status,
-          role: assignment?.role ?? school.roles[0] ?? 'CONTENT_MANAGER',
-          spacesCount,
-          documentsCount,
-          publishedDocumentsCount,
-          processingErrorsCount,
-        };
-      }),
-    );
+          return {
+            schoolId: school.id,
+            schoolName: school.name,
+            schoolStatus: school.status,
+            role: assignment?.role ?? school.roles[0] ?? 'CONTENT_MANAGER',
+            spacesCount,
+            documentsCount,
+            publishedDocumentsCount,
+            processingErrorsCount,
+          };
+        }),
+      ),
+      targetSchoolIds.length > 0
+        ? this.prisma.space.findMany({
+            where: { schoolId: { in: targetSchoolIds }, ...ACTIVE_SPACE },
+            orderBy: { name: 'asc' },
+            select: {
+              id: true,
+              name: true,
+              language: true,
+              schoolId: true,
+              school: { select: { name: true } },
+              _count: { select: { documents: { where: ACTIVE_DOCUMENT } } },
+            },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const totals = perSchool.reduce(
       (acc, item) => ({
@@ -568,6 +609,14 @@ export class ProfileService {
     return {
       multiSchool: perSchool.length > 1,
       schools: perSchool,
+      managedSpaces: rawSpaces.map((sp) => ({
+        spaceId: sp.id,
+        spaceName: sp.name,
+        language: sp.language,
+        schoolId: sp.schoolId,
+        schoolName: sp.school.name,
+        documentsCount: sp._count.documents,
+      })),
       totals,
     };
   }

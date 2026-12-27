@@ -31,6 +31,13 @@ export interface ProfileGroup {
   schoolName: string;
 }
 
+export interface PlatformGovernedSchool {
+  schoolId: string;
+  schoolName: string;
+  schoolStatus: string;
+  allowedDomains: string[];
+}
+
 export interface PlatformProfileSummary {
   schoolsTotal: number;
   schoolsActive: number;
@@ -44,12 +51,14 @@ export interface PlatformProfileSummary {
   spacesTotal: number;
   documentsTotal: number;
   activeSessionsTotal: number;
+  governedSchools?: PlatformGovernedSchool[];
 }
 
 export interface SchoolAdminSchoolSummary {
   schoolId: string;
   schoolName: string;
   schoolStatus: string;
+  role?: string;
   allowedDomains: string[];
   usersCount: number;
   groupsCount: number;
@@ -67,6 +76,15 @@ export interface SchoolAdminProfileSummary {
   };
 }
 
+export interface ManagedSpaceSummary {
+  spaceId: string;
+  spaceName: string;
+  language: string;
+  schoolId: string;
+  schoolName: string;
+  documentsCount: number;
+}
+
 export interface DocumentManagerSchoolSummary {
   schoolId: string;
   schoolName: string;
@@ -81,6 +99,7 @@ export interface DocumentManagerSchoolSummary {
 export interface DocumentManagerProfileSummary {
   multiSchool: boolean;
   schools: DocumentManagerSchoolSummary[];
+  managedSpaces?: ManagedSpaceSummary[];
   totals: {
     spacesCount: number;
     documentsCount: number;

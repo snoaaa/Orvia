@@ -9,18 +9,7 @@ import { ConfirmationModalComponent } from '../users/components/confirmation-mod
 import { ActiveSession } from '../users/models/user.model';
 import { UserProfile } from './models/profile.model';
 import { ProfileService } from './services/profile.service';
-
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
-const ALLOWED_AVATAR_MIME_TYPES = new Set([
-  'image/jpeg',
-  'image/jpg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-]);
-const ALLOWED_AVATAR_EXTENSIONS = /\.(jpe?g|png|webp|heic|heif)$/i;
-const PERMISSIONS_PREVIEW_LIMIT = 12;
+import { computeUserInitials, validateAvatarFile } from './utils/avatar-file.util';
 
 @Component({
   selector: 'app-user-profile',
@@ -55,7 +44,6 @@ export class UserProfileComponent implements OnInit {
   readonly localPreviewUrl = signal<string | null>(null);
 
   readonly copiedId = signal<boolean>(false);
-  readonly showAllPermissions = signal<boolean>(false);
 
   readonly modalType = signal<'remove-avatar' | 'revoke-session' | null>(null);
   readonly modalLoading = signal<boolean>(false);
@@ -74,12 +62,10 @@ export class UserProfileComponent implements OnInit {
 
   readonly displayInitials = computed<string>(() => {
     const p = this.profile();
-    const source = (p?.fullName || p?.email || this.session.user()?.fullName || 'PU').trim();
-    const parts = source.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    }
-    return source.slice(0, 2).toUpperCase();
+    return computeUserInitials(
+      p?.fullName || this.session.user()?.fullName,
+      p?.email || this.session.user()?.email,
+    );
   });
 
   readonly roleBadgeClass = computed<string>(() => {
@@ -107,18 +93,6 @@ export class UserProfileComponent implements OnInit {
         return 'ti-user';
     }
   });
-
-  readonly displayedPermissions = computed<string[]>(() => {
-    const perms = this.profile()?.permissions ?? [];
-    if (this.showAllPermissions() || perms.length <= PERMISSIONS_PREVIEW_LIMIT) {
-      return perms;
-    }
-    return perms.slice(0, PERMISSIONS_PREVIEW_LIMIT);
-  });
-
-  readonly hasMorePermissions = computed<boolean>(
-    () => (this.profile()?.permissions.length ?? 0) > PERMISSIONS_PREVIEW_LIMIT,
-  );
 
   readonly hasOtherSessions = computed<boolean>(() =>
     (this.profile()?.sessions ?? []).some((s) => !s.current),
@@ -220,34 +194,19 @@ export class UserProfileComponent implements OnInit {
 
     this.avatarError.set('');
 
-    const mimeValid = file.type ? ALLOWED_AVATAR_MIME_TYPES.has(file.type.toLowerCase()) : false;
-    const extValid = ALLOWED_AVATAR_EXTENSIONS.test(file.name);
-    if (!mimeValid && !extValid) {
-      const msg = 'Unsupported image format. Please choose a JPEG, PNG, WebP, or HEIC image.';
-      this.avatarError.set(msg);
-      this.toast?.error('Invalid Image Format', { description: msg });
-      return;
-    }
-
-    if (file.size === 0) {
-      const msg = 'The selected image file is empty.';
+    const validation = validateAvatarFile(file);
+    if (!validation.valid) {
+      const msg = validation.error ?? 'Invalid image file.';
       this.avatarError.set(msg);
       this.toast?.error('Invalid Image', { description: msg });
       return;
     }
 
-    if (file.size > MAX_AVATAR_BYTES) {
-      const msg = 'Profile picture must be 5 MB or smaller.';
-      this.avatarError.set(msg);
-      this.toast?.error('Image Too Large', { description: msg });
-      return;
-    }
-
-    const isHeic =
-      file.type.toLowerCase().includes('heic') ||
-      file.type.toLowerCase().includes('heif') ||
-      /\.heic$/i.test(file.name);
-    if (!isHeic && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+    if (
+      !validation.isHeic &&
+      typeof URL !== 'undefined' &&
+      typeof URL.createObjectURL === 'function'
+    ) {
       this.clearLocalPreview();
       this.localPreviewUrl.set(URL.createObjectURL(file));
     }
@@ -310,10 +269,6 @@ export class UserProfileComponent implements OnInit {
     if (type === 'revoke-session') {
       this.executeRevokeOtherSession();
     }
-  }
-
-  togglePermissionsExpanded(): void {
-    this.showAllPermissions.update((v) => !v);
   }
 
   copyUserId(): void {

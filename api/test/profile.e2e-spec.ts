@@ -173,6 +173,7 @@ describe('Self-service User Profile & Folder Avatar Storage (e2e) (#393)', () =>
       documentsTotal: expect.any(Number),
       rolesTotal: expect.any(Number),
     });
+    expect(Array.isArray(res.body.platformSummary.governedSchools)).toBe(true);
     expect(res.body.schoolAdminSummary).toBeUndefined();
     expect(res.body.documentManagerSummary).toBeUndefined();
   });
@@ -219,6 +220,15 @@ describe('Self-service User Profile & Folder Avatar Storage (e2e) (#393)', () =>
       multiSchool: true,
       totals: { spacesCount: 1, documentsCount: 1 },
     });
+    expect(res.body.documentManagerSummary.managedSpaces).toEqual([
+      expect.objectContaining({
+        spaceId: spaceAId,
+        spaceName: `${tag}-space`,
+        schoolId: schoolAId,
+        schoolName: `${tag}-school-a`,
+        documentsCount: 1,
+      }),
+    ]);
     expect(res.body.documentManagerSummary.schools.map((s: { schoolId: string }) => s.schoolId)).toEqual(
       [schoolAId, schoolBId],
     );

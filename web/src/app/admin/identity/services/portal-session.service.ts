@@ -8,6 +8,7 @@ import {
   hasMenuPermission,
   navigationForPermissions
 } from 'src/app/admin/theme/layouts/admin-layout/navigation/navigation';
+import { computeUserInitials } from '../profile/utils/avatar-file.util';
 import { environment } from 'src/environments/environment';
 
 export interface PortalSchool {
@@ -76,12 +77,7 @@ export class PortalSessionService {
   /** Display initials derived from the user's full name or email fallback. */
   readonly initials = computed<string>(() => {
     const u = this.user();
-    const source = (u?.fullName || u?.email || 'PU').trim();
-    const parts = source.split(/\s+/).filter(Boolean);
-    if (parts.length >= 2) {
-      return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
-    }
-    return source.slice(0, 2).toUpperCase();
+    return computeUserInitials(u?.fullName, u?.email);
   });
 
   /** Human-readable portal user type badge shown in the header and profile summary. */

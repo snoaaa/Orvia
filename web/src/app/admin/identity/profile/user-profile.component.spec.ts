@@ -87,6 +87,20 @@ describe('UserProfileComponent (#394)', () => {
       spacesTotal: 18,
       documentsTotal: 64,
       activeSessionsTotal: 9,
+      governedSchools: [
+        {
+          schoolId: 'sys-1',
+          schoolName: 'WAMDP Platform Administration',
+          schoolStatus: 'active',
+          allowedDomains: ['wamdp.platform'],
+        },
+        {
+          schoolId: 'school-a',
+          schoolName: 'Demo School A',
+          schoolStatus: 'active',
+          allowedDomains: ['demo.test'],
+        },
+      ],
     },
     createdAt: '2026-10-01T10:00:00.000Z',
     updatedAt: '2026-12-27T17:00:00.000Z',
@@ -110,6 +124,7 @@ describe('UserProfileComponent (#394)', () => {
           schoolId: 'school-a',
           schoolName: 'Saint Jean Ingénieur',
           schoolStatus: 'active',
+          role: 'SCHOOL_ADMIN',
           allowedDomains: ['saintjean.edu'],
           usersCount: 42,
           groupsCount: 6,
@@ -135,6 +150,22 @@ describe('UserProfileComponent (#394)', () => {
     isPlatformAdmin: false,
     roles: ['CONTENT_MANAGER'],
     permissions: ['spaces:read', 'documents:read', 'documents:manage'],
+    schools: [
+      {
+        id: 'school-a',
+        name: 'Saint Jean Ingénieur',
+        status: 'active',
+        roles: ['CONTENT_MANAGER'],
+        allowedDomains: ['saintjean.edu'],
+      },
+      {
+        id: 'school-b',
+        name: 'Saint Jean Management',
+        status: 'active',
+        roles: ['CONTENT_MANAGER'],
+        allowedDomains: ['sjm.edu'],
+      },
+    ],
     groups: [
       {
         groupId: 'grp-1',
@@ -167,6 +198,16 @@ describe('UserProfileComponent (#394)', () => {
           documentsCount: 7,
           publishedDocumentsCount: 5,
           processingErrorsCount: 0,
+        },
+      ],
+      managedSpaces: [
+        {
+          spaceId: 'sp-1',
+          spaceName: 'Academic Handbook',
+          language: 'en',
+          schoolId: 'school-a',
+          schoolName: 'Saint Jean Ingénieur',
+          documentsCount: 12,
         },
       ],
       totals: {
@@ -232,7 +273,7 @@ describe('UserProfileComponent (#394)', () => {
     localStorage.clear();
   });
 
-  it('renders Platform Administrator specific overview and excludes logout functionality', async () => {
+  it('renders Platform Administrator user-specific profile without dashboard KPI stats, raw permission codes, or logout', async () => {
     await setupWithProfile(platformAdminProfile);
 
     const el = fixture.nativeElement as HTMLElement;
@@ -240,11 +281,13 @@ describe('UserProfileComponent (#394)', () => {
     expect(el.querySelector('#school-admin-profile-section')).toBeNull();
     expect(el.querySelector('#document-staff-profile-section')).toBeNull();
     expect(el.textContent).toContain('Platform Administrator');
-    expect(el.textContent).toContain('120');
+    expect(el.textContent).toContain('Demo School A');
+    expect(el.textContent).toContain('@demo.test');
+    expect(el.textContent).not.toContain('system:manage');
     expect(el.textContent?.toLowerCase()).not.toContain('logout');
   });
 
-  it('renders School Administrator specific school overview and allowed domains', async () => {
+  it('renders School Administrator institution scope and allowed domains without platform stats', async () => {
     await setupWithProfile(schoolAdminProfile);
 
     const el = fixture.nativeElement as HTMLElement;
@@ -252,10 +295,11 @@ describe('UserProfileComponent (#394)', () => {
     expect(el.querySelector('#platform-admin-profile-section')).toBeNull();
     expect(el.textContent).toContain('Saint Jean Ingénieur');
     expect(el.textContent).toContain('@saintjean.edu');
-    expect(el.textContent).toContain('42');
+    expect(el.textContent).toContain('SCHOOL_ADMIN');
+    expect(el.textContent).not.toContain('documents:manage');
   });
 
-  it('renders Document Management Staff overview with multi-school details and groups', async () => {
+  it('renders Document Management Staff assigned schools, groups, and managed spaces', async () => {
     await setupWithProfile(documentStaffProfile);
 
     const el = fixture.nativeElement as HTMLElement;
@@ -263,7 +307,9 @@ describe('UserProfileComponent (#394)', () => {
     expect(el.textContent).toContain('Multi-School Document Portal');
     expect(el.textContent).toContain('Saint Jean Management');
     expect(el.textContent).toContain('Academic Secretariat');
+    expect(el.textContent).toContain('Academic Handbook');
     expect(el.textContent).toContain('Google OAuth');
+    expect(el.textContent).not.toContain('spaces:read');
   });
 
   it('updates fullName and synchronizes the navbar session store immediately', async () => {
