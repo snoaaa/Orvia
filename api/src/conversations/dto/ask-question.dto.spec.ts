@@ -32,6 +32,7 @@ describe('AskQuestionDto (#119, #266)', () => {
     [{ question: '  ' }, 'The question is empty'],
     [{ question: 'x'.repeat(4001) }, 'The question is too long: 4000 characters at most'],
     [{ question: 'a\u0000b' }, 'The question must be plain text: files and binary content are not accepted'],
+    [{ question: '\u200Bdata:image/png;base64,iVBORw0KGgo=' }, 'The question must be plain text: files and binary content are not accepted'],
   ])('says why it refuses %j', (body, message) => {
     expect(messages(body)).toEqual([message]);
   });

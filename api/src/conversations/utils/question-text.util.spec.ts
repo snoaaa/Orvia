@@ -25,6 +25,7 @@ describe('isBinaryText (#266)', () => {
     ['mostly control characters', '\u0001\u0002PK\u0003\u0004\u0014'],
     ['a file decoded as text', '\uFFFDPNG\uFFFD\uFFFD IHDR\uFFFD'],
     ['a file as a data URI', 'data:image/png;base64,iVBORw0KGgo='],
+    ['a data URI prefixed by invisible characters', '\u200B\uFEFFdata:image/png;base64,iVBORw0KGgo='],
   ])('refuses %s', (_label, text) => {
     expect(isBinaryText(text)).toBe(true);
   });

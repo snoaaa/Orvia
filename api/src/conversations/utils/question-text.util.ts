@@ -20,7 +20,7 @@ const DATA_URI = /^\s*data:[\w.+-]+\/[\w.+-]+(;[\w=.+-]+)*;base64,/i;
 
 /** True for something that is not text: NUL or unpaired surrogates, mostly unreadable characters, an embedded file. */
 export function isBinaryText(text: string): boolean {
-  if (text.includes('\0') || UNPAIRED_SURROGATE.test(text) || DATA_URI.test(text)) return true;
+  if (text.includes('\0') || UNPAIRED_SURROGATE.test(text) || DATA_URI.test(text.replace(INVISIBLE, ''))) return true;
   const unreadable = text.match(UNREADABLE)?.length ?? 0;
   return unreadable > text.length * BINARY_CHARACTERS_RATIO;
 }

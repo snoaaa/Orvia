@@ -36,7 +36,7 @@ describe('Question input and chat rate limit (e2e, #266)', () => {
     const schoolId = (await prisma.school.create({ data: { name: `Test E2E Input School ${stamp}` } })).id;
     const spaceId = (await prisma.space.create({ data: { schoolId, name: `Input space ${stamp}` } })).id;
     const role = await prisma.role.findUniqueOrThrow({ where: { name: 'STUDENT' } });
-    for (const key of ['Cleaner', 'Sender', 'Other', 'Reader']) {
+    for (const key of ['Cleaner', 'Sender', 'Other', 'Offline', 'Reader']) {
       const user = await prisma.user.create({
         data: { email: `e2e-input-${key.toLowerCase()}-${stamp}@school.edu`, fullName: key, status: 'ACTIVE' },
       });
@@ -80,13 +80,17 @@ describe('Question input and chat rate limit (e2e, #266)', () => {
   });
 
   it('applies the same rules to the questions queued offline', async () => {
-    const queue = (content: string) =>
+    const queue = (as: string, content: string) =>
       http()
         .post('/mobile-sync/pending-questions')
-        .set('Authorization', auth.Cleaner)
-        .send({ deviceId: 'device-1', conversationId: conversations.Cleaner, content });
-    expect((await queue(' What  is it? ').expect(201)).body.content).toBe('What is it?');
-    await queue('x'.repeat(4001)).expect(400);
+        .set('Authorization', auth[as])
+        .send({ deviceId: 'device-1', conversationId: conversations[as], content });
+    expect((await queue('Cleaner', ' What  is it? ').expect(201)).body.content).toBe('What is it?');
+    await queue('Cleaner', 'x'.repeat(4001)).expect(400);
+
+    for (let i = 0; i < LIMITS.questionsPerMinute; i++) await queue('Offline', `Offline ${i}`).expect(201);
+    const limited = await queue('Offline', 'One too many?').expect(429);
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
   });
 
   it('answers 429 with a retry hint above the limit, for that user only', async () => {
