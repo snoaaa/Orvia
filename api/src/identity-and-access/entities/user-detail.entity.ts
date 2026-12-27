@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ActiveSessionEntity } from '../../auth/entities/index.js';
 import { UserAssignmentSummaryEntity } from './user-list-item.entity.js';
 
@@ -45,6 +45,13 @@ export class UserDetailEntity {
 
   @ApiProperty({ example: false, description: 'A Google account is linked' })
   googleLinked: boolean;
+
+  @ApiPropertyOptional({
+    example: '/users/123e4567-e89b-12d3-a456-426614174000/avatar?v=abc123',
+    nullable: true,
+    description: 'Relative URL of the user profile picture when set (#393)',
+  })
+  avatarUrl?: string | null;
 
   @ApiProperty({ type: [UserAssignmentSummaryEntity] })
   assignments: UserAssignmentSummaryEntity[];

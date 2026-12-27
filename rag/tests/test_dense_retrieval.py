@@ -228,6 +228,58 @@ async def test_guest_never_retrieves_school_wide_chunks() -> None:
 
 
 @pytest.mark.asyncio
+async def test_manager_retrieves_every_published_chunk_of_managed_schools_only() -> None:
+    """Document managers read what is shared with others in their schools, never drafts (#281)."""
+    store = QdrantVectorStore.in_memory()
+    col = "dense_manager_281"
+    await store.ensure_collection(col, vector_size=8, sparse_enabled=True)
+
+    managed, other, user_id = str(uuid4()), str(uuid4()), str(uuid4())
+    group_doc, draft_doc, other_group_doc = str(uuid4()), str(uuid4()), str(uuid4())
+    vec = _unit_vec(0.1)
+
+    def point(document_id: str, school_id: str, published: bool = True) -> models.PointStruct:
+        made = _make_point(
+            point_id=str(uuid4()),
+            vector=vec,
+            school_id=school_id,
+            space_id=str(uuid4()),
+            document_id=document_id,
+            group_ids=[str(uuid4())],
+        )
+        assert made.payload is not None
+        made.payload["is_published"] = published
+        return made
+
+    await store.upsert_points(
+        col,
+        [
+            point(group_doc, managed),
+            point(draft_doc, managed, False),
+            point(other_group_doc, other),
+        ],
+    )
+
+    async def documents_for(managed_school_ids: list[str]) -> set[str]:
+        res = await DenseRetriever(store).search(
+            collection_names=col,
+            query_vector=vec,
+            access_filter=AccessFilter(
+                user_id=user_id,
+                school_ids=[managed, other],
+                role_names=["STAFF"],
+                managed_school_ids=managed_school_ids,
+            ),
+            top_k=10,
+        )
+        return {c.document_id for c in res.candidates}
+
+    assert await documents_for([]) == set()
+    assert await documents_for([managed]) == {group_doc}
+    await store.aclose()
+
+
+@pytest.mark.asyncio
 async def test_dense_retrieval_document_language_filters_empty_acl_and_missing_col() -> None:
     store = QdrantVectorStore.in_memory()
     col = "dense_filters_244"

@@ -23,10 +23,12 @@ import type {
   RagReindexAcceptedResponse,
   RagReindexRequestPayload,
   RagReindexStatusResponse,
+  RagSearchRequest,
+  RagSearchResponse,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 import type { RagService } from './rag-service.interface.js';
-import { validateRagAnswerResponse } from './rag-contract.validator.js';
+import { validateRagAnswerResponse, validateRagSearchResponse } from './rag-contract.validator.js';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -158,6 +160,27 @@ export class HttpRagClient implements RagService {
 
     validateRagAnswerResponse(answer, requestId);
     return answer;
+  }
+
+  async search(request: RagSearchRequest): Promise<RagSearchResponse> {
+    const config = this.resolveRagConfig();
+    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const contractVersion = request.contractVersion ?? config.contractVersion;
+    const response = await this.executeCall<RagSearchResponse>({
+      operation: 'search',
+      method: 'POST',
+      path: '/internal/v1/search',
+      body: { ...request, contractVersion, requestId },
+      requestId,
+      contractVersionHeader: contractVersion,
+      timeoutMs: config.client.timeouts.queryMs,
+      // Someone is waiting: fail fast and let them try again.
+      safeToRetry: false,
+      config,
+    });
+
+    validateRagSearchResponse(response, requestId);
+    return response;
   }
 
   async triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse> {

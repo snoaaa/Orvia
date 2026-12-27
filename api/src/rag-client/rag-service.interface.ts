@@ -9,6 +9,8 @@ import type {
   RagReindexAcceptedResponse,
   RagReindexRequestPayload,
   RagReindexStatusResponse,
+  RagSearchRequest,
+  RagSearchResponse,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 
@@ -22,6 +24,9 @@ export interface RagService {
   readonly providerName: RagProviderMode;
 
   query(request: RagQueryRequest): Promise<RagAnswerResponse>;
+
+  /** Ranked passages without a generated answer (#280, #281). */
+  search(request: RagSearchRequest): Promise<RagSearchResponse>;
 
   triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse>;
 
