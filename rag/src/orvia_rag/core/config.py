@@ -730,6 +730,11 @@ class RagSettings(BaseSettings):
             }
         )
 
+    def embedding_provides_model_sparse(self) -> bool:
+        """Return whether the primary embedding provider returns learned sparse vectors."""
+        extra = self.embedding.primary.extra_params or {}
+        return bool(extra.get("sparse_endpoint_path") or extra.get("supports_sparse"))
+
     def build_model_suite_config(self) -> ModelSuiteConfig:
         """Load the configured model chains from model_suite_file or env settings."""
         if self.model_suite_file is not None:

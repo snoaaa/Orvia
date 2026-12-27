@@ -144,6 +144,21 @@ export class ReportedAnswerEntity {
   @ApiProperty({ type: [MessageCitationEntity], description: 'Sources of the answer (chat contract, #119)' })
   citations: MessageCitationEntity[];
 
+  @ApiPropertyOptional({
+    example: {
+      userId: '123e4567-e89b-12d3-a456-426614174000',
+      schoolIds: ['123e4567-e89b-12d3-a456-426614174001'],
+      roleNames: ['STUDENT'],
+      roleIds: ['123e4567-e89b-12d3-a456-426614174003'],
+      groupIds: ['123e4567-e89b-12d3-a456-426614174002'],
+      allowAllSchools: false,
+    },
+    nullable: true,
+    type: Object,
+    description: 'Access-context snapshot stored when the answer was generated (#126)',
+  })
+  authSnapshot?: Record<string, unknown> | null;
+
   @ApiProperty({ type: MonitoredQuestionEntity, nullable: true, description: 'The question it answers, if any' })
   question: MonitoredQuestionEntity | null;
 

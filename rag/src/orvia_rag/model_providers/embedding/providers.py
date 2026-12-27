@@ -359,6 +359,11 @@ def analyze_bilingual_sparse_terms(
     return term_scores
 
 
+# Document chunks need their full vocabulary in the lexical index: a ~512-token chunk holds
+# 150-250 distinct stems, and truncating ties by hash id drops terms at random.
+DOCUMENT_SPARSE_MAX_TERMS = 2048
+
+
 def compute_lexical_sparse_weights(
     text: str,
     *,
