@@ -116,8 +116,8 @@ jobs:
           S3_SECRET_KEY: ${{ secrets.MINIO_ROOT_PASSWORD }}
         run: |
           if [ -z "${RAG_SERVICE_TOKEN:-}" ]; then
-            echo "RAG_SERVICE_TOKEN secret not configured; skipping."
-            exit 0
+            echo "::error::RAG_SERVICE_TOKEN secret not configured: the access matrix did not run."
+            exit 1
           fi
           npm ci
           npx prisma generate

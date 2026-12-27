@@ -38,10 +38,16 @@ describe('document audience (#110)', () => {
     });
   });
 
-  it('a school rule reaches everyone with a role in the school', async () => {
+  it('a school rule reaches everyone in the school who is not only a parent or guest', async () => {
     const client = db([]);
     await audienceOf(client as never, 's1', [{ targetType: 'school' }, { targetType: 'user', userId: 'u9' }]);
-    expect(client.user.findMany.mock.calls[0][0].where).toEqual({ assignments: { some: { schoolId: 's1', deletedAt: null } } });
+    expect(client.user.findMany.mock.calls[0][0].where).toEqual({
+      assignments: { some: { schoolId: 's1', deletedAt: null } },
+      OR: [
+        { assignments: { some: { schoolId: 's1', deletedAt: null, role: { name: { not: 'PARENT_GUEST' } } } } },
+        { id: { in: ['u9'] } },
+      ],
+    });
   });
 
   it('finds the managers among some users: platform roles, or a document-management permission in the school', async () => {

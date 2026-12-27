@@ -3,7 +3,9 @@ import { schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import { ACTIVE_DOCUMENT, ACTIVE_SPACE } from './active-space.util.js';
 import { AVAILABLE_STATUS } from './document-filters.util.js';
-import { matchingAccessRulesWhere } from './document-visibility.util.js';
+import { GUEST_ROLE, matchingAccessRulesWhere } from './document-visibility.util.js';
+
+export { GUEST_ROLE };
 
 /**
  * WHO SEES WHAT (Section 4.7, #99). ONE rule, shared by the space list and the space detail.
@@ -15,9 +17,6 @@ import { matchingAccessRulesWhere } from './document-visibility.util.js';
  *   document with an `available` version and a `document_access` rule matching `matchingAccessRulesWhere`.
  *   A guest (`PARENT_GUEST`) never matches school-wide (`targetType: 'school'`) rules.
  */
-
-/** Role name whose members only see what is explicitly shared with them. */
-export const GUEST_ROLE = 'PARENT_GUEST';
 
 /** Status of a document version that is ready to be read and retrieved. */
 export const AVAILABLE_VERSION_STATUS = AVAILABLE_STATUS;
@@ -66,11 +65,7 @@ export function buildVisibilityContext(user: AuthenticatedUser): VisibilityConte
       assignments,
       schoolIds: [schoolId],
     };
-    const baseAccess = matchingAccessRulesWhere(branchActor);
-    const accessWhere: Prisma.DocumentAccessWhereInput = isGuest
-      ? { AND: [baseAccess, { NOT: { targetType: 'school' } }] }
-      : baseAccess;
-    return { schoolId, isGuest, accessWhere };
+    return { schoolId, isGuest, accessWhere: matchingAccessRulesWhere(branchActor) };
   });
 
   return { all: false, manageSchoolIds: manage, grants };

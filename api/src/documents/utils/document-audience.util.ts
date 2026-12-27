@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { DOCUMENT_MANAGER_PERMISSION_CODES } from '../../auth/utils/school-scope.util.js';
+import { GUEST_ROLE } from './document-visibility.util.js';
 
 /** The columns of a publication rule that decide who it reaches. */
 export interface AudienceRule {
@@ -28,9 +29,11 @@ export async function audienceOf(db: AudienceClient, schoolId: string, rules: Au
   const groupIds = ids('groupId');
   const userIds = ids('userId');
 
-  // A school rule reaches everyone in the school: no further condition (Prisma does not read OR: [{}] as "all").
-  const wholeSchool = rules.some((r) => r.targetType === 'school');
   const reach: Prisma.UserWhereInput[] = [];
+  // A school rule reaches everyone in the school who is not only a parent or guest there.
+  if (rules.some((r) => r.targetType === 'school')) {
+    reach.push({ assignments: { some: { ...inSchool, role: { name: { not: GUEST_ROLE } } } } });
+  }
   if (roleIds.length) reach.push({ assignments: { some: { ...inSchool, roleId: { in: roleIds } } } });
   if (groupIds.length) {
     const liveGroup = { id: { in: groupIds }, deletedAt: null };
@@ -40,7 +43,7 @@ export async function audienceOf(db: AudienceClient, schoolId: string, rules: Au
   if (userIds.length) reach.push({ id: { in: userIds } });
 
   const users = await db.user.findMany({
-    where: { assignments: { some: inSchool }, ...(wholeSchool ? {} : { OR: reach }) },
+    where: { assignments: { some: inSchool }, OR: reach },
     select: { id: true },
   });
   return new Set(users.map((u) => u.id));

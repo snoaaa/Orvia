@@ -266,7 +266,8 @@ describe('Document access change (e2e)', () => {
       expect(check(await replace(ids.AdminA, doc, []), 200).body).toEqual([]);
       for (const key of ['StaffA', 'StudentA', 'OtherStudentA', 'ParentA']) check(await download(ids[key], doc), 403);
       check(await download(ids.AdminA, doc), 200);
-      expect(await syncOf(doc)).toEqual(['OtherStudentA:delete', 'ParentA:delete', 'StaffA:delete', 'StudentA:delete']);
+      // The parent never had it: a school-wide rule does not reach parents and guests (#278).
+      expect(await syncOf(doc)).toEqual(['OtherStudentA:delete', 'StaffA:delete', 'StudentA:delete']);
     });
 
     it('the same list changes nothing and records nothing', async () => {

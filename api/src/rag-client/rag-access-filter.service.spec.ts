@@ -5,7 +5,8 @@ import type { AuthenticatedUser } from '../auth/types/authenticated-user.js';
 import { buildStructuredLogRecord, runWithRequestContext } from '../common/observability/index.js';
 import type { PrismaService } from '../database/prisma.service.js';
 import { MockRagService } from './mock-rag.service.js';
-import { hashRagAccessFilter, RagAccessFilterService } from './rag-access-filter.service.js';
+import { type BuiltUserRagQueryContext, hashRagAccessFilter, RagAccessFilterService } from './rag-access-filter.service.js';
+import type { RagAnswerResponse } from './rag-client.types.js';
 import { validateRagQueryRequest } from './rag-contract.validator.js';
 import type { RagService } from './rag-service.interface.js';
 import { ConversationsService } from '../conversations/services/conversations.service.js';
@@ -211,7 +212,7 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
 
     // Shared buildVisibilityContext excludes targetType: 'school' for PARENT_GUEST
     const spaceWhereStr = JSON.stringify(mockPrisma.space.findMany.mock.calls[0]?.[0]);
-    expect(spaceWhereStr).toContain('"NOT":{"targetType":"school"}');
+    expect(spaceWhereStr).not.toContain('"targetType":"school"');
     expect(ctx.hasAccess).toBe(false);
     expect(ctx.emptyAccessReason).toBe('no_permitted_spaces');
   });
@@ -418,5 +419,48 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
     expect(ctx.accessFilter.roleIds).toEqual([roleGuestId.toLowerCase()]);
     expect(ctx.accessFilterSha256).toBe(hashRagAccessFilter(ctx.accessFilter, ctx.authorizedSpaceIds));
     expect(() => validateRagQueryRequest(ctx.queryRequest!, ctx.requestId)).not.toThrow();
+  });
+
+  describe('withholdRevokedSources (#278)', () => {
+    const readableDoc = randomUUID();
+    const revokedDoc = randomUUID();
+    const answer = (cited: string[], retrieved: string[] = cited) =>
+      ({
+        id: randomUUID(),
+        content: 'Text of the sources [1]',
+        notEnoughEvidence: false,
+        citations: cited.map((documentId, i) => ({ id: randomUUID(), marker: i + 1, documentId, excerpt: 'Excerpt' })),
+        retrievedPassages: retrieved.map((documentId, i) => ({ chunkId: `chunk-${i}`, score: 1, documentId })),
+      }) as unknown as RagAnswerResponse;
+    const context = { language: 'en', requestId: 'req-278' } as BuiltUserRagQueryContext;
+    const setup = () => {
+      const findMany = vi.fn().mockResolvedValue([{ id: readableDoc }]);
+      return { findMany, service: new RagAccessFilterService({ document: { findMany } } as unknown as PrismaService) };
+    };
+
+    it('keeps an answer whose sources the reader can still open, without passages of other documents', async () => {
+      const { service, findMany } = setup();
+      const given = answer([readableDoc], [readableDoc, revokedDoc]);
+      const kept = await service.withholdRevokedSources(makeActor(), context, given);
+      expect(kept.content).toBe(given.content);
+      expect(kept.citations).toEqual(given.citations);
+      expect(kept.retrievedPassages?.map((p) => p.documentId)).toEqual([readableDoc]);
+      expect(findMany.mock.calls[0][0].where.AND[0]).toEqual({ id: { in: [readableDoc, revokedDoc] } });
+    });
+
+    it('replaces the whole answer when one source is out of reach', async () => {
+      vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      const { service } = setup();
+      const withheld = await service.withholdRevokedSources(makeActor(), context, answer([readableDoc, revokedDoc]));
+      expect(withheld).toMatchObject({ notEnoughEvidence: true, citations: [], retrievedPassages: [] });
+      expect(withheld.content).toContain('no longer available to you');
+    });
+
+    it('does not query the database for an answer without sources', async () => {
+      const { service, findMany } = setup();
+      const refusal = answer([]);
+      expect(await service.withholdRevokedSources(makeActor(), context, refusal)).toBe(refusal);
+      expect(findMany).not.toHaveBeenCalled();
+    });
   });
 });
