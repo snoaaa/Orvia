@@ -1,21 +1,17 @@
 import type { Space } from "@/models/space";
-import { ApiError, spaceService } from "@/services";
+import { spaceService } from "@/services";
+import {
+  classifySpacesError,
+  mergeSpacesPage,
+  type SpacesErrorKind,
+} from "@/utils/space-helpers";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAppSession } from "./app-session-context";
 
 const PAGE_SIZE = 20;
 const SEARCH_DEBOUNCE_MS = 350;
 
-export type SpacesErrorKind = "unauthenticated" | "forbidden" | "network" | "generic";
-
-function classifyError(err: unknown): SpacesErrorKind {
-  if (err instanceof ApiError) {
-    if (err.isNetworkError) return "network";
-    if (err.status === 401) return "unauthenticated";
-    if (err.status === 403) return "forbidden";
-  }
-  return "generic";
-}
+export type { SpacesErrorKind };
 
 /**
  * Lists the spaces the signed-in user may see (§4.7). Visibility is decided by
@@ -33,6 +29,7 @@ export function useSpacesViewModel() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<SpacesErrorKind | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<SpacesErrorKind | null>(null);
 
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -42,7 +39,13 @@ export function useSpacesViewModel() {
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
-    const t = setTimeout(() => setSearch(searchInput.trim()), SEARCH_DEBOUNCE_MS);
+    const trimmed = searchInput.trim();
+    if (!trimmed) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSearch("");
+      return;
+    }
+    const t = setTimeout(() => setSearch(trimmed), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [searchInput]);
 
@@ -62,6 +65,7 @@ export function useSpacesViewModel() {
       }
       if (mode === "refresh") setIsRefreshing(true);
       if (mode === "more") setIsLoadingMore(true);
+      setLoadMoreError(null);
       if (mode !== "more") setError(null);
 
       try {
@@ -70,26 +74,34 @@ export function useSpacesViewModel() {
           controller.signal,
         );
         if (id !== requestId.current) return;
-        setSpaces((prev) => {
-          if (target === 1) return res.data;
-          const seen = new Set(prev.map((s) => s.id));
-          return [...prev, ...res.data.filter((s) => !seen.has(s.id))];
-        });
+        setSpaces((prev) => mergeSpacesPage(prev, res.data, target));
         setTotal(res.total);
         setPage(res.page);
         setTotalPages(res.totalPages);
         setError(null);
+        setLoadMoreError(null);
       } catch (err) {
         if (id !== requestId.current) return;
         if (err instanceof Error && err.name === "AbortError") return;
-        // A failed refresh or search must not leave another user's/old rows on screen.
-        if (mode !== "more") {
-          setSpaces([]);
-          setTotal(0);
-          setPage(0);
-          setTotalPages(0);
+        const kind = classifySpacesError(err);
+        // A failed pagination append keeps existing spaces visible; a failed initial load/refresh clears old rows.
+        if (mode === "more") {
+          if (kind === "unauthenticated") {
+            setSpaces([]);
+            setTotal(0);
+            setPage(0);
+            setTotalPages(0);
+            setError(kind);
+          } else {
+            setLoadMoreError(kind);
+          }
+          return;
         }
-        setError(classifyError(err));
+        setSpaces([]);
+        setTotal(0);
+        setPage(0);
+        setTotalPages(0);
+        setError(kind);
       } finally {
         if (id === requestId.current) {
           setIsLoading(false);
@@ -134,9 +146,9 @@ export function useSpacesViewModel() {
   const hasMore = page > 0 && page < totalPages;
 
   const loadMore = useCallback(() => {
-    if (!hasMore || isLoading || isRefreshing || isLoadingMore || error) return;
+    if (!hasMore || isLoading || isRefreshing || isLoadingMore) return;
     void fetchPage(page + 1, "more");
-  }, [hasMore, isLoading, isRefreshing, isLoadingMore, error, page, fetchPage]);
+  }, [hasMore, isLoading, isRefreshing, isLoadingMore, page, fetchPage]);
 
   // Signed out (or session lost): never show rows from a previous user.
   const signedOut = isReady && !isAuthenticated;
@@ -148,6 +160,7 @@ export function useSpacesViewModel() {
     isRefreshing,
     isLoadingMore,
     error: signedOut ? ("unauthenticated" as SpacesErrorKind) : error,
+    loadMoreError: signedOut ? null : loadMoreError,
     hasMore,
     searchInput,
     setSearchInput,

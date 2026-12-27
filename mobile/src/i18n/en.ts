@@ -302,6 +302,8 @@ export const en: AppTranslations = {
     retry: "Retry",
     loadMore: "Load more",
     loadingMore: "Loading…",
+    loadMoreError: "Could not load more spaces.",
+    clearSearch: "Clear search",
   },
   viewer: {
     titleFallback: "Document",

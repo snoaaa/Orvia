@@ -1,18 +1,8 @@
 import type { ListSpacesQuery, PaginatedSpaces } from "@/models/space";
+import { buildListSpacesPath } from "@/utils/space-helpers";
 import { apiClient } from "./api";
 
-/** Builds the `GET /documents/spaces` path: clamps `limit` to 100 and trims `search`. */
-export function buildListSpacesPath(query: ListSpacesQuery = {}): string {
-  const params = new URLSearchParams();
-  if (query.page && query.page >= 1) params.set("page", String(query.page));
-  if (query.limit && query.limit >= 1) params.set("limit", String(Math.min(100, query.limit)));
-  const trimmedSearch = query.search?.trim().slice(0, 100);
-  if (trimmedSearch) params.set("search", trimmedSearch);
-  if (query.schoolId?.trim()) params.set("schoolId", query.schoolId.trim());
-
-  const qs = params.toString();
-  return qs ? `/documents/spaces?${qs}` : "/documents/spaces";
-}
+export { buildListSpacesPath };
 
 export const spaceService = {
   /**

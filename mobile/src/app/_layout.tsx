@@ -113,6 +113,11 @@ function StackLayout() {
           title: translations.nav.spaces,
           animation: "none",
           gestureEnabled: false,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
         }}
       />
 

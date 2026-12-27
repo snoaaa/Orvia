@@ -300,6 +300,8 @@ export const fr = {
     retry: "Réessayer",
     loadMore: "Charger plus",
     loadingMore: "Chargement…",
+    loadMoreError: "Impossible de charger plus d'espaces.",
+    clearSearch: "Effacer la recherche",
   },
   viewer: {
     titleFallback: "Document",

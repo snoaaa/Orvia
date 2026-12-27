@@ -271,7 +271,7 @@ export function DocumentsView({
         </View>
       )}
 
-      {spaceId?.trim() && (
+      {Boolean(spaceId?.trim()) && (
         <View className="flex-row items-center px-4 pt-3 bg-background">
           <View className="flex-row items-center gap-1.5 rounded-full bg-muted border border-border pl-3 pr-1.5 py-1 max-w-full">
             <Icon icon={FolderOpen} className="w-3.5 h-3.5 text-muted-foreground" />

@@ -1,7 +1,7 @@
 import { Icon } from "@/components/icon";
 import { useI18n } from "@/i18n";
 import type { Space } from "@/models/space";
-import { useSpacesViewModel } from "@/view-models";
+import { useDrawer, useSpacesViewModel } from "@/view-models";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -11,6 +11,7 @@ import {
   FolderOpen,
   KeyRound,
   Lock,
+  Menu,
   Search,
   X,
 } from "lucide-react-native";
@@ -25,10 +26,37 @@ import {
   View,
 } from "react-native";
 
+function LeftDrawerToolbar() {
+  const { openDrawer } = useDrawer();
+  const { translations } = useI18n();
+
+  if (process.env.EXPO_OS === "android") {
+    return (
+      <Stack.Toolbar placement="left" asChild>
+        <Pressable
+          onPress={openDrawer}
+          accessibilityLabel={translations.nav.openDrawerLabel}
+          accessibilityRole="button"
+          className="p-2 -ml-1 active:opacity-60"
+        >
+          <Icon icon={Menu} className="w-6 h-6 text-foreground" />
+        </Pressable>
+      </Stack.Toolbar>
+    );
+  }
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button icon="list.bullet" onPress={openDrawer} />
+    </Stack.Toolbar>
+  );
+}
+
 function SpaceRow({ item, onPress }: { item: Space; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={item.name}
       className="flex-row items-center px-5 py-3.5 gap-3.5 active:bg-muted/60 border-b border-border/40"
     >
       <View className="w-10 h-10 rounded-xl bg-muted border border-border/60 items-center justify-center shrink-0">
@@ -103,6 +131,8 @@ export function SpacesView() {
           {showRetry && (
             <Pressable
               onPress={() => void vm.retry()}
+              accessibilityRole="button"
+              accessibilityLabel={t.retry}
               className="mt-6 rounded-xl bg-foreground px-5 py-2.5 active:opacity-80"
             >
               <Text className="text-[14px] font-medium text-background">{t.retry}</Text>
@@ -143,14 +173,21 @@ export function SpacesView() {
         }
         ListFooterComponent={
           vm.hasMore ? (
-            <View className="py-4 items-center">
+            <View className="py-4 items-center gap-2">
+              {vm.loadMoreError && (
+                <Text className="text-[13px] text-muted-foreground text-center px-4">
+                  {t.loadMoreError}
+                </Text>
+              )}
               <Pressable
                 onPress={vm.loadMore}
                 disabled={vm.isLoadingMore}
+                accessibilityRole="button"
+                accessibilityLabel={vm.loadMoreError ? t.retry : t.loadMore}
                 className="rounded-xl bg-muted border border-border px-5 py-2.5 active:opacity-75"
               >
                 <Text className="text-[14px] font-medium text-foreground">
-                  {vm.isLoadingMore ? t.loadingMore : t.loadMore}
+                  {vm.isLoadingMore ? t.loadingMore : vm.loadMoreError ? t.retry : t.loadMore}
                 </Text>
               </Pressable>
             </View>
@@ -165,11 +202,16 @@ export function SpacesView() {
   return (
     <View className="flex-1 bg-background">
       {Platform.OS !== "web" ? (
-        <Stack.Screen options={{ title: t.title }} />
+        <>
+          <Stack.Screen options={{ title: t.title }} />
+          <LeftDrawerToolbar />
+        </>
       ) : (
         <View className="flex-row items-center gap-3 px-4 py-3 border-b border-border/60 bg-background">
           <Pressable
             onPress={handleGoBack}
+            accessibilityRole="button"
+            accessibilityLabel={translations.viewer.goBack}
             className="w-8 h-8 rounded-lg items-center justify-center hover:bg-accent active:opacity-70"
           >
             <Icon icon={ArrowLeft} className="w-4 h-4 text-foreground" />
@@ -195,6 +237,8 @@ export function SpacesView() {
               <Pressable
                 onPress={() => vm.setSearchInput("")}
                 hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t.clearSearch}
                 className="p-0.5 rounded-full active:opacity-60"
               >
                 <Icon icon={X} className="w-4 h-4 text-muted-foreground" />
