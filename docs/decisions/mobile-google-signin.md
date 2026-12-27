@@ -107,10 +107,13 @@ the explicit Web client ID (documented "without Firebase" path of the library).
 ## Build & test (EAS preview APK)
 
 1. Fill `mobile/eas.json` → `build.preview.env`:
-   - `EXPO_PUBLIC_API_URL`: the PC's LAN IPv4, e.g. `http://192.168.1.20:8084` (currently
-     `http://10.249.109.77:8084`). The phone must reach it: same Wi-Fi, Windows Firewall inbound
-     TCP 8084 allowed, API running, PC online (the API verifies tokens via
-     `oauth2.googleapis.com/tokeninfo`).
+   - `EXPO_PUBLIC_API_URL`: the PC's LAN IPv4, e.g. `http://192.168.1.100:8084` (primary, current
+     Wi-Fi). The phone must reach it: same Wi-Fi, Windows Firewall inbound TCP 8084 allowed, API
+     running, PC online (the API verifies tokens via `oauth2.googleapis.com/tokeninfo`).
+   - `EXPO_PUBLIC_API_URL_ALT`: optional comma-separated fallback API hosts (e.g.
+     `http://192.168.0.103:8084` for the other Wi-Fi). `api-client` tries the primary then the
+     alternates when a host is unreachable and remembers the one that answered, so one APK works
+     on both networks.
    - `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`: the Web client ID, e.g.
      `"EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "xxxxx.apps.googleusercontent.com"`. EAS CLI rejects
      empty values in `eas.json`, so the key is only added once you have the ID — until then the

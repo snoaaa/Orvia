@@ -39,6 +39,27 @@ export function getApiBaseUrl(): string {
   return `http://${localHost}:${DEFAULT_API_PORT}`;
 }
 
+function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "");
+}
+
+/**
+ * Every API base URL the app can use (#132): the primary `EXPO_PUBLIC_API_URL`, followed by the
+ * optional fallbacks from `EXPO_PUBLIC_API_URL_ALT` (comma-separated — e.g. the same PC on the
+ * other Wi-Fi network). `api-client` tries the next one when a host is unreachable, so one APK
+ * keeps working across networks.
+ */
+export function getApiBaseUrls(): string[] {
+  const explicit = process.env.EXPO_PUBLIC_API_URL?.trim();
+  const primary = explicit ? normalizeBaseUrl(explicit) : getApiBaseUrl();
+  const alternates = (process.env.EXPO_PUBLIC_API_URL_ALT ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map(normalizeBaseUrl);
+  return Array.from(new Set([primary, ...alternates].filter(Boolean)));
+}
+
 export function getEnvAccessToken(): string | null {
   return process.env.EXPO_PUBLIC_ACCESS_TOKEN?.trim() || null;
 }
