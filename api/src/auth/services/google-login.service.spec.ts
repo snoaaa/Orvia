@@ -477,6 +477,37 @@ describe('GoogleLoginService (Unit Tests)', () => {
       expect(mockSessions.createSession).not.toHaveBeenCalled();
     });
 
+    it('refuses a staff member holding narrower rights without documents:manage on the portal (#276)', async () => {
+      const partialStaff = {
+        ...studentUser,
+        id: 'user-partial-staff',
+        email: 'partial@school.edu',
+        assignments: [
+          {
+            schoolId: 'school-1',
+            role: {
+              name: 'STAFF',
+              scope: 'school',
+              rolePermissions: [
+                { permission: { code: 'spaces:read' } },
+                { permission: { code: 'documents:read' } },
+                { permission: { code: 'documents:update' } },
+                { permission: { code: 'spaces:create' } },
+                { permission: { code: 'documents:publish' } },
+              ],
+            },
+            school: { id: 'school-1', name: 'School One', status: 'active' },
+          },
+        ],
+      };
+      mockPrisma.user.findUnique.mockResolvedValue(partialStaff);
+
+      await expect(service.login('valid-token', fakeContext, null, 'portal')).rejects.toThrow(
+        /reserved for administrators and staff with document-management rights\. Please use the Orvia mobile app/i,
+      );
+      expect(mockSessions.createSession).not.toHaveBeenCalled();
+    });
+
     it('refuses a student on the portal with a clear mobile app message', async () => {
       await expect(service.login('valid-token', fakeContext, null, 'portal')).rejects.toThrow(
         /reserved for administrators and staff with document-management rights\. Please use the Orvia mobile app/i,

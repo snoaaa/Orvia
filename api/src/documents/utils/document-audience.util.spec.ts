@@ -52,8 +52,7 @@ describe('document audience (#110)', () => {
     const [platform, school] = where.assignments.some.OR;
     expect(platform).toEqual({ role: { scope: 'platform' } });
     expect(school.schoolId).toBe('s1');
-    expect(school.role.rolePermissions.some.permission.code.in).toEqual(expect.arrayContaining(['*', 'documents:manage', 'documents:update']));
-    expect(school.role.rolePermissions.some.permission.code.in).not.toContain('documents:read');
+    expect(school.role.rolePermissions.some.permission.code.in).toEqual(['*', 'documents:manage', 'documents.manage']);
   });
 
   it('returns who lost and who gained the document, without the managers', async () => {

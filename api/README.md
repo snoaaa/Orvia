@@ -693,6 +693,17 @@ gets school and group roles, a platform admin every role. With `?schoolId=`, onl
 
 ## Documents
 
+### Who manages documents (#276)
+
+Platform admins manage every document. School admins, content managers and staff whose role holds
+`documents:manage` (or its alias `documents.manage`) manage the documents of the schools where they hold it: upload,
+edit, replace, delete, retry, publish and change the access rules. Anyone else gets 403, also in a school where they
+only read. The guard checks the permission and the services check it again for the document's own school.
+
+`documents:manage` includes the narrower codes (`documents:update`, `spaces:create`...), but not the other way
+round: a custom role with only narrower codes does not manage documents. The one rule is `grantsPermission()` in
+`src/auth/utils/permission-rules.util.ts`; the portal mirrors it in `api-permissions.util.ts`.
+
 ### Publish a document: `POST /documents/{id}/access` (#109, `documents:manage`)
 
 `src/documents/services/document-access.service.ts`, under the **Documents** tag in Swagger.

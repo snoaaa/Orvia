@@ -154,7 +154,7 @@ describe('AuthLoginComponent (Issue #91 — Google Sign-In for Staff with Docume
       status: 'ACTIVE',
       role: 'STAFF',
       roles: ['STAFF'],
-      permissions: ['spaces:read', 'documents:read'],
+      permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create'],
       schoolIds: ['school-1'],
       isPlatformAdmin: false
     });

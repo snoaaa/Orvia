@@ -272,6 +272,28 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     expect(service.activeSchoolName()).toBe('Demo School B');
   });
 
+  it('denies portal access and manager menu items when staff only holds narrower rights without documents:manage (#276)', () => {
+    service.setUser({
+      ...singleSchoolStaffDocProfile,
+      id: 'staff-partial',
+      permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create', 'documents:publish'],
+      assignments: [
+        {
+          role: 'STAFF',
+          scope: 'school',
+          schoolId: 'school-a',
+          schoolName: 'Demo School A',
+          groupId: null,
+          permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create', 'documents:publish']
+        }
+      ]
+    });
+
+    expect(service.hasPortalAccess()).toBe(false);
+    expect(service.hasPermission('documents:manage')).toBe(false);
+    expect(flattenMenuIds()).toEqual([]);
+  });
+
   it('updates the sidebar menu reactively when switching accounts without page reload', () => {
     service.setUser(platformAdminProfile);
     expect(flattenMenuIds()).toContain('roles');

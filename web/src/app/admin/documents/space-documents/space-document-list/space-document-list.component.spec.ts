@@ -636,7 +636,13 @@ describe('SpaceDocumentListComponent', () => {
     });
 
     it('offers the document actions exactly when the API accepts them', () => {
+      // A narrower right is not document management (#276).
       create(user(['documents:publish', 'spaces:read']));
+      expect(component.canManage()).toBe(false);
+      expect(element().querySelector('#document-upload')).toBeNull();
+      fixture.destroy();
+
+      create(user(['documents:manage', 'spaces:read']));
       expect(component.canManage()).toBe(true);
       const uploadLink = element().querySelector('#document-upload') as HTMLAnchorElement | null;
       expect(uploadLink).not.toBeNull();
