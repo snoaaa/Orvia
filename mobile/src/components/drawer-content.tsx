@@ -148,6 +148,10 @@ export function DrawerContent({
           onPress={() => onNavigate("/chats")}
         />
         <DrawerNavItem
+          label={translations.nav.search}
+          onPress={() => onOpenModal("/search")}
+        />
+        <DrawerNavItem
           label={translations.nav.spaces}
           onPress={() => onNavigate("/spaces")}
         />
