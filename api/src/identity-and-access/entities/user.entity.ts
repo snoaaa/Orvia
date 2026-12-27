@@ -17,6 +17,13 @@ export class UserEntity {
   status: string;
 
   @ApiPropertyOptional({
+    example: '/users/123e4567-e89b-12d3-a456-426614174000/avatar?v=abc123',
+    nullable: true,
+    description: 'Relative URL of the profile picture when set (#393)',
+  })
+  avatarUrl?: string | null;
+
+  @ApiPropertyOptional({
     example: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
     description: 'Single-use setup token for invited administrators to set their first password (Issue #26)',
   })

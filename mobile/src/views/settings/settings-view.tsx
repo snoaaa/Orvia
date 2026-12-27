@@ -90,6 +90,7 @@ export function SettingsView() {
       <SettingsRow
         icon={ShieldCheck}
         label={translations.settings.privacy}
+        onPress={vm.openPrivacyPolicy}
       />
       <SettingsRow
         icon={Link2}

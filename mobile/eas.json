@@ -1,6 +1,7 @@
 {
   "cli": {
-    "version": ">= 5.9.0"
+    "version": ">= 5.9.0",
+    "appVersionSource": "local"
   },
   "build": {
     "preview": {
@@ -14,6 +15,13 @@
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com"
       }
     },
-    "production": {}
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com"
+      }
+    }
   }
 }

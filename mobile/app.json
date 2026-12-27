@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "scheme": "orvia",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.wamdp.orvia",
@@ -17,12 +17,17 @@
     },
     "android": {
       "package": "com.wamdp.orvia",
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_MEDIA_VIDEO"
+      ],
       "predictiveBackGestureEnabled": false
     },
     "web": {
@@ -52,8 +57,17 @@
       "expo-status-bar",
       "expo-sqlite",
       "expo-localization",
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false,
+          "cameraPermission": "Allow Orvia to capture photos of documents.",
+          "photosPermission": "Allow Orvia to select document images from your photo library."
+        }
+      ],
       "./plugins/with-jitpack-blurview.js",
-      "./plugins/with-cleartext-http.js"
+      "./plugins/with-cleartext-http.js",
+      "./plugins/with-release-signing.js"
     ],
     "experiments": {
       "typedRoutes": true,

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { User, UserStatus } from '@prisma/client';
 import { Prisma } from '@prisma/client';
@@ -14,6 +14,10 @@ import { assertCanGrantRole } from '../../auth/utils/role-grant.util.js';
 import { highestRoleLevel, roleScopeLevel } from '../../auth/utils/role-level.util.js';
 import { assertSchoolAccess, schoolIdFilter, schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { STORAGE_SERVICE } from '../../storage/storage.constants.js';
+import type { StorageService } from '../../storage/storage.service.js';
+import { type AvatarStreamPayload, openAvatarStream } from '../../storage/utils/avatar-stream.util.js';
+import { buildAvatarUrl } from '../../storage/utils/storage-key.util.js';
 import type { AssignRoleDto, CreateRoleDto, UpdateRoleDto, CreateSchoolDto, UpdateSchoolDto, ListSchoolsQueryDto, ListUsersQueryDto, CreateUserDto, InviteUserDto, QueryPermissionOverviewDto, UpdateUserDto, UpdateUserProfileDto } from '../dto/index.js';
 import {
   PaginatedSchoolsEntity,
@@ -105,6 +109,7 @@ export class IdentityAndAccessService {
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
     private readonly domainValidation: DomainValidationService,
+    @Optional() @Inject(STORAGE_SERVICE) private readonly storageService?: StorageService,
   ) {}
 
   /**
@@ -211,6 +216,7 @@ export class IdentityAndAccessService {
             fullName: u.fullName,
             authProvider: u.authProvider,
             status: u.status,
+            avatarUrl: buildAvatarUrl(u.avatarKey, `/users/${u.id}/avatar`),
             assignments: u.assignments.map((a) => ({
               id: a.id,
               schoolId: a.schoolId,
@@ -268,6 +274,7 @@ export class IdentityAndAccessService {
       status: user.status,
       hasPassword: user.passwordHash !== null,
       googleLinked: user.googleSub !== null,
+      avatarUrl: buildAvatarUrl(user.avatarKey, `/users/${user.id}/avatar`),
       assignments: user.assignments.map((a) => ({
         id: a.id,
         schoolId: a.schoolId,
@@ -287,6 +294,15 @@ export class IdentityAndAccessService {
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     });
+  }
+
+  /** GET /users/:id/avatar (#393): streams a user's stored avatar image within admin scope. */
+  async getUserAvatarStream(id: string, actor: AuthenticatedUser): Promise<AvatarStreamPayload> {
+    const user = await this.findUserInScope(id, actor, 'users:read');
+    if (!this.storageService) {
+      throw new NotFoundException('Profile picture storage is unavailable');
+    }
+    return openAvatarStream(this.storageService, user.avatarKey, user.updatedAt);
   }
 
   /** Loads a user with the school and role scope of each assignment; 404 if they do not exist. */
