@@ -1,3 +1,5 @@
+import { DOCUMENT_MANAGE_PERMISSIONS } from './permission-rules.util.js';
+
 /**
  * Administrative classification.
  *
@@ -43,24 +45,10 @@ export function hasAdminAccess(roles: readonly ClassifiableRole[]): boolean {
 export const PLATFORM_ADMIN_PERMISSION = 'system:manage';
 
 /**
- * Permissions that grant web portal access for document management (§4.6, #88, #91).
+ * Permissions that grant web portal access for document management (§4.6, #88, #91, #276).
+ * Narrower codes such as `documents:update` or `spaces:create` do not grant portal access on their own.
  */
-export const PORTAL_DOCUMENT_PERMISSIONS: readonly string[] = [
-  'documents:manage',
-  'documents.manage',
-  'documents:create',
-  'documents:update',
-  'documents:delete',
-  'documents:publish',
-  'documents:manage_access',
-  'documents:process',
-  'documents:access.manage',
-  'documents.access.manage',
-  'spaces:create',
-  'spaces:update',
-  'spaces:delete',
-  'spaces:manage',
-];
+export const PORTAL_DOCUMENT_PERMISSIONS: readonly string[] = DOCUMENT_MANAGE_PERMISSIONS;
 
 /**
  * True when at least one of `roles` grants web portal access (§4.6, #91):

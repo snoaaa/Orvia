@@ -27,6 +27,11 @@ describe('Document management by staff (e2e) (#276)', () => {
 
   /** Different content each time: the same file twice in a space is a duplicate. */
   const file = () => Buffer.from(`# Staff ${stamp}\n\nFile ${++files}.`);
+  const BASE_PNG = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+    'base64',
+  );
+  const imageFile = () => Buffer.concat([BASE_PNG, Buffer.from(`staff-img-${++files}`)]);
 
   /** A failed document of `school` with one version and one publication rule. */
   async function document(school: School) {
@@ -56,6 +61,8 @@ describe('Document management by staff (e2e) (#276)', () => {
   const ROUTES: [string, number, (t: Target) => request.Test][] = [
     ['validate a file', 201, (t) => post(`/documents/spaces/${spaces[t.school]}/validate-file`).attach('file', file(), 'v.md')],
     ['upload', 201, (t) => post(`/documents/spaces/${spaces[t.school]}/upload`).attach('file', file(), 'u.md')],
+    ['upload an image', 201, (t) => post(`/documents/spaces/${spaces[t.school]}/upload-image`).attach('file', imageFile(), 'img.png')],
+    ['reindex a space', 202, (t) => post(`/documents/spaces/${spaces[t.school]}/reindex`).send({})],
     ['create', 201, (t) => post('/documents').send({ spaceId: spaces[t.school], title: `Created ${stamp}`, url: 'https://school.edu/file.pdf' })],
     ['edit', 200, (t) => http().patch(`/documents/${t.id}`).send({ title: 'Edited' })],
     ['replace', 201, (t) => post(`/documents/${t.id}/replace`).attach('file', file(), 'r.md')],

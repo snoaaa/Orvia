@@ -134,6 +134,7 @@ describe('RoleManagementService', () => {
     service.getPermissions().subscribe((perms) => {
       expect(perms.length).toBeGreaterThan(0);
       expect(perms.some((p) => p.code === 'system:manage')).toBe(true);
+      expect(perms.some((p) => p.code === 'documents:manage')).toBe(true);
     });
 
     const req = httpMock.expectOne(`${environment.apiUrl}/identity/permissions`);

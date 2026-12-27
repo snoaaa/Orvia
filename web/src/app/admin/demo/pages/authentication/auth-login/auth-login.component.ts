@@ -30,19 +30,7 @@ const PORTAL_ALLOWED_PERMISSIONS = new Set([
   'users:suspend',
   'schools:update',
   'documents:manage',
-  'documents.manage',
-  'documents:create',
-  'documents:update',
-  'documents:delete',
-  'documents:publish',
-  'documents:manage_access',
-  'documents:process',
-  'documents:access.manage',
-  'documents.access.manage',
-  'spaces:create',
-  'spaces:update',
-  'spaces:delete',
-  'spaces:manage'
+  'documents.manage'
 ]);
 
 const MOBILE_ONLY_MESSAGE =

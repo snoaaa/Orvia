@@ -16,7 +16,7 @@ export function schoolsWithPermission(user: AuthenticatedUser, permission: strin
 
   const granting = user.assignments.filter((a) => grantsPermission(a.permissions, permission));
 
-  return [...new Set(granting.map((a) => a.schoolId))];
+  return [...new Set(granting.map((a) => a.schoolId).filter((id): id is string => Boolean(id)))];
 }
 
 /** True if `user` may use `permission` in `schoolId`. */
