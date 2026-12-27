@@ -22,6 +22,7 @@ import {
   TARGET_TYPE_LABELS,
   ruleLabel
 } from '../models/document-access.model';
+import { accessSentence } from '../models/access-sentence.util';
 import { DocumentAccessService } from '../services/document-access.service';
 
 /** Who a document is published to (#117, §4.5, §4.7): list, add and remove its access rules. */
@@ -91,6 +92,19 @@ export class DocumentAccessComponent implements OnInit {
     const taken = new Set(this.rules().filter((r) => r.type === 'user').map((r) => r.targetId));
     return this.userResults().filter((u) => !taken.has(u.id));
   });
+  /** Who can read the document, in one sentence (#277); follows the rules as they are added and removed. */
+  readonly summary = computed(() =>
+    this.rules().length === 0
+      ? ''
+      : accessSentence({
+          readable:
+            this.document()?.accessSummary?.readable ??
+            (this.document()?.currentVersion
+              ? this.document()!.currentVersion!.status === 'available'
+              : true),
+          targets: this.rules().map((r) => ({ type: r.type, name: ruleLabel(r) }))
+        })
+  );
   readonly isDraft = computed(() => !this.loading() && !this.error() && this.rules().length === 0);
 
   private readonly loadTrigger$ = new Subject<void>();

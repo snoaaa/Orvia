@@ -559,20 +559,6 @@ export class ConversationsService implements OnModuleDestroy {
     const persistableCitations = citations.filter((c) => validVersionIds.has(c.versionId));
     const passages = params.answer.retrievedPassages ?? [];
 
-    await this.prisma.message.update({
-      where: { id: params.messageId },
-      data: {
-        status: params.answer.status,
-        content: params.answer.content,
-        modelUsed: params.answer.modelUsed,
-        notEnoughEvidence: params.answer.notEnoughEvidence,
-        parameters: params.answer.parameters
-          ? (params.answer.parameters as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
-        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
-      },
-    });
-
     if (persistableCitations.length > 0 && typeof this.prisma.messageReference?.createMany === 'function') {
       await this.prisma.messageReference.createMany({
         skipDuplicates: true,
@@ -598,6 +584,21 @@ export class ConversationsService implements OnModuleDestroy {
         })),
       });
     }
+
+    // Last: whoever polls the status must find the sources as soon as the answer is done.
+    await this.prisma.message.update({
+      where: { id: params.messageId },
+      data: {
+        status: params.answer.status,
+        content: params.answer.content,
+        modelUsed: params.answer.modelUsed,
+        notEnoughEvidence: params.answer.notEnoughEvidence,
+        parameters: params.answer.parameters
+          ? (params.answer.parameters as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
+      },
+    });
 
     if (typeof this.prisma.conversation?.updateMany === 'function') {
       await this.prisma.conversation.updateMany({
@@ -831,8 +832,11 @@ export class ConversationsService implements OnModuleDestroy {
     if (useFallbackProvider && this.ragBudgetGuardService) {
       try {
         const rawFallback = await this.ragBudgetGuardService.executeFallbackQuery(context.queryRequest);
-        const fallbackAnswer: RagAnswerResponse =
-          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId };
+        const fallbackAnswer = await filterService.withholdRevokedSources(
+          actor,
+          context,
+          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId },
+        );
         await this.persistAndRecordCompletedAnswer({
           messageId: resolvedMessageId,
           answer: fallbackAnswer,
@@ -890,8 +894,11 @@ export class ConversationsService implements OnModuleDestroy {
 
     try {
       const rawAnswer = await this.ragService.query(context.queryRequest);
-      const answer: RagAnswerResponse =
-        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId };
+      const answer = await filterService.withholdRevokedSources(
+        actor,
+        context,
+        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId },
+      );
       await this.persistAndRecordCompletedAnswer({
         messageId: resolvedMessageId,
         answer,

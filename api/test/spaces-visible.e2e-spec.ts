@@ -146,7 +146,8 @@ describe('Visible spaces (e2e)', () => {
       roleIds[key] = role.id;
     };
     await makeRole('STAFF', ['spaces:read', 'documents:read']);
-    await makeRole('STAFF_DOCS', ['spaces:read', 'documents:read', 'documents:update']);
+    await makeRole('STAFF_DOCS', ['spaces:read', 'documents:read', 'documents:manage']);
+    await makeRole('STAFF_PARTIAL', ['spaces:read', 'documents:read', 'documents:update', 'spaces:create']);
     await makeRole('NO_SPACES_READ', ['documents:read']);
     schools.A = (await prisma.school.create({ data: { name: `Test E2E Vis School A ${stamp}` } })).id;
     schools.B = (await prisma.school.create({ data: { name: `Test E2E Vis School B ${stamp}` } })).id;
@@ -164,6 +165,7 @@ describe('Visible spaces (e2e)', () => {
     await user('ManagerAStaffB', [{ school: 'A', role: 'CONTENT_MANAGER' }, { school: 'B', role: 'STAFF' }]);
     await user('ManagerANoReadB', [{ school: 'A', role: 'CONTENT_MANAGER' }, { school: 'B', role: 'NO_SPACES_READ' }]);
     await user('StaffDocsA', [{ school: 'A', role: 'STAFF_DOCS' }]);
+    await user('StaffPartialA', [{ school: 'A', role: 'STAFF_PARTIAL' }]);
 
     // Spaces of school A, one per way a document can (not) be published.
     await space('empty', 'A');
@@ -235,8 +237,12 @@ describe('Visible spaces (e2e)', () => {
       expect(await seen(ids.GuestPlain)).toEqual(['roleGuest', 'userGuest']);
     });
 
-    it('staff holding a document-management right (documents:update) see every space of their school (#97/#98 rule)', async () => {
+    it('staff holding documents:manage see every space of their school', async () => {
       expect(await seen(ids.StaffDocsA)).toEqual(ALL_A);
+    });
+
+    it('narrower document or space rights do not make a manager: same spaces as any reader (#276)', async () => {
+      expect(await seen(ids.StaffPartialA)).toEqual(['schoolWide']);
     });
 
     it('a user with no assignment has no spaces:read and is refused', async () => {

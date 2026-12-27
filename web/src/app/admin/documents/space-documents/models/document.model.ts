@@ -3,6 +3,8 @@
  * `PATCH /documents/{id}` (#105) and `DELETE /documents/{id}` (#108).
  */
 
+import type { AccessTargetType } from '../../document-access/models/document-access.model';
+
 /** Processing statuses of a version, in pipeline order (spec §3.1, #112). */
 export type DocumentStatus =
   | 'pending'
@@ -103,6 +105,13 @@ export interface DocumentVersion {
   updatedAt: string;
 }
 
+/** Who can see a document besides its managers; only sent to the managers of the document (#277). */
+export interface DocumentAccessSummary {
+  /** False while no version is available yet: readers do not see the document. */
+  readable: boolean;
+  targets: { type: AccessTargetType; name: string }[];
+}
+
 export interface SpaceDocument {
   id: string;
   spaceId: string;
@@ -113,6 +122,7 @@ export interface SpaceDocument {
   createdAt: string;
   updatedAt: string;
   currentVersion?: DocumentVersion | null;
+  accessSummary?: DocumentAccessSummary;
 }
 
 export interface PaginatedDocuments {
@@ -148,6 +158,16 @@ export type DocumentFormField = 'title' | 'author' | 'tags';
 export interface DocumentFormErrors {
   fields: Partial<Record<DocumentFormField, string>>;
   general: string | null;
+}
+
+/**
+ * When the version was last indexed, or null while it is not available: "available" is reached at the end of the
+ * indexing, and indexing again moves it back to "pending" first.
+ */
+export function lastIndexedAt(
+  version: Pick<DocumentVersion, 'status' | 'statusChangedAt'> | null | undefined
+): string | null {
+  return version?.status === 'available' ? (version.statusChangedAt ?? null) : null;
 }
 
 export function documentTypeOf(mimeType: string | null | undefined): DocumentType | null {

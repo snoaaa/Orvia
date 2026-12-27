@@ -693,6 +693,17 @@ gets school and group roles, a platform admin every role. With `?schoolId=`, onl
 
 ## Documents
 
+### Who manages documents (#276)
+
+Platform admins manage every document. School admins, content managers and staff whose role holds
+`documents:manage` (or its alias `documents.manage`) manage the documents of the schools where they hold it: upload,
+edit, replace, delete, retry, publish and change the access rules. Anyone else gets 403, also in a school where they
+only read. The guard checks the permission and the services check it again for the document's own school.
+
+`documents:manage` includes the narrower codes (`documents:update`, `spaces:create`...), but not the other way
+round: a custom role with only narrower codes does not manage documents. The one rule is `grantsPermission()` in
+`src/auth/utils/permission-rules.util.ts`; the portal mirrors it in `api-permissions.util.ts`.
+
 ### Publish a document: `POST /documents/{id}/access` (#109, `documents:manage`)
 
 `src/documents/services/document-access.service.ts`, under the **Documents** tag in Swagger.
@@ -700,7 +711,7 @@ A document is visible to the targets it is published to, always inside its own s
 
 | `type` | `id` | Who sees the document |
 |---|---|---|
-| `school` | the document's school | everyone with a role in the school |
+| `school` | the document's school | everyone with a role in the school, except parents and guests (`PARENT_GUEST`) |
 | `role` | a school role (STAFF, STUDENT...) | everyone holding that role **in this school**; platform roles are refused |
 | `class` | a group of type `class` | its members (`group_members`) and users assigned to it (`user_assignments.group_id`) |
 | `group` | any other group (department, team) | its members; a class sent as `group` is stored as `class` |
@@ -730,10 +741,15 @@ yet, so each rule also stores the document's `school_id` to make that filter che
 |---|---|
 | Platform admin | every document, any status |
 | School admin, content manager, staff with `documents:manage` | every document of their schools, any status (drafts included) |
-| Staff, students, parents | documents published to them (school, role, class, group or user rule) that have an `available` version |
+| Staff, students | documents published to them (school, role, class, group or user rule) that have an `available` version |
+| Parents, guests | the same, without the school-wide rules: only what is shared with their role, class, group or account (#278) |
 
 Deleted documents are never listed. Each item carries its `currentVersion` (`versionNo`, `status`, `mimeType`...), and so
 does `GET /documents/{id}`.
+
+For the documents they manage, managers also get `accessSummary` (#277): `targets` (`type`, `name`) lists who can see
+the document besides its managers, and `readable` is false while no version is `available` yet. Rules that reach nobody
+(a deleted group, a person who left the school) are left out. Other readers never receive it.
 
 | Query | Effect |
 |---|---|
@@ -1162,8 +1178,18 @@ The format shared by the mobile app, the portal and the chat backend (spec §4.2
 
 | Field | Rules |
 |---|---|
-| `question` | Required, trimmed, 1 to 4000 characters |
+| `question` | Required plain text, 1 to 4000 characters once cleaned (see below) |
 | `spaceIds` | Optional, up to 10 different space UUIDs to search; left out: the conversation's space. Spaces the caller may not see never contribute |
+
+**Cleaning (#266).** Before it is checked and stored, the question is put in NFC form, control and invisible characters
+(zero-width, direction overrides) are removed, spaces are reduced to one and empty lines to one in a row. Binary content
+(NUL, broken Unicode, mostly unreadable characters, a `data:...;base64,` file) is a **400**, and a body over 100 kB a
+**413**. Questions queued offline (`POST /mobile-sync/pending-questions`) follow the same rules.
+
+**Rate limit (#266).** Each user may send `CHAT_QUESTIONS_PER_MINUTE` questions (20 by default, refused ones included) and
+`CHAT_REQUESTS_PER_MINUTE` other `/conversations` requests (240 by default). Above that: **429**, with the seconds to wait
+in the `Retry-After` header and in the message. The count is kept in memory by each API process; the daily quotas (#265)
+come on top of it.
 
 Any other field (`role`, `content`, `modelUsed`, `parameters`...) is a **400**: the client never chooses the role or
 the model. Someone else's conversation, or a deleted one, is a **404**. The answer is `201` with the **pending answer**;

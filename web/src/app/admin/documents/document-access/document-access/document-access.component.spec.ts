@@ -22,6 +22,7 @@ describe('DocumentAccessComponent', () => {
     errorMessage: ReturnType<typeof vi.fn>;
   };
   let users: { getUsers: ReturnType<typeof vi.fn> };
+  let versionService: { getDocument: ReturnType<typeof vi.fn> };
   let toast: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   const rule = (id: string, type: AccessRule['type'], name: string, targetId = `t-${id}`): AccessRule => ({
@@ -58,16 +59,14 @@ describe('DocumentAccessComponent', () => {
       errorMessage: vi.fn((e: { message?: string }) => e?.message ?? 'fallback')
     };
     users = { getUsers: vi.fn() };
+    versionService = { getDocument: vi.fn().mockReturnValue(of({ id: 'doc-1', title: 'Notes', spaceId: 'sp-1' })) };
     toast = { success: vi.fn(), error: vi.fn() };
     TestBed.configureTestingModule({
       imports: [DocumentAccessComponent],
       providers: [
         provideRouter([]),
         { provide: DocumentAccessService, useValue: service },
-        {
-          provide: DocumentVersionService,
-          useValue: { getDocument: vi.fn().mockReturnValue(of({ id: 'doc-1', title: 'Notes', spaceId: 'sp-1' })) }
-        },
+        { provide: DocumentVersionService, useValue: versionService },
         { provide: UserManagementService, useValue: users },
         { provide: GoeyToastService, useValue: toast },
         { provide: PortalSessionService, useValue: { hasPermission: (p: string) => permissions.includes(p) } },
@@ -93,6 +92,30 @@ describe('DocumentAccessComponent', () => {
     expect(el().querySelector('#access-draft')).toBeNull();
     expect(el().querySelector('#access-school')?.textContent).toContain('Lycee A');
     expect(component.heading()).toBe('Access - Notes');
+  });
+
+  it('says who can read the document in one sentence, and follows the rules (#277)', () => {
+    create();
+    const sentence = () => el().querySelector('#access-summary')?.textContent;
+    expect(sentence()).toContain('Visible to class 6e A and Ada.');
+    component.rules.set([rule('c', 'school', 'Lycee A')]);
+    fixture.detectChanges();
+    expect(sentence()).toContain('Visible to everyone at Lycee A (except parents and guests).');
+  });
+
+  it('notes when the document is still being processed and not yet readable by recipients (#277)', () => {
+    versionService.getDocument.mockReturnValue(
+      of({
+        id: 'doc-1',
+        title: 'Notes',
+        spaceId: 'sp-1',
+        accessSummary: { readable: false, targets: [{ type: 'class', name: '6e A' }] }
+      })
+    );
+    create();
+    expect(el().querySelector('#access-summary')?.textContent).toContain(
+      'Only document managers until a version is available, then visible to class 6e A and Ada.'
+    );
   });
 
   it('shows the draft notice when there are no rules', () => {

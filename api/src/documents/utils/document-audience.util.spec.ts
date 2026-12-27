@@ -38,10 +38,22 @@ describe('document audience (#110)', () => {
     });
   });
 
-  it('a school rule reaches everyone with a role in the school', async () => {
+  it('a school rule reaches everyone in the school who is not only a parent or guest', async () => {
     const client = db([]);
     await audienceOf(client as never, 's1', [{ targetType: 'school' }, { targetType: 'user', userId: 'u9' }]);
-    expect(client.user.findMany.mock.calls[0][0].where).toEqual({ assignments: { some: { schoolId: 's1', deletedAt: null } } });
+    expect(client.user.findMany.mock.calls[0][0].where).toEqual({
+      assignments: { some: { schoolId: 's1', deletedAt: null } },
+      OR: [
+        { assignments: { some: { schoolId: 's1', deletedAt: null, role: { name: { not: 'PARENT_GUEST' } } } } },
+        { id: { in: ['u9'] } },
+      ],
+    });
+  });
+
+  it('returns an empty set without querying when rules carry no target ids', async () => {
+    const client = db([]);
+    expect(await audienceOf(client as never, 's1', [{ targetType: 'role', roleId: null }])).toEqual(new Set());
+    expect(client.user.findMany).not.toHaveBeenCalled();
   });
 
   it('finds the managers among some users: platform roles, or a document-management permission in the school', async () => {
@@ -52,8 +64,7 @@ describe('document audience (#110)', () => {
     const [platform, school] = where.assignments.some.OR;
     expect(platform).toEqual({ role: { scope: 'platform' } });
     expect(school.schoolId).toBe('s1');
-    expect(school.role.rolePermissions.some.permission.code.in).toEqual(expect.arrayContaining(['*', 'documents:manage', 'documents:update']));
-    expect(school.role.rolePermissions.some.permission.code.in).not.toContain('documents:read');
+    expect(school.role.rolePermissions.some.permission.code.in).toEqual(['*', 'documents:manage', 'documents.manage']);
   });
 
   it('returns who lost and who gained the document, without the managers', async () => {

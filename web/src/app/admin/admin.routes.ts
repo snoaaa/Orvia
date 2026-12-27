@@ -167,7 +167,7 @@ export const adminRoutes: Routes = [
       },
       {
         path: 'groups/:id/members',
-        canActivate: [apiPermissionGuard('groups:read')],
+        canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['groups'])],
         data: {
           sectionId: 'groups',
           title: 'Group Members',

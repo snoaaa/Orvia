@@ -30,7 +30,8 @@ describe('document visibility (#109)', () => {
     expect(matchingAccessRulesWhere(student)).toEqual({
       schoolId: { in: ['s1', 's2'] },
       OR: [
-        { targetType: 'school' },
+        // Not s2: this person is only a parent there (#278).
+        { targetType: 'school', schoolId: { in: ['s1'] } },
         { targetType: 'role', schoolId: 's1', role: { name: { in: ['STUDENT'] } } },
         { targetType: 'role', schoolId: 's2', role: { name: { in: ['PARENT_GUEST'] } } },
         {
@@ -43,6 +44,15 @@ describe('document visibility (#109)', () => {
         { targetType: 'user', userId: 'u1' },
       ],
     });
+  });
+
+  it('a parent or guest is never reached by a school-wide rule, unless they also have another role there (#278)', () => {
+    const permissions = ['documents:read'];
+    const guest = { role: 'PARENT_GUEST', schoolId: 's1', permissions };
+    const targets = (actor: AuthenticatedUser) =>
+      (matchingAccessRulesWhere(actor).OR as { targetType: unknown }[]).map((rule) => rule.targetType);
+    expect(targets(user([guest]))).not.toContain('school');
+    expect(targets(user([guest, { role: 'STAFF', schoolId: 's1', permissions }]))).toContain('school');
   });
 
   it('a reader only sees published documents; a draft has no rule to match', () => {

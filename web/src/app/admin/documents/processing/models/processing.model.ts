@@ -47,6 +47,16 @@ export interface RetryResult {
   processingJobId: string;
 }
 
+/**
+ * When the document was last indexed, also while it is being indexed again: a run that succeeded is not touched
+ * afterwards, a new one is added for the next indexing.
+ */
+export function lastIndexingOf(details: DocumentProcessingStatus): string | null {
+  const version = details.currentVersion;
+  if (version?.status === 'available') return version.statusChangedAt;
+  return details.steps.filter((s) => s.status === 'completed').at(-1)?.updatedAt ?? null;
+}
+
 const JOB_STATUS_OPTIONS: Readonly<Record<string, { label: string; badgeClass: string }>> = {
   pending: { label: 'Waiting', badgeClass: 'bg-light-secondary text-secondary' },
   in_progress: { label: 'Running', badgeClass: 'bg-light-primary text-primary' },
