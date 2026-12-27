@@ -1,5 +1,10 @@
 import type { AuthenticatedUser } from "@/models/auth";
 import {
+  accessTokenExpiresAt,
+  isAccessTokenFresh,
+  type StoredSessionTokens,
+} from "@/utils/auth-helpers";
+import {
   ApiError,
   apiClient,
   ensureDevSessionIfConfigured,
@@ -9,7 +14,7 @@ import {
 import { getOrCreateDeviceId } from "./device-id";
 import { signInWithGoogleNative, signOutFromGoogleNative } from "./google-sign-in";
 import { GoogleSignInCancelledError } from "./google-sign-in-errors";
-import { loadRefreshToken, saveRefreshToken } from "./token-store";
+import { loadStoredTokens, saveStoredTokens } from "./token-store";
 
 /** Token pair returned by `POST /auth/google` and `POST /auth/refresh` (rotation). */
 export interface AuthTokenPair {
@@ -24,15 +29,26 @@ export interface AuthTokenPair {
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
+let lastRefreshFailedTransiently = false;
 
+/** Persists the pair (SecureStore: access + refresh + expiry) and enables it in memory. */
 async function applyTokenPair(pair: AuthTokenPair): Promise<void> {
   setAccessToken(pair.accessToken);
-  await saveRefreshToken(pair.refreshToken);
+  const stored: StoredSessionTokens = {
+    accessToken: pair.accessToken,
+    refreshToken: pair.refreshToken,
+    accessTokenExpiresAt: accessTokenExpiresAt(pair.expiresIn),
+  };
+  await saveStoredTokens(stored);
 }
 
 async function clearStoredSession(): Promise<void> {
   setAccessToken(null);
-  await saveRefreshToken(null);
+  await saveStoredTokens({
+    accessToken: null,
+    refreshToken: null,
+    accessTokenExpiresAt: null,
+  });
 }
 
 /** True when the API definitively rejected the session (as opposed to offline / server error). */
@@ -41,50 +57,67 @@ function isSessionRejected(error: unknown): boolean {
 }
 
 async function refreshWithStoredToken(): Promise<boolean> {
-  const refreshToken = await loadRefreshToken();
+  lastRefreshFailedTransiently = false;
+  const { refreshToken } = await loadStoredTokens();
   if (!refreshToken) return false;
   try {
     const pair = await apiClient.post<AuthTokenPair>("/auth/refresh", { refreshToken });
     await applyTokenPair(pair);
     return true;
   } catch (error) {
-    // Expired / revoked session (or reuse detected): drop it and go back to the login screen.
-    // A network / server failure keeps the stored token so the next start can restore it.
+    // Expired / revoked session (or reuse detected): drop it and go back to the login screen
+    // ("sign out if refresh fails", #133). A network / server failure keeps the stored tokens
+    // so the next start can restore the session.
     if (isSessionRejected(error)) {
-      await saveRefreshToken(null);
-      setAccessToken(null);
+      await clearStoredSession();
+    } else {
+      lastRefreshFailedTransiently = true;
     }
     return false;
   }
 }
 
+/** `GET /auth/me`; clears the stored session when the API rejects it with 401/403. */
+async function tryFetchCurrentUser(): Promise<AuthenticatedUser | null> {
+  try {
+    return await authService.fetchCurrentUser();
+  } catch (error) {
+    const preserveOnTransientRefreshFailure =
+      error instanceof ApiError && error.status === 401 && lastRefreshFailedTransiently;
+    if (isSessionRejected(error) && !preserveOnTransientRefreshFailure) {
+      await clearStoredSession();
+    }
+    return null;
+  }
+}
+
 export const authService = {
   /**
-   * Restores the session at app start (#132):
-   *  1. stored refresh token → `POST /auth/refresh` (rotates the token) → `GET /auth/me`
-   *  2. no usable session → dev bypass if `EXPO_PUBLIC_DEV_EMAIL` is configured (AUTH_DEV_TOOLS API)
-   *  3. otherwise `null` → the app shows the sign-in screen
+   * Restores the session at app start (#132, #133):
+   *  1. a stored, unexpired access token → `GET /auth/me` (no network round-trip to refresh);
+   *     a 401 from any request is refreshed once automatically by `api-client`
+   *  2. otherwise the stored refresh token → `POST /auth/refresh` (rotates) → `GET /auth/me`
+   *  3. no usable session → dev bypass if `EXPO_PUBLIC_DEV_EMAIL` is configured (AUTH_DEV_TOOLS)
+   *  4. otherwise `null` → the app shows the sign-in screen
    */
   async restoreSession(): Promise<AuthenticatedUser | null> {
+    const stored = await loadStoredTokens();
+
+    if (isAccessTokenFresh(stored.accessToken, stored.accessTokenExpiresAt)) {
+      // Tokens survived the app restart — use the access token straight away.
+      setAccessToken(stored.accessToken);
+      const me = await tryFetchCurrentUser();
+      if (me) return me;
+      if (lastRefreshFailedTransiently) return null;
+    }
+
     if (await refreshWithStoredToken()) {
-      try {
-        return await authService.fetchCurrentUser();
-      } catch (error) {
-        // /auth/me failed on a fresh token (account suspended/removed): fall through.
-        if (isSessionRejected(error)) {
-          await clearStoredSession();
-        }
-        return null;
-      }
+      const me = await tryFetchCurrentUser();
+      if (me) return me;
     }
 
     if (await ensureDevSessionIfConfigured()) {
-      try {
-        return await authService.fetchCurrentUser();
-      } catch {
-        setAccessToken(null);
-        return null;
-      }
+      return tryFetchCurrentUser();
     }
     return null;
   },
