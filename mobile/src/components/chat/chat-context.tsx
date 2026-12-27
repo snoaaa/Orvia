@@ -43,6 +43,8 @@ export type ChatContextValue = {
     reason: ReportReason,
     feedback?: string,
   ) => Promise<AnswerReportSubmitResult>;
+  /** Reads again whether the sources of the shown answers can be opened (#279). */
+  onRefreshSources?: () => Promise<void>;
   onNewChat?: () => void;
   streamingStore: StreamingStore;
   error?: Error | null;

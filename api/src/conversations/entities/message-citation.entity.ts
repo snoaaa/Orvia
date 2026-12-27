@@ -23,6 +23,13 @@ export class CitationZoneEntity {
 }
 
 /**
+ * Why a source cannot be opened (#279): `reindexing` while its version is being processed again (it comes back by
+ * itself), `removed` when it was deleted, withdrawn from the reader or could not be processed.
+ */
+export const CITATION_UNAVAILABLE_REASONS = ['reindexing', 'removed'] as const;
+export type CitationUnavailableReason = (typeof CITATION_UNAVAILABLE_REASONS)[number];
+
+/**
  * A source of an assistant answer (#119). The answer text points to it with its marker: `[1]` is the
  * citation whose `marker` is 1. `available` is false once the cited document is deleted or the cited
  * version is no longer available; the citation is still returned so the answer keeps making sense.
@@ -67,6 +74,16 @@ export class MessageCitationEntity {
     description: 'False when the cited document was deleted or the cited version is no longer available',
   })
   available: boolean;
+
+  @ApiProperty({
+    enum: CITATION_UNAVAILABLE_REASONS,
+    nullable: true,
+    example: null,
+    description:
+      'Why the source cannot be opened: `reindexing` (being processed again, it comes back by itself) or `removed` ' +
+      '(deleted, withdrawn from the reader, or its processing failed). Null while `available` is true',
+  })
+  unavailableReason: CitationUnavailableReason | null;
 
   constructor(partial: Partial<MessageCitationEntity>) {
     Object.assign(this, partial);

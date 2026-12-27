@@ -350,6 +350,22 @@
           "title": "Pageorimageid",
           "type": "string"
         },
+        "unavailableReason": {
+          "anyOf": [
+            {
+              "enum": [
+                "reindexing",
+                "removed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unavailablereason"
+        },
         "versionId": {
           "format": "uuid",
           "title": "Versionid",

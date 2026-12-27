@@ -1,6 +1,6 @@
 import { useI18n } from "@/i18n";
 import type { MessageCitation } from "@/models/chat";
-import { tokenizeCitationText } from "@/utils/chat-helpers";
+import { citationNotice, tokenizeCitationText } from "@/utils/chat-helpers";
 import * as WebBrowser from "expo-web-browser";
 import React, { useMemo } from "react";
 import { Linking, Platform, StyleSheet, Text, View } from "react-native";
@@ -133,7 +133,11 @@ export function ChatMarkdown({
                     }
                     const unavailable = !citation.available;
                     const a11yLabel = unavailable
-                      ? `${token.label} ${citation.documentName} (${translations.chat.sourceUnavailableTitle})`
+                      ? `${token.label} ${citation.documentName} (${
+                          citationNotice(citation) === "reindexing"
+                            ? translations.chat.sourceReindexingTitle
+                            : translations.chat.sourceUnavailableTitle
+                        })`
                       : `${token.label} ${citation.documentName}`;
                     return (
                       <Text
@@ -147,7 +151,7 @@ export function ChatMarkdown({
                             fontSize: isWeb ? 11.5 : 13.5,
                             color: unavailable ? text2 : text,
                             backgroundColor: bg3,
-                            textDecorationLine: unavailable
+                            textDecorationLine: citationNotice(citation) === "removed"
                               ? "line-through"
                               : "none",
                           },

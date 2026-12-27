@@ -21,7 +21,11 @@ import {
   summarizeTextForLog,
 } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { isDocumentVisibleTo, visibleDocumentIds } from '../../documents/utils/document-visibility.util.js';
+import {
+  grantedDocumentIds,
+  isDocumentVisibleTo,
+  visibleDocumentIds,
+} from '../../documents/utils/document-visibility.util.js';
 import { ACTIVE_SPACE } from '../../documents/utils/active-space.util.js';
 import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents/utils/space-visibility.util.js';
 import {
@@ -59,12 +63,18 @@ import {
   ShareAnswerResultEntity,
   SharedAnswerViewEntity,
 } from '../entities/index.js';
-import { ConversationMapper, MessageMapper, type MessageReadOptions } from '../mappers/index.js';
+import {
+  ConversationMapper,
+  isSourceProcessing,
+  MessageMapper,
+  type MessageReadOptions,
+  type RawMessageReference,
+} from '../mappers/index.js';
 import { signShareToken, verifyShareToken } from '../utils/share-token.util.js';
 
 export interface CitedMessageLike {
   notEnoughEvidence?: boolean | null;
-  references?: ReadonlyArray<{ documentVersion: { documentId: string } }>;
+  references?: ReadonlyArray<{ documentVersion: RawMessageReference['documentVersion'] }>;
 }
 
 /** Batches per-reader citation availability across a set of messages (#127). */
@@ -73,11 +83,23 @@ export async function resolveCitationVisibilityOptions(
   actor: AuthenticatedUser,
   messages: readonly CitedMessageLike[],
 ): Promise<MessageReadOptions | undefined> {
-  const documentIds = messages.flatMap((m) =>
-    m.notEnoughEvidence ? [] : (m.references ?? []).map((ref) => ref.documentVersion.documentId),
+  const versions = messages.flatMap((m) =>
+    m.notEnoughEvidence ? [] : (m.references ?? []).map((ref) => ref.documentVersion),
   );
-  const visibleIds = await visibleDocumentIds(prisma, actor, documentIds);
-  return visibleIds === undefined ? undefined : { visibleDocumentIds: visibleIds };
+  const visibleIds = await visibleDocumentIds(
+    prisma,
+    actor,
+    versions.map((v) => v.documentId),
+  );
+  if (visibleIds === undefined) return undefined;
+  // #279: only for sources in processing, which are rare: tell "comes back soon" from "no longer yours".
+  const processingIds = versions.filter(isSourceProcessing).map((v) => v.documentId);
+  return {
+    visibleDocumentIds: visibleIds,
+    ...(processingIds.length > 0
+      ? { grantedDocumentIds: await grantedDocumentIds(prisma, actor, processingIds) }
+      : {}),
+  };
 }
 
 export const MESSAGE_INCLUDE = {

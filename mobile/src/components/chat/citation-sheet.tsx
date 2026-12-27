@@ -1,7 +1,7 @@
 import { Icon } from "@/components/icon";
 import { useI18n } from "@/i18n";
 import type { MessageCitation } from "@/models/chat";
-import { parseCitationPageDisplay } from "@/utils/chat-helpers";
+import { citationNotice, parseCitationPageDisplay } from "@/utils/chat-helpers";
 import { cn } from "@/utils/tailwind";
 import {
   AlertCircle,
@@ -9,6 +9,7 @@ import {
   ExternalLink,
   FileText,
   Highlighter,
+  RefreshCw,
   X,
 } from "lucide-react-native";
 import {
@@ -34,6 +35,24 @@ function formatLocationLabel(
     : parsed.label;
 }
 
+/** Icon and texts of a source that cannot be opened: re-indexing (comes back) or no longer available. */
+function useCitationNotice(citation: MessageCitation | null) {
+  const { translations } = useI18n();
+  const notice = citation ? citationNotice(citation) : null;
+  if (!notice) return null;
+  return notice === "reindexing"
+    ? {
+        icon: RefreshCw,
+        title: translations.chat.sourceReindexingTitle,
+        description: translations.chat.sourceReindexingDesc,
+      }
+    : {
+        icon: AlertCircle,
+        title: translations.chat.sourceUnavailableTitle,
+        description: translations.chat.sourceUnavailableDesc,
+      };
+}
+
 export function MessageCitationsBar({
   citations,
   onSelectCitation,
@@ -51,7 +70,9 @@ export function MessageCitationsBar({
       </Text>
       <View className="flex-row flex-wrap gap-1.5">
         {citations.map((citation) => {
-          const unavailable = !citation.available;
+          const notice = citationNotice(citation);
+          const unavailable = notice !== null;
+          const removed = notice === "removed";
           const loc = formatLocationLabel(
             citation.pageOrImageId,
             format,
@@ -64,7 +85,11 @@ export function MessageCitationsBar({
               accessibilityRole="button"
               accessibilityLabel={
                 unavailable
-                  ? `[${citation.marker}] ${citation.documentName} (${translations.chat.sourceUnavailableTitle})`
+                  ? `[${citation.marker}] ${citation.documentName} (${
+                      removed
+                        ? translations.chat.sourceUnavailableTitle
+                        : translations.chat.sourceReindexingTitle
+                    })`
                   : `[${citation.marker}] ${citation.documentName} · ${loc}`
               }
               className={cn(
@@ -88,9 +113,8 @@ export function MessageCitationsBar({
                 numberOfLines={1}
                 className={cn(
                   "text-[12px] font-medium max-w-[155px]",
-                  unavailable
-                    ? "text-muted-foreground line-through"
-                    : "text-foreground",
+                  unavailable ? "text-muted-foreground" : "text-foreground",
+                  removed && "line-through",
                 )}
               >
                 {citation.documentName}
@@ -100,7 +124,7 @@ export function MessageCitationsBar({
               </Text>
               {unavailable && (
                 <Icon
-                  icon={AlertCircle}
+                  icon={removed ? AlertCircle : RefreshCw}
                   className="w-3 h-3 text-muted-foreground"
                 />
               )}
@@ -133,6 +157,7 @@ export function CitationReferenceModal({
 
   const activeCitation =
     citations.find((c) => c.id === activeCitationId) ?? citations[0] ?? null;
+  const notice = useCitationNotice(activeCitation);
 
   if (!activeCitation) {
     return null;
@@ -149,7 +174,6 @@ export function CitationReferenceModal({
           version: activeCitation.versionNumber,
         })
       : null;
-  const unavailable = !activeCitation.available;
 
   return (
     <Modal
@@ -254,7 +278,7 @@ export function CitationReferenceModal({
                         className={cn(
                           "text-[12px] max-w-[140px]",
                           selected ? "text-background" : "text-muted-foreground",
-                          !item.available && "line-through",
+                          citationNotice(item) === "removed" && "line-through",
                         )}
                       >
                         {item.documentName}
@@ -282,7 +306,7 @@ export function CitationReferenceModal({
                       selectable
                       className={cn(
                         "text-[15px] font-semibold text-foreground leading-snug",
-                        unavailable && "text-muted-foreground",
+                        notice && "text-muted-foreground",
                       )}
                     >
                       {activeCitation.documentName}
@@ -300,7 +324,7 @@ export function CitationReferenceModal({
                           {locationLabel}
                         </Text>
                       </View>
-                      {activeCitation.zone && !unavailable && (
+                      {activeCitation.zone && !notice && (
                         <View className="flex-row items-center gap-1 rounded-md bg-card border border-border/70 px-2 py-0.5">
                           <Icon
                             icon={Highlighter}
@@ -316,21 +340,24 @@ export function CitationReferenceModal({
                 </View>
               </View>
 
-              {/* Unavailable banner when source was deleted or access revoked (#127, #141) */}
-              {unavailable && (
-                <View className="rounded-xl bg-muted border border-border p-3.5 flex-row items-start gap-2.5">
+              {/* Notice when the source is re-indexing, deleted or no longer shared (#127, #141, #279) */}
+              {notice && (
+                <View
+                  accessibilityLiveRegion="polite"
+                  className="rounded-xl bg-muted border border-border p-3.5 flex-row items-start gap-2.5"
+                >
                   <View className="mt-0.5">
                     <Icon
-                      icon={AlertCircle}
+                      icon={notice.icon}
                       className="w-4 h-4 text-foreground"
                     />
                   </View>
                   <View className="flex-1 gap-1">
                     <Text className="text-[13px] font-semibold text-foreground">
-                      {translations.chat.sourceUnavailableTitle}
+                      {notice.title}
                     </Text>
                     <Text className="text-[12px] text-muted-foreground leading-relaxed">
-                      {translations.chat.sourceUnavailableDesc}
+                      {notice.description}
                     </Text>
                   </View>
                 </View>
@@ -361,14 +388,14 @@ export function CitationReferenceModal({
                 isWeb ? "pb-5" : "pb-2",
               )}
             >
-              {unavailable ? (
+              {notice ? (
                 <View className="min-h-[44px] flex-row items-center justify-center gap-2 rounded-xl bg-muted border border-border px-4 py-3 opacity-70">
                   <Icon
-                    icon={AlertCircle}
+                    icon={notice.icon}
                     className="w-4 h-4 text-muted-foreground"
                   />
                   <Text className="text-[14px] font-medium text-muted-foreground">
-                    {translations.chat.sourceUnavailableTitle}
+                    {notice.title}
                   </Text>
                 </View>
               ) : (

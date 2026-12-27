@@ -48,6 +48,7 @@ describe('MessageMapper (#119 chat contract)', () => {
       excerpt: 'Excerpt 1',
       zone: null,
       available: true,
+      unavailableReason: null,
     });
   });
 
@@ -70,6 +71,36 @@ describe('MessageMapper (#119 chat contract)', () => {
       documentName: 'Document 2',
       marker: 2,
       available: false,
+    });
+  });
+
+  describe('why a source cannot be opened (#279)', () => {
+    const processing = (marker: number) =>
+      ref(marker, { documentVersion: { ...ref(marker).documentVersion, status: 'indexing' } });
+    const reasons = (references: ReturnType<typeof ref>[], options?: Parameters<typeof MessageMapper.toEntity>[1]) =>
+      MessageMapper.toEntity(answer({ references }), options).citations.map((c) => c.unavailableReason);
+
+    it('tells a version being processed again from a deleted document and a failed version', () => {
+      const deleted = ref(2, {
+        documentVersion: {
+          ...ref(2).documentVersion,
+          status: 'indexing',
+          document: { title: 'Old', deletedAt: new Date() },
+        },
+      });
+      const failed = ref(3, { documentVersion: { ...ref(3).documentVersion, status: 'error' } });
+      expect(reasons([processing(1), deleted, failed, ref(4)])).toEqual(['reindexing', 'removed', 'removed', null]);
+    });
+
+    it('says re-indexing only to a reader who keeps access, and keeps the saved excerpt', () => {
+      const visibleDocumentIds = new Set<string>();
+      expect(reasons([processing(1)], { visibleDocumentIds, grantedDocumentIds: new Set(['doc-1']) })).toEqual([
+        'reindexing',
+      ]);
+      expect(reasons([processing(1)], { visibleDocumentIds, grantedDocumentIds: new Set() })).toEqual(['removed']);
+      expect(reasons([processing(1)], { visibleDocumentIds })).toEqual(['removed']);
+      const [citation] = MessageMapper.toEntity(answer({ references: [processing(1)] })).citations;
+      expect(citation.excerpt).toBe(ref(1).excerpt);
     });
   });
 
