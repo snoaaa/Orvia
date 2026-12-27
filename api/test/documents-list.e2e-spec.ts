@@ -159,8 +159,8 @@ describe('Document list (e2e)', () => {
       expect(await seen(ids.StudentA)).toEqual(['ClassOnly', 'Replaced', 'SchoolWide']);
     });
 
-    it('parent: the school-wide ones and what is shared with them', async () => {
-      expect(await seen(ids.ParentA)).toEqual(['ParentShared', 'Replaced', 'SchoolWide']);
+    it('parent: only what is shared with them, not the school-wide ones (#278)', async () => {
+      expect(await seen(ids.ParentA)).toEqual(['ParentShared']);
     });
 
     it('a student of another school sees only theirs', async () => {

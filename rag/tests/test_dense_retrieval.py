@@ -185,6 +185,49 @@ async def test_adversarial_acl_traps_never_leak_and_never_starve_authorized_hits
 
 
 @pytest.mark.asyncio
+async def test_guest_never_retrieves_school_wide_chunks() -> None:
+    """Parents and guests only read what is explicitly shared with them (#278)."""
+    store = QdrantVectorStore.in_memory()
+    col = "dense_guest_278"
+    await store.ensure_collection(col, vector_size=8, sparse_enabled=True)
+
+    school_id, space_id, guest_id = str(uuid4()), str(uuid4()), str(uuid4())
+    school_doc, shared_doc = str(uuid4()), str(uuid4())
+    vec = _unit_vec(0.1)
+
+    def point(document_id: str, **grants: list[str]) -> models.PointStruct:
+        return _make_point(
+            point_id=str(uuid4()),
+            vector=vec,
+            school_id=school_id,
+            space_id=space_id,
+            document_id=document_id,
+            **grants,  # type: ignore[arg-type]
+        )
+
+    await store.upsert_points(
+        col, [point(school_doc, school_ids=[school_id]), point(shared_doc, user_ids=[guest_id])]
+    )
+
+    async def documents_for(*role_names: str) -> set[str]:
+        res = await DenseRetriever(store).search(
+            collection_names=col,
+            query_vector=vec,
+            access_filter=AccessFilter(
+                user_id=guest_id, school_ids=[school_id], role_names=list(role_names)
+            ),
+            space_ids=[space_id],
+            top_k=10,
+        )
+        return {c.document_id for c in res.candidates}
+
+    assert await documents_for("PARENT_GUEST") == {shared_doc}
+    # Someone who also works at the school reads the school-wide documents.
+    assert await documents_for("PARENT_GUEST", "STAFF") == {school_doc, shared_doc}
+    await store.aclose()
+
+
+@pytest.mark.asyncio
 async def test_dense_retrieval_document_language_filters_empty_acl_and_missing_col() -> None:
     store = QdrantVectorStore.in_memory()
     col = "dense_filters_244"

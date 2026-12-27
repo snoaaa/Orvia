@@ -100,6 +100,10 @@ def build_version_filter(
     return models.Filter(must=must or None, must_not=must_not or None)
 
 
+# Backend role whose members never inherit school-wide publication rules (GUEST_ROLE in the API).
+GUEST_ROLE = "PARENT_GUEST"
+
+
 def build_access_qdrant_filter(
     *,
     access_filter: AccessFilter,
@@ -135,18 +139,23 @@ def build_access_qdrant_filter(
         must.append(
             models.FieldCondition(key="school_id", match=models.MatchAny(any=caller_schools))
         )
+        caller_roles = [r.strip() for r in access_filter.role_names if r.strip()]
         grants: list[models.Condition] = [
-            models.FieldCondition(key="school_ids", match=models.MatchAny(any=caller_schools)),
             models.FieldCondition(
                 key="user_ids", match=models.MatchValue(value=access_filter.user_id.lower())
             ),
         ]
+        # Parents and guests only read what is explicitly shared with them (#278).
+        is_guest_only = bool(caller_roles) and all(r.upper() == GUEST_ROLE for r in caller_roles)
+        if not is_guest_only:
+            grants.append(
+                models.FieldCondition(key="school_ids", match=models.MatchAny(any=caller_schools))
+            )
         caller_groups = [g.strip().lower() for g in access_filter.group_ids if g.strip()]
         if caller_groups:
             grants.append(
                 models.FieldCondition(key="group_ids", match=models.MatchAny(any=caller_groups))
             )
-        caller_roles = [r.strip() for r in access_filter.role_names if r.strip()]
         if caller_roles:
             grants.append(
                 models.FieldCondition(key="role_names", match=models.MatchAny(any=caller_roles))

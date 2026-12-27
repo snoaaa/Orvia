@@ -83,6 +83,11 @@ export function hashRagAccessFilter(
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
 }
 
+const REVOKED_SOURCES_MESSAGE: Record<RagLanguage, string> = {
+  en: 'The sources of this answer are no longer available to you. Ask your question again to search the documents you can read.',
+  fr: 'Les sources de cette réponse ne vous sont plus accessibles. Posez à nouveau votre question pour chercher dans les documents que vous pouvez lire.',
+};
+
 function buildEmptyAccessAnswer(params: {
   requestId: string;
   conversationId: string;
@@ -394,6 +399,57 @@ export class RagAccessFilterService {
       language: context.language,
       contractVersion: '1.0',
     });
+  }
+
+  /**
+   * Checks the sources of an answer again, against the access rules as they are now (#278). The search index
+   * follows a rule change, a withdrawal or a deletion a few seconds later, so an answer may still quote a document
+   * the reader can no longer open. Such an answer is replaced as a whole: its text comes from that document too.
+   */
+  async withholdRevokedSources(
+    actor: AuthenticatedUser,
+    context: BuiltUserRagQueryContext,
+    answer: RagAnswerResponse,
+  ): Promise<RagAnswerResponse> {
+    if (typeof this.prisma?.document?.findMany !== 'function') return answer;
+    const passages = answer.retrievedPassages ?? [];
+    const documentIds = [
+      ...new Set(
+        [...answer.citations, ...passages].flatMap((source) => (source.documentId ? [source.documentId.toLowerCase()] : [])),
+      ),
+    ];
+    if (documentIds.length === 0) return answer;
+
+    const readable = await this.prisma.document.findMany({
+      where: { AND: [{ id: { in: documentIds } }, buildReadableDocumentsWhere(actor, buildVisibilityContext(actor))] },
+      select: { id: true },
+    });
+    const readableIds = new Set(readable.map((doc) => doc.id.toLowerCase()));
+    const isReadable = (source: { documentId?: string | null }) =>
+      !source.documentId || readableIds.has(source.documentId.toLowerCase());
+
+    if (answer.citations.every(isReadable)) {
+      return { ...answer, retrievedPassages: passages.filter(isReadable) };
+    }
+    this.logger.warn(`Withheld an answer quoting a document its reader can no longer open (request ${context.requestId})`);
+    return {
+      ...answer,
+      content: REVOKED_SOURCES_MESSAGE[context.language],
+      notEnoughEvidence: true,
+      citations: [],
+      retrievedPassages: [],
+      trace: null,
+      ...(answer.metrics
+        ? {
+            metrics: {
+              ...answer.metrics,
+              insufficientEvidence: true,
+              chunksUsed: 0,
+              citationsValid: 0,
+            },
+          }
+        : {}),
+    };
   }
 
   private resolveCandidateSpaceIds(

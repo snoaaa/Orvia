@@ -711,7 +711,7 @@ A document is visible to the targets it is published to, always inside its own s
 
 | `type` | `id` | Who sees the document |
 |---|---|---|
-| `school` | the document's school | everyone with a role in the school |
+| `school` | the document's school | everyone with a role in the school, except parents and guests (`PARENT_GUEST`) |
 | `role` | a school role (STAFF, STUDENT...) | everyone holding that role **in this school**; platform roles are refused |
 | `class` | a group of type `class` | its members (`group_members`) and users assigned to it (`user_assignments.group_id`) |
 | `group` | any other group (department, team) | its members; a class sent as `group` is stored as `class` |
@@ -741,7 +741,8 @@ yet, so each rule also stores the document's `school_id` to make that filter che
 |---|---|
 | Platform admin | every document, any status |
 | School admin, content manager, staff with `documents:manage` | every document of their schools, any status (drafts included) |
-| Staff, students, parents | documents published to them (school, role, class, group or user rule) that have an `available` version |
+| Staff, students | documents published to them (school, role, class, group or user rule) that have an `available` version |
+| Parents, guests | the same, without the school-wide rules: only what is shared with their role, class, group or account (#278) |
 
 Deleted documents are never listed. Each item carries its `currentVersion` (`versionNo`, `status`, `mimeType`...), and so
 does `GET /documents/{id}`.
