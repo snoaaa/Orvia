@@ -6,6 +6,10 @@ import { RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, forkJoin, switchMap } from 'rxjs';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
+import {
+  ACCESS_SENTENCE_MAX_TARGETS,
+  accessSentence
+} from '../../document-access/models/access-sentence.util';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
 import {
   DOCUMENT_SEARCH_MAX_LENGTH,
@@ -67,6 +71,8 @@ export class ProcessingOverviewComponent {
 
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
   readonly typeLabel = documentTypeLabel;
+  readonly accessSentence = accessSentence;
+  readonly maxAccessTargets = ACCESS_SENTENCE_MAX_TARGETS;
 
   readonly tab = signal<ProcessingTab>('errors');
   /** Number of documents in error and in processing, shown on the tabs. */

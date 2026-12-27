@@ -73,6 +73,24 @@ const page = (data: SpaceDocument[], total = data.length): PaginatedDocuments =>
 });
 
 describe('ProcessingOverviewComponent', () => {
+  it('says who can see each document (#277)', () => {
+    listAnswer = page([
+      {
+        ...doc('d1', 'available'),
+        accessSummary: { readable: true, targets: [{ type: 'class', name: '6e A' }] }
+      },
+      { ...doc('d2', 'ocr'), accessSummary: { readable: false, targets: [] } }
+    ]);
+    create();
+    const sentences = [...element().querySelectorAll('.access-summary')].map((e) =>
+      e.textContent?.trim()
+    );
+    expect(sentences).toEqual([
+      'Visible to class 6e A.',
+      'Draft: only document managers can see it.'
+    ]);
+  });
+
   let fixture: ComponentFixture<ProcessingOverviewComponent>;
   let component: ProcessingOverviewComponent;
   let counts: { error: number; processing: number };

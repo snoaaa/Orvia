@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { DocumentAccessSummaryEntity } from './document-access-summary.entity.js';
 import { DocumentVersionEntity } from './document-version.entity.js';
 
 export class DocumentEntity {
@@ -32,6 +33,13 @@ export class DocumentEntity {
     description: 'Current or newly uploaded version of the document',
   })
   currentVersion?: DocumentVersionEntity | null;
+
+  @ApiProperty({
+    type: () => DocumentAccessSummaryEntity,
+    required: false,
+    description: 'Who can see the document (#277). Only in `GET /documents`, for the managers of the document',
+  })
+  accessSummary?: DocumentAccessSummaryEntity;
 
   constructor(partial: Partial<DocumentEntity>) {
     Object.assign(this, partial);

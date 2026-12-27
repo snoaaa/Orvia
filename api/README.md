@@ -735,6 +735,10 @@ yet, so each rule also stores the document's `school_id` to make that filter che
 Deleted documents are never listed. Each item carries its `currentVersion` (`versionNo`, `status`, `mimeType`...), and so
 does `GET /documents/{id}`.
 
+For the documents they manage, managers also get `accessSummary` (#277): `targets` (`type`, `name`) lists who can see
+the document besides its managers, and `readable` is false while no version is `available` yet. Rules that reach nobody
+(a deleted group, a person who left the school) are left out. Other readers never receive it.
+
 | Query | Effect |
 |---|---|
 | `spaceId` | one space |

@@ -28,6 +28,7 @@ import { DocumentMapper, SpaceMapper } from '../mappers/index.js';
 import { ACTIVE_DOCUMENT, ACTIVE_SPACE } from '../utils/active-space.util.js';
 import { formatContentDispositionFilename, parseHttpRange } from '../utils/http-range.util.js';
 import { AVAILABLE_STATUS, normalizeTags, parseTags, tagWhere } from '../utils/document-filters.util.js';
+import { ACCESS_SUMMARY_INCLUDE, accessSummaryOf } from '../utils/document-access-summary.util.js';
 import { isDocumentVisibleTo, versionFiltersWhere, visibleDocumentsWhere } from '../utils/document-visibility.util.js';
 import { determineInitialProcessingStep, isImageMimeType } from '../utils/magic-bytes.util.js';
 import { AuditEvents } from '../../audit/builders/audit-events.builder.js';
@@ -106,6 +107,7 @@ export class DocumentsService {
           space: { select: { schoolId: true } },
           // #112: the latest available version, which is what readers see as the current one.
           versions: { where: { status: 'available' }, orderBy: { versionNo: 'desc' }, take: 1 },
+          access: ACCESS_SUMMARY_INCLUDE,
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip,
@@ -118,9 +120,10 @@ export class DocumentsService {
     return new PaginatedDocumentsEntity({
       // #112: readers never see processing states. For a document they do not manage, their current version
       // is the latest available one (a replacement still in processing stays invisible to them).
-      data: docs.map(({ space, currentVersion, versions: [latestAvailable], ...d }) =>
+      data: docs.map(({ space, currentVersion, versions: [latestAvailable], access, ...d }) =>
         canInSchool(actor, 'documents:manage', space.schoolId)
-          ? DocumentMapper.toEntity(d, currentVersion)
+          ? // #277: only managers learn who else can see the document.
+            DocumentMapper.toEntity(d, currentVersion, { accessSummary: accessSummaryOf(access ?? [], latestAvailable != null) })
           : DocumentMapper.toEntity(d, latestAvailable ?? null, { forReader: true }),
       ),
       total,
