@@ -633,11 +633,7 @@ export class ConversationsService implements OnModuleDestroy {
     errorCode?: string | null;
   }): Promise<void> {
     if (!params.canPersistMessages) return;
-    await this.persistCompletedAssistantMessage({
-      messageId: params.messageId,
-      answer: params.answer,
-      accessFilter: params.accessFilter,
-    });
+    // Persist the metric row before flipping message.status to `done` so pollers reading `done` see metrics immediately.
     if (this.ragPerformanceService && params.canPersistMetrics) {
       await this.ragPerformanceService.recordFromRagAnswer({
         messageId: params.messageId,
@@ -646,6 +642,11 @@ export class ConversationsService implements OnModuleDestroy {
         errorCode: params.errorCode,
       });
     }
+    await this.persistCompletedAssistantMessage({
+      messageId: params.messageId,
+      answer: params.answer,
+      accessFilter: params.accessFilter,
+    });
   }
 
   /**
@@ -879,7 +880,6 @@ export class ConversationsService implements OnModuleDestroy {
       const configErr = new BadRequestException('RAG_SERVICE is not configured on ConversationsService');
       const elapsedMs = performance.now() - execStartedAt;
       if (canPersistMessages) {
-        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
         if (this.ragPerformanceService && canPersistMetrics) {
           await this.ragPerformanceService.recordFailure({
             messageId: resolvedMessageId,
@@ -888,6 +888,7 @@ export class ConversationsService implements OnModuleDestroy {
             requestId: context.requestId,
           });
         }
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
       }
       throw configErr;
     }
@@ -911,7 +912,6 @@ export class ConversationsService implements OnModuleDestroy {
     } catch (err) {
       const elapsedMs = performance.now() - execStartedAt;
       if (canPersistMessages) {
-        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
         if (this.ragPerformanceService && canPersistMetrics) {
           await this.ragPerformanceService
             .recordFailure({
@@ -922,6 +922,7 @@ export class ConversationsService implements OnModuleDestroy {
             })
             .catch(() => undefined);
         }
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
       }
       throw err;
     }
