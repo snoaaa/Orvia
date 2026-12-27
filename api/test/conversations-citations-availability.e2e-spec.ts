@@ -224,7 +224,11 @@ describe('Citation availability & download blocking (e2e) (#127)', () => {
     await app.close();
   });
 
-  const expectCitationAvailability = async (expectedDoc1Available: boolean, expectedDoc2Available = true) => {
+  const expectCitationAvailability = async (
+    expectedDoc1Available: boolean,
+    expectedDoc2Available = true,
+    reason: 'reindexing' | 'removed' = 'removed',
+  ) => {
     const token = await bearer(studentId);
     const detailRes = check(await http().get(`/conversations/${conversationId}`).set('Authorization', token), 200);
     const answerMsg = detailRes.body.messages.find((m: { id: string }) => m.id === answerMessageId);
@@ -236,6 +240,9 @@ describe('Citation availability & download blocking (e2e) (#127)', () => {
       versionId: docVisibleV1Id,
       versionNumber: 1,
       available: expectedDoc1Available,
+      unavailableReason: expectedDoc1Available ? null : reason,
+      // The saved excerpt always stays (#279).
+      excerpt: 'Syllabus excerpt v1',
     });
     expect(answerMsg.citations[1]).toMatchObject({
       marker: 2,
@@ -369,6 +376,15 @@ describe('Citation availability & download blocking (e2e) (#127)', () => {
       200,
     );
     expect(adminMonBrokenVer.body.reportedAnswers[0].citations[0].available).toBe(false);
+
+    // While it is processed again, the reader is told that it comes back (#279)...
+    await prisma.documentVersion.updateMany({ where: { documentId: docVisibleId }, data: { status: 'indexing' } });
+    await expectCitationAvailability(false, true, 'reindexing');
+    // ...unless they lost access meanwhile: they are not told more than that it is gone.
+    await prisma.documentAccess.updateMany({ where: { documentId: docVisibleId, targetType: 'school' }, data: { targetType: 'none' } });
+    await expectCitationAvailability(false, true, 'removed');
+    await prisma.documentAccess.updateMany({ where: { documentId: docVisibleId, targetType: 'none' }, data: { targetType: 'school' } });
+    await prisma.documentVersion.update({ where: { id: docVisibleV2Id }, data: { status: 'available' } });
 
     // Restore v1 to available before testing deletion.
     await prisma.documentVersion.update({ where: { id: docVisibleV1Id }, data: { status: 'available' } });

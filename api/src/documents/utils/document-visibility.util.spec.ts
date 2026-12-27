@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import {
+  grantedDocumentIds,
   isDocumentVisibleTo,
   matchingAccessRulesWhere,
   versionFiltersWhere,
@@ -162,5 +163,21 @@ describe('versionFiltersWhere (#111)', () => {
       OR: [{ versions: { some: { status: 'available' } } }],
     });
     expect(versionFiltersWhere(admin, [])).toBeUndefined();
+  });
+});
+
+describe('grantedDocumentIds (#279)', () => {
+  it('short-circuits empty lists and queries active granted documents without requiring an available version', async () => {
+    const findMany = vi.fn().mockResolvedValue([{ id: 'd1' }]);
+    const reader = user([{ role: 'STUDENT', schoolId: 's1', permissions: ['documents:read'] }]);
+
+    expect(await grantedDocumentIds({ document: { findMany } }, reader, [])).toEqual(new Set());
+    expect(findMany).not.toHaveBeenCalled();
+
+    const granted = await grantedDocumentIds({ document: { findMany } }, reader, ['d1', 'd2', 'd1']);
+    expect(granted).toEqual(new Set(['d1']));
+    const queryWhere = findMany.mock.calls[0][0].where as { AND: unknown[] };
+    expect(JSON.stringify(queryWhere)).not.toContain('"available"');
+    expect(queryWhere.AND[0]).toEqual({ id: { in: ['d1', 'd2'] }, deletedAt: null, space: { deletedAt: null } });
   });
 });

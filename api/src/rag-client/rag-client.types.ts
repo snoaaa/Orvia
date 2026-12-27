@@ -82,6 +82,8 @@ export interface RagQueryRequest {
   stream?: boolean;
 }
 
+export type RagCitationUnavailableReason = 'reindexing' | 'removed';
+
 export interface RagCitationZone {
   x: number;
   y: number;
@@ -100,6 +102,7 @@ export interface RagMessageCitation {
   excerpt: string;
   zone?: RagCitationZone | null;
   available: boolean;
+  unavailableReason?: RagCitationUnavailableReason | null;
 }
 
 export interface RagRetrievedPassageRecord {

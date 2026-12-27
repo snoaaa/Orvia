@@ -73,6 +73,9 @@ export const fr = {
     sourceUnavailableTitle: "La source n'est plus disponible",
     sourceUnavailableDesc:
       "Ce document a été supprimé ou son accès vous a été retiré. La citation est conservée pour le contexte mais ne peut plus être ouverte.",
+    sourceReindexingTitle: "Source en cours de réindexation",
+    sourceReindexingDesc:
+      "Ce document est de nouveau en cours de traitement. L'extrait cité reste lisible et la source pourra être rouverte ensuite.",
     openInViewer: "Ouvrir dans le lecteur",
     copyAction: "Copier",
     copiedAction: "Copié",

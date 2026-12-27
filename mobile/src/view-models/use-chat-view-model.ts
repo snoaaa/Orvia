@@ -24,6 +24,7 @@ import {
   normalizeAssistantEvidence,
   normalizeConversationTitle,
   normalizeReportFeedback,
+  refreshCitationAvailability,
 } from "@/utils/chat-helpers";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
@@ -1144,6 +1145,23 @@ export function useOrviaChatViewModel(
     [messages, isAuthenticated, canReportAnswers, user, refreshSession, translations],
   );
 
+  /**
+   * Reads again whether the sources of the shown answers can be opened (#279): a document may have been
+   * deleted, re-indexed or shared again since. A failure keeps what is shown; the API still guards the file.
+   */
+  const onRefreshSources = useCallback(async () => {
+    const conversationId = conversationIdRef.current;
+    if (!conversationId) return;
+    const epoch = sessionEpochRef.current;
+    try {
+      const detail = await conversationService.getConversation(conversationId);
+      if (epoch !== sessionEpochRef.current) return;
+      setMessages((prev) => refreshCitationAvailability(prev, detail.messages ?? []));
+    } catch {
+      // Offline or signed out: nothing to update.
+    }
+  }, []);
+
   const spaceFilter = useMemo<ChatSpaceFilterState>(
     () => ({
       spaces,
@@ -1186,6 +1204,7 @@ export function useOrviaChatViewModel(
     onToggleSaveMessage,
     onShareMessage,
     onReportMessage,
+    onRefreshSources,
     onNewChat: startNewChat,
     streamingStore,
     error,

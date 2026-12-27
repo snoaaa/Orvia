@@ -129,6 +129,33 @@ export async function isDocumentVisibleTo(
 }
 
 /**
+ * Subset of `documentIds` that `actor` keeps access to, even while no version is available (#279): the documents
+ * they manage and those published to them. Only tells why a source cannot be opened; it never opens one.
+ */
+export async function grantedDocumentIds(
+  prisma: {
+    document?: {
+      findMany?: (args: Prisma.DocumentFindManyArgs) => Promise<Array<{ id: string }>>;
+    };
+  },
+  actor: AuthenticatedUser,
+  documentIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const uniqueIds = [...new Set(documentIds)];
+  if (uniqueIds.length === 0 || typeof prisma.document?.findMany !== 'function') return new Set();
+  const managed = schoolsWithPermission(actor, 'documents:manage');
+  const granted: Prisma.DocumentWhereInput[] =
+    managed === 'all'
+      ? []
+      : [{ OR: [{ space: { schoolId: { in: managed } } }, { access: { some: matchingAccessRulesWhere(actor) } }] }];
+  const rows = await prisma.document.findMany({
+    where: { AND: [{ id: { in: uniqueIds }, ...ACTIVE_DOCUMENT }, ...granted] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
  * Subset of `documentIds` currently visible to `actor` (#127), applying {@link visibleDocumentsWhere}
  * and excluding soft-deleted documents or spaces. Returns `undefined` only when a test double omits
  * `document.findMany`.

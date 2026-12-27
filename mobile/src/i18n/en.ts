@@ -75,6 +75,9 @@ export const en: AppTranslations = {
     sourceUnavailableTitle: "Source no longer available",
     sourceUnavailableDesc:
       "This source document was deleted or is no longer within your access scope. The reference stays visible for context and cannot be opened.",
+    sourceReindexingTitle: "Source being re-indexed",
+    sourceReindexingDesc:
+      "This document is being processed again. The cited excerpt stays readable, and the source can be opened again once this is done.",
     openInViewer: "Open in viewer",
     copyAction: "Copy",
     copiedAction: "Copied",

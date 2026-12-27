@@ -27,15 +27,18 @@ import { MainHeader } from "@/components/main-header";
 import { PermissionGate } from "@/components/permission-gate";
 import { useI18n } from "@/i18n";
 import type { MessageCitation } from "@/models/chat";
-import { buildDocumentViewerRouteParams } from "@/utils/chat-helpers";
+import { buildDocumentViewerRouteParams, citationNotice } from "@/utils/chat-helpers";
 import {
   useChatPermissionsViewModel,
   useOrviaChatViewModel,
 } from "@/view-models";
-import { Link, useRouter } from "expo-router";
+import { Link, useFocusEffect, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, AppState, Text, View } from "react-native";
+
+/** How often an open source sheet checks whether a re-indexing source is back. */
+const REINDEXING_CHECK_MS = 8000;
 
 function ChatScreenContent({
   chat,
@@ -54,6 +57,7 @@ function ChatScreenContent({
     onToggleSaveMessage,
     onShareMessage,
     onReportMessage,
+    onRefreshSources,
     canSend,
     canSave,
     canReport,
@@ -67,17 +71,40 @@ function ChatScreenContent({
   const [spacePickerOpen, setSpacePickerOpen] = useState(false);
   const [reportTargetId, setReportTargetId] = useState<string | null>(null);
   const [citationSheet, setCitationSheet] = useState<{
-    citations: MessageCitation[];
+    messageId: string;
     activeId: string;
   } | null>(null);
   const selectedSpaceId = spaceFilter?.selectedSpaceId ?? null;
   const spacesCount = spaceFilter?.spaces.length ?? 0;
 
   const openCitationSheet = useCallback(
-    (citations: MessageCitation[], citation: MessageCitation) => {
-      setCitationSheet({ citations, activeId: citation.id });
+    (messageId: string, citation: MessageCitation) => {
+      setCitationSheet({ messageId, activeId: citation.id });
+      void onRefreshSources?.();
     },
-    [],
+    [onRefreshSources],
+  );
+
+  // Read from the messages, not kept apart, so the notice goes away once access is back (#279).
+  const sheetCitations =
+    chat.messages.find((m) => m.id === citationSheet?.messageId)?.citations ?? [];
+  const waitsForReindexing = sheetCitations.some((c) => citationNotice(c) === "reindexing");
+
+  useEffect(() => {
+    if (!waitsForReindexing || !onRefreshSources) return;
+    const timer = setInterval(() => void onRefreshSources(), REINDEXING_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [waitsForReindexing, onRefreshSources]);
+
+  // Sources may have changed while the reader was on another screen or in another app.
+  useFocusEffect(
+    useCallback(() => {
+      void onRefreshSources?.();
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state === "active") void onRefreshSources?.();
+      });
+      return () => subscription.remove();
+    }, [onRefreshSources]),
   );
 
   const handleOpenDocument = useCallback(
@@ -178,7 +205,7 @@ function ChatScreenContent({
                 notEnoughEvidence={item.notEnoughEvidence}
                 onPressCitation={
                   citations.length > 0
-                    ? (citation) => openCitationSheet(citations, citation)
+                    ? (citation) => openCitationSheet(item.id, citation)
                     : undefined
                 }
               >
@@ -188,7 +215,7 @@ function ChatScreenContent({
                 <MessageCitationsBar
                   citations={citations}
                   onSelectCitation={(citation) =>
-                    openCitationSheet(citations, citation)
+                    openCitationSheet(item.id, citation)
                   }
                 />
               )}
@@ -276,8 +303,8 @@ function ChatScreenContent({
           onClose={() => setSpacePickerOpen(false)}
         />
         <CitationReferenceModal
-          visible={citationSheet !== null}
-          citations={citationSheet?.citations ?? []}
+          visible={citationSheet !== null && sheetCitations.length > 0}
+          citations={sheetCitations}
           activeCitationId={citationSheet?.activeId ?? null}
           onSelectCitation={(citation) =>
             setCitationSheet((prev) =>

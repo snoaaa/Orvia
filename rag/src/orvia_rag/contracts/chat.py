@@ -76,6 +76,8 @@ class MessageCitation(ContractBaseModel):
     excerpt: TrimmedNonEmptyStr = Field(max_length=8000)
     zone: CitationZone | None = None
     available: bool = True
+    # Why the source cannot be opened (#279); null while it is available.
+    unavailable_reason: Literal["reindexing", "removed"] | None = None
 
 
 class RetrievedPassageRecord(ContractBaseModel):
