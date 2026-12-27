@@ -3,9 +3,9 @@
  *
  * Menu visibility is computed strictly from permission codes (`PERMISSION_MENU_MAP` / `item.permission`)
  * without hard-coding role names in components:
- *  - Platform admin: Dashboard, Schools, Users, Roles, Assignments, Spaces, Documents, Conversations, Metrics, Audit.
- *  - School admin: Dashboard, Users, Assignments, Spaces, Documents, Conversations, Metrics, Audit.
- *  - Staff with document-management rights: Spaces, Documents.
+ *  - Platform admin: Dashboard, Schools, Users, Roles, Assignments, Spaces, Documents, Search, Conversations, Metrics, Audit.
+ *  - School admin: Dashboard, Users, Assignments, Spaces, Documents, Search, Conversations, Metrics, Audit.
+ *  - Staff with document-management rights: Spaces, Documents, Search.
  */
 
 /** Which admin console is being rendered (kept for legacy compatibility). */
@@ -44,23 +44,11 @@ export interface NavigationItem {
 }
 
 /**
- * Permission codes that satisfy a `documents:manage` check (aligned with backend PermissionsGuard).
+ * Permission codes that make a user a document manager in the portal (#276).
  */
 export const DOCUMENT_MANAGEMENT_PERMISSIONS = new Set<string>([
   'documents:manage',
-  'documents.manage',
-  'documents:create',
-  'documents:update',
-  'documents:delete',
-  'documents:publish',
-  'documents:manage_access',
-  'documents:process',
-  'documents:access.manage',
-  'documents.access.manage',
-  'spaces:create',
-  'spaces:update',
-  'spaces:delete',
-  'spaces:manage'
+  'documents.manage'
 ]);
 
 /**
@@ -77,10 +65,12 @@ export const PERMISSION_MENU_MAP: Readonly<Record<string, string>> = {
   invite: 'users:invite',
   roles: 'system:manage',
   assignments: 'users:assign_role',
-  // Groups (#56): `groups:read` also lets a content manager see their school's groups and rosters.
+  // Groups (#56): not shown to staff who only manage documents, even with `groups:read` (#277).
   groups: 'groups:read',
   spaces: 'documents:manage',
   documents: 'documents:manage',
+  // Corpus search (#282): the people who manage documents.
+  search: 'documents:manage',
   conversations: 'metrics:view',
   metrics: 'metrics:view',
   audit: 'audit:read',
@@ -201,6 +191,16 @@ export const NavigationItems: NavigationItem[] = [
         icon: 'ti ti-file-text',
         permission: PERMISSION_MENU_MAP['documents'],
         state: 'live'
+      },
+      {
+        id: 'search',
+        title: 'Search',
+        type: 'item',
+        classes: 'nav-item',
+        url: '/admin/search',
+        icon: 'ti ti-search',
+        permission: PERMISSION_MENU_MAP['search'],
+        state: 'live'
       }
     ]
   },
@@ -261,6 +261,33 @@ export const NavigationItems: NavigationItem[] = [
   }
 ];
 
+/** Permissions that open the administration of people, schools or the platform. */
+const ADMINISTRATION_PERMISSIONS: ReadonlySet<string> = new Set([
+  'system:manage',
+  'metrics:view',
+  'audit:read',
+  'schools:read',
+  'users:read',
+  'users:invite',
+  'users:assign_role',
+  'groups:create',
+  'groups:update',
+  'groups:delete',
+  'groups:manage_members'
+]);
+
+/**
+ * Staff whose only portal right is to manage documents get the limited portal: Spaces, Documents and Search (§4.5, #277).
+ * They may hold `groups:read`, but only to choose the classes and groups a document is published to.
+ */
+export function hasLimitedDocumentPortal(userPermissions: readonly string[]): boolean {
+  return (
+    !userPermissions.includes('*') &&
+    userPermissions.some((p) => DOCUMENT_MANAGEMENT_PERMISSIONS.has(p)) &&
+    !userPermissions.some((p) => ADMINISTRATION_PERMISSIONS.has(p))
+  );
+}
+
 /**
  * Checks whether a set of user permissions satisfies `requiredPermission`
  * (supports '*' wildcard and `documents:manage` / `documents.manage` equivalence).
@@ -271,13 +298,15 @@ export function hasMenuPermission(
 ): boolean {
   if (!requiredPermission) return true;
   if (userPermissions.includes('*')) return true;
+  if (
+    requiredPermission === PERMISSION_MENU_MAP['groups'] &&
+    hasLimitedDocumentPortal(userPermissions)
+  ) {
+    return false;
+  }
   if (userPermissions.includes(requiredPermission)) return true;
 
-  if (
-    requiredPermission === 'documents:manage' ||
-    requiredPermission === 'documents.manage' ||
-    DOCUMENT_MANAGEMENT_PERMISSIONS.has(requiredPermission)
-  ) {
+  if (DOCUMENT_MANAGEMENT_PERMISSIONS.has(requiredPermission)) {
     return userPermissions.some((p) => DOCUMENT_MANAGEMENT_PERMISSIONS.has(p));
   }
 

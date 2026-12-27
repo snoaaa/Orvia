@@ -21,6 +21,7 @@ import {
   DocumentProcessingStatus,
   formatDuration,
   jobStatusOption,
+  lastIndexingOf,
   processingStepLabel
 } from '../models/processing.model';
 import { DocumentProcessingService } from '../services/document-processing.service';
@@ -70,6 +71,10 @@ export class ProcessingDetailsModalComponent implements OnChanges {
 
   readonly status = computed(() => this.details()?.currentVersion?.status ?? null);
   readonly inProgress = computed(() => PROCESSING_STATUSES.has(this.status() ?? ''));
+  readonly lastIndexing = computed(() => {
+    const details = this.details();
+    return details ? lastIndexingOf(details) : null;
+  });
   readonly failed = computed(() => this.status() === 'error');
 
   private loading?: Subscription;

@@ -40,7 +40,7 @@ function WebShell() {
   }
 
   // Sign-in screen (#132): full-screen, without the sidebar/header shell.
-  if (pathname === "/login") {
+  if (!isAuthenticated || pathname === "/login") {
     return (
       <View className="flex h-dvh w-full bg-background">
         <Slot />

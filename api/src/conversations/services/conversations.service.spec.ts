@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import type { PrismaService } from '../../database/prisma.service.js';
@@ -12,6 +12,10 @@ describe('ConversationsService (#123)', () => {
       findMany: ReturnType<typeof vi.fn>;
       findFirst: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
+      create: ReturnType<typeof vi.fn>;
+    };
+    space: {
+      findFirst: ReturnType<typeof vi.fn>;
     };
     message: {
       findMany: ReturnType<typeof vi.fn>;
@@ -66,6 +70,10 @@ describe('ConversationsService (#123)', () => {
         findMany: vi.fn(),
         findFirst: vi.fn(),
         updateMany: vi.fn(),
+        create: vi.fn(),
+      },
+      space: {
+        findFirst: vi.fn(),
       },
       message: {
         findMany: vi.fn(),
@@ -796,6 +804,170 @@ describe('ConversationsService (#123)', () => {
       expect(budgetGuardService.executeFallbackQuery).toHaveBeenCalledTimes(1);
       expect(res.answer.status).toBe('done');
       expect(res.answer.modelUsed).toBe('policy-budget-limit');
+    });
+  });
+
+  describe('create (#121)', () => {
+    it('persists a conversation owned by the caller for a visible space', async () => {
+      mockPrisma.space.findFirst.mockResolvedValueOnce({ id: 'space-1', name: 'Math Space' });
+      const now = new Date('2026-12-01T10:00:00Z');
+      mockPrisma.conversation.create.mockResolvedValueOnce({
+        id: 'conv-new',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'New chat',
+        createdAt: now,
+        updatedAt: now,
+        space: { name: 'Math Space' },
+      });
+
+      const result = await service.create(
+        { userId: student.id, spaceId: 'space-1', title: '  New chat  ' },
+        student,
+      );
+
+      expect(mockPrisma.space.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ AND: expect.any(Array) }),
+          select: { id: true, name: true },
+        }),
+      );
+      expect(mockPrisma.conversation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            userId: student.id,
+            spaceId: 'space-1',
+            title: 'New chat',
+          }),
+          include: { space: { select: { name: true } } },
+        }),
+      );
+      expect(result).toMatchObject({
+        id: 'conv-new',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'New chat',
+        spaceName: 'Math Space',
+      });
+    });
+
+    it('rejects a conversation for another user with 403 before touching the database', async () => {
+      await expect(
+        service.create({ userId: 'SOMEONE-ELSE', spaceId: 'space-1', title: 'Hi' }, student),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+
+      expect(mockPrisma.space.findFirst).not.toHaveBeenCalled();
+      expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
+    });
+
+    it('answers 404 when the space is unknown or not visible to the caller', async () => {
+      mockPrisma.space.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.create({ userId: student.id, spaceId: 'space-hidden', title: 'Hi' }, student),
+      ).rejects.toBeInstanceOf(NotFoundException);
+
+      expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('per-reader citation availability (#127)', () => {
+    const citedRef = (id: string, documentId: string) => ({
+      id,
+      marker: id === 'ref-1' ? 1 : 2,
+      documentVersionId: `ver-${documentId}`,
+      pageOrImageId: 'page_1',
+      excerpt: `Excerpt from ${documentId}`,
+      coordinates: null,
+      documentVersion: {
+        id: `ver-${documentId}`,
+        documentId,
+        versionNo: 1,
+        status: 'available',
+        document: { title: `Title ${documentId}`, deletedAt: null },
+      },
+    });
+
+    const citedAnswer = {
+      id: 'msg-cited',
+      conversationId: 'conv-1',
+      role: 'assistant',
+      content: 'Answer [1][2]',
+      modelUsed: 'mock-rag',
+      parameters: null,
+      status: 'done',
+      notEnoughEvidence: false,
+      references: [citedRef('ref-1', 'doc-visible'), citedRef('ref-2', 'doc-revoked')],
+      createdAt: new Date('2026-11-20T09:01:00Z'),
+      updatedAt: new Date('2026-11-20T09:01:00Z'),
+    };
+
+    const withFindMany = (visibleIds: string[]) => {
+      const findMany = vi.fn().mockResolvedValue(visibleIds.map((id) => ({ id })));
+      return {
+        findMany,
+        svc: new ConversationsService({
+          ...mockPrisma,
+          document: { ...mockPrisma.document, findMany },
+        } as unknown as PrismaService),
+      };
+    };
+
+    it('marks citations unavailable on findById, findMessages, getMessageStatus, saveAnswer, and findSavedAnswers when doc access is revoked', async () => {
+      const { findMany, svc } = withFindMany(['doc-visible']);
+
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({
+        id: 'conv-1',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'Chat',
+        space: { name: 'Math' },
+        messages: [citedAnswer],
+      });
+      const detail = await svc.findById('conv-1', student);
+      expect(detail.messages[0].citations.map((c) => c.available)).toEqual([true, false]);
+
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1', userId: student.id });
+      mockPrisma.message.findMany.mockResolvedValueOnce([citedAnswer]);
+      const msgs = await svc.findMessages('conv-1', student);
+      expect(msgs[0].citations.map((c) => c.available)).toEqual([true, false]);
+
+      mockPrisma.message.findFirst.mockResolvedValueOnce({
+        ...citedAnswer,
+        conversation: { userId: student.id },
+        ragMetric: null,
+      });
+      const status = await svc.getMessageStatus('conv-1', 'msg-cited', student);
+      expect(status.answer?.citations.map((c) => c.available)).toEqual([true, false]);
+
+      mockPrisma.message.findFirst.mockResolvedValueOnce({
+        ...citedAnswer,
+        conversation: { id: 'conv-1', userId: student.id, title: 'Chat' },
+      });
+      mockPrisma.savedAnswer.findFirst.mockResolvedValueOnce({
+        id: 'save-1',
+        userId: student.id,
+        messageId: 'msg-cited',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const saved = await svc.saveAnswer({ messageId: 'msg-cited' }, student);
+      expect(saved.message.citations.map((c) => c.available)).toEqual([true, false]);
+
+      mockPrisma.savedAnswer.count.mockResolvedValueOnce(1);
+      mockPrisma.savedAnswer.findMany.mockResolvedValueOnce([
+        {
+          id: 'save-1',
+          userId: student.id,
+          messageId: 'msg-cited',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+          message: { ...citedAnswer, conversation: { id: 'conv-1', title: 'Chat' } },
+        },
+      ]);
+      const savedList = await svc.findSavedAnswers(student);
+      expect(savedList.data[0].message.citations.map((c) => c.available)).toEqual([true, false]);
+      expect(findMany).toHaveBeenCalledTimes(5);
     });
   });
 });

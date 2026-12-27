@@ -72,3 +72,48 @@ export function buildDocumentStorageKey(params: DocumentStorageKeyParams): strin
   return sanitizeStorageKey(rawKey);
 }
 
+export interface AvatarStorageKeyParams {
+  userId: string;
+  imageId: string;
+  extension: string;
+}
+
+/**
+ * Generates a relative storage key for a user profile picture inside the `avatars/` folder (#393):
+ * `avatars/{userId}/{imageId}.{ext}`
+ *
+ * Stored in `users.avatar_key` without absolute filesystem paths or binary BLOBs in the database.
+ */
+export function buildAvatarStorageKey(params: AvatarStorageKeyParams): string {
+  const { userId, imageId, extension } = params;
+
+  if (!userId || typeof userId !== 'string' || userId.trim().length === 0) {
+    throw new BadRequestException('userId is required to construct an avatar storage key');
+  }
+  if (!imageId || typeof imageId !== 'string' || imageId.trim().length === 0) {
+    throw new BadRequestException('imageId is required to construct an avatar storage key');
+  }
+
+  const cleanExt = (extension || '').replace(/^\.+/, '').trim().toLowerCase();
+  if (!cleanExt) {
+    throw new BadRequestException('extension is required to construct an avatar storage key');
+  }
+
+  const rawKey = `avatars/${userId.trim()}/${imageId.trim()}.${cleanExt}`;
+  return sanitizeStorageKey(rawKey);
+}
+
+/**
+ * Builds the API endpoint URL for a user's stored avatar using an opaque cache-busting token
+ * derived from the filename (without exposing storage paths). Returns `null` when no avatar is set.
+ */
+export function buildAvatarUrl(avatarKey: string | null | undefined, route = '/profile/avatar'): string | null {
+  if (!avatarKey || typeof avatarKey !== 'string') return null;
+  const trimmed = avatarKey.trim();
+  if (!trimmed) return null;
+  const lastSegment = trimmed.split('/').pop() ?? '';
+  const dotIndex = lastSegment.lastIndexOf('.');
+  const versionToken = (dotIndex > 0 ? lastSegment.slice(0, dotIndex) : lastSegment) || '1';
+  return `${route}?v=${encodeURIComponent(versionToken)}`;
+}
+

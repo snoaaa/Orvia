@@ -48,6 +48,7 @@ describe('MessageMapper (#119 chat contract)', () => {
       excerpt: 'Excerpt 1',
       zone: null,
       available: true,
+      unavailableReason: null,
     });
   });
 
@@ -58,6 +59,49 @@ describe('MessageMapper (#119 chat contract)', () => {
     const processing = ref(2, { documentVersion: { ...ref(2).documentVersion, status: 'indexing' } });
     const entity = MessageMapper.toEntity(answer({ references: [deleted, processing, ref(3)] }));
     expect(entity.citations.map((c) => c.available)).toEqual([false, false, true]);
+  });
+
+  it('marks a citation unavailable when visibleDocumentIds excludes its document for the reader (#127)', () => {
+    const entity = MessageMapper.toEntity(answer({ references: [ref(1), ref(2)] }), {
+      visibleDocumentIds: new Set(['doc-1']),
+    });
+    expect(entity.citations.map((c) => c.available)).toEqual([true, false]);
+    expect(entity.citations[1]).toMatchObject({
+      documentId: 'doc-2',
+      documentName: 'Document 2',
+      marker: 2,
+      available: false,
+    });
+  });
+
+  describe('why a source cannot be opened (#279)', () => {
+    const processing = (marker: number) =>
+      ref(marker, { documentVersion: { ...ref(marker).documentVersion, status: 'indexing' } });
+    const reasons = (references: ReturnType<typeof ref>[], options?: Parameters<typeof MessageMapper.toEntity>[1]) =>
+      MessageMapper.toEntity(answer({ references }), options).citations.map((c) => c.unavailableReason);
+
+    it('tells a version being processed again from a deleted document and a failed version', () => {
+      const deleted = ref(2, {
+        documentVersion: {
+          ...ref(2).documentVersion,
+          status: 'indexing',
+          document: { title: 'Old', deletedAt: new Date() },
+        },
+      });
+      const failed = ref(3, { documentVersion: { ...ref(3).documentVersion, status: 'error' } });
+      expect(reasons([processing(1), deleted, failed, ref(4)])).toEqual(['reindexing', 'removed', 'removed', null]);
+    });
+
+    it('says re-indexing only to a reader who keeps access, and keeps the saved excerpt', () => {
+      const visibleDocumentIds = new Set<string>();
+      expect(reasons([processing(1)], { visibleDocumentIds, grantedDocumentIds: new Set(['doc-1']) })).toEqual([
+        'reindexing',
+      ]);
+      expect(reasons([processing(1)], { visibleDocumentIds, grantedDocumentIds: new Set() })).toEqual(['removed']);
+      expect(reasons([processing(1)], { visibleDocumentIds })).toEqual(['removed']);
+      const [citation] = MessageMapper.toEntity(answer({ references: [processing(1)] })).citations;
+      expect(citation.excerpt).toBe(ref(1).excerpt);
+    });
   });
 
   it('gives a "not enough evidence" answer without citations', () => {
@@ -85,6 +129,26 @@ describe('MessageMapper (#119 chat contract)', () => {
     const entity = MessageMapper.toEntity(answer({ role: 'user', notEnoughEvidence: undefined, references: undefined }));
     expect(entity.notEnoughEvidence).toBe(false);
     expect(entity.citations).toEqual([]);
+  });
+
+  it('keeps authSnapshot monitoring-only by default and maps it when requested (#126)', () => {
+    const snapshot = {
+      userId: 'user-1',
+      schoolIds: ['school-1'],
+      roleNames: ['STUDENT'],
+      roleIds: ['role-1'],
+      groupIds: ['group-1'],
+      allowAllSchools: false,
+    };
+    // Standard user chat endpoints never expose internal authorization snapshots.
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot })).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: snapshot }), { includeAuthSnapshot: true }).authSnapshot).toEqual(
+      snapshot,
+    );
+    // No snapshot stored (questions, legacy messages): the field stays absent instead of pretending to be one.
+    expect(MessageMapper.toEntity(answer(), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: 'legacy-value' }), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
+    expect(MessageMapper.toEntity(answer({ authSnapshot: [1, 2] }), { includeAuthSnapshot: true }).authSnapshot).toBeUndefined();
   });
 
   it('builds the pending answer of a question', () => {

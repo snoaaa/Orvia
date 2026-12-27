@@ -15,6 +15,7 @@ from orvia_rag.indexing_pipeline.chunk_embedding.models import (
 from orvia_rag.indexing_pipeline.chunking.models import DocumentChunk
 from orvia_rag.indexing_pipeline.worker.models import PermanentJobError
 from orvia_rag.model_providers.embedding.providers import (
+    DOCUMENT_SPARSE_MAX_TERMS,
     FallbackEmbeddingClient,
     compute_lexical_sparse_weights,
     resolve_onnx_execution_providers,
@@ -165,7 +166,9 @@ class ChunkEmbeddingService:
                     else:
                         any_fallback_sparse = True
                         sparse_vec = SparseVector.from_weights(
-                            compute_lexical_sparse_weights(chunk.text)
+                            compute_lexical_sparse_weights(
+                                chunk.text, max_terms=DOCUMENT_SPARSE_MAX_TERMS
+                            )
                         )
                 items.append(
                     EmbeddedChunk(

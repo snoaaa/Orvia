@@ -1,1 +1,62 @@
-// This file is intentionally left empty to allow customers to add custom CSS if needed.
+.header-user-profile .pc-head-link {
+  height: auto;
+  min-height: 40px;
+  padding: 5px 10px;
+}
+
+.user-avatar {
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.user-avatar-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: var(--bs-primary-bg-subtle, #e6f4ff);
+  color: var(--bs-primary, #1677ff);
+  border: 1px solid rgba(22, 119, 255, 0.25);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+
+  &.wid-45 {
+    width: 45px;
+    height: 45px;
+    font-size: 0.95rem;
+  }
+}
+
+.wid-45 {
+  width: 45px;
+  height: 45px;
+}
+
+.nav-trigger-name {
+  font-size: 0.875rem;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nav-trigger-role {
+  font-size: 0.7rem;
+}
+
+.dropdown-user-profile {
+  width: min(350px, calc(100vw - 1.5rem));
+}
+
+.role-pill {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  padding: 0.2em 0.55em;
+}
+
+.text-xs {
+  font-size: 0.75rem;
+}

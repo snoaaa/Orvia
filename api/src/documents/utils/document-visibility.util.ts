@@ -8,10 +8,13 @@ import { AVAILABLE_STATUS, type DocumentStatus, type DocumentType, typeWhere } f
 export const DOCUMENT_ACCESS_TARGET_TYPES = ['school', 'role', 'class', 'group', 'user'] as const;
 export type DocumentAccessTargetType = (typeof DOCUMENT_ACCESS_TARGET_TYPES)[number];
 
+/** Role name whose members only see what is explicitly shared with them (§4.7). */
+export const GUEST_ROLE = 'PARENT_GUEST';
+
 /**
  * Publication rules that give `actor` access (#109). A rule only counts in a school where the actor still
  * holds an active assignment, so someone who left the school loses its documents even if a rule names them.
- * - school: everyone in that school;
+ * - school: everyone in that school, except someone who is only a parent or guest there (#278);
  * - role: everyone holding that role in that school;
  * - class / group: members of the group (group_members) or users assigned to it (user_assignments.group_id);
  * - user: that one person, e.g. a parent or guest the document is shared with explicitly.
@@ -25,11 +28,14 @@ export function matchingAccessRulesWhere(actor: AuthenticatedUser): Prisma.Docum
     rolesBySchool.set(assignment.schoolId, roles);
   }
 
+  const notOnlyGuest = [...rolesBySchool].filter(([, roles]) => [...roles].some((role) => role !== GUEST_ROLE));
   const inMySchools = { in: actor.schoolIds };
   return {
     schoolId: inMySchools,
     OR: [
-      { targetType: 'school' },
+      ...(notOnlyGuest.length > 0
+        ? [{ targetType: 'school', schoolId: { in: notOnlyGuest.map(([schoolId]) => schoolId) } }]
+        : []),
       ...[...rolesBySchool].map(([schoolId, roles]) => ({
         targetType: 'role',
         schoolId,
@@ -119,5 +125,57 @@ export async function isDocumentVisibleTo(
     where: { AND: [{ id: documentId, ...ACTIVE_DOCUMENT }, ...(visible ? [visible] : [])] },
     select: { id: true },
   });
-  return found !== null;
+  return found != null;
+}
+
+/**
+ * Subset of `documentIds` that `actor` keeps access to, even while no version is available (#279): the documents
+ * they manage and those published to them. Only tells why a source cannot be opened; it never opens one.
+ */
+export async function grantedDocumentIds(
+  prisma: {
+    document?: {
+      findMany?: (args: Prisma.DocumentFindManyArgs) => Promise<Array<{ id: string }>>;
+    };
+  },
+  actor: AuthenticatedUser,
+  documentIds: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const uniqueIds = [...new Set(documentIds)];
+  if (uniqueIds.length === 0 || typeof prisma.document?.findMany !== 'function') return new Set();
+  const managed = schoolsWithPermission(actor, 'documents:manage');
+  const granted: Prisma.DocumentWhereInput[] =
+    managed === 'all'
+      ? []
+      : [{ OR: [{ space: { schoolId: { in: managed } } }, { access: { some: matchingAccessRulesWhere(actor) } }] }];
+  const rows = await prisma.document.findMany({
+    where: { AND: [{ id: { in: uniqueIds }, ...ACTIVE_DOCUMENT }, ...granted] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
+}
+
+/**
+ * Subset of `documentIds` currently visible to `actor` (#127), applying {@link visibleDocumentsWhere}
+ * and excluding soft-deleted documents or spaces. Returns `undefined` only when a test double omits
+ * `document.findMany`.
+ */
+export async function visibleDocumentIds(
+  prisma: {
+    document?: {
+      findMany?: (args: Prisma.DocumentFindManyArgs) => Promise<Array<{ id: string }>>;
+    };
+  },
+  actor: AuthenticatedUser,
+  documentIds: readonly string[],
+): Promise<ReadonlySet<string> | undefined> {
+  const uniqueIds = [...new Set(documentIds)];
+  if (uniqueIds.length === 0) return new Set<string>();
+  if (typeof prisma.document?.findMany !== 'function') return undefined;
+  const visible = visibleDocumentsWhere(actor);
+  const rows = await prisma.document.findMany({
+    where: { AND: [{ id: { in: uniqueIds }, ...ACTIVE_DOCUMENT }, ...(visible ? [visible] : [])] },
+    select: { id: true },
+  });
+  return new Set(rows.map((row) => row.id));
 }

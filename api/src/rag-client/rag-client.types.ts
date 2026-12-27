@@ -57,6 +57,8 @@ export interface RagAccessFilter {
   roleNames: string[];
   roleIds?: string[];
   groupIds: string[];
+  /** Schools whose documents the caller manages: every published one, whoever it is shared with (#281). */
+  managedSchoolIds?: string[];
   allowAllSchools: boolean;
 }
 
@@ -82,6 +84,8 @@ export interface RagQueryRequest {
   stream?: boolean;
 }
 
+export type RagCitationUnavailableReason = 'reindexing' | 'removed';
+
 export interface RagCitationZone {
   x: number;
   y: number;
@@ -100,6 +104,7 @@ export interface RagMessageCitation {
   excerpt: string;
   zone?: RagCitationZone | null;
   available: boolean;
+  unavailableReason?: RagCitationUnavailableReason | null;
 }
 
 export interface RagRetrievedPassageRecord {
@@ -154,6 +159,51 @@ export interface RagAnswerResponse {
   trace?: RagTracePayload | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Limits of `RagSearchRequest` in the shared contract (#280, #281). */
+export const SEARCH_MAX_HITS = 50;
+export const SEARCH_MAX_DOCUMENTS = 1000;
+
+export interface RagSearchRequest {
+  contractVersion?: string;
+  requestId?: string | null;
+  query: string;
+  accessFilter: RagAccessFilter;
+  spaceIds?: string[];
+  documentIds?: string[];
+  languages?: RagLanguage[];
+  language?: RagLanguage;
+  topK?: number;
+  expandQuery?: boolean | null;
+  rerank?: boolean;
+}
+
+/** The fields of a search hit the API uses; the RAG service sends more (`RagSearchHit` in the contract). */
+export interface RagSearchHit {
+  chunkId: string;
+  documentId: string;
+  versionId: string;
+  documentName: string;
+  versionNumber: number;
+  schoolId: string;
+  spaceId: string;
+  language: RagLanguage | 'other';
+  pageNumber: number;
+  pageOrImageId: string;
+  sectionTitle?: string | null;
+  zone?: RagCitationZone | null;
+  excerpt: string;
+  score: number;
+}
+
+export interface RagSearchResponse {
+  contractVersion: string;
+  requestId: string;
+  hits: RagSearchHit[];
+  totalHits: number;
+  latencyMs: number;
+  createdAt: string;
 }
 
 export interface RagIngestRequestPayload {

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -20,7 +21,13 @@ import {
   summarizeTextForLog,
 } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { isDocumentVisibleTo } from '../../documents/utils/document-visibility.util.js';
+import {
+  grantedDocumentIds,
+  isDocumentVisibleTo,
+  visibleDocumentIds,
+} from '../../documents/utils/document-visibility.util.js';
+import { ACTIVE_SPACE } from '../../documents/utils/active-space.util.js';
+import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents/utils/space-visibility.util.js';
 import {
   RAG_SERVICE,
   RagAccessFilterService,
@@ -56,8 +63,44 @@ import {
   ShareAnswerResultEntity,
   SharedAnswerViewEntity,
 } from '../entities/index.js';
-import { ConversationMapper, MessageMapper } from '../mappers/index.js';
+import {
+  ConversationMapper,
+  isSourceProcessing,
+  MessageMapper,
+  type MessageReadOptions,
+  type RawMessageReference,
+} from '../mappers/index.js';
 import { signShareToken, verifyShareToken } from '../utils/share-token.util.js';
+
+export interface CitedMessageLike {
+  notEnoughEvidence?: boolean | null;
+  references?: ReadonlyArray<{ documentVersion: RawMessageReference['documentVersion'] }>;
+}
+
+/** Batches per-reader citation availability across a set of messages (#127). */
+export async function resolveCitationVisibilityOptions(
+  prisma: PrismaService,
+  actor: AuthenticatedUser,
+  messages: readonly CitedMessageLike[],
+): Promise<MessageReadOptions | undefined> {
+  const versions = messages.flatMap((m) =>
+    m.notEnoughEvidence ? [] : (m.references ?? []).map((ref) => ref.documentVersion),
+  );
+  const visibleIds = await visibleDocumentIds(
+    prisma,
+    actor,
+    versions.map((v) => v.documentId),
+  );
+  if (visibleIds === undefined) return undefined;
+  // #279: only for sources in processing, which are rare: tell "comes back soon" from "no longer yours".
+  const processingIds = versions.filter(isSourceProcessing).map((v) => v.documentId);
+  return {
+    visibleDocumentIds: visibleIds,
+    ...(processingIds.length > 0
+      ? { grantedDocumentIds: await grantedDocumentIds(prisma, actor, processingIds) }
+      : {}),
+  };
+}
 
 export const MESSAGE_INCLUDE = {
   references: {
@@ -176,7 +219,8 @@ export class ConversationsService implements OnModuleDestroy {
       throw new NotFoundException(`Conversation with ID ${id} not found`);
     }
 
-    return ConversationMapper.toDetailEntity(conversation);
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, conversation.messages);
+    return ConversationMapper.toDetailEntity(conversation, citationOptions);
   }
 
   /**
@@ -199,7 +243,8 @@ export class ConversationsService implements OnModuleDestroy {
       include: MESSAGE_INCLUDE,
     });
 
-    return messages.map((m) => MessageMapper.toEntity(m));
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, messages);
+    return messages.map((m) => MessageMapper.toEntity(m, citationOptions));
   }
 
   /**
@@ -290,6 +335,9 @@ export class ConversationsService implements OnModuleDestroy {
 
     const status = normalizeGenerationStatus(message.status);
     const ready = status === 'done';
+    const citationOptions = ready
+      ? await resolveCitationVisibilityOptions(this.prisma, actor, [message])
+      : undefined;
 
     return new MessageGenerationStatusEntity({
       messageId: message.id,
@@ -299,21 +347,52 @@ export class ConversationsService implements OnModuleDestroy {
       modelUsed: message.modelUsed,
       errorCode: status === 'failed' ? (message.ragMetric?.errorCode ?? null) : null,
       updatedAt: message.updatedAt,
-      answer: ready ? MessageMapper.toEntity(message) : null,
+      answer: ready ? MessageMapper.toEntity(message, citationOptions) : null,
     });
   }
 
-  async create(dto: CreateConversationDto): Promise<ConversationEntity> {
-    const id = randomUUID();
-    return ConversationMapper.fromDtoToCreateInput(dto, id);
+  /**
+   * Creates (persists) a conversation owned by the authenticated user (#121).
+   *
+   * - The `userId` in the body must be the caller: a user can only open conversations for their own account.
+   * - The space must exist, be active and be visible to the caller with the same rule as GET /documents/spaces:
+   *   document managers see every space of their school; a student or staff member sees a space only when it
+   *   holds at least one available document published to them. Unknown or invisible spaces answer 404.
+   */
+  async create(dto: CreateConversationDto, actor: AuthenticatedUser): Promise<ConversationEntity> {
+    if (dto.userId.trim().toLowerCase() !== actor.id.toLowerCase()) {
+      throw new ForbiddenException('Conversations can only be created for your own account');
+    }
+
+    const visibility = buildVisibilityContext(actor);
+    const space = await this.prisma.space.findFirst({
+      where: {
+        AND: [ACTIVE_SPACE, { id: dto.spaceId.trim() }, buildVisibleSpacesWhere(visibility)],
+      },
+      select: { id: true, name: true },
+    });
+    if (!space) {
+      throw new NotFoundException(`Space with ID ${dto.spaceId} not found`);
+    }
+
+    const created = await this.prisma.conversation.create({
+      data: {
+        id: randomUUID(),
+        userId: actor.id,
+        spaceId: space.id,
+        title: dto.title.trim(),
+      },
+      include: { space: { select: { name: true } } },
+    });
+    return ConversationMapper.toEntity(created);
   }
 
   /**
-   * Asks a question in one of the caller's conversations (#119): answers with the pending answer, whose status
-   * the client polls (`GET /conversations/:id/messages/:messageId/status`, #122). 404 for an unknown or deleted
-   * conversation, or someone else's.
-   *
-   * Contract only: storing the question and its answer and running retrieval on `dto.spaceIds` is #121.
+   * Asks a question in one of the caller's conversations (#119, #121): stores the question and a pending
+   * assistant message, then resolves the answer in the background (retrieval on the caller's authorized
+   * spaces with the server-side access filter; the answer, citations, passages, model and parameters are
+   * persisted). Poll `GET /conversations/:id/messages/:messageId/status` (#122) until done/failed.
+   * 404 for an unknown or deleted conversation, or someone else's.
    */
   async askQuestion(conversationId: string, dto: AskQuestionDto, actor: AuthenticatedUser): Promise<MessageEntity> {
     const startedAt = performance.now();
@@ -480,20 +559,6 @@ export class ConversationsService implements OnModuleDestroy {
     const persistableCitations = citations.filter((c) => validVersionIds.has(c.versionId));
     const passages = params.answer.retrievedPassages ?? [];
 
-    await this.prisma.message.update({
-      where: { id: params.messageId },
-      data: {
-        status: params.answer.status,
-        content: params.answer.content,
-        modelUsed: params.answer.modelUsed,
-        notEnoughEvidence: params.answer.notEnoughEvidence,
-        parameters: params.answer.parameters
-          ? (params.answer.parameters as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
-        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
-      },
-    });
-
     if (persistableCitations.length > 0 && typeof this.prisma.messageReference?.createMany === 'function') {
       await this.prisma.messageReference.createMany({
         skipDuplicates: true,
@@ -519,6 +584,21 @@ export class ConversationsService implements OnModuleDestroy {
         })),
       });
     }
+
+    // Last: whoever polls the status must find the sources as soon as the answer is done.
+    await this.prisma.message.update({
+      where: { id: params.messageId },
+      data: {
+        status: params.answer.status,
+        content: params.answer.content,
+        modelUsed: params.answer.modelUsed,
+        notEnoughEvidence: params.answer.notEnoughEvidence,
+        parameters: params.answer.parameters
+          ? (params.answer.parameters as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
+      },
+    });
 
     if (typeof this.prisma.conversation?.updateMany === 'function') {
       await this.prisma.conversation.updateMany({
@@ -553,11 +633,7 @@ export class ConversationsService implements OnModuleDestroy {
     errorCode?: string | null;
   }): Promise<void> {
     if (!params.canPersistMessages) return;
-    await this.persistCompletedAssistantMessage({
-      messageId: params.messageId,
-      answer: params.answer,
-      accessFilter: params.accessFilter,
-    });
+    // Persist the metric row before flipping message.status to `done` so pollers reading `done` see metrics immediately.
     if (this.ragPerformanceService && params.canPersistMetrics) {
       await this.ragPerformanceService.recordFromRagAnswer({
         messageId: params.messageId,
@@ -566,6 +642,11 @@ export class ConversationsService implements OnModuleDestroy {
         errorCode: params.errorCode,
       });
     }
+    await this.persistCompletedAssistantMessage({
+      messageId: params.messageId,
+      answer: params.answer,
+      accessFilter: params.accessFilter,
+    });
   }
 
   /**
@@ -752,8 +833,11 @@ export class ConversationsService implements OnModuleDestroy {
     if (useFallbackProvider && this.ragBudgetGuardService) {
       try {
         const rawFallback = await this.ragBudgetGuardService.executeFallbackQuery(context.queryRequest);
-        const fallbackAnswer: RagAnswerResponse =
-          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId };
+        const fallbackAnswer = await filterService.withholdRevokedSources(
+          actor,
+          context,
+          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId },
+        );
         await this.persistAndRecordCompletedAnswer({
           messageId: resolvedMessageId,
           answer: fallbackAnswer,
@@ -796,7 +880,6 @@ export class ConversationsService implements OnModuleDestroy {
       const configErr = new BadRequestException('RAG_SERVICE is not configured on ConversationsService');
       const elapsedMs = performance.now() - execStartedAt;
       if (canPersistMessages) {
-        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
         if (this.ragPerformanceService && canPersistMetrics) {
           await this.ragPerformanceService.recordFailure({
             messageId: resolvedMessageId,
@@ -805,14 +888,18 @@ export class ConversationsService implements OnModuleDestroy {
             requestId: context.requestId,
           });
         }
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
       }
       throw configErr;
     }
 
     try {
       const rawAnswer = await this.ragService.query(context.queryRequest);
-      const answer: RagAnswerResponse =
-        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId };
+      const answer = await filterService.withholdRevokedSources(
+        actor,
+        context,
+        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId },
+      );
       await this.persistAndRecordCompletedAnswer({
         messageId: resolvedMessageId,
         answer,
@@ -825,7 +912,6 @@ export class ConversationsService implements OnModuleDestroy {
     } catch (err) {
       const elapsedMs = performance.now() - execStartedAt;
       if (canPersistMessages) {
-        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
         if (this.ragPerformanceService && canPersistMetrics) {
           await this.ragPerformanceService
             .recordFailure({
@@ -836,6 +922,7 @@ export class ConversationsService implements OnModuleDestroy {
             })
             .catch(() => undefined);
         }
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
       }
       throw err;
     }
@@ -868,13 +955,14 @@ export class ConversationsService implements OnModuleDestroy {
         data: { userId: actor.id, messageId: dto.messageId },
       }));
 
+    const citationOptions = await resolveCitationVisibilityOptions(this.prisma, actor, [message]);
     return new SavedAnswerEntity({
       id: record.id,
       userId: record.userId,
       messageId: record.messageId,
       conversationId: message.conversation.id,
       conversationTitle: message.conversation.title,
-      message: MessageMapper.toEntity(message),
+      message: MessageMapper.toEntity(message, citationOptions),
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });
@@ -912,6 +1000,12 @@ export class ConversationsService implements OnModuleDestroy {
       }),
     ]);
 
+    const citationOptions = await resolveCitationVisibilityOptions(
+      this.prisma,
+      actor,
+      items.map((item) => item.message),
+    );
+
     return new PaginatedSavedAnswersEntity({
       data: items.map(
         (item) =>
@@ -921,7 +1015,7 @@ export class ConversationsService implements OnModuleDestroy {
             messageId: item.messageId,
             conversationId: item.message.conversation.id,
             conversationTitle: item.message.conversation.title,
-            message: MessageMapper.toEntity(item.message),
+            message: MessageMapper.toEntity(item.message, citationOptions),
             createdAt: item.createdAt,
             updatedAt: item.updatedAt,
           }),

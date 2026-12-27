@@ -46,6 +46,7 @@ export const FALLBACK_PERMISSIONS: PermissionEntity[] = [
   { code: 'spaces:delete', description: 'Delete or archive knowledge spaces' },
 
   // Documents & Processing
+  { code: 'documents:manage', description: 'Manage spaces, documents, and access rules in assigned schools' },
   { code: 'documents:create', description: 'Upload and register new documents' },
   { code: 'documents:read', description: 'Read and download document content' },
   { code: 'documents:update', description: 'Edit document metadata, tags, and titles' },

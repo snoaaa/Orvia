@@ -355,11 +355,11 @@ describe('Document publication (e2e)', () => {
       await canOpen('StudentB', doc, false);
     });
 
-    it('a document published to the school is open to everyone in it, not to other schools', async () => {
+    it('a document published to the school is open to its staff and students, not to parents or other schools', async () => {
       const doc = await document('A', 'School');
       check(await publish(ids.AdminA, doc, [{ type: 'school', id: schools.A }]), 201);
-      for (const key of ['StaffA', 'StudentA', 'ParentA']) await canOpen(key, doc, true);
-      await canOpen('StudentB', doc, false);
+      for (const key of ['StaffA', 'StudentA']) await canOpen(key, doc, true);
+      for (const key of ['ParentA', 'StudentB']) await canOpen(key, doc, false);
     });
 
     it('a guest or parent opens a document only when it is shared with them', async () => {

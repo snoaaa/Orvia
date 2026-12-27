@@ -1,6 +1,11 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
-import { buildDocumentStorageKey, sanitizeStorageKey } from './storage-key.util.js';
+import {
+  buildAvatarStorageKey,
+  buildAvatarUrl,
+  buildDocumentStorageKey,
+  sanitizeStorageKey,
+} from './storage-key.util.js';
 
 describe('StorageKeyUtil (#101)', () => {
   describe('sanitizeStorageKey', () => {
@@ -95,6 +100,38 @@ describe('StorageKeyUtil (#101)', () => {
           version: 1.5,
         }),
       ).toThrow(BadRequestException);
+    });
+  });
+
+  describe('buildAvatarStorageKey & buildAvatarUrl (#393)', () => {
+    it('builds a safe relative key inside the avatars folder', () => {
+      expect(
+        buildAvatarStorageKey({
+          userId: 'user-1',
+          imageId: 'img-123',
+          extension: '.PNG',
+        }),
+      ).toBe('avatars/user-1/img-123.png');
+    });
+
+    it('rejects missing parameters or path traversal', () => {
+      expect(() =>
+        buildAvatarStorageKey({ userId: '', imageId: 'img-1', extension: 'png' }),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        buildAvatarStorageKey({ userId: '../evil', imageId: 'img-1', extension: 'png' }),
+      ).toThrow(BadRequestException);
+      expect(() =>
+        buildAvatarStorageKey({ userId: 'user-1', imageId: 'img-1', extension: '' }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('builds opaque avatar URLs from storage keys without exposing folder paths', () => {
+      expect(buildAvatarUrl(null)).toBeNull();
+      expect(buildAvatarUrl('avatars/user-1/abc-123.jpg')).toBe('/profile/avatar?v=abc-123');
+      expect(buildAvatarUrl('avatars/user-1/abc-123.jpg', '/users/user-1/avatar')).toBe(
+        '/users/user-1/avatar?v=abc-123',
+      );
     });
   });
 });

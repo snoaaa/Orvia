@@ -58,10 +58,10 @@ describe('DocumentsService', () => {
         scope: 'school',
         schoolId: 'school-1',
         groupId: null,
-        permissions: ['documents:create', 'documents:read', 'documents:update', 'documents:delete', 'spaces:read', 'spaces:create'],
+        permissions: ['documents:manage', 'documents:read', 'spaces:read', 'spaces:create'],
       },
     ],
-    permissions: ['documents:create', 'documents:read', 'documents:update', 'documents:delete', 'spaces:read', 'spaces:create'],
+    permissions: ['documents:manage', 'documents:read', 'spaces:read', 'spaces:create'],
     schoolIds: ['school-1'],
     isPlatformAdmin: false,
     role: 'school_admin',
@@ -409,6 +409,41 @@ describe('DocumentsService', () => {
       expect(sent.currentVersion).toMatchObject({ id: 'v1', status: 'available' });
       expect(sent.currentVersion).not.toHaveProperty('statusError');
       expect(sent).not.toHaveProperty('space');
+      expect(sent).not.toHaveProperty('accessSummary');
+    });
+
+    it('includes accessSummary for a manager without leaking it to a reader (#277)', async () => {
+      const now = new Date();
+      mockPrisma.document.findFirst.mockResolvedValueOnce({
+        id: 'doc-1',
+        title: 'Notes',
+        author: '',
+        tags: '',
+        space: { schoolId: 'school-1' },
+        currentVersionId: 'v1',
+        access: [
+          {
+            targetType: 'class',
+            schoolId: 'school-1',
+            school: { name: 'School 1' },
+            role: null,
+            group: { name: '6e A', deletedAt: null },
+            user: null,
+          },
+        ],
+        versions: [],
+        createdAt: now,
+        updatedAt: now,
+      });
+      mockPrisma.documentVersion.findUnique = vi.fn().mockResolvedValueOnce({
+        id: 'v1', documentId: 'doc-1', versionNo: 1, storageKey: 'k', mimeType: 'application/pdf', checksum: 'c', status: 'ocr', pageCount: 1, createdAt: now, updatedAt: now,
+      });
+
+      const doc = await service.findDocumentById('doc-1', schoolAdmin);
+      expect(doc.accessSummary).toEqual({
+        readable: false,
+        targets: [{ type: 'class', name: '6e A' }],
+      });
     });
 
     describe('for a reader who does not manage documents (#109)', () => {
@@ -772,7 +807,7 @@ describe('DocumentsService', () => {
       ['a space of another school', updater, 'school-2'],
       ['a staff member without space rights', staffUser, 'school-1'],
       ['a student', studentUser, 'school-1'],
-      ['a holder of spaces:create only', schoolAdmin, 'school-1'],
+      ['a holder of spaces:create only', { ...schoolAdmin, permissions: ['spaces:create'], assignments: [{ ...schoolAdmin.assignments[0], permissions: ['spaces:create'] }] }, 'school-1'],
     ])('rejects %s with 403', async (_label, actor, schoolId) => {
       mockPrisma.space.findFirst.mockResolvedValueOnce({ ...stored, schoolId });
       await expect(service.updateSpace('space-1', { name: 'Maths' }, actor)).rejects.toBeInstanceOf(ForbiddenException);
@@ -1793,6 +1828,7 @@ describe('DocumentsService', () => {
       id: 'ver-v1',
       documentId: 'doc-123',
       versionNo: 1,
+      status: 'available' as const,
       storageKey: 'spaces/space-1/docs/doc-123/v1.pdf',
       mimeType: 'application/pdf',
       checksum: 'sha256-v1-checksum',
@@ -1803,6 +1839,7 @@ describe('DocumentsService', () => {
       id: 'ver-v2',
       documentId: 'doc-123',
       versionNo: 2,
+      status: 'available' as const,
       storageKey: 'spaces/space-1/docs/doc-123/v2.pdf',
       mimeType: 'application/pdf',
       checksum: 'sha256-v2-checksum',
@@ -1962,7 +1999,9 @@ describe('DocumentsService', () => {
     });
 
     it('throws ForbiddenException if non-manager tries to download historical version not cited in their answers', async () => {
-      mockPrisma.document.findFirst.mockResolvedValueOnce(mockDocument);
+      mockPrisma.document.findFirst
+        .mockResolvedValueOnce(mockDocument)
+        .mockResolvedValueOnce({ id: 'doc-123' });
       // Requesting historical version 1:
       mockPrisma.documentVersion.findFirst
         .mockResolvedValueOnce(mockVersion1) // target version 1
@@ -1983,7 +2022,9 @@ describe('DocumentsService', () => {
     });
 
     it('student can download historical version when it is cited in their conversation answer', async () => {
-      mockPrisma.document.findFirst.mockResolvedValueOnce(mockDocument);
+      mockPrisma.document.findFirst
+        .mockResolvedValueOnce(mockDocument)
+        .mockResolvedValueOnce({ id: 'doc-123' });
       mockPrisma.documentVersion.findFirst.mockResolvedValueOnce(mockVersion1);
 
       // Cited in user's own answers!
@@ -1997,6 +2038,36 @@ describe('DocumentsService', () => {
 
       expect(result.statusCode).toBe(200);
       expect(result.filename).toBe('Advanced Computer Architecture.pdf');
+    });
+
+    it('student cannot download a cited version once publication access has been removed (#127)', async () => {
+      mockPrisma.document.findFirst
+        .mockResolvedValueOnce(mockDocument)
+        .mockResolvedValueOnce(null);
+      mockPrisma.documentVersion.findFirst.mockResolvedValueOnce(mockVersion1);
+
+      await expect(
+        service.getDocumentVersionStream({
+          documentId: 'doc-123',
+          versionRef: '1',
+          actor: studentUser,
+        }),
+      ).rejects.toThrow(/This document is not published to your school, role, class, group or account/);
+      expect(mockPrisma.messageReference.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('student cannot download a cited version whose status is no longer available (#127)', async () => {
+      mockPrisma.document.findFirst.mockResolvedValueOnce(mockDocument);
+      mockPrisma.documentVersion.findFirst.mockResolvedValueOnce({ ...mockVersion1, status: 'error' as const });
+
+      await expect(
+        service.getDocumentVersionStream({
+          documentId: 'doc-123',
+          versionRef: '1',
+          actor: studentUser,
+        }),
+      ).rejects.toThrow(/This document is not published to your school, role, class, group or account/);
+      expect(mockPrisma.messageReference.findFirst).not.toHaveBeenCalled();
     });
 
     it('handles HTTP range request with 206 Partial Content (bytes=0-499)', async () => {

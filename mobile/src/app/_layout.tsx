@@ -43,6 +43,9 @@ function RootNavigator() {
   useEffect(() => {
     if (!isReady) return;
     if (!isAuthenticated && pathname !== "/login") {
+      if (router.canDismiss()) {
+        router.dismissAll();
+      }
       router.replace("/login");
     } else if (isAuthenticated && pathname === "/login") {
       router.replace("/");
@@ -71,12 +74,13 @@ function AppStatusBar() {
 function RootDrawer() {
   const router = useRouter();
   const pathname = usePathname();
+  const { isAuthenticated } = useAppSession();
   const { isOpen, openDrawer, closeDrawer } = useDrawer();
 
   useSystemBackgroundColor();
 
   // Sign-in screen (#132): full-screen, without the drawer shell — no swipe drawer before login.
-  if (pathname === "/login") {
+  if (!isAuthenticated || pathname === "/login") {
     return <StackLayout />;
   }
 
@@ -153,6 +157,20 @@ function StackLayout() {
       />
 
       <Stack.Screen
+        name="spaces"
+        options={{
+          title: translations.nav.spaces,
+          animation: "none",
+          gestureEnabled: false,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
+        }}
+      />
+
+      <Stack.Screen
         name="attachments"
         options={{
           title: translations.nav.attachments,
@@ -191,6 +209,18 @@ function StackLayout() {
         name="(documents)/documents"
         options={{
           title: translations.nav.documents,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
+        }}
+      />
+
+      <Stack.Screen
+        name="search"
+        options={{
+          title: translations.nav.search,
           headerTransparent: false,
           headerShadowVisible: false,
           headerStyle: {

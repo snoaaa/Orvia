@@ -1,4 +1,5 @@
 import type { User, UserStatus } from '@prisma/client';
+import { buildAvatarUrl } from '../../storage/utils/storage-key.util.js';
 import type { CreateUserDto } from '../dto/create-user.dto.js';
 import { UserEntity } from '../entities/user.entity.js';
 
@@ -10,6 +11,7 @@ export class UserMapper {
       fullName: raw.fullName,
       authProvider: raw.authProvider,
       status: raw.status,
+      avatarUrl: buildAvatarUrl(raw.avatarKey, `/users/${raw.id}/avatar`),
       createdAt: raw.createdAt,
       updatedAt: raw.updatedAt,
     });

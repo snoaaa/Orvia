@@ -77,6 +77,9 @@ describe('Message generation status polling (e2e)', () => {
       },
     });
     docVerId = ver.id;
+    await prisma.documentAccess.create({
+      data: { documentId: docId, schoolId, targetType: 'school', targetId: schoolId },
+    });
 
     const pa = await prisma.user.findFirstOrThrow({
       where: { assignments: { some: { role: { name: 'PLATFORM_ADMIN' }, deletedAt: null } } },

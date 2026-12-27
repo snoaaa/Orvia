@@ -2,7 +2,7 @@ import {
   QUESTION_MAX_LENGTH,
   QUESTION_MAX_SPACES,
 } from '../conversations/dto/ask-question.dto.js';
-import { CONTRACT_ERROR_HTTP_STATUS, type ContractErrorDetail, type RagAnswerResponse, type RagCitationZone, type RagIngestRequestPayload, type RagQueryRequest } from './rag-client.types.js';
+import { CONTRACT_ERROR_HTTP_STATUS, type ContractErrorDetail, type RagAnswerResponse, type RagCitationZone, type RagIngestRequestPayload, type RagQueryRequest, type RagSearchResponse } from './rag-client.types.js';
 import { RagContractError } from './rag-contract.error.js';
 
 export const SUPPORTED_CONTRACT_VERSION = '1.0';
@@ -19,6 +19,7 @@ const CITATION_GROUP_RE = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
 const ZONE_BOUNDS_EPSILON = 1e-9;
 
 const VALID_ANSWER_STATUSES = new Set(['pending', 'generating', 'done', 'failed']);
+const VALID_UNAVAILABLE_REASONS = new Set(['reindexing', 'removed']);
 const VALID_INGEST_ACTIONS = new Set(['index', 'reindex', 'delete', 'update_access']);
 const VALID_ACCESS_TARGET_TYPES = new Set(['school', 'role', 'class', 'group', 'user']);
 
@@ -462,6 +463,18 @@ export function validateRagAnswerResponse(answer: RagAnswerResponse, requestId: 
         retryable: false,
       });
     }
+    if (
+      cit.unavailableReason !== undefined &&
+      cit.unavailableReason !== null &&
+      !VALID_UNAVAILABLE_REASONS.has(cit.unavailableReason)
+    ) {
+      throw new RagContractError({
+        errorCode: 'RAG_INTERNAL_ERROR',
+        message: `RAG returned invalid unavailableReason on citation marker ${cit.marker}`,
+        requestId,
+        retryable: false,
+      });
+    }
     markers.push(cit.marker);
   }
 
@@ -495,6 +508,33 @@ export function validateRagAnswerResponse(answer: RagAnswerResponse, requestId: 
         requestId,
         retryable: false,
       });
+    }
+  }
+}
+
+/** Rejects a search response that would show or open the wrong thing (#281). */
+export function validateRagSearchResponse(response: RagSearchResponse, requestId: string | null): void {
+  const fail = (message: string): never => {
+    throw new RagContractError({ errorCode: 'RAG_INTERNAL_ERROR', message, requestId, retryable: false });
+  };
+  if (!response || typeof response !== 'object' || !Array.isArray(response.hits)) {
+    fail('RAG returned a search response without hits');
+  }
+  if (response.contractVersion !== SUPPORTED_CONTRACT_VERSION) {
+    fail(`RAG returned unsupported response contractVersion '${String(response.contractVersion ?? '')}'`);
+  }
+  for (const [idx, hit] of response.hits.entries()) {
+    if (
+      !hit ||
+      !isCanonicalUuid(hit.documentId) ||
+      !isCanonicalUuid(hit.versionId) ||
+      !Number.isInteger(hit.pageNumber) ||
+      hit.pageNumber < 1 ||
+      !hit.pageOrImageId?.trim() ||
+      !hit.excerpt?.trim() ||
+      (hit.zone && !isValidCitationZone(hit.zone))
+    ) {
+      fail(`RAG returned malformed search hit at index ${idx}`);
     }
   }
 }

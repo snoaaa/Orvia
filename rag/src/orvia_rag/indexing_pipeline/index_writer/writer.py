@@ -295,6 +295,7 @@ class VectorIndexWriterService:
             collection_name,
             vector_size=embedding_result.embedding_dimension,
             sparse_enabled=sparse_active,
+            sparse_idf=embedding_result.sparse_source == "lexical_fallback",
         )
         if (
             not is_shadow_collection

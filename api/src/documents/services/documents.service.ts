@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Inject, Inj
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
-import { Prisma } from '@prisma/client';
+import { type DocumentVersionStatus, Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import { assertSchoolAccess, canInSchool, schoolIdFilter } from '../../auth/utils/school-scope.util.js';
 import { buildVisibilityContext, buildVisibleSpacesWhere } from '../utils/space-visibility.util.js';
@@ -27,7 +27,8 @@ import type { UploadedFile } from '../interfaces/index.js';
 import { DocumentMapper, SpaceMapper } from '../mappers/index.js';
 import { ACTIVE_DOCUMENT, ACTIVE_SPACE } from '../utils/active-space.util.js';
 import { formatContentDispositionFilename, parseHttpRange } from '../utils/http-range.util.js';
-import { normalizeTags, parseTags, tagWhere } from '../utils/document-filters.util.js';
+import { AVAILABLE_STATUS, normalizeTags, parseTags, tagWhere } from '../utils/document-filters.util.js';
+import { ACCESS_SUMMARY_INCLUDE, accessSummaryOf } from '../utils/document-access-summary.util.js';
 import { isDocumentVisibleTo, versionFiltersWhere, visibleDocumentsWhere } from '../utils/document-visibility.util.js';
 import { determineInitialProcessingStep, isImageMimeType } from '../utils/magic-bytes.util.js';
 import { AuditEvents } from '../../audit/builders/audit-events.builder.js';
@@ -106,6 +107,7 @@ export class DocumentsService {
           space: { select: { schoolId: true } },
           // #112: the latest available version, which is what readers see as the current one.
           versions: { where: { status: 'available' }, orderBy: { versionNo: 'desc' }, take: 1 },
+          access: ACCESS_SUMMARY_INCLUDE,
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip,
@@ -118,9 +120,10 @@ export class DocumentsService {
     return new PaginatedDocumentsEntity({
       // #112: readers never see processing states. For a document they do not manage, their current version
       // is the latest available one (a replacement still in processing stays invisible to them).
-      data: docs.map(({ space, currentVersion, versions: [latestAvailable], ...d }) =>
+      data: docs.map(({ space, currentVersion, versions: [latestAvailable], access, ...d }) =>
         canInSchool(actor, 'documents:manage', space.schoolId)
-          ? DocumentMapper.toEntity(d, currentVersion)
+          ? // #277: only managers learn who else can see the document.
+            DocumentMapper.toEntity(d, currentVersion, { accessSummary: accessSummaryOf(access ?? [], latestAvailable != null) })
           : DocumentMapper.toEntity(d, latestAvailable ?? null, { forReader: true }),
       ),
       total,
@@ -333,12 +336,25 @@ export class DocumentsService {
    * published to them (#109), otherwise 403.
    */
   async findDocumentById(id: string, actor: AuthenticatedUser): Promise<DocumentEntity> {
-    const doc = await this.findDocumentInScope(id, actor, 'documents:read');
-    if (!canInSchool(actor, 'documents:manage', doc.space.schoolId) && !(await isDocumentVisibleTo(this.prisma, actor, doc.id))) {
+    const doc = await this.prisma.document.findFirst({
+      where: { id, ...ACTIVE_DOCUMENT },
+      include: {
+        space: { select: { schoolId: true, language: true } },
+        access: ACCESS_SUMMARY_INCLUDE,
+        versions: { where: { status: 'available' }, take: 1, select: { id: true } },
+      },
+    });
+    if (!doc) {
+      throw new NotFoundException(`Document with ID ${id} not found`);
+    }
+    assertSchoolAccess(actor, 'documents:read', doc.space.schoolId);
+
+    const isManager = canInSchool(actor, 'documents:manage', doc.space.schoolId);
+    if (!isManager && !(await isDocumentVisibleTo(this.prisma, actor, doc.id))) {
       throw new ForbiddenException(NOT_PUBLISHED_TO_YOU);
     }
-    const { space, ...rest } = doc;
-    if (!canInSchool(actor, 'documents:manage', space.schoolId)) {
+    const { space: _space, access, versions, ...rest } = doc;
+    if (!isManager) {
       // #112: like the list, a reader's current version is the latest available one, without the failure reason.
       const latestAvailable = await this.prisma.documentVersion.findFirst({
         where: { documentId: doc.id, status: 'available' },
@@ -349,7 +365,9 @@ export class DocumentsService {
     const currentVersion = doc.currentVersionId
       ? await this.prisma.documentVersion.findUnique({ where: { id: doc.currentVersionId } })
       : null;
-    return DocumentMapper.toEntity(rest, currentVersion);
+    return DocumentMapper.toEntity(rest, currentVersion, {
+      accessSummary: accessSummaryOf(access ?? [], (versions?.length ?? 0) > 0),
+    });
   }
 
   /** Loads a document and throws 403 unless `actor` has `permission` in the school of its space. */
@@ -1449,6 +1467,7 @@ export class DocumentsService {
     version: {
       id: string;
       versionNo: number;
+      status: DocumentVersionStatus;
     },
   ): Promise<void> {
     // 1. Platform admin: global access
@@ -1466,13 +1485,21 @@ export class DocumentsService {
       throw new ForbiddenException('You do not have access to documents in this school');
     }
 
-    // 4. Citation check: if this specific version is cited in an answer generated for this user
+    // 4. Availability and publication rules (#109, #112, #127): readers may only download available versions of
+    //    documents still visible to them, even if an earlier answer cited that version.
+    if (version.status !== AVAILABLE_STATUS || !(await isDocumentVisibleTo(this.prisma, actor, document.id))) {
+      throw new ForbiddenException(NOT_PUBLISHED_TO_YOU);
+    }
+
+    // 5. Citation check: if this specific available version is cited in an answer generated for this user
     const citation = await this.prisma.messageReference.findFirst({
       where: {
         documentVersionId: version.id,
         message: {
+          deletedAt: null,
           conversation: {
             userId: actor.id,
+            deletedAt: null,
           },
         },
       },
@@ -1483,10 +1510,10 @@ export class DocumentsService {
       return;
     }
 
-    // 5. If not cited in user's own answers, only the CURRENT version can be downloaded: for a reader, the
+    // 6. If not cited in user's own answers, only the CURRENT version can be downloaded: for a reader, the
     //    latest available one (#112), never a version still in processing.
     const latestVersion = await this.prisma.documentVersion.findFirst({
-      where: { documentId: document.id, status: 'available' },
+      where: { documentId: document.id, status: AVAILABLE_STATUS },
       orderBy: { versionNo: 'desc' },
       select: { id: true },
     });
@@ -1495,11 +1522,6 @@ export class DocumentsService {
       throw new ForbiddenException(
         'Historical document versions can only be accessed by document managers or when cited in your conversations',
       );
-    }
-
-    // 6. Publication rules (#109): one of the document's rules must match the user
-    if (!(await isDocumentVisibleTo(this.prisma, actor, document.id))) {
-      throw new ForbiddenException(NOT_PUBLISHED_TO_YOU);
     }
   }
 

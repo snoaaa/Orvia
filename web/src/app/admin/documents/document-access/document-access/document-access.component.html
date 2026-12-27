@@ -42,6 +42,11 @@
         } @else if (loading()) {
           <p class="text-muted mb-0" id="access-loading">Loading access rules…</p>
         } @else {
+          @if (summary(); as sentence) {
+            <p class="mb-3" id="access-summary" role="status">
+              <i class="ti ti-users me-1" aria-hidden="true"></i>{{ sentence }} Document managers always see it.
+            </p>
+          }
           @if (isDraft()) {
             <div class="alert alert-info" id="access-draft" role="status">
               <i class="ti ti-eye-off me-1"></i>Draft: visible only to managers. Add a rule to publish it.

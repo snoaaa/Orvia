@@ -62,7 +62,7 @@ describe('buildVisibilityContext', () => {
     const guestCtx = buildVisibilityContext(guest);
     expect(guestCtx.grants).toHaveLength(1);
     expect(guestCtx.grants[0]).toMatchObject({ schoolId: 'S1', isGuest: true });
-    expect(JSON.stringify(guestCtx.grants[0].accessWhere)).toContain('"NOT":{"targetType":"school"}');
+    expect(JSON.stringify(guestCtx.grants[0].accessWhere)).not.toContain('"targetType":"school"');
   });
 
   it('excludes schools whose assignment lacks spaces:read and documents:manage', () => {
@@ -113,9 +113,9 @@ describe('buildPublishedDocumentWhere', () => {
 
   it('a guest needs an explicit share (role, class/group, or user) and never matches school-wide rules', () => {
     const guestGrants = buildVisibilityContext(guest).grants;
-    expect(JSON.stringify(guestGrants[0].accessWhere)).toContain('"NOT":{"targetType":"school"}');
+    expect(JSON.stringify(guestGrants[0].accessWhere)).not.toContain('"targetType":"school"');
     const nonGuestGrants = buildVisibilityContext(student).grants;
-    expect(JSON.stringify(nonGuestGrants[0].accessWhere)).not.toContain('"NOT"');
+    expect(JSON.stringify(nonGuestGrants[0].accessWhere)).toContain('"targetType":"school"');
   });
 
   it('one OR branch per school, so a row of school A never opens a space of school B', () => {
@@ -126,8 +126,8 @@ describe('buildPublishedDocumentWhere', () => {
     const where = buildPublishedDocumentWhere(buildVisibilityContext(dual).grants);
     const branches = (where.AND as { OR?: { space: { schoolId: string }; access: { some: unknown } }[] }[])[2].OR!;
     expect(branches.map((b) => b.space.schoolId)).toEqual(['A', 'B']);
-    expect(JSON.stringify(branches[0].access.some)).not.toContain('"NOT"');
-    expect(JSON.stringify(branches[1].access.some)).toContain('"NOT":{"targetType":"school"}');
+    expect(JSON.stringify(branches[0].access.some)).toContain('"targetType":"school"');
+    expect(JSON.stringify(branches[1].access.some)).not.toContain('"targetType":"school"');
   });
 });
 

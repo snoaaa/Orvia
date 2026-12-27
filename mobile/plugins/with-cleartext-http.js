@@ -1,16 +1,22 @@
-// Expo config plugin: allow cleartext (http://) API calls in Android release builds.
-//
-// The Orvia API is currently served over plain HTTP on the local network
-// (e.g. http://192.168.1.100:8084). Android blocks cleartext traffic by default for apps
-// targeting API 28+, which made the signed APK fail every request with a network error
-// ("Impossible de contacter le serveur Orvia") while Expo Go (which allows cleartext) worked.
-// Setting android:usesCleartextTraffic="true" on <application> restores HTTP access.
+// Expo config plugin: allow cleartext (http://) API calls in local/preview Android builds
+// while enforcing HTTPS-only traffic in Play Store production builds.
 const { AndroidConfig, withAndroidManifest } = require("expo/config-plugins");
+
+function shouldAllowCleartextTraffic() {
+  if (process.env.EXPO_PUBLIC_ALLOW_CLEARTEXT === "true") {
+    return true;
+  }
+  if (process.env.EAS_BUILD_PROFILE === "production") {
+    return false;
+  }
+  const apiUrl = (process.env.EXPO_PUBLIC_API_URL || "").trim().toLowerCase();
+  return !apiUrl || apiUrl.startsWith("http://");
+}
 
 module.exports = function withCleartextHttp(config) {
   return withAndroidManifest(config, (cfg) => {
     const application = AndroidConfig.Manifest.getMainApplicationOrThrow(cfg.modResults);
-    application.$["android:usesCleartextTraffic"] = "true";
+    application.$["android:usesCleartextTraffic"] = shouldAllowCleartextTraffic() ? "true" : "false";
     return cfg;
   });
 };

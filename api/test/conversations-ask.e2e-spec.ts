@@ -135,6 +135,7 @@ describe('Ask a question (e2e, #119 contract)', () => {
       'excerpt',
       'zone',
       'available',
+      'unavailableReason',
     ]);
     expect(Object.keys(schema('CitationZoneEntity').properties)).toEqual(['x', 'y', 'width', 'height']);
   });

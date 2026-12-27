@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { hasLimitedDocumentPortal } from 'src/app/admin/theme/layouts/admin-layout/navigation/navigation';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 
 @Component({
@@ -29,8 +30,16 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
               }
               .
             </p>
+            @if (documentStaff()) {
+              <p class="text-muted mb-4" id="document-staff-scope">
+                Your account manages documents: you can open <strong>Spaces</strong>,
+                <strong>Documents</strong> and <strong>Search</strong>. Ask a school administrator
+                if you need another page.
+              </p>
+            }
             <a [routerLink]="[session.defaultLandingUrl()]" class="btn btn-primary">
-              Return to {{ session.defaultLandingUrl().includes('spaces') ? 'Spaces' : 'Dashboard' }}
+              Return to
+              {{ session.defaultLandingUrl().includes('spaces') ? 'Spaces' : 'Dashboard' }}
             </a>
           </div>
         </app-card>
@@ -41,6 +50,11 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
 export class NotAllowedComponent {
   readonly session = inject(PortalSessionService);
   private readonly route = inject(ActivatedRoute, { optional: true });
+
+  /** Staff who only manage documents are told which pages they have (#277). */
+  readonly documentStaff = computed(() =>
+    hasLimitedDocumentPortal(this.session.activePermissions())
+  );
 
   get blockedUrl(): string | null {
     return this.route?.snapshot?.queryParamMap?.get('blocked') ?? null;
