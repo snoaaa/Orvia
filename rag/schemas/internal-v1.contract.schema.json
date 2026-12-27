@@ -18,6 +18,15 @@
           "title": "Groupids",
           "type": "array"
         },
+        "managedSchoolIds": {
+          "items": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Managedschoolids",
+          "type": "array"
+        },
         "roleIds": {
           "items": {
             "format": "uuid",
@@ -1930,7 +1939,7 @@
             "format": "uuid",
             "type": "string"
           },
-          "maxItems": 50,
+          "maxItems": 1000,
           "title": "Documentids",
           "type": "array",
           "uniqueItems": true

@@ -14,11 +14,15 @@ import type {
   RagIngestAcceptedResponse,
   RagIngestionJobStatus,
   RagIngestRequestPayload,
+  RagAccessFilter,
   RagQueryRequest,
   RagReindexAcceptedResponse,
   RagReindexBuildMode,
   RagReindexRequestPayload,
   RagReindexStatusResponse,
+  RagSearchHit,
+  RagSearchRequest,
+  RagSearchResponse,
   RagServiceMetricsResponse,
 } from './rag-client.types.js';
 import {
@@ -99,6 +103,47 @@ export class MockRagService implements RagService {
     return refusalResponse;
   }
 
+  /** Same rules as the filter of the RAG index: documents published to the holder of `accessFilter`. */
+  private publishedToWhere(accessFilter: RagAccessFilter): Prisma.DocumentWhereInput | null {
+    if (accessFilter.allowAllSchools) return { access: { some: {} } };
+    const schoolIds = [...new Set(accessFilter.schoolIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
+    if (schoolIds.length === 0) return null;
+
+    const roleNames = [...new Set(accessFilter.roleNames.map((r) => r.trim()).filter(Boolean))];
+    const roleIds = [...new Set((accessFilter.roleIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))];
+    const groupIds = [...new Set(accessFilter.groupIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
+    const isGuestOnly =
+      roleNames.length > 0 && roleNames.every((role) => role.toUpperCase() === GUEST_ROLE);
+
+    const accessOr: Prisma.DocumentAccessWhereInput[] = [
+      { targetType: 'user', userId: accessFilter.userId },
+    ];
+    if (!isGuestOnly) {
+      accessOr.push({ targetType: 'school' });
+    }
+    if (roleIds.length > 0 || roleNames.length > 0) {
+      accessOr.push({
+        targetType: 'role',
+        OR: [
+          ...(roleIds.length > 0 ? [{ roleId: { in: roleIds } }] : []),
+          ...(roleNames.length > 0 ? [{ role: { name: { in: roleNames } } }] : []),
+        ],
+      });
+    }
+    if (groupIds.length > 0) {
+      accessOr.push({
+        targetType: { in: ['class', 'group'] },
+        groupId: { in: groupIds },
+        group: { deletedAt: null },
+      });
+    }
+    const shared: Prisma.DocumentWhereInput = { access: { some: { schoolId: { in: schoolIds }, OR: accessOr } } };
+    const managed = accessFilter.managedSchoolIds ?? [];
+    return managed.length > 0
+      ? { OR: [shared, { space: { schoolId: { in: managed } }, access: { some: {} } }] }
+      : shared;
+  }
+
   /**
    * Resolves a real, published, available document inside `request.spaceIds` that matches the caller's
    * server-computed `accessFilter` (#120). Returns null when no accessible document exists in DB.
@@ -113,44 +158,8 @@ export class MockRagService implements RagService {
     const spaceIds = [...new Set(request.spaceIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
     if (spaceIds.length === 0) return null;
 
-    const { accessFilter } = request;
-    let accessSome: Prisma.DocumentAccessWhereInput;
-    if (accessFilter.allowAllSchools) {
-      accessSome = {};
-    } else {
-      const schoolIds = [...new Set(accessFilter.schoolIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
-      if (schoolIds.length === 0) return null;
-
-      const roleNames = [...new Set(accessFilter.roleNames.map((r) => r.trim()).filter(Boolean))];
-      const roleIds = [...new Set((accessFilter.roleIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean))];
-      const groupIds = [...new Set(accessFilter.groupIds.map((id) => id.trim().toLowerCase()).filter(Boolean))];
-      const isGuestOnly =
-        roleNames.length > 0 && roleNames.every((role) => role.toUpperCase() === GUEST_ROLE);
-
-      const accessOr: Prisma.DocumentAccessWhereInput[] = [
-        { targetType: 'user', userId: accessFilter.userId },
-      ];
-      if (!isGuestOnly) {
-        accessOr.push({ targetType: 'school' });
-      }
-      if (roleIds.length > 0 || roleNames.length > 0) {
-        accessOr.push({
-          targetType: 'role',
-          OR: [
-            ...(roleIds.length > 0 ? [{ roleId: { in: roleIds } }] : []),
-            ...(roleNames.length > 0 ? [{ role: { name: { in: roleNames } } }] : []),
-          ],
-        });
-      }
-      if (groupIds.length > 0) {
-        accessOr.push({
-          targetType: { in: ['class', 'group'] },
-          groupId: { in: groupIds },
-          group: { deletedAt: null },
-        });
-      }
-      accessSome = { schoolId: { in: schoolIds }, OR: accessOr };
-    }
+    const published = this.publishedToWhere(request.accessFilter);
+    if (!published) return null;
 
     const candidates = await this.prisma.document.findMany({
       where: {
@@ -158,7 +167,7 @@ export class MockRagService implements RagService {
         space: { ...ACTIVE_SPACE, school: { status: 'active' } },
         spaceId: { in: spaceIds },
         versions: { some: { status: AVAILABLE_STATUS } },
-        access: { some: accessSome },
+        ...published,
       },
       select: {
         id: true,
@@ -296,6 +305,87 @@ export class MockRagService implements RagService {
     };
     validateRagAnswerResponse(groundedResponse, requestId);
     return groundedResponse;
+  }
+
+  /**
+   * Searches the titles and tags, the only text the API stores: a document is found when it holds one of the words,
+   * the ones holding the most words first (#281).
+   */
+  async search(request: RagSearchRequest): Promise<RagSearchResponse> {
+    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    this.consumeFaultIfArmed(requestId);
+
+    const words = request.query.toLowerCase().split(/\s+/).filter((word) => word.length > 2);
+    const published = this.publishedToWhere(request.accessFilter);
+    const documents =
+      words.length > 0 && published && typeof this.prisma?.document?.findMany === 'function'
+        ? await this.prisma.document.findMany({
+            where: {
+              AND: [
+                {
+                  deletedAt: null,
+                  space: {
+                    ...ACTIVE_SPACE,
+                    school: { status: 'active' },
+                    ...(request.spaceIds?.length ? { id: { in: request.spaceIds } } : {}),
+                    ...(request.languages?.length ? { language: { in: request.languages } } : {}),
+                  },
+                  ...(request.documentIds?.length ? { id: { in: request.documentIds } } : {}),
+                  versions: { some: { status: AVAILABLE_STATUS } },
+                },
+                published,
+                { OR: words.flatMap((word) => [{ title: { contains: word } }, { tags: { contains: word } }]) },
+              ],
+            },
+            select: {
+              id: true,
+              title: true,
+              tags: true,
+              space: { select: { id: true, schoolId: true, language: true } },
+              versions: {
+                where: { status: AVAILABLE_STATUS },
+                orderBy: { versionNo: 'desc' },
+                take: 1,
+                select: { id: true, versionNo: true },
+              },
+            },
+            orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+            take: 200,
+          })
+        : [];
+
+    const hits = documents
+      .map((doc): RagSearchHit => {
+        const text = `${doc.title} ${doc.tags}`.toLowerCase();
+        const english = doc.space.language === 'en';
+        return {
+          chunkId: `mock-${doc.versions[0].id.toLowerCase()}-1`,
+          documentId: doc.id.toLowerCase(),
+          versionId: doc.versions[0].id.toLowerCase(),
+          documentName: doc.title,
+          versionNumber: doc.versions[0].versionNo,
+          schoolId: doc.space.schoolId.toLowerCase(),
+          spaceId: doc.space.id.toLowerCase(),
+          language: english ? 'en' : 'fr',
+          pageNumber: 1,
+          pageOrImageId: 'page-1',
+          sectionTitle: null,
+          zone: { x: 0.08, y: 0.14, width: 0.84, height: 0.12 },
+          excerpt: english ? `Mock passage of "${doc.title}".` : `Extrait simulé de « ${doc.title} ».`,
+          score: words.filter((word) => text.includes(word)).length / words.length,
+        };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, request.topK ?? 8);
+
+    return {
+      contractVersion: SUPPORTED_CONTRACT_VERSION,
+      requestId,
+      hits,
+      totalHits: hits.length,
+      latencyMs: 1,
+      createdAt: new Date().toISOString(),
+    };
   }
 
   async triggerIngest(request: RagIngestRequestPayload): Promise<RagIngestAcceptedResponse> {

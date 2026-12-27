@@ -54,7 +54,7 @@ jobs:
       - name: Run the matrix
         run: >-
           npx vitest run --config ./vitest.config.e2e.ts
-          test/access-control-matrix.e2e-spec.ts test/rag-access-filters.e2e-spec.ts
+          test/access-control-matrix.e2e-spec.ts test/rag-access-filters.e2e-spec.ts test/search.e2e-spec.ts
 
   rag-filter:
     name: Real RAG retrieval filter
