@@ -51,7 +51,7 @@ describe('NotAllowedComponent (#277)', () => {
     const el = create();
     expect(el.textContent).toContain('/admin/users');
     const note = el.querySelector('#document-staff-scope');
-    expect(note?.textContent).toContain('Spaces and Documents');
+    expect(note?.textContent).toContain('Spaces, Documents and Search');
     const link = el.querySelector('a.btn-primary');
     expect(link?.textContent).toContain('Return to Spaces');
   });

@@ -212,6 +212,7 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
       'invite',
       'spaces',
       'documents',
+      'search',
       'conversations',
       'metrics',
       'audit',
@@ -240,6 +241,7 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
       'invite',
       'spaces',
       'documents',
+      'search',
       'conversations',
       'metrics',
       'audit'
@@ -254,10 +256,10 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     expect(service.hasPermission('schools:create')).toBe(false);
   });
 
-  it('shows only Spaces and Documents menu and defaults to /admin/spaces for Staff with document-management rights', () => {
+  it('shows only the Spaces, Documents and Search menu and defaults to /admin/spaces for Staff with document-management rights', () => {
     service.setUser(singleSchoolStaffDocProfile);
 
-    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents', 'search']);
     expect(service.defaultLandingUrl()).toBe('/admin/spaces');
     expect(service.showSchoolSelector()).toBe(false);
     expect(service.showSchoolColumn()).toBe(false);
@@ -277,7 +279,13 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     service.setUser({
       ...singleSchoolStaffDocProfile,
       id: 'staff-partial',
-      permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create', 'documents:publish'],
+      permissions: [
+        'spaces:read',
+        'documents:read',
+        'documents:update',
+        'spaces:create',
+        'documents:publish'
+      ],
       assignments: [
         {
           role: 'STAFF',
@@ -285,7 +293,13 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
           schoolId: 'school-a',
           schoolName: 'Demo School A',
           groupId: null,
-          permissions: ['spaces:read', 'documents:read', 'documents:update', 'spaces:create', 'documents:publish']
+          permissions: [
+            'spaces:read',
+            'documents:read',
+            'documents:update',
+            'spaces:create',
+            'documents:publish'
+          ]
         }
       ]
     });
@@ -309,7 +323,7 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
 
     service.clearSession();
     service.setUser(singleSchoolStaffDocProfile);
-    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents', 'search']);
   });
 
   it('keeps document staff out of Groups even when they hold groups:read to pick publication targets (#277)', () => {
@@ -326,14 +340,14 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     });
 
     service.setUser(documentStaff());
-    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents', 'search']);
     for (const page of ['groups', 'users', 'roles', 'schools', 'audit', 'metrics', 'system']) {
       expect(service.hasPermission(PERMISSION_MENU_MAP[page])).toBe(false);
     }
 
     // Someone who also manages groups keeps the page.
     service.setUser(documentStaff(['groups:manage_members']));
-    expect(flattenMenuIds()).toEqual(['groups', 'spaces', 'documents']);
+    expect(flattenMenuIds()).toEqual(['groups', 'spaces', 'documents', 'search']);
   });
 
   it('blocks direct URL access to hidden pages and redirects to /admin/forbidden via portalPermissionGuard', async () => {

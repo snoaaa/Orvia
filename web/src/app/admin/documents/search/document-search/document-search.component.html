@@ -1,0 +1,294 @@
+<div class="row">
+  <div class="col-12">
+    <form class="card" role="search" (ngSubmit)="submit()">
+      <div class="card-body">
+        <label class="form-label" for="corpus-search">Search in the documents</label>
+        <div class="input-group search-box">
+          <input
+            id="corpus-search"
+            name="q"
+            type="search"
+            class="form-control"
+            placeholder="Keywords or a sentence"
+            autocomplete="off"
+            aria-describedby="corpus-search-error"
+            [class.is-invalid]="formError()"
+            [maxlength]="maxLength"
+            [ngModel]="form().q"
+            (ngModelChange)="setField('q', $event)"
+          />
+          <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
+            <i class="ti ti-search" aria-hidden="true"></i>
+            <span>Search</span>
+          </button>
+        </div>
+        <div id="corpus-search-error" class="text-danger text-sm mt-1" role="alert">
+          {{ formError() }}
+        </div>
+
+        <div class="d-flex align-items-end gap-2 flex-wrap mt-3">
+          <div class="filter-field">
+            <label class="form-label text-sm mb-1" for="search-space">Space</label>
+            <select
+              id="search-space"
+              name="spaceId"
+              class="form-select form-select-sm filter-select"
+              [ngModel]="form().spaceId"
+              (ngModelChange)="setField('spaceId', $event)"
+            >
+              <option value="">All spaces</option>
+              @for (space of spaces(); track space.id) {
+                <option [value]="space.id">{{ space.name }}</option>
+              }
+            </select>
+          </div>
+          <div class="filter-field">
+            <label class="form-label text-sm mb-1" for="search-type">Type</label>
+            <select
+              id="search-type"
+              name="type"
+              class="form-select form-select-sm filter-select"
+              [ngModel]="form().type"
+              (ngModelChange)="setField('type', $event)"
+            >
+              <option value="">All types</option>
+              @for (option of typeOptions; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="filter-field">
+            <label class="form-label text-sm mb-1" for="search-language">Language</label>
+            <select
+              id="search-language"
+              name="language"
+              class="form-select form-select-sm filter-select"
+              [ngModel]="form().language"
+              (ngModelChange)="setField('language', $event)"
+            >
+              <option value="">All languages</option>
+              @for (option of languageOptions; track option.value) {
+                <option [value]="option.value">{{ option.label }}</option>
+              }
+            </select>
+          </div>
+          <div class="filter-field">
+            <label class="form-label text-sm mb-1" for="search-from">Added from</label>
+            <input
+              id="search-from"
+              name="from"
+              type="date"
+              class="form-control form-control-sm date-input"
+              [ngModel]="form().from"
+              (ngModelChange)="setField('from', $event)"
+            />
+          </div>
+          <div class="filter-field">
+            <label class="form-label text-sm mb-1" for="search-to">Added until</label>
+            <input
+              id="search-to"
+              name="to"
+              type="date"
+              class="form-control form-control-sm date-input"
+              [ngModel]="form().to"
+              (ngModelChange)="setField('to', $event)"
+            />
+          </div>
+          @if (hasFilters()) {
+            <button
+              id="search-clear-filters"
+              type="button"
+              class="btn btn-sm btn-link"
+              (click)="clearFilters()"
+            >
+              Clear filters
+            </button>
+          }
+        </div>
+      </div>
+    </form>
+
+    <div class="mb-2 text-muted text-sm" id="search-summary" role="status">
+      @if (isLoading()) {
+        <span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>
+        Searching...
+      } @else if (results(); as found) {
+        @if (found.total > 0) {
+          {{ found.total }} {{ found.total === 1 ? 'document' : 'documents' }} for “{{
+            searched()?.q
+          }}”
+        }
+      }
+    </div>
+
+    @if (errorMessage()) {
+      <div
+        class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+        role="alert"
+        id="search-error"
+      >
+        <span>{{ errorMessage() }}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="retry()">Retry</button>
+      </div>
+    } @else if (!searched()) {
+      <div class="card">
+        <div class="card-body text-center text-muted py-5" id="search-start">
+          <p class="mb-1">Find a document, or the page where something is written.</p>
+          <p class="mb-0 text-sm">
+            The text of a document can be searched once it is processed and shared with someone.
+          </p>
+        </div>
+      </div>
+    } @else if (results(); as found) {
+      <div [class.results-loading]="isLoading()" [attr.aria-busy]="isLoading()">
+        @if (found.data.length === 0) {
+          <div class="card">
+            <div class="card-body text-center text-muted py-5" id="search-empty">
+              @if (found.total > 0) {
+                <p class="mb-2">This page of results no longer exists.</p>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-secondary"
+                  (click)="goToPage(1)"
+                >
+                  First page
+                </button>
+              } @else {
+                <p class="mb-2">Nothing found for “{{ searched()?.q }}”.</p>
+                @if (hasFilters()) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary"
+                    (click)="clearFilters()"
+                  >
+                    Clear filters
+                  </button>
+                } @else {
+                  <p class="mb-0 text-sm">Try other words, or fewer of them.</p>
+                }
+              }
+            </div>
+          </div>
+        }
+
+        @for (result of found.data; track result.documentId) {
+          <article
+            class="card search-result"
+            [attr.aria-labelledby]="'result-' + result.documentId"
+          >
+            <div class="card-body">
+              <div class="d-flex align-items-start justify-content-between gap-2">
+                <div class="min-w-0">
+                  <h5 class="mb-1 passage-text" [id]="'result-' + result.documentId">
+                    @for (part of highlight(result.title, searched()?.q ?? ''); track $index) {
+                      @if (part.match) {
+                        <mark>{{ part.text }}</mark>
+                      } @else {
+                        {{ part.text }}
+                      }
+                    }
+                  </h5>
+                  <small class="text-muted d-block">
+                    <a [routerLink]="['/admin/spaces', result.spaceId, 'documents']">{{
+                      result.spaceName
+                    }}</a>
+                    · {{ result.schoolName }} · {{ typeLabel(result.mimeType) }} · Added
+                    {{ result.createdAt | date: 'mediumDate' }}
+                  </small>
+                </div>
+                @if (result.passages.length === 0) {
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary text-nowrap search-open"
+                    [attr.aria-label]="'Open ' + result.title"
+                    [disabled]="openingKeys().has(openKey(result))"
+                    (click)="open(result)"
+                  >
+                    Open
+                  </button>
+                }
+              </div>
+
+              @if (result.passages.length === 0) {
+                <p class="text-muted text-sm mb-0 mt-2">Found by its title or its tags.</p>
+              } @else {
+                <ul class="list-group list-group-flush mt-2">
+                  @for (passage of result.passages; track $index) {
+                    <li
+                      class="list-group-item px-0 d-flex align-items-start justify-content-between gap-3 flex-wrap flex-sm-nowrap search-passage"
+                    >
+                      <div class="min-w-0">
+                        @if (passage.sectionTitle) {
+                          <small class="d-block f-w-500">{{ passage.sectionTitle }}</small>
+                        }
+                        <span class="passage-text">
+                          @for (
+                            part of highlight(passage.excerpt, searched()?.q ?? '');
+                            track $index
+                          ) {
+                            @if (part.match) {
+                              <mark>{{ part.text }}</mark>
+                            } @else {
+                              {{ part.text }}
+                            }
+                          }
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0 search-open"
+                        [attr.aria-label]="
+                          opensAtPage(result)
+                            ? 'Open ' + result.title + ' at page ' + passage.pageNumber
+                            : 'Open ' + result.title
+                        "
+                        [disabled]="openingKeys().has(openKey(result, passage))"
+                        (click)="open(result, passage)"
+                      >
+                        {{ opensAtPage(result) ? 'Open page ' + passage.pageNumber : 'Open' }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+                @if (result.passageCount > result.passages.length) {
+                  <small class="text-muted">
+                    {{ result.passageCount - result.passages.length }} more in this document
+                  </small>
+                }
+              }
+            </div>
+          </article>
+        }
+
+        @if (found.totalPages > 1) {
+          <nav
+            class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3"
+            aria-label="Pages of results"
+          >
+            <span class="text-muted text-sm">Page {{ found.page }} of {{ found.totalPages }}</span>
+            <div class="btn-group btn-group-sm">
+              <button
+                id="search-previous"
+                type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="found.page <= 1 || isLoading()"
+                (click)="goToPage(found.page - 1)"
+              >
+                Previous
+              </button>
+              <button
+                id="search-next"
+                type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="found.page >= found.totalPages || isLoading()"
+                (click)="goToPage(found.page + 1)"
+              >
+                Next
+              </button>
+            </div>
+          </nav>
+        }
+      </div>
+    }
+  </div>
+</div>

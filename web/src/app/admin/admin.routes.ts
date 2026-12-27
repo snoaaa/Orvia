@@ -222,6 +222,15 @@ export const adminRoutes: Routes = [
           )
       },
       {
+        path: 'search',
+        // Corpus search (#282): the people who manage documents, not students or guests.
+        canActivate: [apiPermissionGuard('documents:manage')],
+        loadComponent: () =>
+          import('./documents/search/document-search/document-search.component').then(
+            (c) => c.DocumentSearchComponent
+          )
+      },
+      {
         path: 'documents/upload',
         canActivate: [apiPermissionGuard('documents:manage')],
         loadComponent: () =>
