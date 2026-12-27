@@ -6,8 +6,9 @@ import { Subject, of, throwError } from 'rxjs';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { UploadEvent } from '../../document-upload/models/upload.model';
 import { DocumentVersionItem } from '../models/document-version.model';
+import { DocumentProcessingService } from '../../processing/services/document-processing.service';
 import { DocumentVersionService } from '../services/document-version.service';
-import { DocumentVersionsComponent } from './document-versions.component';
+import { DocumentVersionsComponent, VERSIONS_REFRESH_MS } from './document-versions.component';
 
 describe('DocumentVersionsComponent', () => {
   let fixture: ComponentFixture<DocumentVersionsComponent>;
@@ -60,6 +61,7 @@ describe('DocumentVersionsComponent', () => {
         provideRouter([]),
         { provide: DocumentVersionService, useValue: service },
         { provide: GoeyToastService, useValue: toast },
+        { provide: DocumentProcessingService, useValue: { retry: vi.fn(), errorMessage: vi.fn() } },
         {
           provide: PortalSessionService,
           useValue: { hasPermission: (p: string) => canManage && p === 'documents:manage' }
@@ -151,6 +153,43 @@ describe('DocumentVersionsComponent', () => {
       expect(el().querySelector('#replace-error')?.textContent).toContain('file is infected');
       expect(component.replacing()).toBe(false);
       expect(service.list).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('statuses (#274)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('update by themselves while a version is processing', () => {
+      vi.useFakeTimers();
+      service.list.mockReturnValue(of([{ ...version(1, true), status: 'indexing' }]));
+      create();
+      service.list.mockReturnValueOnce(throwError(() => ({ status: 0 })));
+      vi.advanceTimersByTime(VERSIONS_REFRESH_MS);
+      fixture.detectChanges();
+      // A failed refresh keeps the list on screen and is tried again.
+      expect(el().querySelector('#versions-error')).toBeNull();
+      expect(el().textContent).toContain('Indexing');
+
+      service.list.mockReturnValue(of([version(1, true)]));
+      vi.advanceTimersByTime(VERSIONS_REFRESH_MS);
+      fixture.detectChanges();
+      expect(el().textContent).toContain('Available');
+      const calls = service.list.mock.calls.length;
+      vi.advanceTimersByTime(VERSIONS_REFRESH_MS * 3);
+      expect(service.list.mock.calls.length).toBe(calls);
+    });
+
+    it('offer "Retry" on the current version only', () => {
+      service.list.mockReturnValue(
+        of([
+          { ...version(1), status: 'error' },
+          { ...version(2, true), status: 'error' }
+        ])
+      );
+      create();
+      const rows = el().querySelectorAll('#versions-list tbody tr');
+      expect(rows[0].querySelector('.retry-processing')).not.toBeNull();
+      expect(rows[1].querySelector('.retry-processing')).toBeNull();
     });
   });
 

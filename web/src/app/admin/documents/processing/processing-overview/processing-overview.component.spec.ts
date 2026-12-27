@@ -59,6 +59,7 @@ const doc = (id: string, status: DocumentStatus, spaceId = 'sp1'): SpaceDocument
     mimeType: 'application/pdf',
     status,
     statusError: status === 'error' ? 'Page 3 is unreadable' : null,
+    statusChangedAt: '2026-12-05T10:00:00Z',
     pageCount: 1,
     createdAt: '2026-12-01T10:00:00Z',
     updatedAt: '2026-12-01T10:00:00Z'
@@ -82,6 +83,7 @@ describe('ProcessingOverviewComponent', () => {
     errorMessage: ReturnType<typeof vi.fn>;
   };
   let spaceService: { getSpace: ReturnType<typeof vi.fn> };
+  const retry = vi.fn();
 
   const element = (): HTMLElement => fixture.nativeElement as HTMLElement;
   /** The list requests (the tab counts ask for one document). */
@@ -136,7 +138,7 @@ describe('ProcessingOverviewComponent', () => {
             getStatus: vi
               .fn()
               .mockReturnValue(of({ documentId: 'd1', currentVersion: null, steps: [] })),
-            retry: vi.fn(),
+            retry,
             errorMessage: vi.fn()
           }
         },
@@ -185,6 +187,27 @@ describe('ProcessingOverviewComponent', () => {
 
     component.loadDocuments();
     expect(spaceService.getSpace).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed document from its row, then refreshes the page (#274)', () => {
+    create();
+    retry.mockReturnValue(of({ status: 'pending' }));
+    listAnswer = page([doc('d1', 'pending'), doc('d2', 'error', 'sp2')]);
+    (element().querySelector('tbody tr .retry-processing') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(retry).toHaveBeenCalledWith('d1');
+    const rows = element().querySelectorAll('tbody tr');
+    expect(rows[0].textContent).toContain('Pending');
+    expect(rows[0].querySelector('.retry-processing')).toBeNull();
+    expect(rows[1].querySelector('.retry-processing')).not.toBeNull();
+  });
+
+  it('shows when each available document was last indexed (#274)', () => {
+    listAnswer = page([doc('d1', 'available'), doc('d2', 'indexing')]);
+    create();
+    const rows = element().querySelectorAll('tbody tr');
+    expect(rows[0].querySelector('.document-indexed-at')?.textContent).toContain('Dec 5, 2026');
+    expect(rows[1].querySelector('.document-indexed-at')).toBeNull();
   });
 
   it('opens the processing details from the status', () => {

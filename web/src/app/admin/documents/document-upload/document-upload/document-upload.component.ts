@@ -16,6 +16,7 @@ import { GoeyToastService } from 'goey-toast-angular';
 import { Subject, Subscription, catchError, of, switchMap, tap } from 'rxjs';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { LiveDocumentStatusComponent } from '../../processing/live-document-status/live-document-status.component';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
 import {
   UPLOAD_ACCEPT,
@@ -45,7 +46,7 @@ import { DocumentUploadService } from '../services/document-upload.service';
 @Component({
   selector: 'app-document-upload',
   standalone: true,
-  imports: [CommonModule, RouterModule, CardComponent],
+  imports: [CommonModule, RouterModule, CardComponent, LiveDocumentStatusComponent],
   templateUrl: './document-upload.component.html',
   styleUrls: ['./document-upload.component.scss']
 })

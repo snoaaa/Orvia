@@ -174,9 +174,22 @@
                           </div>
                         }
                         @case ('done') {
-                          <span class="badge bg-light-success text-success">
-                            <i class="ti ti-check me-1"></i>Uploaded
-                          </span>
+                          <ng-template #uploadedBadge>
+                            <span class="badge bg-light-success text-success">
+                              <i class="ti ti-check me-1"></i>Uploaded
+                            </span>
+                          </ng-template>
+                          <!-- The file is stored: from here the row follows its processing (#274). -->
+                          @if (item.documentId) {
+                            <app-live-document-status
+                              [documentId]="item.documentId"
+                              [documentTitle]="item.title || defaultTitle(item.file.name)"
+                            >
+                              <ng-container [ngTemplateOutlet]="uploadedBadge" />
+                            </app-live-document-status>
+                          } @else {
+                            <ng-container [ngTemplateOutlet]="uploadedBadge" />
+                          }
                         }
                         @case ('error') {
                           <span class="badge bg-light-danger text-danger">
@@ -224,7 +237,7 @@
 
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <small class="text-muted" id="upload-summary">
-              {{ finishedCount() }} of {{ items().length }} processed
+              {{ finishedCount() }} of {{ items().length }} sent
               @if (failedCount() > 0) {
                 · {{ failedCount() }} refused
               }

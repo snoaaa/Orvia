@@ -150,6 +150,16 @@ export interface DocumentFormErrors {
   general: string | null;
 }
 
+/**
+ * When the version was last indexed, or null while it is not available: "available" is reached at the end of the
+ * indexing, and indexing again moves it back to "pending" first.
+ */
+export function lastIndexedAt(
+  version: Pick<DocumentVersion, 'status' | 'statusChangedAt'> | null | undefined
+): string | null {
+  return version?.status === 'available' ? (version.statusChangedAt ?? null) : null;
+}
+
 export function documentTypeOf(mimeType: string | null | undefined): DocumentType | null {
   if (!mimeType) return null;
   if (mimeType.startsWith('image/')) return 'image';
