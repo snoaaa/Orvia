@@ -1266,3 +1266,46 @@ A "not enough evidence" answer: `{ ..., "content": "The documents available to y
 **Storage** (migration `13_chat_answer_contract`): `messages.not_enough_evidence` (false by default) and
 `message_references.marker` (unique per message). Existing references were numbered 1, 2, 3... per message in the
 order they were listed so far. `ConversationsService.queryRagWithUserContext` persists citations (`message_references` filtered to valid `DocumentVersion` rows), `retrieved_passages`, and real `rag_request_metrics` telemetry (latency, tokens, configured LLM cost, or failure `errorCode`).
+
+### Streamed answers: `POST /conversations/{id}/messages/stream` (#258)
+
+Same permission (`messages:send`), body, validation, per-minute question limit (**one question per call**) and 404 rules as
+`POST /conversations/{id}/messages`, which is unchanged and stays the fallback (polling). The answer arrives on the same
+response as Server-Sent Events (`Content-Type: text/event-stream`). Send the Bearer token in the `Authorization`
+header (use `fetch` streaming in the apps: `EventSource` cannot send a header or a POST body). 400, 401, 403, 404 and 429
+are the usual JSON answers, sent before the stream starts.
+
+| Event | `data` | Meaning |
+|---|---|---|
+| `start` | `{conversationId, messageId, userMessageId}` | The question and the pending answer are stored |
+| `delta` | `{index, text}` | A piece of the answer, in order; the text so far is their concatenation. It may still contain `[n]` markers |
+| `final` | `{message, replacedText}` | `message` is exactly the `answer` of `GET .../messages/{messageId}/status` (verified citations, `notEnoughEvidence`): keep **this** text. `replacedText` is true when it differs from the deltas shown so far |
+| `error` | `{code, message, retryable}` | The answer failed; it is stored as `failed` like polling reports it. `code` is the one of `errorCode` in the status (`RAG_TIMEOUT`, `RAG_MODEL_UNAVAILABLE`, ...), `message` a safe sentence |
+
+A `: keep-alive` comment is sent every 15 s. The stream ends after `final` or `error`. Nothing from the RAG service other than
+the text and the stored message is forwarded.
+
+**Nothing is lost when the client leaves.** The generation runs detached from the connection, as in the polling flow:
+the full answer, its citations, passages and metrics are stored once, when it completes (the same code path as
+polling), and nothing more is written to a closed connection. `GET .../status`, `GET /conversations/{id}` and
+`GET .../messages` then show the answer. A reply that is not generated token by token (a refusal, a daily-limit notice, the
+fallback provider) is sent as one `delta` followed by `final`.
+
+**RAG client.** `RagService.queryStream` calls `POST /internal/v1/query/stream` and parses its SSE (`delta`, `final`,
+`error`). It never retries (generation is not idempotent) and goes through the circuit breaker. With `RAG_PROVIDER=mock` it
+streams the mock answer word by word. A provider without `queryStream` falls back to the JSON query.
+
+| Variable (optional) | Default | Meaning |
+|---|---|---|
+| `RAG_STREAM_FIRST_BYTE_TIMEOUT_MS` | 30000 | Longest wait for the first event (retrieval and the first token) |
+| `RAG_STREAM_IDLE_TIMEOUT_MS` | 15000 | Longest silence between two events |
+| `RAG_STREAM_TOTAL_TIMEOUT_MS` | 120000 | Longest duration of one stream |
+
+**Behind a reverse proxy** (it is not part of this repository; the API listens on `127.0.0.1:8084`): the response sets
+`X-Accel-Buffering: no`, `Cache-Control: no-cache, no-transform` and `Connection: keep-alive`. For nginx also use, for
+this location or the whole API: `proxy_http_version 1.1; proxy_buffering off; proxy_cache off; proxy_read_timeout 180s;`
+(more than the 120 s total, and more than the 15 s keep-alive), and no `gzip` for `text/event-stream`. Other proxies and CDNs
+need the same: no response buffering, no compression, a read timeout above 120 s.
+
+Checked by `test/conversations-stream.e2e-spec.ts` (including a client that drops the connection mid-stream) and the unit
+tests of `src/rag-client/rag-query-stream.spec.ts`, `sse-parser.spec.ts` and `src/conversations/utils/answer-stream.util.spec.ts`.
