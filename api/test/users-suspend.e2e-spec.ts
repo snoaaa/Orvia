@@ -281,7 +281,7 @@ describe('User suspension (e2e)', () => {
         email,
         email_verified: true,
         iss: 'https://accounts.google.com',
-        aud: 'test-aud',
+        aud: process.env.GOOGLE_CLIENT_IDS?.split(',')[0]?.trim() || 'test-aud',
         exp: Math.floor(Date.now() / 1000) + 3600,
       });
 

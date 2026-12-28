@@ -156,6 +156,12 @@ export const authService = {
     return apiClient.get<AuthenticatedUser>("/auth/me");
   },
 
+  /** Clears persisted OS-keystore tokens and Google SDK credentials without a network request. */
+  async clearLocalSession(): Promise<void> {
+    await clearStoredSession();
+    await signOutFromGoogleNative().catch(() => {});
+  },
+
   /** Ends the session server-side (refresh + access tokens stop working), then locally. */
   async logout(): Promise<void> {
     try {
@@ -163,8 +169,7 @@ export const authService = {
     } catch {
       // Clear local credentials even if the server is offline.
     }
-    await clearStoredSession();
-    await signOutFromGoogleNative().catch(() => {});
+    await authService.clearLocalSession();
   },
 };
 

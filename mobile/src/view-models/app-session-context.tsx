@@ -114,11 +114,12 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       setUser(null);
       void localStorage.clearOfflineData().catch(() => {});
     });
-    // The account was suspended (#134): same sign-out, but keep a notice for the login screen.
+    // The account was suspended (#134): same sign-out, wipe persisted keystore tokens, and keep notice.
     registerSuspendedAccountHandler(() => {
       setAccessToken(null);
       setUser(null);
       setSessionEndNotice("suspended");
+      void authService.clearLocalSession().catch(() => {});
       void localStorage.clearOfflineData().catch(() => {});
     });
     loadSession()
