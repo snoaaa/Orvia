@@ -2,6 +2,7 @@ import { useI18n } from "@/i18n";
 import { ApiError, fetchOfflineEstimate, localStorage, offlineService, type OfflineSpaceRecord } from "@/services";
 import {
   formatBytes,
+  reconcileOfflineSpaceRecord,
   type OfflineEstimateSpace,
   type OfflineSpaceState,
 } from "@/utils/offline-download";
@@ -51,7 +52,14 @@ export function useOfflineSpacesViewModel() {
       ),
     ]).then(([stored, outcome]) => {
       if (!active) return;
-      setRecords(Object.fromEntries(stored.map((r) => [r.spaceId, r])));
+      setRecords(
+        Object.fromEntries(
+          stored.map((r) => [
+            r.spaceId,
+            reconcileOfflineSpaceRecord(r, offlineService.isRunning(r.spaceId)),
+          ]),
+        ),
+      );
       if (outcome.ok) {
         setEstimate(outcome.spaces);
         setIsOffline(false);
@@ -180,7 +188,7 @@ export function useOfflineSpacesViewModel() {
     allowed,
     supported,
     rows,
-    isLoading,
+    isLoading: Boolean(userId && allowed) && isLoading,
     loadFailed,
     isOffline,
     freeSpaceLabel,

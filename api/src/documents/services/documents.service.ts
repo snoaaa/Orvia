@@ -151,62 +151,79 @@ export class DocumentsService {
   async getOfflineEstimate(actor: AuthenticatedUser, query?: OfflineEstimateQueryDto): Promise<OfflineEstimateEntity> {
     const schoolId = schoolIdFilter(actor, 'documents:read');
     const visible = visibleDocumentsWhere(actor);
-    const where: Prisma.DocumentWhereInput = {
-      AND: [
-        ACTIVE_DOCUMENT,
-        ...(schoolId ? [{ space: { ...ACTIVE_SPACE, schoolId } }] : []),
-        ...(visible ? [visible] : []),
-        { versions: { some: { status: AVAILABLE_STATUS } } },
-      ],
+    const baseAnd: Prisma.DocumentWhereInput[] = [
+      ACTIVE_DOCUMENT,
+      ...(schoolId ? [{ space: { ...ACTIVE_SPACE, schoolId } }] : []),
+      ...(visible ? [visible] : []),
+      { versions: { some: { status: AVAILABLE_STATUS } } },
+    ];
+    const select = {
+      id: true,
+      spaceId: true,
+      title: true,
+      space: { select: { name: true } },
+      versions: {
+        where: { status: AVAILABLE_STATUS },
+        orderBy: { versionNo: 'desc' as const },
+        take: 1,
+        select: { id: true, versionNo: true, mimeType: true, storageKey: true },
+      },
     };
+    const orderBy = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
 
     const rows = await this.prisma.document.findMany({
-      where,
-      select: {
-        id: true,
-        spaceId: true,
-        title: true,
-        space: { select: { name: true } },
-        versions: {
-          where: { status: AVAILABLE_STATUS },
-          orderBy: { versionNo: 'desc' },
-          take: 1,
-          select: { id: true, versionNo: true, mimeType: true, storageKey: true },
-        },
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      where: { AND: baseAnd },
+      select,
+      orderBy,
       take: MAX_OFFLINE_ESTIMATE_DOCUMENTS + 1,
     });
 
     const truncated = rows.length > MAX_OFFLINE_ESTIMATE_DOCUMENTS;
-    const measured = rows.slice(0, MAX_OFFLINE_ESTIMATE_DOCUMENTS).filter((row) => row.versions.length > 0);
-    const documents: OfflineEstimateDocument[] = await mapWithConcurrency(
-      measured,
-      OFFLINE_ESTIMATE_CONCURRENCY,
-      async (row) => {
-        const [version] = row.versions;
-        let sizeBytes: number | null = null;
-        try {
-          sizeBytes = (await this.storageService.getMetadata(version.storageKey)).size;
-        } catch {
-          // Missing or unreadable file: reported as unknown rather than failing the whole estimate.
-        }
-        return {
-          documentId: row.id,
-          spaceId: row.spaceId,
-          spaceName: row.space.name,
-          title: row.title,
-          versionId: version.id,
-          versionNo: version.versionNo,
-          mimeType: version.mimeType,
-          sizeBytes,
-        };
-      },
-    );
+    const measure = (items: typeof rows): Promise<OfflineEstimateDocument[]> =>
+      mapWithConcurrency(
+        items.slice(0, MAX_OFFLINE_ESTIMATE_DOCUMENTS).filter((row) => row.versions.length > 0),
+        OFFLINE_ESTIMATE_CONCURRENCY,
+        async (row) => {
+          const [version] = row.versions;
+          let sizeBytes: number | null = null;
+          try {
+            sizeBytes = (await this.storageService.getMetadata(version.storageKey)).size;
+          } catch {
+            // Missing or unreadable file: reported as unknown rather than failing the whole estimate.
+          }
+          return {
+            documentId: row.id,
+            spaceId: row.spaceId,
+            spaceName: row.space.name,
+            title: row.title,
+            versionId: version.id,
+            versionNo: version.versionNo,
+            mimeType: version.mimeType,
+            sizeBytes,
+          };
+        },
+      );
+
+    const documents = await measure(rows);
+    let spaceDocuments: OfflineEstimateDocument[] = [];
+    if (query?.spaceId) {
+      if (!truncated) {
+        spaceDocuments = documents.filter((d) => d.spaceId === query.spaceId);
+      } else {
+        // Measure the requested space directly when the school-wide summary hit the cap so its docs aren't dropped.
+        const spaceRows = await this.prisma.document.findMany({
+          where: { AND: [...baseAnd, { spaceId: query.spaceId }] },
+          select,
+          orderBy,
+          take: MAX_OFFLINE_ESTIMATE_DOCUMENTS + 1,
+        });
+        spaceDocuments = await measure(spaceRows);
+      }
+    }
 
     return new OfflineEstimateEntity({
       spaces: summarizeOfflineEstimate(documents),
-      documents: query?.spaceId ? documents.filter((d) => d.spaceId === query.spaceId) : [],
+      documents: spaceDocuments,
       truncated,
     });
   }

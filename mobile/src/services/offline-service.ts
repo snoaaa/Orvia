@@ -4,6 +4,7 @@ import {
   isLocalCopyForVersion,
   offlineFileName,
   planSpaceSync,
+  reconcileOfflineSpaceRecord,
   summarizeDownloadable,
   type LocalOfflineDocument,
   type OfflineEstimateDocument,
@@ -12,22 +13,52 @@ import { DownloadTask, Directory, File, Paths } from "expo-file-system";
 import { apiClient, getAccessToken, getCurrentBaseUrl } from "./api";
 import { fetchOfflineEstimate } from "./offline-api";
 import type { OfflineService, OfflineSpaceTarget } from "./offline-service.types";
-import { OFFLINE_FILES_DIRECTORY, localStorage, type OfflineSpaceRecord } from "./storage";
+import {
+  getOfflineOwner,
+  OFFLINE_FILES_DIRECTORY,
+  localStorage,
+  type OfflineSpaceRecord,
+} from "./storage";
 
 export { fetchOfflineEstimate };
 
 type RunStatus = "running" | "pausing" | "paused" | "cancelled";
 
 interface Run {
+  userId: string;
+  generation: number;
   status: RunStatus;
   task: DownloadTask | null;
   wake: (() => void) | null;
+  pauseCallback: (() => Promise<void>) | null;
+  resumeCallback: (() => Promise<void>) | null;
 }
 
 /** One download per space at a time, and only one space downloads at once (foreground, one file at a time). */
 const runs = new Map<string, Run>();
+const generations = new Map<string, number>();
 let queueTail: Promise<void> = Promise.resolve();
 const listeners = new Set<(userId: string, record: OfflineSpaceRecord) => void>();
+
+function nextGeneration(spaceId: string): number {
+  const next = (generations.get(spaceId) ?? 0) + 1;
+  generations.set(spaceId, next);
+  return next;
+}
+
+function isCurrentRun(run: Run, spaceId: string): boolean {
+  return (
+    run.status !== "cancelled" &&
+    generations.get(spaceId) === run.generation &&
+    getOfflineOwner() === run.userId
+  );
+}
+
+function abortError(): Error {
+  const err = new Error("Download cancelled");
+  err.name = "AbortError";
+  return err;
+}
 
 function emit(userId: string, record: OfflineSpaceRecord): void {
   for (const listener of listeners) {
@@ -40,7 +71,9 @@ function emit(userId: string, record: OfflineSpaceRecord): void {
 }
 
 async function persist(userId: string, record: OfflineSpaceRecord): Promise<void> {
+  if (getOfflineOwner() !== userId) return;
   await localStorage.saveOfflineSpace(userId, record).catch(() => {});
+  if (getOfflineOwner() !== userId) return;
   emit(userId, record);
 }
 
@@ -65,27 +98,31 @@ function documentUrl(doc: OfflineEstimateDocument): string {
   return `${getCurrentBaseUrl()}/documents/${encodeURIComponent(doc.documentId)}/versions/${encodeURIComponent(doc.versionId)}/stream`;
 }
 
-function throwIfCancelled(run: Run): void {
-  if (run.status === "cancelled") {
-    const err = new Error("Download cancelled");
-    err.name = "AbortError";
-    throw err;
+function throwIfCancelled(run: Run, spaceId: string): void {
+  if (!isCurrentRun(run, spaceId)) {
+    throw abortError();
   }
 }
 
 /** Blocks while the run is paused; returns when it is resumed, throws when it is cancelled. */
-async function waitWhilePaused(run: Run, onPaused: () => Promise<void>): Promise<void> {
+async function waitWhilePaused(
+  run: Run,
+  spaceId: string,
+  onPaused: () => Promise<void>,
+): Promise<void> {
+  throwIfCancelled(run, spaceId);
   if (run.status === "pausing") {
     run.status = "paused";
     await onPaused();
   }
   while (run.status === "paused") {
+    throwIfCancelled(run, spaceId);
     await new Promise<void>((resolve) => {
       run.wake = resolve;
     });
     run.wake = null;
   }
-  throwIfCancelled(run);
+  throwIfCancelled(run, spaceId);
 }
 
 async function removeSpaceFiles(userId: string, spaceId: string): Promise<void> {
@@ -110,35 +147,79 @@ async function downloadOne(
   onPaused: () => Promise<void>,
   onResumed: () => Promise<void>,
 ): Promise<LocalOfflineDocument> {
-  throwIfCancelled(run);
-  await waitWhilePaused(run, onPaused);
+  throwIfCancelled(run, doc.spaceId);
+  await waitWhilePaused(run, doc.spaceId, onPaused);
   await onResumed();
 
   // A cheap authenticated call first: api-client refreshes an expired access token, so a long download
   // does not fail on a stale one.
   await apiClient.get("/auth/me");
+  throwIfCancelled(run, doc.spaceId);
 
   const dir = spaceDirectory(userId, doc.spaceId);
   dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, offlineFileName(doc.documentId, doc.versionId, doc.mimeType));
   if (file.exists) file.delete();
 
-  const token = getAccessToken();
-  const task = File.createDownloadTask(documentUrl(doc), file, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    onProgress: ({ bytesWritten }) => onBytes(bytesWritten),
-  });
-  run.task = task;
+  const createTask = (authToken: string | null) => {
+    const next = File.createDownloadTask(documentUrl(doc), file, {
+      headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+      onProgress: ({ bytesWritten }) => onBytes(bytesWritten),
+    });
+    run.task = next;
+    return next;
+  };
+
+  let token = getAccessToken();
+  let task = createTask(token);
   try {
     let result = await task.downloadAsync();
-    // `null` means the task was paused: wait, then continue from where it stopped.
+    // `null` means the task was paused: wait, then continue (refreshing rotated tokens or restarting if iOS lacks resumeData).
     while (result === null) {
-      throwIfCancelled(run);
-      await waitWhilePaused(run, onPaused);
+      throwIfCancelled(run, doc.spaceId);
+      await waitWhilePaused(run, doc.spaceId, onPaused);
       await onResumed();
-      result = await task.resumeAsync();
+
+      const tokenBefore = token;
+      await apiClient.get("/auth/me");
+      throwIfCancelled(run, doc.spaceId);
+      const freshToken = getAccessToken();
+      if (freshToken !== tokenBefore) {
+        try {
+          task.release();
+        } catch {
+          // Already released.
+        }
+        token = freshToken;
+        if (file.exists) file.delete();
+        task = createTask(token);
+        result = await task.downloadAsync();
+        continue;
+      }
+
+      try {
+        result = await task.resumeAsync();
+      } catch (err) {
+        const kind = classifyOfflineDownloadError(err);
+        const missingResumeData =
+          err instanceof Error && /no resume data/i.test(err.message);
+        if (!missingResumeData && kind !== "unauthorized") {
+          throw err;
+        }
+        try {
+          task.release();
+        } catch {
+          // Already released.
+        }
+        await apiClient.get("/auth/me");
+        throwIfCancelled(run, doc.spaceId);
+        token = getAccessToken();
+        if (file.exists) file.delete();
+        task = createTask(token);
+        result = await task.downloadAsync();
+      }
     }
-    throwIfCancelled(run);
+    throwIfCancelled(run, doc.spaceId);
     if (!file.exists || file.size === 0) {
       throw new Error("Downloaded file is empty");
     }
@@ -154,6 +235,9 @@ async function downloadOne(
     };
   } catch (err) {
     deleteFile(file.uri);
+    if (!isCurrentRun(run, doc.spaceId)) {
+      throw abortError();
+    }
     throw err;
   } finally {
     run.task = null;
@@ -178,30 +262,45 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
   };
   let record = base;
   const update = async (patch: Partial<OfflineSpaceRecord>) => {
+    throwIfCancelled(run, space.spaceId);
     record = { ...record, ...patch, updatedAt: new Date().toISOString() };
     await persist(userId, record);
   };
+  run.pauseCallback = () => update({ state: "paused" });
+  run.resumeCallback = () => update({ state: "downloading", errorKind: null });
 
   try {
     const previous = (await localStorage.getOfflineSpaces(userId)).find((r) => r.spaceId === space.spaceId);
-    if (previous) record = { ...record, downloadedBytes: previous.downloadedBytes };
+    if (previous) {
+      record = {
+        ...record,
+        totalBytes: previous.totalBytes,
+        downloadedBytes: previous.downloadedBytes,
+        documentCount: previous.documentCount,
+      };
+    }
+    await waitWhilePaused(run, space.spaceId, async () => update({ state: "paused" }));
     await update({ state: "downloading", errorKind: null });
 
     const estimate = await fetchOfflineEstimate(space.spaceId);
-    throwIfCancelled(run);
+    throwIfCancelled(run, space.spaceId);
+    await waitWhilePaused(run, space.spaceId, async () => update({ state: "paused" }));
     const remote = estimate.documents.filter((d) => d.spaceId === space.spaceId);
     const local = await localStorage.getOfflineDocuments(userId, space.spaceId);
     const plan = planSpaceSync(remote, local);
     const wanted = summarizeDownloadable(remote);
 
-    // Documents that disappeared (no longer readable or available) are removed right away.
-    for (const doc of plan.gone) {
-      deleteFile(doc.localUri);
-      await localStorage.deleteOfflineDocument(userId, doc.documentId).catch(() => {});
+    // Documents that disappeared are removed only when the server returned a complete space listing.
+    if (!estimate.truncated) {
+      for (const doc of plan.gone) {
+        throwIfCancelled(run, space.spaceId);
+        deleteFile(doc.localUri);
+        await localStorage.deleteOfflineDocument(userId, doc.documentId).catch(() => {});
+      }
     }
 
     const doneBefore = local
-      .filter((d) => !plan.gone.includes(d) && !plan.replaced.includes(d))
+      .filter((d) => (estimate.truncated || !plan.gone.includes(d)) && !plan.replaced.includes(d))
       .reduce((sum, d) => sum + (d.sizeBytes ?? 0), 0);
     const toFetchBytes = plan.toDownload.reduce((sum, d) => sum + (d.sizeBytes ?? 0), 0);
 
@@ -219,11 +318,16 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
     }
 
     let finishedBytes = doneBefore;
-    await update({ totalBytes: wanted.totalBytes, documentCount: wanted.documentCount, downloadedBytes: finishedBytes });
+    await update({
+      state: "downloading",
+      totalBytes: wanted.totalBytes,
+      documentCount: wanted.documentCount,
+      downloadedBytes: finishedBytes,
+    });
 
     let lastEmit = 0;
     const onPaused = () => update({ state: "paused" });
-    const onResumed = () => update({ state: "downloading" });
+    const onResumed = () => update({ state: "downloading", errorKind: null });
 
     for (const doc of plan.toDownload) {
       try {
@@ -232,6 +336,7 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
           run,
           doc,
           (bytes) => {
+            if (!isCurrentRun(run, space.spaceId)) return;
             const now = Date.now();
             if (now - lastEmit < 250) return;
             lastEmit = now;
@@ -241,6 +346,10 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
           onPaused,
           onResumed,
         );
+        if (!isCurrentRun(run, space.spaceId)) {
+          deleteFile(stored.localUri);
+          throw abortError();
+        }
         await localStorage.saveOfflineDocument(userId, stored);
         // The new version is stored: the older file can go.
         const old = plan.replaced.find((d) => d.documentId === doc.documentId);
@@ -261,7 +370,14 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
     await update({ state: "ready", errorKind: null, downloadedBytes: finishedBytes });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") return;
-    await update({ state: "error", errorKind: classifyOfflineDownloadError(err) });
+    if (!isCurrentRun(run, space.spaceId)) return;
+    record = {
+      ...record,
+      state: "error",
+      errorKind: classifyOfflineDownloadError(err),
+      updatedAt: new Date().toISOString(),
+    };
+    await persist(userId, record);
   }
 }
 
@@ -273,6 +389,11 @@ function enqueue(job: () => Promise<void>): Promise<void> {
 
 export const offlineService: OfflineService = {
   isSupported: true,
+
+  isRunning(spaceId) {
+    const run = runs.get(spaceId);
+    return Boolean(run && run.status !== "cancelled");
+  },
 
   subscribe(listener) {
     listeners.add(listener);
@@ -289,25 +410,62 @@ export const offlineService: OfflineService = {
   async start(userId, space) {
     const existing = runs.get(space.spaceId);
     if (existing && existing.status !== "cancelled") return;
-    const run: Run = { status: "running", task: null, wake: null };
+    const generation = nextGeneration(space.spaceId);
+    let latestRecord: OfflineSpaceRecord = {
+      spaceId: space.spaceId,
+      spaceName: space.spaceName,
+      state: "downloading",
+      totalBytes: 0,
+      downloadedBytes: 0,
+      documentCount: 0,
+      errorKind: null,
+      updatedAt: new Date().toISOString(),
+    };
+    const run: Run = {
+      userId,
+      generation,
+      status: "running",
+      task: null,
+      wake: null,
+      pauseCallback: async () => {
+        if (!isCurrentRun(run, space.spaceId)) return;
+        latestRecord = { ...latestRecord, state: "paused", updatedAt: new Date().toISOString() };
+        await persist(userId, latestRecord);
+      },
+      resumeCallback: async () => {
+        if (!isCurrentRun(run, space.spaceId)) return;
+        latestRecord = {
+          ...latestRecord,
+          state: "downloading",
+          errorKind: null,
+          updatedAt: new Date().toISOString(),
+        };
+        await persist(userId, latestRecord);
+      },
+    };
     runs.set(space.spaceId, run);
     // Show the choice at once (keeping the sizes already known); the download waits for its turn.
     const previous = (await localStorage.getOfflineSpaces(userId).catch(() => [])).find(
       (r) => r.spaceId === space.spaceId,
     );
-    await persist(userId, {
+    if (!isCurrentRun(run, space.spaceId)) {
+      if (runs.get(space.spaceId) === run) runs.delete(space.spaceId);
+      return;
+    }
+    latestRecord = {
       spaceId: space.spaceId,
       spaceName: space.spaceName,
-      state: "downloading",
+      state: run.status === "paused" || run.status === "pausing" ? "paused" : "downloading",
       totalBytes: previous?.totalBytes ?? 0,
       downloadedBytes: previous?.downloadedBytes ?? 0,
       documentCount: previous?.documentCount ?? 0,
       errorKind: null,
       updatedAt: new Date().toISOString(),
-    });
+    };
+    await persist(userId, latestRecord);
     void enqueue(async () => {
       try {
-        if (run.status !== "cancelled") await runSpace(userId, space, run);
+        if (isCurrentRun(run, space.spaceId)) await runSpace(userId, space, run);
       } finally {
         if (runs.get(space.spaceId) === run) runs.delete(space.spaceId);
       }
@@ -324,6 +482,13 @@ export const offlineService: OfflineService = {
       } catch {
         // The loop notices `pausing` between files anyway.
       }
+      if (run.status === "pausing" && !run.task) {
+        run.status = "paused";
+        await run.pauseCallback?.().catch(() => {});
+      }
+    } else {
+      run.status = "paused";
+      await run.pauseCallback?.().catch(() => {});
     }
   },
 
@@ -331,7 +496,11 @@ export const offlineService: OfflineService = {
     const run = runs.get(space.spaceId);
     if (run && (run.status === "paused" || run.status === "pausing")) {
       run.status = "running";
-      run.wake?.();
+      if (run.wake) {
+        run.wake();
+      } else {
+        await run.resumeCallback?.().catch(() => {});
+      }
       return;
     }
     // Nothing in memory (app restarted, or the last attempt failed): start again, finished documents are kept.
@@ -339,7 +508,8 @@ export const offlineService: OfflineService = {
   },
 
   stopAll() {
-    for (const run of runs.values()) {
+    for (const [spaceId, run] of runs.entries()) {
+      nextGeneration(spaceId);
       run.status = "cancelled";
       try {
         run.task?.cancel();
@@ -352,6 +522,7 @@ export const offlineService: OfflineService = {
   },
 
   async cancel(userId, spaceId) {
+    nextGeneration(spaceId);
     const run = runs.get(spaceId);
     if (run) {
       run.status = "cancelled";
@@ -366,8 +537,10 @@ export const offlineService: OfflineService = {
   },
 
   async remove(userId, spaceId) {
+    const generation = nextGeneration(spaceId);
     await removeSpaceFiles(userId, spaceId);
     await localStorage.deleteOfflineSpace(userId, spaceId).catch(() => {});
+    if (generations.get(spaceId) !== generation || getOfflineOwner() !== userId) return;
     emit(userId, {
       spaceId,
       spaceName: "",
@@ -381,7 +554,13 @@ export const offlineService: OfflineService = {
   },
 
   async syncAll(userId) {
-    const spaces = (await localStorage.getOfflineSpaces(userId)).filter((s) => s.state === "ready");
+    const storedSpaces = await localStorage.getOfflineSpaces(userId);
+    for (const space of storedSpaces) {
+      if (space.state === "downloading" && !runs.has(space.spaceId)) {
+        await persist(userId, reconcileOfflineSpaceRecord(space, false));
+      }
+    }
+    const spaces = storedSpaces.filter((s) => s.state === "ready");
     if (spaces.length === 0) return;
     let estimate;
     try {
@@ -396,6 +575,7 @@ export const offlineService: OfflineService = {
     }
     const stillListed = new Set(estimate.spaces.map((s) => s.spaceId));
     for (const space of spaces) {
+      if (getOfflineOwner() !== userId) return;
       if (!stillListed.has(space.spaceId)) {
         // The user can no longer read anything in this space.
         await this.remove(userId, space.spaceId);

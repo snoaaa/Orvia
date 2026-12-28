@@ -2684,6 +2684,19 @@ describe('DocumentsService', () => {
       expect(res.spaces[0].documentCount).toBe(1000);
       expect(mockPrisma.document.findMany.mock.calls[0][0].take).toBe(1001);
     });
+
+    it('queries the requested space directly when the overall school estimate is truncated', async () => {
+      mockPrisma.document.findMany
+        .mockResolvedValueOnce(Array.from({ length: 1001 }, (_, i) => row(`x${i}`, 'sp-other', 'Other', `kx${i}`)))
+        .mockResolvedValueOnce([row('s1', 'sp-1', 'Maths', 'k1')]);
+      const res = await service.getOfflineEstimate(platformAdmin, { spaceId: 'sp-1' });
+      expect(res.truncated).toBe(true);
+      expect(mockPrisma.document.findMany).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.document.findMany.mock.calls[1][0].where.AND).toContainEqual({ spaceId: 'sp-1' });
+      expect(res.documents).toEqual([
+        { documentId: 's1', spaceId: 'sp-1', spaceName: 'Maths', title: 'Doc s1', versionId: 'v-s1', versionNo: 2, mimeType: 'application/pdf', sizeBytes: 1000 },
+      ]);
+    });
   });
 
   describe('findAllDocuments (#111)', () => {

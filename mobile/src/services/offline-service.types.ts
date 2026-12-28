@@ -13,6 +13,8 @@ export interface OfflineSpaceTarget {
  */
 export interface OfflineService {
   readonly isSupported: boolean;
+  /** True when this space currently has an in-memory download run (downloading, queued, or paused). */
+  isRunning(spaceId: string): boolean;
   /** Called with the new record on every state or progress change. Returns the unsubscribe function. */
   subscribe(listener: (userId: string, record: OfflineSpaceRecord) => void): () => void;
   /** Free internal storage in bytes, null when unknown. */

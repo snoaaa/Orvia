@@ -33,6 +33,9 @@ export class OfflineEstimateDocumentEntity {
   @ApiProperty({ example: '123e4567-e89b-12d3-a456-426614174011', description: 'Space UUID' })
   spaceId: string;
 
+  @ApiProperty({ example: 'Mathematics', description: 'Space name' })
+  spaceName: string;
+
   @ApiProperty({ example: 'Algebra handbook', description: 'Document title' })
   title: string;
 

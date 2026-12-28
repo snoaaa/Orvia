@@ -92,7 +92,7 @@ export class DocumentsController {
   }
 
   @Get('offline-estimate')
-  @RequirePermission('offline:select')
+  @RequirePermission('offline:select', 'documents:read')
   @ApiOperation({
     summary: 'Size of the documents you could keep offline, per space (#287)',
     description:

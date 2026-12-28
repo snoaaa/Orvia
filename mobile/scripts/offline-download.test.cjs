@@ -13,6 +13,7 @@ const {
   offlineFileName,
   planSpaceSync,
   progressFraction,
+  reconcileOfflineSpaceRecord,
   requiredFreeBytes,
   summarizeDownloadable,
 } = require("../src/utils/offline-download.ts");
@@ -149,6 +150,17 @@ describe("download errors", () => {
     assert.equal(classifyOfflineDownloadError(new Error("Download failed with status 404")), "not_found");
     assert.equal(classifyOfflineDownloadError({ isNetworkError: true }), "network");
     assert.equal(classifyOfflineDownloadError(new Error("Network request failed")), "network");
+    assert.equal(classifyOfflineDownloadError(new Error("Could not connect to the server.")), "network");
+    assert.equal(classifyOfflineDownloadError(new Error("Connection reset by peer (ECONNREFUSED)")), "network");
+    assert.equal(classifyOfflineDownloadError(new Error("SocketTimeoutException")), "network");
     assert.equal(classifyOfflineDownloadError(new Error("boom")), "unknown");
+  });
+
+  it("turns interrupted downloading records into paused when no run is active", () => {
+    const downloading = { spaceId: "s1", state: "downloading" };
+    assert.equal(reconcileOfflineSpaceRecord(downloading, false).state, "paused");
+    assert.equal(reconcileOfflineSpaceRecord(downloading, true).state, "downloading");
+    const ready = { spaceId: "s2", state: "ready" };
+    assert.equal(reconcileOfflineSpaceRecord(ready, false), ready);
   });
 });

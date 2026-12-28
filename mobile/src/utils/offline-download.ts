@@ -184,6 +184,26 @@ export function classifyOfflineDownloadError(err: unknown): OfflineDownloadError
   if (match === 403) return "forbidden";
   if (match === 404) return "not_found";
   if ((err as { isNetworkError?: unknown } | null)?.isNetworkError === true) return "network";
-  if (/network|timed? ?out|failed to connect|unable to resolve|offline/i.test(message)) return "network";
+  if (
+    /network|timed? ?out|failed to connect|could not connect|unable to resolve|connection (?:reset|aborted|refused|lost|closed)|ECONNREFUSED|ENETUNREACH|EHOSTUNREACH|EAI_AGAIN|socket|unreachable|offline/i.test(
+      message,
+    )
+  ) {
+    return "network";
+  }
   return "unknown";
+}
+
+/**
+ * Normalizes an interrupted `"downloading"` record left on disk (for instance after
+ * the app was killed) into `"paused"` when no active download exists in memory.
+ */
+export function reconcileOfflineSpaceRecord<T extends { state: OfflineSpaceState }>(
+  record: T,
+  isActiveInMemory: boolean,
+): T {
+  if (record.state === "downloading" && !isActiveInMemory) {
+    return { ...record, state: "paused" };
+  }
+  return record;
 }

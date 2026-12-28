@@ -15,3 +15,5 @@ export * from "./use-search-view-model";
 export * from "./use-settings-view-model";
 export * from "./use-spaces-view-model";
 export * from "./use-offline-spaces-view-model";
+export * from "./use-document-import-view-model";
+export * from "./use-import-controller";

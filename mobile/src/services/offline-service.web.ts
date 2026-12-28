@@ -11,6 +11,7 @@ const UNSUPPORTED = "Offline downloads are only available in the mobile app.";
  */
 export const offlineService: OfflineService = {
   isSupported: false,
+  isRunning: () => false,
   subscribe: () => () => {},
   getFreeDiskSpace: () => null,
   async start() {

@@ -17,6 +17,7 @@ const {
   shouldFallbackToCache,
   spaceToRow,
 } = require("../src/utils/offline-mappers.ts");
+const { createWriteQueue } = require("../src/utils/write-queue.ts");
 
 const NOW = "2026-01-01T00:00:00.000Z";
 
@@ -189,5 +190,36 @@ describe("canServeConversationListFromCache", () => {
     assert.equal(canServeConversationListFromCache({ spaceId: "s1" }), false);
     assert.equal(canServeConversationListFromCache({ page: 2 }), false);
     assert.equal(canServeConversationListFromCache({ q: "   " }), true);
+  });
+});
+
+describe("createWriteQueue", () => {
+  it("runs concurrent writes strictly one after another even after a rejection", async () => {
+    const enqueue = createWriteQueue();
+    const events = [];
+    let releaseFirst;
+    const firstGate = new Promise((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const p1 = enqueue(async () => {
+      events.push("start-1");
+      await firstGate;
+      events.push("fail-1");
+      throw new Error("write-1 failed");
+    });
+    const p2 = enqueue(async () => {
+      events.push("start-2");
+      events.push("done-2");
+      return "ok-2";
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(events, ["start-1"]);
+    releaseFirst();
+
+    await assert.rejects(p1, /write-1 failed/);
+    assert.equal(await p2, "ok-2");
+    assert.deepEqual(events, ["start-1", "fail-1", "start-2", "done-2"]);
   });
 });

@@ -104,7 +104,7 @@ function SpaceRow({
 
       {error ? (
         <View className="mt-1">
-          <Text accessibilityRole="alert" className="text-[13px] leading-5 text-red-500">
+          <Text accessibilityRole="alert" className="text-[13px] leading-5 text-destructive">
             {error}
           </Text>
           <View className="mt-2 flex-row gap-2">
@@ -141,7 +141,9 @@ export function OfflineSpacesView() {
       ) : null}
 
       <View className="mt-3">
-        {vm.isLoading && vm.rows.length === 0 ? (
+        {!vm.allowed ? (
+          <Text className="px-5 py-8 text-center text-[15px] text-muted-foreground">{t.notAllowed}</Text>
+        ) : vm.isLoading && vm.rows.length === 0 ? (
           <ActivityIndicator className="mt-8" />
         ) : vm.loadFailed ? (
           <View className="items-center px-5 py-8">
