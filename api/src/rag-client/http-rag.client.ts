@@ -20,13 +20,16 @@ import type {
   RagIngestionJobStatus,
   RagIngestRequestPayload,
   RagQueryRequest,
+  RagQueryStreamOptions,
   RagReindexAcceptedResponse,
   RagReindexRequestPayload,
   RagReindexStatusResponse,
   RagSearchRequest,
   RagSearchResponse,
   RagServiceMetricsResponse,
+  RagStreamEvent,
 } from './rag-client.types.js';
+import { SseParser, type SseFrame } from './sse-parser.js';
 import type { RagService } from './rag-service.interface.js';
 import { validateRagAnswerResponse, validateRagSearchResponse } from './rag-contract.validator.js';
 
@@ -160,6 +163,219 @@ export class HttpRagClient implements RagService {
 
     validateRagAnswerResponse(answer, requestId);
     return answer;
+  }
+
+  /**
+   * Streams the answer from `POST /internal/v1/query/stream` (#258). Yields each `delta` as it arrives and ends with
+   * the `final` event. An `error` event, a timeout (no event within `streamFirstByteMs`, or silence for
+   * `streamIdleMs`, or more than `streamTotalMs` in all), a broken stream or a stream that ends without `final`
+   * throws a `RagContractError`. Like `query` it never retries: generation is not idempotent. Aborting `signal` stops
+   * the upstream request and the generator throws the abort error without counting against the circuit breaker.
+   */
+  async *queryStream(request: RagQueryRequest, options: RagQueryStreamOptions = {}): AsyncGenerator<RagStreamEvent, void, void> {
+    const config = this.resolveRagConfig();
+    const requestId = sanitizeRequestId(request.requestId ?? getRequestId());
+    const contractVersion = request.contractVersion ?? config.contractVersion;
+    const baseUrl = config.url?.trim().replace(/\/+$/, '');
+    const token = config.serviceToken?.trim();
+    if (!baseUrl || !token) {
+      throw new RagContractError({
+        errorCode: 'RAG_STORE_UNAVAILABLE',
+        message: !baseUrl ? 'RAG_URL is not configured.' : 'RAG_SERVICE_TOKEN is not configured.',
+        requestId,
+        retryable: false,
+      });
+    }
+
+    const timeouts = config.client.timeouts;
+    const firstEventMs = timeouts.streamFirstByteMs ?? 30_000;
+    const idleMs = timeouts.streamIdleMs ?? 15_000;
+    const totalMs = timeouts.streamTotalMs ?? 120_000;
+    const callerSignal = options.signal;
+
+    const wasHalfOpen = this.breaker.acquirePermit(requestId);
+    const started = Date.now();
+    const controller = new AbortController();
+    let timedOutBy = null as 'first event' | 'idle' | 'total' | null;
+    let settled = false;
+    let deltas = 0;
+    const settle = (ok: boolean, countsTowardOpen = true): void => {
+      if (settled) return;
+      settled = true;
+      if (ok) this.breaker.recordSuccess(wasHalfOpen);
+      else this.breaker.recordFailure(wasHalfOpen, countsTowardOpen);
+    };
+
+    if (callerSignal?.aborted) {
+      settle(false, false);
+      throw callerSignal.reason instanceof Error ? callerSignal.reason : new DOMException('Aborted', 'AbortError');
+    }
+    const onCallerAbort = () => controller.abort();
+    callerSignal?.addEventListener('abort', onCallerAbort, { once: true });
+
+    let phaseTimer: ReturnType<typeof setTimeout> | undefined;
+    const arm = (ms: number, reason: 'first event' | 'idle'): void => {
+      clearTimeout(phaseTimer);
+      phaseTimer = setTimeout(() => {
+        timedOutBy = reason;
+        controller.abort();
+      }, ms);
+      phaseTimer.unref?.();
+    };
+    const totalTimer = setTimeout(() => {
+      timedOutBy = 'total';
+      controller.abort();
+    }, totalMs);
+    totalTimer.unref?.();
+
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    try {
+      arm(firstEventMs, 'first event');
+      const response = await this.fetchImpl(`${baseUrl}/internal/v1/query/stream`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Request-Id': requestId,
+          'X-Orvia-Contract-Version': contractVersion,
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+        },
+        body: JSON.stringify({ ...request, contractVersion, requestId, stream: true }),
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        const parsedBody = await response.json().catch(() => null);
+        throw mapUpstreamErrorResponse(response.status, parsedBody, requestId);
+      }
+      if (!response.body) {
+        throw new RagContractError({
+          errorCode: 'RAG_INTERNAL_ERROR',
+          message: 'RAG stream returned an empty response body',
+          requestId,
+          retryable: true,
+        });
+      }
+
+      reader = response.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      const parser = new SseParser();
+      // fetch errors its body when the signal aborts; racing the read as well keeps a stalled body from hanging.
+      const aborted = new Promise<never>((_resolve, reject) => {
+        const fail = () => reject(new DOMException('Aborted', 'AbortError'));
+        if (controller.signal.aborted) fail();
+        else controller.signal.addEventListener('abort', fail, { once: true });
+      });
+      aborted.catch(() => undefined);
+      for (;;) {
+        const { done, value } = await Promise.race([reader.read(), aborted]);
+        if (done) break;
+        for (const frame of parser.push(decoder.decode(value, { stream: true }))) {
+          const event = this.parseStreamFrame(frame, requestId);
+          if (!event) continue;
+          // The caller's own processing time must not count as upstream silence.
+          clearTimeout(phaseTimer);
+          if (event.type === 'final') {
+            settle(true);
+            emitStructuredStageLog(this.logger, {
+              stage: 'rag_client_call',
+              durationMs: Date.now() - started,
+              result: 'ok',
+              requestId,
+              message: 'RAG query stream completed',
+              meta: { operation: 'query_stream', deltas, circuitState: this.breaker.getSnapshot().state },
+            });
+            yield event;
+            return;
+          }
+          deltas += 1;
+          yield event;
+          arm(idleMs, 'idle');
+        }
+        // Between events, bytes alone (comments) do not prove progress: the phase timer keeps running.
+      }
+      throw new RagContractError({
+        errorCode: 'RAG_INTERNAL_ERROR',
+        message: 'RAG stream ended before the final event',
+        requestId,
+        retryable: true,
+      });
+    } catch (err) {
+      if (callerSignal?.aborted && timedOutBy === null) {
+        settle(false, false);
+        throw err;
+      }
+      const mapped =
+        timedOutBy !== null
+          ? new RagContractError({
+              errorCode: 'RAG_TIMEOUT',
+              message: `RAG query stream timed out (${timedOutBy}); please try again shortly.`,
+              requestId,
+              retryable: true,
+              cause: err,
+            })
+          : mapTransportErrorToRagError(err, requestId, 'query_stream');
+      settle(false, CIRCUIT_BREAKER_TRIP_CODES.has(mapped.errorCode));
+      emitStructuredStageLog(this.logger, {
+        stage: 'rag_client_call',
+        durationMs: Date.now() - started,
+        result: 'error',
+        level: 'warn',
+        requestId,
+        message: 'RAG query stream failed',
+        meta: {
+          operation: 'query_stream',
+          deltas,
+          errorCode: mapped.errorCode,
+          circuitState: this.breaker.getSnapshot().state,
+        },
+      });
+      throw mapped;
+    } finally {
+      // Also runs when the caller stops early: free the connection and never leave a probe slot taken.
+      settle(false, false);
+      clearTimeout(phaseTimer);
+      clearTimeout(totalTimer);
+      callerSignal?.removeEventListener('abort', onCallerAbort);
+      controller.abort();
+      void reader?.cancel().catch(() => undefined);
+    }
+  }
+
+  /** One SSE frame of the RAG stream; unknown events are ignored, an `error` event is thrown. */
+  private parseStreamFrame(frame: SseFrame, requestId: string): RagStreamEvent | null {
+    if (frame.event !== 'delta' && frame.event !== 'final' && frame.event !== 'error') return null;
+    let data: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(frame.data);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('not an object');
+      data = parsed as Record<string, unknown>;
+    } catch {
+      throw new RagContractError({
+        errorCode: 'RAG_INTERNAL_ERROR',
+        message: `RAG stream sent a malformed ${frame.event} event`,
+        requestId,
+        retryable: true,
+      });
+    }
+
+    if (frame.event === 'error') {
+      throw mapUpstreamErrorResponse(500, data.error, requestId);
+    }
+    if (frame.event === 'delta') {
+      if (typeof data.delta !== 'string' || !Number.isInteger(data.index)) {
+        throw new RagContractError({
+          errorCode: 'RAG_INTERNAL_ERROR',
+          message: 'RAG stream sent an invalid delta event',
+          requestId,
+          retryable: true,
+        });
+      }
+      return data.delta.length > 0 ? { type: 'delta', index: data.index as number, delta: data.delta } : null;
+    }
+    const answer = data.answer as RagAnswerResponse;
+    validateRagAnswerResponse(answer, requestId);
+    return { type: 'final', answer, replacedText: data.replacedText === true };
   }
 
   async search(request: RagSearchRequest): Promise<RagSearchResponse> {
