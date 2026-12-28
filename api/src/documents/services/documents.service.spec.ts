@@ -2613,6 +2613,92 @@ describe('DocumentsService', () => {
     });
   });
 
+  describe('getOfflineEstimate (#287)', () => {
+    const where = () => mockPrisma.document.findMany.mock.calls[0][0].where;
+    const reader = {
+      ...studentUser,
+      assignments: [{ ...studentUser.assignments[0], permissions: ['documents:read'] }],
+      permissions: ['documents:read'],
+    };
+    const row = (id: string, spaceId: string, spaceName: string, key: string) => ({
+      id,
+      spaceId,
+      title: `Doc ${id}`,
+      space: { name: spaceName },
+      versions: [{ id: `v-${id}`, versionNo: 2, mimeType: 'application/pdf', storageKey: key }],
+    });
+
+    beforeEach(() => {
+      mockPrisma.document.findMany.mockResolvedValue([]);
+    });
+
+    it('uses the visibility of the document list and asks for an available version', async () => {
+      await service.getOfflineEstimate(reader);
+      const conditions = where().AND;
+      expect(conditions).toContainEqual({ deletedAt: null, space: { deletedAt: null } });
+      expect(conditions).toContainEqual({ space: { deletedAt: null, schoolId: { in: ['school-1'] } } });
+      expect(conditions.find((c: any) => c.OR)).toBeDefined();
+      expect(conditions).toContainEqual({ versions: { some: { status: 'available' } } });
+    });
+
+    it('measures each latest available version in storage and totals per space', async () => {
+      mockPrisma.document.findMany.mockResolvedValue([
+        row('d1', 'sp-1', 'Maths', 'k1'),
+        row('d2', 'sp-1', 'Maths', 'k2'),
+        row('d3', 'sp-2', 'Art', 'k3'),
+      ]);
+      mockStorageService.getMetadata.mockImplementation(async (key: string) => ({ size: { k1: 100, k2: 250, k3: 7 }[key] }));
+      const res = await service.getOfflineEstimate(platformAdmin);
+      expect(res.spaces).toEqual([
+        { spaceId: 'sp-2', spaceName: 'Art', documentCount: 1, totalBytes: 7, unknownSizeCount: 0, viewableCount: 1, viewableBytes: 7, viewableUnknownSizeCount: 0 },
+        { spaceId: 'sp-1', spaceName: 'Maths', documentCount: 2, totalBytes: 350, unknownSizeCount: 0, viewableCount: 2, viewableBytes: 350, viewableUnknownSizeCount: 0 },
+      ]);
+      expect(res.documents).toEqual([]);
+      expect(res.truncated).toBe(false);
+    });
+
+    it('returns the documents of the requested space only, with their version to download', async () => {
+      mockPrisma.document.findMany.mockResolvedValue([row('d1', 'sp-1', 'Maths', 'k1'), row('d3', 'sp-2', 'Art', 'k3')]);
+      const res = await service.getOfflineEstimate(platformAdmin, { spaceId: 'sp-1' });
+      expect(res.documents).toEqual([
+        { documentId: 'd1', spaceId: 'sp-1', spaceName: 'Maths', title: 'Doc d1', versionId: 'v-d1', versionNo: 2, mimeType: 'application/pdf', sizeBytes: 1000 },
+      ]);
+      expect(res.spaces).toHaveLength(2);
+    });
+
+    it('reports a file that cannot be measured as unknown instead of failing', async () => {
+      mockPrisma.document.findMany.mockResolvedValue([row('d1', 'sp-1', 'Maths', 'k1'), row('d2', 'sp-1', 'Maths', 'gone')]);
+      mockStorageService.getMetadata.mockImplementation(async (key: string) => {
+        if (key === 'gone') throw new Error('File not found in storage');
+        return { size: 40 };
+      });
+      const res = await service.getOfflineEstimate(platformAdmin, { spaceId: 'sp-1' });
+      expect(res.spaces[0]).toMatchObject({ documentCount: 2, totalBytes: 40, unknownSizeCount: 1 });
+      expect(res.documents.map((d) => d.sizeBytes)).toEqual([40, null]);
+    });
+
+    it('measures at most 1000 documents and says so', async () => {
+      mockPrisma.document.findMany.mockResolvedValue(Array.from({ length: 1001 }, (_, i) => row(`d${i}`, 'sp-1', 'Maths', `k${i}`)));
+      const res = await service.getOfflineEstimate(platformAdmin);
+      expect(res.truncated).toBe(true);
+      expect(res.spaces[0].documentCount).toBe(1000);
+      expect(mockPrisma.document.findMany.mock.calls[0][0].take).toBe(1001);
+    });
+
+    it('queries the requested space directly when the overall school estimate is truncated', async () => {
+      mockPrisma.document.findMany
+        .mockResolvedValueOnce(Array.from({ length: 1001 }, (_, i) => row(`x${i}`, 'sp-other', 'Other', `kx${i}`)))
+        .mockResolvedValueOnce([row('s1', 'sp-1', 'Maths', 'k1')]);
+      const res = await service.getOfflineEstimate(platformAdmin, { spaceId: 'sp-1' });
+      expect(res.truncated).toBe(true);
+      expect(mockPrisma.document.findMany).toHaveBeenCalledTimes(2);
+      expect(mockPrisma.document.findMany.mock.calls[1][0].where.AND).toContainEqual({ spaceId: 'sp-1' });
+      expect(res.documents).toEqual([
+        { documentId: 's1', spaceId: 'sp-1', spaceName: 'Maths', title: 'Doc s1', versionId: 'v-s1', versionNo: 2, mimeType: 'application/pdf', sizeBytes: 1000 },
+      ]);
+    });
+  });
+
   describe('findAllDocuments (#111)', () => {
     const where = () => mockPrisma.document.findMany.mock.calls[0][0].where;
     const reader = {

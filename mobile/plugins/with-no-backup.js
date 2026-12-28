@@ -1,7 +1,8 @@
 // Expo config plugin (#286): keep the offline SQLite cache out of Android backups and device transfers.
 // - android:allowBackup="false" and android:fullBackupContent="false" turn auto/cloud backup off.
-// - android:dataExtractionRules (Android 12+) additionally excludes the database domain from cloud backup
-//   and device-to-device transfer, in case allowBackup is ever re-enabled.
+// - android:dataExtractionRules (Android 12+) additionally excludes the database domain and the offline/
+//   folder of downloaded documents (#287, app files directory) from cloud backup and device-to-device
+//   transfer, in case allowBackup is ever re-enabled.
 // Applied at prebuild time, so it needs a new native build (EAS build / expo prebuild), not a JS reload.
 const fs = require("fs");
 const path = require("path");
@@ -13,9 +14,11 @@ const RULES_XML = `<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
   <cloud-backup>
     <exclude domain="database" path="." />
+    <exclude domain="file" path="offline" />
   </cloud-backup>
   <device-transfer>
     <exclude domain="database" path="." />
+    <exclude domain="file" path="offline" />
   </device-transfer>
 </data-extraction-rules>
 `;

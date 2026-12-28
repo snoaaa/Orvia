@@ -68,3 +68,25 @@ export const MIGRATION_2_STATEMENTS: string[] = [
   "CREATE INDEX IF NOT EXISTS idx_conversations_user ON conversations(user_id, updated_at)",
   "CREATE INDEX IF NOT EXISTS idx_messages_user_conversation ON messages(user_id, conversation_id)",
 ];
+
+/**
+ * Migration 3 (#287): spaces kept offline and the files downloaded for them. `documents` (migration 1) gets the
+ * version and size of the stored file; `current_version` holds the version number and `local_uri` the file.
+ * `offline_spaces` is the user's choice (state, progress, last error), one row per user and space.
+ */
+export const MIGRATION_3_STATEMENTS: string[] = [
+  ...addColumns("documents", ["version_id TEXT", "size_bytes INTEGER", "mime_type TEXT"]),
+  `CREATE TABLE IF NOT EXISTS offline_spaces (
+    user_id TEXT NOT NULL,
+    space_id TEXT NOT NULL,
+    space_name TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'off',
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    downloaded_bytes INTEGER NOT NULL DEFAULT 0,
+    document_count INTEGER NOT NULL DEFAULT 0,
+    error_kind TEXT,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, space_id)
+  )`,
+  "CREATE INDEX IF NOT EXISTS idx_documents_user_space ON documents(user_id, space_id)",
+];
