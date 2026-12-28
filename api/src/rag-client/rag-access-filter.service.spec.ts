@@ -453,6 +453,7 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
       const { service } = setup();
       const input = {
         ...answer([readableDoc, revokedDoc]),
+        parameters: { temperature: 0.2, rollingSummary: 'From revoked doc', rollingSummaryUpdated: true },
         metrics: {
           modelUsed: 'mock-rag',
           latencyTotalMs: 12,
@@ -476,8 +477,10 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
         notEnoughEvidence: true,
         citations: [],
         retrievedPassages: [],
+        parameters: { temperature: 0.2, rollingSummaryUpdated: false },
         metrics: { insufficientEvidence: true, chunksUsed: 0, citationsValid: 0 },
       });
+      expect(JSON.stringify(withheld.parameters)).not.toContain('From revoked doc');
       expect(withheld.content).toContain('no longer available to you');
     });
 

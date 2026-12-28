@@ -371,6 +371,10 @@ model Conversation {
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
+  /// Rolling summary of the conversation returned by the RAG service (#251), sent back with the next question.
+  /// Never returned by the API: it is only read to build the RAG request of the owner.
+  rollingSummary          String?   @map("rolling_summary") @db.Text
+  rollingSummaryUpdatedAt DateTime? @map("rolling_summary_updated_at") @db.DateTime(3)
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   space            Space             @relation(fields: [spaceId], references: [id], onDelete: Cascade)
