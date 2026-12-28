@@ -21,7 +21,8 @@ import {
   type SavedAnswerRow,
   type SpaceRow,
 } from "@/utils/offline-mappers";
-import type { LocalStorageAdapter, StorageStats } from "./types";
+import type { LocalOfflineDocument } from "@/utils/offline-download";
+import type { LocalStorageAdapter, OfflineSpaceRecord, StorageStats } from "./types";
 
 const MEMORY_STORE = new Map<string, string>();
 
@@ -61,7 +62,13 @@ const KEYS = {
   OFFLINE_MESSAGES: "orvia_offline_messages",
   OFFLINE_REFERENCES: "orvia_offline_references",
   OFFLINE_SAVED_ANSWERS: "orvia_offline_saved_answers",
+  // Spaces kept offline and downloaded documents (#287). Browsers cannot store the files, so on web these stay
+  // empty in practice; the methods exist so both adapters share one interface.
+  OFFLINE_SPACE_CHOICES: "orvia_offline_space_choices",
+  OFFLINE_DOCUMENTS: "orvia_offline_documents",
 };
+
+type UserScoped<T> = T & { userId: string };
 
 const OFFLINE_KEYS = [
   KEYS.OFFLINE_SPACES,
@@ -69,6 +76,8 @@ const OFFLINE_KEYS = [
   KEYS.OFFLINE_MESSAGES,
   KEYS.OFFLINE_REFERENCES,
   KEYS.OFFLINE_SAVED_ANSWERS,
+  KEYS.OFFLINE_SPACE_CHOICES,
+  KEYS.OFFLINE_DOCUMENTS,
 ];
 
 function removeKey(key: string): void {
@@ -220,6 +229,58 @@ export const localStorage: LocalStorageAdapter = {
       .map(rowToSavedAnswer);
   },
 
+  async getOfflineSpaces(userId: string): Promise<OfflineSpaceRecord[]> {
+    return readJson<UserScoped<OfflineSpaceRecord>[]>(KEYS.OFFLINE_SPACE_CHOICES, [])
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => a.spaceName.localeCompare(b.spaceName));
+  },
+
+  async saveOfflineSpace(userId: string, record: OfflineSpaceRecord): Promise<void> {
+    const rows = readJson<UserScoped<OfflineSpaceRecord>[]>(KEYS.OFFLINE_SPACE_CHOICES, []).filter(
+      (r) => !(r.userId === userId && r.spaceId === record.spaceId),
+    );
+    writeJson(KEYS.OFFLINE_SPACE_CHOICES, [...rows, { ...record, userId }]);
+  },
+
+  async deleteOfflineSpace(userId: string, spaceId: string): Promise<void> {
+    writeJson(
+      KEYS.OFFLINE_SPACE_CHOICES,
+      readJson<UserScoped<OfflineSpaceRecord>[]>(KEYS.OFFLINE_SPACE_CHOICES, []).filter(
+        (r) => !(r.userId === userId && r.spaceId === spaceId),
+      ),
+    );
+  },
+
+  async getOfflineDocuments(userId: string, spaceId?: string): Promise<LocalOfflineDocument[]> {
+    return readJson<UserScoped<LocalOfflineDocument>[]>(KEYS.OFFLINE_DOCUMENTS, [])
+      .filter((d) => d.userId === userId && (!spaceId || d.spaceId === spaceId))
+      .sort((a, b) => a.title.localeCompare(b.title));
+  },
+
+  async getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null> {
+    return (
+      readJson<UserScoped<LocalOfflineDocument>[]>(KEYS.OFFLINE_DOCUMENTS, []).find(
+        (d) => d.userId === userId && d.documentId === documentId,
+      ) ?? null
+    );
+  },
+
+  async saveOfflineDocument(userId: string, doc: LocalOfflineDocument): Promise<void> {
+    const rows = readJson<UserScoped<LocalOfflineDocument>[]>(KEYS.OFFLINE_DOCUMENTS, []).filter(
+      (d) => !(d.userId === userId && d.documentId === doc.documentId),
+    );
+    writeJson(KEYS.OFFLINE_DOCUMENTS, [...rows, { ...doc, userId }]);
+  },
+
+  async deleteOfflineDocument(userId: string, documentId: string): Promise<void> {
+    writeJson(
+      KEYS.OFFLINE_DOCUMENTS,
+      readJson<UserScoped<LocalOfflineDocument>[]>(KEYS.OFFLINE_DOCUMENTS, []).filter(
+        (d) => !(d.userId === userId && d.documentId === documentId),
+      ),
+    );
+  },
+
   async clearOfflineData(): Promise<void> {
     const convs = await localStorage.getCachedConversations();
     writeJson(KEYS.CONVERSATIONS, []);
@@ -238,7 +299,7 @@ export const localStorage: LocalStorageAdapter = {
       messagesCount: count(KEYS.OFFLINE_MESSAGES),
       referencesCount: count(KEYS.OFFLINE_REFERENCES),
       savedAnswersCount: count(KEYS.OFFLINE_SAVED_ANSWERS),
-      schemaVersion: 2,
+      schemaVersion: 3,
     };
   },
 };

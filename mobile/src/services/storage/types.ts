@@ -6,6 +6,7 @@ import type {
   SavedAnswer,
 } from "@/models/chat";
 import type { Space } from "@/models/space";
+import type { LocalOfflineDocument, OfflineSpaceState } from "@/utils/offline-download";
 
 export interface StorageStats {
   engine: "sqlite" | "web-storage";
@@ -15,6 +16,19 @@ export interface StorageStats {
   referencesCount: number;
   savedAnswersCount: number;
   schemaVersion: number;
+}
+
+/** The user's choice to keep a space offline, with the progress of its download (#287). */
+export interface OfflineSpaceRecord {
+  spaceId: string;
+  spaceName: string;
+  state: OfflineSpaceState;
+  totalBytes: number;
+  downloadedBytes: number;
+  documentCount: number;
+  /** Why the last attempt stopped (a `classifyOfflineDownloadError` kind), when state is `error`. */
+  errorKind: string | null;
+  updatedAt: string;
 }
 
 /**
@@ -41,6 +55,15 @@ export interface LocalStorageAdapter {
   deleteOfflineConversation(userId: string, conversationId: string): Promise<void>;
   saveSavedAnswers(userId: string, answers: SavedAnswer[]): Promise<void>;
   getOfflineSavedAnswers(userId: string): Promise<SavedAnswer[]>;
+  getOfflineSpaces(userId: string): Promise<OfflineSpaceRecord[]>;
+  saveOfflineSpace(userId: string, record: OfflineSpaceRecord): Promise<void>;
+  deleteOfflineSpace(userId: string, spaceId: string): Promise<void>;
+  /** Downloaded documents of the user, of one space or all. */
+  getOfflineDocuments(userId: string, spaceId?: string): Promise<LocalOfflineDocument[]>;
+  getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null>;
+  saveOfflineDocument(userId: string, document: LocalOfflineDocument): Promise<void>;
+  deleteOfflineDocument(userId: string, documentId: string): Promise<void>;
+  /** Deletes every table of user data and every downloaded file. Called on logout. */
   clearOfflineData(): Promise<void>;
   getStats(): Promise<StorageStats>;
 }

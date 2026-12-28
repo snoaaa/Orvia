@@ -21,12 +21,17 @@ import {
   type SavedAnswerRow,
   type SpaceRow,
 } from "@/utils/offline-mappers";
+import type { LocalOfflineDocument } from "@/utils/offline-download";
+import { Directory, Paths } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
-import { MIGRATION_2_STATEMENTS } from "./migrations";
-import type { LocalStorageAdapter, StorageStats } from "./types";
+import { MIGRATION_2_STATEMENTS, MIGRATION_3_STATEMENTS } from "./migrations";
+import type { LocalStorageAdapter, OfflineSpaceRecord, StorageStats } from "./types";
 
 const DB_NAME = "orvia.db";
-const LATEST_SCHEMA_VERSION = 2;
+const LATEST_SCHEMA_VERSION = 3;
+
+/** Folder of the downloaded files (#287), in the app document directory: <document dir>/offline/<user>/<space>/. */
+export const OFFLINE_FILES_DIRECTORY = "offline";
 
 let readyPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -122,6 +127,19 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
       );
     });
   }
+
+  if (currentVersion < 3) {
+    await db.withTransactionAsync(async () => {
+      for (const statement of MIGRATION_3_STATEMENTS) {
+        await db.runAsync(statement);
+      }
+      await db.runAsync(
+        "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+        3,
+        new Date().toISOString(),
+      );
+    });
+  }
 }
 
 // Memoize the initialization promise so concurrent startup hooks share one migration run.
@@ -139,8 +157,33 @@ function ensureReady(): Promise<SQLite.SQLiteDatabase> {
   return readyPromise;
 }
 
+interface OfflineDocumentRow {
+  id: string;
+  space_id: string;
+  title: string;
+  current_version: number | null;
+  version_id: string | null;
+  size_bytes: number | null;
+  mime_type: string | null;
+  local_uri: string | null;
+}
+
+function rowToOfflineDocument(row: OfflineDocumentRow): LocalOfflineDocument {
+  return {
+    documentId: row.id,
+    spaceId: row.space_id,
+    title: row.title,
+    versionId: row.version_id ?? "",
+    versionNo: row.current_version,
+    mimeType: row.mime_type ?? "application/octet-stream",
+    sizeBytes: row.size_bytes,
+    localUri: row.local_uri ?? "",
+  };
+}
+
 /** Every table holding user data; app_preferences and schema_migrations are intentionally kept. */
 export const OFFLINE_TABLES = [
+  "offline_spaces",
   "message_references",
   "saved_answers",
   "messages",
@@ -479,6 +522,102 @@ export const localStorage: LocalStorageAdapter = {
     return rows.map(rowToSavedAnswer);
   },
 
+  async getOfflineSpaces(userId: string): Promise<OfflineSpaceRecord[]> {
+    const db = await ensureReady();
+    const rows = await db.getAllAsync<{
+      space_id: string;
+      space_name: string;
+      state: string;
+      total_bytes: number;
+      downloaded_bytes: number;
+      document_count: number;
+      error_kind: string | null;
+      updated_at: string;
+    }>("SELECT * FROM offline_spaces WHERE user_id = ? ORDER BY space_name ASC", userId);
+    return rows.map((r) => ({
+      spaceId: r.space_id,
+      spaceName: r.space_name,
+      state: r.state as OfflineSpaceRecord["state"],
+      totalBytes: r.total_bytes,
+      downloadedBytes: r.downloaded_bytes,
+      documentCount: r.document_count,
+      errorKind: r.error_kind,
+      updatedAt: r.updated_at,
+    }));
+  },
+
+  async saveOfflineSpace(userId: string, record: OfflineSpaceRecord): Promise<void> {
+    const db = await ensureReady();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO offline_spaces (user_id, space_id, space_name, state, total_bytes, downloaded_bytes, document_count, error_kind, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      userId,
+      record.spaceId,
+      record.spaceName,
+      record.state,
+      record.totalBytes,
+      record.downloadedBytes,
+      record.documentCount,
+      record.errorKind,
+      record.updatedAt,
+    );
+  },
+
+  async deleteOfflineSpace(userId: string, spaceId: string): Promise<void> {
+    const db = await ensureReady();
+    await db.runAsync("DELETE FROM offline_spaces WHERE user_id = ? AND space_id = ?", userId, spaceId);
+  },
+
+  async getOfflineDocuments(userId: string, spaceId?: string): Promise<LocalOfflineDocument[]> {
+    const db = await ensureReady();
+    const rows = spaceId
+      ? await db.getAllAsync<OfflineDocumentRow>(
+          "SELECT * FROM documents WHERE user_id = ? AND is_offline = 1 AND space_id = ? ORDER BY title ASC",
+          userId,
+          spaceId,
+        )
+      : await db.getAllAsync<OfflineDocumentRow>(
+          "SELECT * FROM documents WHERE user_id = ? AND is_offline = 1 ORDER BY title ASC",
+          userId,
+        );
+    return rows.map(rowToOfflineDocument);
+  },
+
+  async getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null> {
+    const db = await ensureReady();
+    const row = await db.getFirstAsync<OfflineDocumentRow>(
+      "SELECT * FROM documents WHERE id = ? AND user_id = ? AND is_offline = 1",
+      documentId,
+      userId,
+    );
+    return row ? rowToOfflineDocument(row) : null;
+  },
+
+  async saveOfflineDocument(userId: string, doc: LocalOfflineDocument): Promise<void> {
+    const db = await ensureReady();
+    const now = new Date().toISOString();
+    await db.runAsync(
+      `INSERT OR REPLACE INTO documents (id, user_id, space_id, title, status, current_version, version_id, size_bytes, mime_type, is_offline, local_uri, sync_status, server_updated_at, updated_at)
+       VALUES (?, ?, ?, ?, 'available', ?, ?, ?, ?, 1, ?, 'synced', ?, ?)`,
+      doc.documentId,
+      userId,
+      doc.spaceId,
+      doc.title,
+      doc.versionNo,
+      doc.versionId,
+      doc.sizeBytes,
+      doc.mimeType,
+      doc.localUri,
+      now,
+      now,
+    );
+  },
+
+  async deleteOfflineDocument(userId: string, documentId: string): Promise<void> {
+    const db = await ensureReady();
+    await db.runAsync("DELETE FROM documents WHERE id = ? AND user_id = ?", documentId, userId);
+  },
+
   async clearOfflineData(): Promise<void> {
     const db = await ensureReady();
     await db.withTransactionAsync(async () => {
@@ -486,6 +625,13 @@ export const localStorage: LocalStorageAdapter = {
         await db.runAsync(`DELETE FROM ${table}`);
       }
     });
+    // Downloaded files go too (#287). The folder is recreated by the next download.
+    try {
+      const folder = new Directory(Paths.document, OFFLINE_FILES_DIRECTORY);
+      if (folder.exists) folder.delete();
+    } catch {
+      // Best effort: the rows pointing at the files are already gone.
+    }
   },
 
   async getStats(): Promise<StorageStats> {
