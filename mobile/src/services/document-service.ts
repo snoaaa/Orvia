@@ -12,9 +12,12 @@ import {
   extensionForMime,
   isKnownNonViewableBytes,
 } from "@/utils/document-citation";
+import { classifyOfflineDownloadError, type LocalOfflineDocument } from "@/utils/offline-download";
 import { File, FileMode, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import { ApiError, apiClient, getAccessToken, notifyUnauthorized } from "./api";
+import { offlineService } from "./offline-service";
+import { getOfflineOwner } from "./storage";
 
 export type { DocumentViewerErrorCode } from "@/models/document";
 
@@ -158,12 +161,37 @@ export const documentService = {
     // Fetch document metadata first; if `GET /documents/:id` returns 403 while an explicit cited
     // version was requested, continue to `/versions/:version/stream` where citation-level
     // conversation authorization is checked by the backend (#104).
+    // #287: a copy downloaded for offline use is opened when the network is down. Online, the server is
+    // still the source of truth, so a changed or revoked document is never shown from a stale copy.
+    const findLocalCopy = async (): Promise<LocalOfflineDocument | null> => {
+      const userId = getOfflineOwner();
+      if (!userId || Platform.OS === "web") return null;
+      return offlineService.findLocalCopy(userId, cleanId, trimmedVersion).catch(() => null);
+    };
+    let localCopy: LocalOfflineDocument | null = null;
+
     let doc: DocumentItem | null = null;
     try {
       doc = await this.fetchDocumentMetadata(cleanId);
     } catch (err) {
       const mapped = mapUnknownError(err);
-      if (mapped.code === "forbidden" && hasExplicitVersion) {
+      const offline = err instanceof ApiError && (err.isNetworkError || err.status === 0);
+      if (offline && (localCopy = await findLocalCopy())) {
+        doc = {
+          id: localCopy.documentId,
+          spaceId: localCopy.spaceId,
+          title: localCopy.title,
+          isOffline: true,
+          localUri: localCopy.localUri,
+          currentVersion: {
+            id: localCopy.versionId,
+            versionNo: localCopy.versionNo ?? undefined,
+            mimeType: localCopy.mimeType,
+            status: "available",
+            createdAt: "",
+          },
+        };
+      } else if (mapped.code === "forbidden" && hasExplicitVersion) {
         doc = null;
       } else {
         throw mapped;
@@ -283,12 +311,31 @@ export const documentService = {
     const initialExt = extensionForMime(declaredMime);
     const tempFile = new File(Paths.cache, `${baseName}.${initialExt}`);
 
+    // Copies the offline file to the cache: the code below deletes its working file when done, and the
+    // downloaded original must stay.
+    const copyOfflineFile = async (copy: LocalOfflineDocument): Promise<File> => {
+      await new File(copy.localUri).copy(tempFile, { overwrite: true });
+      return tempFile;
+    };
+
     try {
-      const downloaded = await File.downloadFileAsync(streamUrl, tempFile, {
-        headers,
-        idempotent: true,
-        signal: options.signal,
-      });
+      let downloaded: File;
+      if (localCopy) {
+        downloaded = await copyOfflineFile(localCopy);
+      } else {
+        try {
+          downloaded = await File.downloadFileAsync(streamUrl, tempFile, {
+            headers,
+            idempotent: true,
+            signal: options.signal,
+          });
+        } catch (err) {
+          // The connection dropped after the metadata was read: fall back to the stored copy if there is one.
+          const fallback = classifyOfflineDownloadError(err) === "network" ? await findLocalCopy() : null;
+          if (!fallback) throw err;
+          downloaded = await copyOfflineFile(fallback);
+        }
+      }
 
       let headerBytes = new Uint8Array(0);
       const fileSize = downloaded.size ?? 0;
