@@ -56,6 +56,7 @@ export class NavRightComponent {
   readonly nameSuccess = signal<string>('');
   readonly nameError = signal<string>('');
   readonly isUploadingAvatar = signal<boolean>(false);
+  readonly isLoggingOut = signal<boolean>(false);
   readonly avatarError = signal<string>('');
   readonly localPreviewUrl = signal<string | null>(null);
 
@@ -223,6 +224,20 @@ export class NavRightComponent {
   openViewProfile(): void {
     this.profileDropdown()?.close();
     void this.router.navigateByUrl('/admin/profile');
+  }
+
+  /** Signs out: revokes the server session, clears local state, then goes to the login page. */
+  logOut(): void {
+    if (this.isLoggingOut()) return;
+    this.isLoggingOut.set(true);
+    this.profileDropdown()?.close();
+    this.clearLocalPreview();
+    this.session.logOut().subscribe({
+      next: () => {
+        this.isLoggingOut.set(false);
+        void this.router.navigateByUrl('/admin/login');
+      },
+    });
   }
 
   private clearLocalPreview(): void {

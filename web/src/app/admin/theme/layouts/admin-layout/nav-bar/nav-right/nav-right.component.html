@@ -210,6 +210,20 @@
           <i antIcon theme="outline" type="arrow-right"></i>
         </button>
       </div>
+
+      <!-- Sign out -->
+      <div class="p-2 pt-0">
+        <button
+          type="button"
+          id="nav-logout-btn"
+          class="btn btn-light-danger w-100 d-flex align-items-center gap-2"
+          [disabled]="isLoggingOut()"
+          (click)="logOut()"
+        >
+          <i class="ti ti-logout f-14" aria-hidden="true"></i>
+          <span>{{ i18n.dict().header.logOut }}</span>
+        </button>
+      </div>
     </div>
   </li>
 </ul>

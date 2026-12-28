@@ -82,11 +82,11 @@ describe('NavRightComponent (#394)', () => {
     localStorage.clear();
   });
 
-  it('displays name, role badge, and initials/avatar without logout or placeholder Setting tabs', () => {
+  it('displays name, role badge, initials/avatar, and a logout action (no placeholder Setting tabs)', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Abraham Noumsi');
     expect(el.textContent).toContain('School Admin');
-    expect(el.textContent?.toLowerCase()).not.toContain('logout');
+    expect(el.querySelector('#nav-logout-btn')?.textContent).toContain('Log out');
     expect(el.textContent).not.toContain('Privacy Center');
     expect(el.textContent).not.toContain('Support');
 
@@ -138,5 +138,17 @@ describe('NavRightComponent (#394)', () => {
     const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     component.openViewProfile();
     expect(navigateSpy).toHaveBeenCalledWith('/admin/profile');
+  });
+
+  it('logs out through the session service and navigates to /admin/login', () => {
+    const logoutSpy = vi.spyOn(session, 'logOut').mockReturnValue(of(undefined));
+    const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const btn = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '#nav-logout-btn',
+    );
+    expect(btn).not.toBeNull();
+    btn!.click();
+    expect(logoutSpy).toHaveBeenCalled();
+    expect(navigateSpy).toHaveBeenCalledWith('/admin/login');
   });
 });

@@ -447,4 +447,38 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
       queryParams: { blocked: '/admin/profile' }
     });
   });
+
+  describe('logOut()', () => {
+    it('revokes the session on the server and clears local tokens and user', () => {
+      localStorage.setItem('accessToken', 'tok');
+      localStorage.setItem('refreshToken', 'ref');
+      service.setUser(platformAdminProfile);
+
+      let completed = false;
+      service.logOut().subscribe({ complete: () => (completed = true) });
+
+      const req = httpMock.expectOne(`${environment.apiUrl}/auth/logout`);
+      expect(req.request.method).toBe('POST');
+      req.flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(completed).toBe(true);
+      expect(service.user()).toBeNull();
+      expect(localStorage.getItem('accessToken')).toBeNull();
+      expect(localStorage.getItem('refreshToken')).toBeNull();
+      expect(localStorage.getItem('currentUser')).toBeNull();
+    });
+
+    it('still clears the local session when the logout request fails', () => {
+      localStorage.setItem('accessToken', 'tok');
+      service.setUser(platformAdminProfile);
+
+      service.logOut().subscribe();
+
+      const req = httpMock.expectOne(`${environment.apiUrl}/auth/logout`);
+      req.flush('Server error', { status: 500, statusText: 'Server Error' });
+
+      expect(service.user()).toBeNull();
+      expect(localStorage.getItem('accessToken')).toBeNull();
+    });
+  });
 });
