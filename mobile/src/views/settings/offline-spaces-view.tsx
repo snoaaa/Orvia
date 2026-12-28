@@ -147,7 +147,7 @@ export function OfflineSpacesView() {
           <View className="items-center px-5 py-8">
             <Text className="text-center text-[15px] text-muted-foreground">{t.loadError}</Text>
             <View className="mt-3">
-              <ActionButton label={t.retry} onPress={() => void vm.reload()} />
+              <ActionButton label={t.retry} onPress={vm.reload} />
             </View>
           </View>
         ) : vm.rows.length === 0 ? (

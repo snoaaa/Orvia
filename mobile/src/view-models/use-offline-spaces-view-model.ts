@@ -38,31 +38,45 @@ export function useOfflineSpacesViewModel() {
   const [isOffline, setIsOffline] = useState(false);
   const [freeSpace, setFreeSpace] = useState<number | null>(() => offlineService.getFreeDiskSpace());
 
-  const load = useCallback(async () => {
-    if (!userId || !allowed) return;
-    setIsLoading(true);
-    setLoadFailed(false);
-    const stored = await localStorage.getOfflineSpaces(userId).catch(() => []);
-    setRecords(Object.fromEntries(stored.map((r) => [r.spaceId, r])));
-    try {
-      const res = await fetchOfflineEstimate();
-      setEstimate(res.spaces);
-      setIsOffline(false);
-    } catch (err) {
-      // Offline: the spaces already on the phone are still listed with the sizes stored when downloaded.
-      const network = err instanceof ApiError && (err.isNetworkError || err.status === 0);
-      setIsOffline(network);
-      setLoadFailed(!network || stored.length === 0);
-      setEstimate(null);
-    } finally {
-      setFreeSpace(offlineService.getFreeDiskSpace());
-      setIsLoading(false);
-    }
-  }, [userId, allowed]);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (!userId || !allowed) return;
+    let active = true;
+    Promise.all([
+      localStorage.getOfflineSpaces(userId).catch((): OfflineSpaceRecord[] => []),
+      fetchOfflineEstimate().then(
+        (res) => ({ ok: true as const, spaces: res.spaces }),
+        (err: unknown) => ({ ok: false as const, err }),
+      ),
+    ]).then(([stored, outcome]) => {
+      if (!active) return;
+      setRecords(Object.fromEntries(stored.map((r) => [r.spaceId, r])));
+      if (outcome.ok) {
+        setEstimate(outcome.spaces);
+        setIsOffline(false);
+        setLoadFailed(false);
+      } else {
+        // Offline: the spaces already on the phone are still listed with the sizes stored when downloaded.
+        const err = outcome.err;
+        const network = err instanceof ApiError && (err.isNetworkError || err.status === 0);
+        setIsOffline(network);
+        setLoadFailed(!network || stored.length === 0);
+        setEstimate(null);
+      }
+      setFreeSpace(offlineService.getFreeDiskSpace());
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [userId, allowed, reloadKey]);
+
+  const reload = useCallback(() => {
+    setIsLoading(true);
+    setLoadFailed(false);
+    setReloadKey((key) => key + 1);
+  }, []);
 
   useEffect(() => {
     if (!userId) return;
@@ -170,7 +184,7 @@ export function useOfflineSpacesViewModel() {
     loadFailed,
     isOffline,
     freeSpaceLabel,
-    reload: load,
+    reload,
     setOffline,
     pause,
     resume,
