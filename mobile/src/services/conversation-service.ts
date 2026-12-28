@@ -27,7 +27,11 @@ import {
 } from "@/utils/chat-helpers";
 import { apiClient } from "./api";
 import { spaceService } from "./space-service";
-import { shouldEvictFromCache, shouldFallbackToCache } from "@/utils/offline-mappers";
+import {
+  canServeConversationListFromCache,
+  shouldEvictFromCache,
+  shouldFallbackToCache,
+} from "@/utils/offline-mappers";
 import { getOfflineOwner, localStorage } from "./storage";
 
 export {
@@ -43,8 +47,21 @@ export {
 /** Cache writes are best effort and never block or fail the online call. */
 function cacheInBackground(task: (userId: string) => Promise<void>): void {
   const userId = getOfflineOwner();
-  if (!userId) return;
-  void task(userId).catch(() => {});
+  if (!userId) {
+    if (__DEV__) console.warn("[offline] cache write skipped: no signed-in owner yet");
+    return;
+  }
+  void task(userId).catch((err) => {
+    if (__DEV__) console.warn("[offline] cache write failed", err);
+  });
+}
+
+/**
+ * A completed answer is cached by re-reading the conversation (messages, citations and excerpts included),
+ * so the offline copy is the same payload the screen shows when it opens the conversation later.
+ */
+function cacheCompletedConversation(conversationId: string): void {
+  void conversationService.getConversation(conversationId).catch(() => {});
 }
 
 /** One page holding everything cached, shaped like a server page. */
@@ -106,17 +123,16 @@ export const conversationService = {
   ): Promise<PaginatedConversations> {
     const qs = buildListConversationsSearchParams(query);
     const path = qs ? `/conversations?${qs}` : "/conversations";
-    const cacheable = !query.q?.trim() && !query.spaceId && (!query.page || query.page === 1);
+    const readableFromCache = canServeConversationListFromCache(query);
     try {
       const res = await apiClient.get<PaginatedConversations>(path, { signal });
-      if (cacheable) {
-        cacheInBackground((userId) => localStorage.saveConversationList(userId, res.data));
-      }
+      // Every list the user sees is stored, whatever the page, limit or filters (upsert by id).
+      cacheInBackground((userId) => localStorage.saveConversationList(userId, res.data));
       return res;
     } catch (err) {
       const mapped = mapChatApiError(err);
       const userId = getOfflineOwner();
-      if (userId && cacheable && shouldFallbackToCache(mapped)) {
+      if (userId && readableFromCache && shouldFallbackToCache(mapped)) {
         const cached = await localStorage.getOfflineConversations(userId).catch(() => []);
         if (cached.length > 0) return singlePage(cached, query.limit);
       }
@@ -231,7 +247,7 @@ export const conversationService = {
     const spaceIds = normalizeSpaceIds(input.spaceIds);
 
     try {
-      return await apiClient.post<ConversationMessage>(
+      const created = await apiClient.post<ConversationMessage>(
         `/conversations/${encodeURIComponent(conversationId)}/messages`,
         {
           question,
@@ -239,6 +255,8 @@ export const conversationService = {
         },
         { signal: input.signal },
       );
+      if (created.status === "done") cacheCompletedConversation(conversationId);
+      return created;
     } catch (err) {
       throw mapChatApiError(err);
     }
@@ -285,6 +303,7 @@ export const conversationService = {
 
       if (statusRes.status === "done") {
         if (statusRes.answer) {
+          cacheCompletedConversation(options.conversationId);
           return statusRes.answer;
         }
         const detail = await this.getConversation(options.conversationId, options.signal);

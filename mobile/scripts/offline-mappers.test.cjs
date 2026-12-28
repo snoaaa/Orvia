@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 
 const {
   buildConversationDetail,
+  canServeConversationListFromCache,
   conversationToRow,
   flattenConversationDetail,
   rowToCitation,
@@ -172,5 +173,21 @@ describe("cache fallback rules", () => {
     assert.equal(shouldEvictFromCache({ code: "not_found" }), true);
     assert.equal(shouldEvictFromCache({ code: "unauthorized" }), false);
     assert.equal(shouldEvictFromCache({ code: "network" }), false);
+  });
+});
+
+describe("canServeConversationListFromCache", () => {
+  it("accepts only the plain first page, whatever the limit", () => {
+    assert.equal(canServeConversationListFromCache({}), true);
+    assert.equal(canServeConversationListFromCache({ page: 1 }), true);
+    assert.equal(canServeConversationListFromCache({ page: 1, limit: 20 }), true);
+    assert.equal(canServeConversationListFromCache({ page: 1, limit: 100 }), true);
+  });
+
+  it("rejects searches, space filters and later pages", () => {
+    assert.equal(canServeConversationListFromCache({ q: "algebra" }), false);
+    assert.equal(canServeConversationListFromCache({ spaceId: "s1" }), false);
+    assert.equal(canServeConversationListFromCache({ page: 2 }), false);
+    assert.equal(canServeConversationListFromCache({ q: "   " }), true);
   });
 });

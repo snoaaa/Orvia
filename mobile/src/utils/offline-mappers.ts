@@ -346,3 +346,16 @@ export function shouldEvictFromCache(err: unknown): boolean {
   const code = errorCode(err);
   return code === "forbidden" || code === "not_found";
 }
+
+/**
+ * A conversation list can be answered from the cache only when it is the plain first page: a search, a
+ * space filter or a later page would show wrong or partial results. Writing to the cache has no such
+ * limit: every list the user sees is stored (rows are upserted by id).
+ */
+export function canServeConversationListFromCache(query: {
+  page?: number;
+  q?: string;
+  spaceId?: string;
+}): boolean {
+  return !query.q?.trim() && !query.spaceId && (!query.page || query.page === 1);
+}
