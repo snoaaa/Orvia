@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
+import { buildAvatarUrl } from '../../storage/utils/storage-key.util.js';
 import type { AuthenticatedUser, AuthRoleAssignment } from '../types/authenticated-user.js';
 import { ACTIVE_ASSIGNMENT } from '../utils/active-assignment.util.js';
 
@@ -61,6 +62,10 @@ export class AuthUserService {
       role: assignments[0]?.role ?? null,
       schoolId: assignments[0]?.schoolId ?? null,
       sessionId,
+      authProvider: user.authProvider,
+      avatarUrl: buildAvatarUrl(user.avatarKey),
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
     };
   }
 }

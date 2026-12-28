@@ -3,9 +3,9 @@
  *
  * Menu visibility is computed strictly from permission codes (`PERMISSION_MENU_MAP` / `item.permission`)
  * without hard-coding role names in components:
- *  - Platform admin: Dashboard, Schools, Users, Roles, Assignments, Spaces, Documents, Conversations, Metrics, Audit.
- *  - School admin: Dashboard, Users, Assignments, Spaces, Documents, Conversations, Metrics, Audit.
- *  - Staff with document-management rights: Spaces, Documents.
+ *  - Platform admin: Dashboard, Schools, Users, Roles, Assignments, Spaces, Documents, Search, Conversations, Metrics, Audit.
+ *  - School admin: Dashboard, Users, Assignments, Spaces, Documents, Search, Conversations, Metrics, Audit.
+ *  - Staff with document-management rights: Spaces, Documents, Search.
  */
 
 /** Which admin console is being rendered (kept for legacy compatibility). */
@@ -69,6 +69,8 @@ export const PERMISSION_MENU_MAP: Readonly<Record<string, string>> = {
   groups: 'groups:read',
   spaces: 'documents:manage',
   documents: 'documents:manage',
+  // Corpus search (#282): the people who manage documents.
+  search: 'documents:manage',
   conversations: 'metrics:view',
   metrics: 'metrics:view',
   audit: 'audit:read',
@@ -189,6 +191,16 @@ export const NavigationItems: NavigationItem[] = [
         icon: 'ti ti-file-text',
         permission: PERMISSION_MENU_MAP['documents'],
         state: 'live'
+      },
+      {
+        id: 'search',
+        title: 'Search',
+        type: 'item',
+        classes: 'nav-item',
+        url: '/admin/search',
+        icon: 'ti ti-search',
+        permission: PERMISSION_MENU_MAP['search'],
+        state: 'live'
       }
     ]
   },
@@ -265,7 +277,7 @@ const ADMINISTRATION_PERMISSIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Staff whose only portal right is to manage documents get the limited portal: Spaces and Documents (§4.5, #277).
+ * Staff whose only portal right is to manage documents get the limited portal: Spaces, Documents and Search (§4.5, #277).
  * They may hold `groups:read`, but only to choose the classes and groups a document is published to.
  */
 export function hasLimitedDocumentPortal(userPermissions: readonly string[]): boolean {

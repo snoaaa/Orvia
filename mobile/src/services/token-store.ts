@@ -1,29 +1,51 @@
+import {
+  EMPTY_STORED_TOKENS,
+  parseStoredTokens,
+  serializeStoredTokens,
+  type StoredSessionTokens,
+} from "@/utils/auth-helpers";
 import * as SecureStore from "expo-secure-store";
 
 /**
- * Secure storage for the Orvia session credentials (#132). The refresh token (30-day rotating
- * session) and the per-install device id live in the OS keystore/Keychain via expo-secure-store;
- * the short-lived access token stays in memory only (api-client).
+ * Secure storage for the Orvia session (#132, #133).
+ *
+ * Both tokens (access + rotating refresh) and the access-token deadline are kept in the
+ * OS keystore/Keychain via expo-secure-store — **never** in plain storage (SQLite, AsyncStorage,
+ * files). Android / iOS only; the web preview resolves `token-store.web.ts` (memory-only).
  */
 
-const REFRESH_TOKEN_KEY = "orvia.refreshToken";
+const SESSION_KEY = "orvia.session";
+/** Single-token entry written by the first #132 build — migrated into SESSION_KEY on read. */
+const LEGACY_REFRESH_TOKEN_KEY = "orvia.refreshToken";
 const DEVICE_ID_KEY = "orvia.deviceId";
 
-export async function loadRefreshToken(): Promise<string | null> {
+export async function loadStoredTokens(): Promise<StoredSessionTokens> {
   try {
-    return await SecureStore.getItemAsync(REFRESH_TOKEN_KEY);
+    const raw = await SecureStore.getItemAsync(SESSION_KEY);
+    const parsed = parseStoredTokens(raw);
+    if (parsed.refreshToken || parsed.accessToken) return parsed;
+
+    // Migrate the previous build's refresh-token-only entry (one-time).
+    const legacy = await SecureStore.getItemAsync(LEGACY_REFRESH_TOKEN_KEY);
+    if (legacy) {
+      return { ...EMPTY_STORED_TOKENS, refreshToken: legacy };
+    }
+    return parsed;
   } catch {
-    return null;
+    return { ...EMPTY_STORED_TOKENS };
   }
 }
 
-export async function saveRefreshToken(token: string | null): Promise<void> {
+export async function saveStoredTokens(tokens: StoredSessionTokens): Promise<void> {
   try {
-    if (token) {
-      await SecureStore.setItemAsync(REFRESH_TOKEN_KEY, token);
+    const serialized = serializeStoredTokens(tokens);
+    if (serialized) {
+      await SecureStore.setItemAsync(SESSION_KEY, serialized);
     } else {
-      await SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY);
+      await SecureStore.deleteItemAsync(SESSION_KEY);
     }
+    // The old entry is no longer needed once the session blob is written (or cleared).
+    await SecureStore.deleteItemAsync(LEGACY_REFRESH_TOKEN_KEY).catch(() => {});
   } catch {
     // Storage failure: the session still works in memory for this run.
   }

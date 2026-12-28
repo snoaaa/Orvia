@@ -21,6 +21,8 @@ model User {
   passwordHash String?     @map("password_hash")
   /// Google OpenID Connect subject identifier, set on first Google login.
   googleSub    String?     @unique @map("google_sub")
+  /// Relative storage key of the profile picture inside the storage folder (never a DB binary BLOB).
+  avatarKey    String?     @map("avatar_key") @db.VarChar(255)
   status       UserStatus  @default(INVITED)
   createdAt    DateTime    @default(now()) @map("created_at")
   updatedAt    DateTime    @updatedAt @map("updated_at")

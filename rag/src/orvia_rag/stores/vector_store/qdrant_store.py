@@ -172,6 +172,12 @@ def build_access_qdrant_filter(
             grants.append(
                 models.FieldCondition(key="role_ids", match=models.MatchAny(any=caller_role_ids))
             )
+        # Document managers read every published document of their schools (#281).
+        managed_schools = [s.strip().lower() for s in access_filter.managed_school_ids if s.strip()]
+        if managed_schools:
+            grants.append(
+                models.FieldCondition(key="school_id", match=models.MatchAny(any=managed_schools))
+            )
         must.append(models.Filter(should=grants))
 
     return models.Filter(must=must)

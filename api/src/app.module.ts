@@ -13,7 +13,9 @@ import { DocumentsModule } from './documents/documents.module.js';
 import { IdentityAndAccessModule } from './identity-and-access/identity-and-access.module.js';
 import { MobileSyncModule } from './mobile-sync/mobile-sync.module.js';
 import { OverviewModule } from './overview/overview.module.js';
+import { ProfileModule } from './profile/profile.module.js';
 import { RagPerformanceModule } from './rag-performance/rag-performance.module.js';
+import { SearchModule } from './search/search.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { SystemModule } from './system/system.module.js';
 
@@ -30,9 +32,11 @@ import { SystemModule } from './system/system.module.js';
     IdentityAndAccessModule,
     DocumentsModule,
     ConversationsModule,
+    SearchModule,
     RagPerformanceModule,
     MobileSyncModule,
     OverviewModule,
+    ProfileModule,
     AuditModule,
     SystemModule,
   ],

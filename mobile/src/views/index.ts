@@ -5,6 +5,7 @@ export * from "./chats/chats-view";
 export * from "./documents/document-viewer-view";
 export * from "./documents/documents-view";
 export * from "./model-picker/model-picker-view";
+export * from "./search/search-view";
 export * from "./settings/capabilities-view";
 export * from "./settings/profile-view";
 export * from "./settings/settings-view";
