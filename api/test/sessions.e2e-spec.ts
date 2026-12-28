@@ -136,8 +136,10 @@ describe('Sessions (e2e)', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ status: 'SUSPENDED' })
       .expect(200);
-    await refresh(a.refreshToken).expect(401);
-    await refresh(b.refreshToken).expect(401);
+    // 403 Account suspended (not the generic 401): the mobile app signs a suspended user out
+    // with an explanation (#134); the sessions themselves are still revoked.
+    await refresh(a.refreshToken).expect(403);
+    await refresh(b.refreshToken).expect(403);
     expect(await prisma.session.count({ where: { userId: id, revokedAt: null } })).toBe(0);
   });
 

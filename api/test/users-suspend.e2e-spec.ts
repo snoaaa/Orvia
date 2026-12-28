@@ -233,11 +233,17 @@ describe('User suspension (e2e)', () => {
   });
 
   describe('the suspended user is locked out', () => {
-    it('their refresh token is rejected', async () => {
+    it('their refresh token is rejected with 403 Account suspended', async () => {
       const target = await user('Refresh', [{ school: 'A', role: 'STUDENT' }]);
       const pair = await sessions.createSession(target, SYSTEM_AUDIT_CONTEXT);
       check(await suspend(ids.AdminA, target), 200);
-      await http().post('/auth/refresh').send({ refreshToken: pair.refreshToken }).expect(401);
+      // 403 (not the generic 401): suspending also revokes the session, but the app must be able
+      // to tell a suspended account apart from an expired/revoked session (#134).
+      const res = await http()
+        .post('/auth/refresh')
+        .send({ refreshToken: pair.refreshToken })
+        .expect(403);
+      expect(res.body.message).toBe('Account suspended');
     });
 
     it('their still-valid access token is rejected on the very next request', async () => {
@@ -275,7 +281,7 @@ describe('User suspension (e2e)', () => {
         email,
         email_verified: true,
         iss: 'https://accounts.google.com',
-        aud: 'test-aud',
+        aud: process.env.GOOGLE_CLIENT_IDS?.split(',')[0]?.trim() || 'test-aud',
         exp: Math.floor(Date.now() / 1000) + 3600,
       });
 
