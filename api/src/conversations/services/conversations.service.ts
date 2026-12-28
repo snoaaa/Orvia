@@ -35,6 +35,7 @@ import {
   type RagAnswerResponse,
   type RagService,
 } from '../../rag-client/index.js';
+import { omitRollingSummary, selectRollingSummaryToStore } from '../utils/rolling-summary.util.js';
 import { RagBudgetGuardService } from '../../rag-performance/services/rag-budget-guard.service.js';
 import { RagPerformanceService } from '../../rag-performance/services/rag-performance.service.js';
 import type {
@@ -593,8 +594,9 @@ export class ConversationsService implements OnModuleDestroy {
         content: params.answer.content,
         modelUsed: params.answer.modelUsed,
         notEnoughEvidence: params.answer.notEnoughEvidence,
+        // The rolling summary lives on the conversation (#251); it is never saved in the message parameters.
         parameters: params.answer.parameters
-          ? (params.answer.parameters as Prisma.InputJsonValue)
+          ? (omitRollingSummary(params.answer.parameters) as Prisma.InputJsonValue)
           : Prisma.JsonNull,
         authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
       },
@@ -605,6 +607,29 @@ export class ConversationsService implements OnModuleDestroy {
         where: { id: params.answer.conversationId, deletedAt: null },
         data: { updatedAt: new Date() },
       });
+    }
+  }
+
+  /**
+   * Keeps the summary the RAG service refreshed for this conversation (#251). It never fails the answer: the answer
+   * is already saved, and a problem here only means the previous summary stays. The text is never logged.
+   */
+  private async storeRollingSummary(
+    conversationId: string,
+    answer: RagAnswerResponse,
+    sentSummary: string | null | undefined,
+  ): Promise<void> {
+    try {
+      const summary = selectRollingSummaryToStore(answer.parameters, sentSummary);
+      if (!summary || typeof this.prisma.conversation?.updateMany !== 'function') return;
+      await this.prisma.conversation.updateMany({
+        where: { id: conversationId, deletedAt: null },
+        data: { rollingSummary: summary, rollingSummaryUpdatedAt: new Date() },
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Could not store the rolling summary of conversation ${conversationId}: ${err instanceof Error ? err.name : 'error'}`,
+      );
     }
   }
 
@@ -682,7 +707,12 @@ export class ConversationsService implements OnModuleDestroy {
   ): Promise<{ context: BuiltUserRagQueryContext; schoolId: string | null }> {
     const conversation = await this.prisma.conversation.findFirst({
       where: { id: conversationId, userId: actor.id, deletedAt: null },
-      select: { id: true, spaceId: true, space: { select: { language: true, schoolId: true } } },
+      select: {
+        id: true,
+        spaceId: true,
+        rollingSummary: true,
+        space: { select: { language: true, schoolId: true } },
+      },
     });
     if (!conversation) {
       throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
@@ -706,6 +736,8 @@ export class ConversationsService implements OnModuleDestroy {
       fallbackLanguage: conversation.space?.language === 'en' ? 'en' : 'fr',
       excludeMessageIds: options?.excludeMessageIds,
       trace: options?.trace,
+      // #251: the summary kept from the previous answers; it wins over the rough one built from older turns.
+      rollingSummary: conversation.rollingSummary,
     });
     const schoolId =
       conversation.space?.schoolId ?? context.accessFilter.schoolIds[0] ?? actor.schoolId ?? actor.schoolIds[0] ?? null;
@@ -838,6 +870,9 @@ export class ConversationsService implements OnModuleDestroy {
           context,
           rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId },
         );
+        if (canPersistMessages) {
+          await this.storeRollingSummary(conversationId, fallbackAnswer, context.queryRequest.rollingSummary);
+        }
         await this.persistAndRecordCompletedAnswer({
           messageId: resolvedMessageId,
           answer: fallbackAnswer,
@@ -900,6 +935,10 @@ export class ConversationsService implements OnModuleDestroy {
         context,
         rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId },
       );
+      // Before the answer is flipped to done, so a question asked right after reading it sees the new summary.
+      if (canPersistMessages) {
+        await this.storeRollingSummary(conversationId, answer, context.queryRequest.rollingSummary);
+      }
       await this.persistAndRecordCompletedAnswer({
         messageId: resolvedMessageId,
         answer,
