@@ -183,7 +183,10 @@ export const documentService = {
     return uploadTo("upload-image", spaceId, file, options);
   },
 
-  async listDocuments(query: ListDocumentsQuery = {}): Promise<PaginatedDocuments> {
+  async listDocuments(
+    query: ListDocumentsQuery = {},
+    options: { signal?: AbortSignal } = {},
+  ): Promise<PaginatedDocuments> {
     const searchParams = new URLSearchParams();
     if (query.page && query.page >= 1) searchParams.set("page", String(query.page));
     if (query.limit && query.limit >= 1) searchParams.set("limit", String(query.limit));
@@ -196,7 +199,7 @@ export const documentService = {
     const qs = searchParams.toString();
     const path = qs ? `/documents?${qs}` : "/documents";
     try {
-      return await apiClient.get<PaginatedDocuments>(path);
+      return await apiClient.get<PaginatedDocuments>(path, { signal: options.signal });
     } catch (err) {
       throw mapUnknownError(err);
     }

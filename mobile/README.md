@@ -89,6 +89,24 @@ mobile/src/
 
 ---
 
+## Document processing status (#138, §3.1)
+
+In **Documents**, users who hold `documents:manage` see the processing status of each document's current version as a badge: `pending`, `ocr`, `segmentation`, `indexing`, `available` or `error`. For `error` the failure reason (`statusError`) is shown under the badge. Everyone else sees no status at all: the API (`GET /documents`) only sends readers `available` versions, without the failure reason, and the app does not poll for them.
+
+**Automatic refresh.** While a listed document is not `available` or `error`, the list reloads every 4 seconds (page 1, as many rows as are loaded, up to 100) and updates rows in place, so the badge changes without leaving or reopening the screen. Search, type filter and the "Filtered by" space stay applied. It stops when:
+
+- every listed document is `available` or `error`,
+- the screen loses focus (it resumes on return),
+- the app goes to the background (it resumes in the foreground),
+- the API answers 401/403 (a network error is simply retried at the next tick),
+- 5 minutes have passed: an "Automatic updates paused" banner with a Refresh button appears. A manual refresh, retry or filter change starts a new 5-minute budget.
+
+**Code.** `use-documents-view-model.ts` runs the loop; the decisions (`shouldPoll`, `hasProcessingDocuments`, `isAutoRefreshPaused`, interval and budget) are pure functions in `src/utils/document-status.ts`, covered by `scripts/document-status.test.cjs` (`npm test`). The badge is `StatusBadge` in `views/documents/documents-view.tsx`; labels are in `documents.status.*` (FR/EN).
+
+**Try it without the pipeline.** With `AUTH_DEV_TOOLS=true` on the API, `POST /documents/dev/versions/{versionId}/status` (Swagger) moves a version to any status (send a `reason` for `error`), while the documents screen is open as `admin.a@demo.test`.
+
+---
+
 ## Import documents (#136, #137, §4.1, §9)
 
 On **Documents** (`/documents`), users who hold `documents:manage` see three actions under the header: **Import PDF**, **Take a photo** and **Choose from gallery**. Everyone else (students, guests, parents, staff without the right) never sees them: the actions sit behind `<PermissionGate permission="documents:manage">` and the controller refuses to start without the permission. The API still enforces permission and school scope; its message is shown on 400/403/404/409/413.

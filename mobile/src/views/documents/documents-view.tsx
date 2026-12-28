@@ -37,11 +37,38 @@ import {
   View,
 } from "react-native";
 
+const STATUS_TONES: Record<string, { box: string; text: string }> = {
+  pending: { box: "bg-muted", text: "text-muted-foreground" },
+  ocr: { box: "bg-blue-500/15", text: "text-blue-600 dark:text-blue-400" },
+  segmentation: { box: "bg-blue-500/15", text: "text-blue-600 dark:text-blue-400" },
+  indexing: { box: "bg-blue-500/15", text: "text-blue-600 dark:text-blue-400" },
+  available: { box: "bg-green-500/15", text: "text-green-600 dark:text-green-400" },
+  error: { box: "bg-destructive/15", text: "text-destructive" },
+};
+
+/** Processing status of a document version (document managers only, §3.1). */
+function StatusBadge({ status }: { status: string }) {
+  const { translations, format } = useI18n();
+  const t = translations.documents;
+  const label = (t.status as Record<string, string>)[status] ?? status;
+  const tone = STATUS_TONES[status] ?? STATUS_TONES.pending;
+  return (
+    <View
+      accessibilityLabel={format(t.statusLabel, { status: label })}
+      className={`self-start rounded-full px-2.5 py-0.5 ${tone.box}`}
+    >
+      <Text className={`text-[11px] font-medium ${tone.text}`}>{label}</Text>
+    </View>
+  );
+}
+
 function DocumentRow({
   item,
+  showStatus,
   onPress,
 }: {
   item: DocumentItem;
+  showStatus: boolean;
   onPress: () => void;
 }) {
   const { translations, format } = useI18n();
@@ -74,7 +101,6 @@ function DocumentRow({
     );
   }
 
-  const showProcessingPill = ver && ver.status !== "available";
 
   return (
     <Pressable
@@ -99,16 +125,17 @@ function DocumentRow({
           >
             {metaParts.join(" · ")}
           </Text>
-          {showProcessingPill && (
-            <View className="px-1.5 py-0.5 rounded bg-muted border border-border">
-              <Text className="text-[11px] font-medium text-muted-foreground">
-                {ver.status === "error"
-                  ? translations.documents.statusError
-                  : translations.documents.statusProcessing}
-              </Text>
-            </View>
-          )}
         </View>
+        {showStatus && ver ? (
+          <View className="gap-1 pt-0.5">
+            <StatusBadge status={ver.status} />
+            {ver.status === "error" ? (
+              <Text className="text-[13px] text-destructive">
+                {ver.statusError || ver.errorReason || translations.documents.errorReasonMissing}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       <Icon icon={ChevronRight} className="w-4 h-4 text-muted-foreground shrink-0" />
@@ -229,7 +256,11 @@ export function DocumentsView({
           <RefreshControl refreshing={vm.refreshing} onRefresh={vm.refresh} />
         }
         renderItem={({ item }) => (
-          <DocumentRow item={item} onPress={() => openDocument(item)} />
+          <DocumentRow
+            item={item}
+            showStatus={vm.canSeeStatus}
+            onPress={() => openDocument(item)}
+          />
         )}
         ListEmptyComponent={
           <View className="flex-1 items-center justify-center px-8 py-20">
@@ -405,6 +436,26 @@ export function DocumentsView({
               );
             })}
           </View>
+        </View>
+      )}
+
+      {vm.isAutoRefreshPaused && (
+        <View
+          accessibilityLiveRegion="polite"
+          className="flex-row items-center gap-3 px-4 py-2.5 bg-muted border-b border-border/50"
+        >
+          <Text className="flex-1 text-[13px] text-muted-foreground">
+            {translations.documents.autoUpdatesPaused}
+          </Text>
+          <Pressable
+            onPress={vm.refresh}
+            accessibilityRole="button"
+            className="rounded-lg border border-border bg-card px-3 py-1.5 active:bg-muted"
+          >
+            <Text className="text-[13px] font-medium text-foreground">
+              {translations.documents.autoUpdatesPausedAction}
+            </Text>
+          </Pressable>
         </View>
       )}
 
