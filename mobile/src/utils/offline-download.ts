@@ -20,6 +20,10 @@ export interface OfflineEstimateSpace {
   documentCount: number;
   totalBytes: number;
   unknownSizeCount: number;
+  /** The same numbers for PDF and image files only: what the app keeps offline. */
+  viewableCount: number;
+  viewableBytes: number;
+  viewableUnknownSizeCount: number;
 }
 
 export interface OfflineEstimate {
