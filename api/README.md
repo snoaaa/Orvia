@@ -743,7 +743,8 @@ of each document's **latest available version** in storage (`StorageService.getM
 the real number of bytes the app downloads. Roles without `offline:select` (parents, guests) get 403.
 
 Returns `{ spaces, documents, truncated }`: `spaces` has `spaceId`, `spaceName`, `documentCount`, `totalBytes` and
-`unknownSizeCount` for each space that has such documents; `documents` is filled only with `?spaceId=<uuid>` (400 if not
+`unknownSizeCount` for each space that has such documents, plus `viewableCount`, `viewableBytes` and
+`viewableUnknownSizeCount`, the same numbers for PDF and image files only (what the mobile app can open, so what it keeps offline); `documents` is filled only with `?spaceId=<uuid>` (400 if not
 a UUID) and lists that space's documents with the `versionId` to download, `versionNo`, `mimeType` and `sizeBytes`. A file
 that cannot be measured has `sizeBytes: null` and counts in `unknownSizeCount` (the total is then a lower bound). At
 most 1000 documents are measured, newest first; `truncated` is true when there are more. No schema change.

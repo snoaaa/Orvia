@@ -2650,8 +2650,8 @@ describe('DocumentsService', () => {
       mockStorageService.getMetadata.mockImplementation(async (key: string) => ({ size: { k1: 100, k2: 250, k3: 7 }[key] }));
       const res = await service.getOfflineEstimate(platformAdmin);
       expect(res.spaces).toEqual([
-        { spaceId: 'sp-2', spaceName: 'Art', documentCount: 1, totalBytes: 7, unknownSizeCount: 0 },
-        { spaceId: 'sp-1', spaceName: 'Maths', documentCount: 2, totalBytes: 350, unknownSizeCount: 0 },
+        { spaceId: 'sp-2', spaceName: 'Art', documentCount: 1, totalBytes: 7, unknownSizeCount: 0, viewableCount: 1, viewableBytes: 7, viewableUnknownSizeCount: 0 },
+        { spaceId: 'sp-1', spaceName: 'Maths', documentCount: 2, totalBytes: 350, unknownSizeCount: 0, viewableCount: 2, viewableBytes: 350, viewableUnknownSizeCount: 0 },
       ]);
       expect(res.documents).toEqual([]);
       expect(res.truncated).toBe(false);

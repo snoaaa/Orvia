@@ -15,6 +15,15 @@ export class OfflineEstimateSpaceEntity {
 
   @ApiProperty({ example: 0, description: 'Documents whose size could not be measured; above 0 the total is a lower bound' })
   unknownSizeCount: number;
+
+  @ApiProperty({ example: 10, description: 'Documents that are PDF or images: the formats the mobile app opens and keeps offline' })
+  viewableCount: number;
+
+  @ApiProperty({ example: 17301504, description: 'Sum of the sizes of those PDF and image files in bytes (known sizes only)' })
+  viewableBytes: number;
+
+  @ApiProperty({ example: 0, description: 'PDF and image documents whose size could not be measured' })
+  viewableUnknownSizeCount: number;
 }
 
 export class OfflineEstimateDocumentEntity {

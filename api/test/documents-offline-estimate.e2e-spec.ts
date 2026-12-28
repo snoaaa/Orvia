@@ -156,6 +156,8 @@ describe('Offline estimate (e2e)', () => {
       unknownSizeCount: 1,
     });
     expect(totalFor(res.body, spaces.A2)).toMatchObject({ documentCount: 1, totalBytes: 10, unknownSizeCount: 0 });
+    // Every test document is a PDF, so the viewable numbers match.
+    expect(totalFor(res.body, spaces.A1)).toMatchObject({ viewableCount: 3, viewableBytes: SIZES.SchoolWide + SIZES.ClassOnly, viewableUnknownSizeCount: 1 });
     expect(totalFor(res.body, spaces.B)).toBeUndefined();
     expect(res.body.truncated).toBe(false);
     expect(res.body.documents).toEqual([]);

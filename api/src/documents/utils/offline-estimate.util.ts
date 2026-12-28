@@ -19,6 +19,16 @@ export interface OfflineEstimateSpaceTotal {
   totalBytes: number;
   /** Documents whose size could not be measured, so the total is a lower bound when above 0. */
   unknownSizeCount: number;
+  /** The same three numbers for PDF and image files only: what the mobile viewer opens and the app downloads. */
+  viewableCount: number;
+  viewableBytes: number;
+  viewableUnknownSizeCount: number;
+}
+
+/** Formats the mobile viewer can open (PDF and images); the app keeps only these offline. */
+export function isMobileViewableMime(mimeType: string): boolean {
+  const normalized = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return normalized === 'application/pdf' || normalized.endsWith('/pdf') || normalized.startsWith('image/');
 }
 
 /** Most documents measured in one call: keeps the request bounded, the answer says when it was cut. */
@@ -54,10 +64,20 @@ export function summarizeOfflineEstimate(documents: readonly OfflineEstimateDocu
       documentCount: 0,
       totalBytes: 0,
       unknownSizeCount: 0,
+      viewableCount: 0,
+      viewableBytes: 0,
+      viewableUnknownSizeCount: 0,
     };
+    const viewable = isMobileViewableMime(doc.mimeType);
     total.documentCount += 1;
-    if (doc.sizeBytes === null) total.unknownSizeCount += 1;
-    else total.totalBytes += doc.sizeBytes;
+    if (viewable) total.viewableCount += 1;
+    if (doc.sizeBytes === null) {
+      total.unknownSizeCount += 1;
+      if (viewable) total.viewableUnknownSizeCount += 1;
+    } else {
+      total.totalBytes += doc.sizeBytes;
+      if (viewable) total.viewableBytes += doc.sizeBytes;
+    }
     bySpace.set(doc.spaceId, total);
   }
   return [...bySpace.values()].sort((a, b) => a.spaceName.localeCompare(b.spaceName) || a.spaceId.localeCompare(b.spaceId));
