@@ -735,6 +735,19 @@ yet, so each rule also stores the document's `school_id` to make that filter che
 `GET /documents` applies it too (#111, below). After pulling, run `npx prisma generate` and
 `npm run db:migrate` (migration `10_document_access_targets`).
 
+### Size of what you could keep offline: `GET /documents/offline-estimate` (#287, `offline:select`)
+
+Used by the mobile "Offline spaces" screen. It takes the documents the caller may read (the visibility of
+`GET /documents` below, deleted documents and documents without an `available` version left out) and measures the file
+of each document's **latest available version** in storage (`StorageService.getMetadata`, 8 at a time), so the size is
+the real number of bytes the app downloads. Roles without `offline:select` (parents, guests) get 403.
+
+Returns `{ spaces, documents, truncated }`: `spaces` has `spaceId`, `spaceName`, `documentCount`, `totalBytes` and
+`unknownSizeCount` for each space that has such documents; `documents` is filled only with `?spaceId=<uuid>` (400 if not
+a UUID) and lists that space's documents with the `versionId` to download, `versionNo`, `mimeType` and `sizeBytes`. A file
+that cannot be measured has `sizeBytes: null` and counts in `unknownSizeCount` (the total is then a lower bound). At
+most 1000 documents are measured, newest first; `truncated` is true when there are more. No schema change.
+
 ### List the documents you may see: `GET /documents` (#111, `documents:read`)
 
 | Caller | Gets |

@@ -10,13 +10,14 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { STORAGE_SERVICE } from '../../storage/storage.constants.js';
 import { StorageService } from '../../storage/storage.service.js';
 import { buildDocumentStorageKey } from '../../storage/utils/storage-key.util.js';
-import type { CreateDocumentDto, CreateSpaceDto, ListDocumentsQueryDto, ListSpacesQueryDto, UpdateDocumentDto, UpdateSpaceDto, UploadDocumentDto } from '../dto/index.js';
+import type { CreateDocumentDto, CreateSpaceDto, ListDocumentsQueryDto, ListSpacesQueryDto, OfflineEstimateQueryDto, UpdateDocumentDto, UpdateSpaceDto, UploadDocumentDto } from '../dto/index.js';
 import {
   DocumentEntity,
   DocumentProcessingStatusEntity,
   ProcessingJobEntity,
   DocumentVersionItemEntity,
   DocumentVersionUploaderEntity,
+  OfflineEstimateEntity,
   PaginatedDocumentsEntity,
   PaginatedSpacesEntity,
   RetryVersionResultEntity,
@@ -29,6 +30,13 @@ import { ACTIVE_DOCUMENT, ACTIVE_SPACE } from '../utils/active-space.util.js';
 import { formatContentDispositionFilename, parseHttpRange } from '../utils/http-range.util.js';
 import { AVAILABLE_STATUS, normalizeTags, parseTags, tagWhere } from '../utils/document-filters.util.js';
 import { ACCESS_SUMMARY_INCLUDE, accessSummaryOf } from '../utils/document-access-summary.util.js';
+import {
+  MAX_OFFLINE_ESTIMATE_DOCUMENTS,
+  OFFLINE_ESTIMATE_CONCURRENCY,
+  mapWithConcurrency,
+  summarizeOfflineEstimate,
+  type OfflineEstimateDocument,
+} from '../utils/offline-estimate.util.js';
 import { isDocumentVisibleTo, versionFiltersWhere, visibleDocumentsWhere } from '../utils/document-visibility.util.js';
 import { determineInitialProcessingStep, isImageMimeType } from '../utils/magic-bytes.util.js';
 import { AuditEvents } from '../../audit/builders/audit-events.builder.js';
@@ -130,6 +138,76 @@ export class DocumentsService {
       page,
       limit,
       totalPages,
+    });
+  }
+
+  /**
+   * What keeping spaces offline would download (#287): for every document the caller can read and that has an
+   * available version, the size of that version's file as measured in storage. Visibility is the one of
+   * `findAllDocuments`. Totals are per space; the documents themselves are returned for `spaceId` only.
+   * At most MAX_OFFLINE_ESTIMATE_DOCUMENTS documents are measured (newest first); `truncated` says when more exist.
+   * A file that cannot be measured has `sizeBytes: null` and is counted in `unknownSizeCount`.
+   */
+  async getOfflineEstimate(actor: AuthenticatedUser, query?: OfflineEstimateQueryDto): Promise<OfflineEstimateEntity> {
+    const schoolId = schoolIdFilter(actor, 'documents:read');
+    const visible = visibleDocumentsWhere(actor);
+    const where: Prisma.DocumentWhereInput = {
+      AND: [
+        ACTIVE_DOCUMENT,
+        ...(schoolId ? [{ space: { ...ACTIVE_SPACE, schoolId } }] : []),
+        ...(visible ? [visible] : []),
+        { versions: { some: { status: AVAILABLE_STATUS } } },
+      ],
+    };
+
+    const rows = await this.prisma.document.findMany({
+      where,
+      select: {
+        id: true,
+        spaceId: true,
+        title: true,
+        space: { select: { name: true } },
+        versions: {
+          where: { status: AVAILABLE_STATUS },
+          orderBy: { versionNo: 'desc' },
+          take: 1,
+          select: { id: true, versionNo: true, mimeType: true, storageKey: true },
+        },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_OFFLINE_ESTIMATE_DOCUMENTS + 1,
+    });
+
+    const truncated = rows.length > MAX_OFFLINE_ESTIMATE_DOCUMENTS;
+    const measured = rows.slice(0, MAX_OFFLINE_ESTIMATE_DOCUMENTS).filter((row) => row.versions.length > 0);
+    const documents: OfflineEstimateDocument[] = await mapWithConcurrency(
+      measured,
+      OFFLINE_ESTIMATE_CONCURRENCY,
+      async (row) => {
+        const [version] = row.versions;
+        let sizeBytes: number | null = null;
+        try {
+          sizeBytes = (await this.storageService.getMetadata(version.storageKey)).size;
+        } catch {
+          // Missing or unreadable file: reported as unknown rather than failing the whole estimate.
+        }
+        return {
+          documentId: row.id,
+          spaceId: row.spaceId,
+          spaceName: row.space.name,
+          title: row.title,
+          versionId: version.id,
+          versionNo: version.versionNo,
+          mimeType: version.mimeType,
+          sizeBytes,
+        };
+      },
+    );
+
+    return new OfflineEstimateEntity({
+      spaces: summarizeOfflineEstimate(documents),
+      documents: query?.spaceId ? documents.filter((d) => d.spaceId === query.spaceId) : [],
+      truncated,
     });
   }
 
