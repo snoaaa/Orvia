@@ -7,8 +7,8 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module.js';
+import { AuthUserService } from '../src/auth/services/auth-user.service.js';
 import { TokenService } from '../src/auth/services/token.service.js';
-import type { AuthenticatedUser } from '../src/auth/types/authenticated-user.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import { RagAccessFilterService } from '../src/rag-client/index.js';
 import { STORAGE_SERVICE } from '../src/storage/storage.constants.js';
@@ -59,6 +59,7 @@ describe.runIf(ENABLED)(
     let app: INestApplication<App>;
     let prisma: PrismaService;
     let tokens: TokenService;
+    let authUsers: AuthUserService;
     let storage: StorageService;
     let accessFilterBuilder: RagAccessFilterService;
 
@@ -85,57 +86,11 @@ describe.runIf(ENABLED)(
     const bearer = async (userId: string) =>
       `Bearer ${(await tokens.issueAccessToken(userId)).accessToken}`;
 
-    async function loadAuthenticatedUser(userId: string): Promise<AuthenticatedUser> {
-      const user = await prisma.user.findUniqueOrThrow({
-        where: { id: userId },
-        include: {
-          assignments: {
-            include: {
-              role: {
-                include: {
-                  permissions: { include: { permission: true } },
-                },
-              },
-            },
-          },
-          groupMemberships: { select: { groupId: true } },
-        },
-      });
-      const assignments = user.assignments.map((a) => ({
-        schoolId: a.schoolId,
-        roleId: a.roleId,
-        roleName: a.role.name,
-        scope: a.role.scope as 'platform' | 'school' | 'group',
-        permissions: a.role.permissions.map((p) => p.permission.code),
-      }));
-      const isPlatformAdmin = assignments.some(
-        (a) => a.scope === 'platform' || a.roleName === 'PLATFORM_ADMIN',
-      );
-      const schoolIds = Array.from(
-        new Set(assignments.map((a) => a.schoolId).filter((s): s is string => Boolean(s))),
-      );
-      const permissions = Array.from(
-        new Set(assignments.flatMap((a) => a.permissions)),
-      );
-      return {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        status: user.status,
-        isPlatformAdmin,
-        role: assignments[0]?.roleName ?? 'STUDENT',
-        schoolId: schoolIds[0] ?? null,
-        schoolIds,
-        groupIds: user.groupMemberships.map((g) => g.groupId),
-        permissions,
-        assignments,
-      };
-    }
-
     async function searchViaRealRag(userId: string, queryText: string): Promise<string[]> {
       const ragUrl = (process.env.RAG_URL || 'http://127.0.0.1:8090').replace(/\/+$/, '');
       const ragToken = process.env.RAG_SERVICE_TOKEN || '';
-      const actor = await loadAuthenticatedUser(userId);
+      const actor = await authUsers.load(userId);
+      if (!actor) throw new Error(`No active user ${userId}`);
       const built = await accessFilterBuilder.buildUserQueryContext({
         actor,
         conversationId: randomUUID(),
@@ -157,7 +112,7 @@ describe.runIf(ENABLED)(
           contractVersion: '1.0',
           query: queryText,
           accessFilter: built.accessFilter,
-          spaceIds: built.spaceIds,
+          spaceIds: built.authorizedSpaceIds,
           language: 'fr',
           topK: 20,
           rerank: false,
@@ -271,6 +226,7 @@ describe.runIf(ENABLED)(
 
       prisma = app.get(PrismaService);
       tokens = app.get(TokenService);
+      authUsers = app.get(AuthUserService);
       storage = app.get(STORAGE_SERVICE);
       accessFilterBuilder = app.get(RagAccessFilterService);
 
@@ -513,7 +469,7 @@ describe.runIf(ENABLED)(
           StaffPlain: [nativeDocId, scanDocId],
           StudentInGroup: [nativeDocId, photoDocId],
           StudentOther: [nativeDocId],
-          ParentGuest: [nativeDocId],
+          ParentGuest: [],
           Outsider: [],
         };
 
@@ -556,14 +512,12 @@ describe.runIf(ENABLED)(
             uid,
             'tarifs scolarite inscription cantina library rules',
           );
-          if (roleKey === 'Outsider') {
+          if (roleKey === 'Outsider' || roleKey === 'ParentGuest') {
             expect(hits).toEqual([]);
           }
           expect(hits.includes(draftDocId)).toBe(false);
-          if (roleKey === 'StudentOther' || roleKey === 'ParentGuest') {
-            expect(hits.includes(scanDocId)).toBe(false);
-            expect(hits.includes(photoDocId)).toBe(false);
-          }
+          // Whatever the role, search never returns a document the list hides from it.
+          for (const docId of hits) expect(expectedDocs).toContain(docId);
         }
       },
       120_000,

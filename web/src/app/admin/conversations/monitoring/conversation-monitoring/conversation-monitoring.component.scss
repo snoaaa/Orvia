@@ -41,3 +41,23 @@
 .date-column {
   width: 180px;
 }
+
+@media (max-width: 575.98px) {
+  .school-filter,
+  .user-search,
+  .reason-filter {
+    width: 100%;
+  }
+
+  .monitoring-filters {
+    .monitoring-date-field {
+      flex: 1 1 calc(50% - 0.25rem);
+      min-width: 0;
+    }
+
+    .date-input {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+}

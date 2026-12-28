@@ -6,6 +6,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, of, switchMap } from 'rxjs';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { PortalSessionService } from '../../services/portal-session.service';
 import { UserEntity } from '../../users/models/user.model';
 import { UserManagementService } from '../../users/services/user-management.service';
@@ -39,6 +40,16 @@ export class GroupMembersComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
+
+  statusLabel(status: string): string {
+    const low = status.toLowerCase();
+    const c = this.i18n.dict().common;
+    if (low === 'active') return c.active;
+    if (low === 'suspended') return c.suspended;
+    if (low === 'invited') return c.invited;
+    return status;
+  }
 
   private readonly loadGroupTrigger$ = new Subject<string>();
   private readonly loadMembersTrigger$ = new Subject<void>();
@@ -296,6 +307,10 @@ export class GroupMembersComponent implements OnInit {
   }
 
   typeLabel(type: string): string {
+    const g = this.i18n.dict().groups;
+    if (type === 'class') return g.typeClass;
+    if (type === 'department') return g.typeDepartment;
+    if (type === 'team') return g.typeTeam;
     return this.typeOptions.find((option) => option.key === type)?.label ?? (type || '—');
   }
 

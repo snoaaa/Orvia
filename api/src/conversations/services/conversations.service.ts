@@ -21,7 +21,11 @@ import {
   summarizeTextForLog,
 } from '../../common/observability/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { isDocumentVisibleTo, visibleDocumentIds } from '../../documents/utils/document-visibility.util.js';
+import {
+  grantedDocumentIds,
+  isDocumentVisibleTo,
+  visibleDocumentIds,
+} from '../../documents/utils/document-visibility.util.js';
 import { ACTIVE_SPACE } from '../../documents/utils/active-space.util.js';
 import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents/utils/space-visibility.util.js';
 import {
@@ -59,12 +63,18 @@ import {
   ShareAnswerResultEntity,
   SharedAnswerViewEntity,
 } from '../entities/index.js';
-import { ConversationMapper, MessageMapper, type MessageReadOptions } from '../mappers/index.js';
+import {
+  ConversationMapper,
+  isSourceProcessing,
+  MessageMapper,
+  type MessageReadOptions,
+  type RawMessageReference,
+} from '../mappers/index.js';
 import { signShareToken, verifyShareToken } from '../utils/share-token.util.js';
 
 export interface CitedMessageLike {
   notEnoughEvidence?: boolean | null;
-  references?: ReadonlyArray<{ documentVersion: { documentId: string } }>;
+  references?: ReadonlyArray<{ documentVersion: RawMessageReference['documentVersion'] }>;
 }
 
 /** Batches per-reader citation availability across a set of messages (#127). */
@@ -73,11 +83,23 @@ export async function resolveCitationVisibilityOptions(
   actor: AuthenticatedUser,
   messages: readonly CitedMessageLike[],
 ): Promise<MessageReadOptions | undefined> {
-  const documentIds = messages.flatMap((m) =>
-    m.notEnoughEvidence ? [] : (m.references ?? []).map((ref) => ref.documentVersion.documentId),
+  const versions = messages.flatMap((m) =>
+    m.notEnoughEvidence ? [] : (m.references ?? []).map((ref) => ref.documentVersion),
   );
-  const visibleIds = await visibleDocumentIds(prisma, actor, documentIds);
-  return visibleIds === undefined ? undefined : { visibleDocumentIds: visibleIds };
+  const visibleIds = await visibleDocumentIds(
+    prisma,
+    actor,
+    versions.map((v) => v.documentId),
+  );
+  if (visibleIds === undefined) return undefined;
+  // #279: only for sources in processing, which are rare: tell "comes back soon" from "no longer yours".
+  const processingIds = versions.filter(isSourceProcessing).map((v) => v.documentId);
+  return {
+    visibleDocumentIds: visibleIds,
+    ...(processingIds.length > 0
+      ? { grantedDocumentIds: await grantedDocumentIds(prisma, actor, processingIds) }
+      : {}),
+  };
 }
 
 export const MESSAGE_INCLUDE = {
@@ -537,20 +559,6 @@ export class ConversationsService implements OnModuleDestroy {
     const persistableCitations = citations.filter((c) => validVersionIds.has(c.versionId));
     const passages = params.answer.retrievedPassages ?? [];
 
-    await this.prisma.message.update({
-      where: { id: params.messageId },
-      data: {
-        status: params.answer.status,
-        content: params.answer.content,
-        modelUsed: params.answer.modelUsed,
-        notEnoughEvidence: params.answer.notEnoughEvidence,
-        parameters: params.answer.parameters
-          ? (params.answer.parameters as Prisma.InputJsonValue)
-          : Prisma.JsonNull,
-        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
-      },
-    });
-
     if (persistableCitations.length > 0 && typeof this.prisma.messageReference?.createMany === 'function') {
       await this.prisma.messageReference.createMany({
         skipDuplicates: true,
@@ -576,6 +584,21 @@ export class ConversationsService implements OnModuleDestroy {
         })),
       });
     }
+
+    // Last: whoever polls the status must find the sources as soon as the answer is done.
+    await this.prisma.message.update({
+      where: { id: params.messageId },
+      data: {
+        status: params.answer.status,
+        content: params.answer.content,
+        modelUsed: params.answer.modelUsed,
+        notEnoughEvidence: params.answer.notEnoughEvidence,
+        parameters: params.answer.parameters
+          ? (params.answer.parameters as Prisma.InputJsonValue)
+          : Prisma.JsonNull,
+        authSnapshot: params.accessFilter as unknown as Prisma.InputJsonValue,
+      },
+    });
 
     if (typeof this.prisma.conversation?.updateMany === 'function') {
       await this.prisma.conversation.updateMany({
@@ -610,11 +633,7 @@ export class ConversationsService implements OnModuleDestroy {
     errorCode?: string | null;
   }): Promise<void> {
     if (!params.canPersistMessages) return;
-    await this.persistCompletedAssistantMessage({
-      messageId: params.messageId,
-      answer: params.answer,
-      accessFilter: params.accessFilter,
-    });
+    // Persist the metric row before flipping message.status to `done` so pollers reading `done` see metrics immediately.
     if (this.ragPerformanceService && params.canPersistMetrics) {
       await this.ragPerformanceService.recordFromRagAnswer({
         messageId: params.messageId,
@@ -623,6 +642,11 @@ export class ConversationsService implements OnModuleDestroy {
         errorCode: params.errorCode,
       });
     }
+    await this.persistCompletedAssistantMessage({
+      messageId: params.messageId,
+      answer: params.answer,
+      accessFilter: params.accessFilter,
+    });
   }
 
   /**
@@ -809,8 +833,11 @@ export class ConversationsService implements OnModuleDestroy {
     if (useFallbackProvider && this.ragBudgetGuardService) {
       try {
         const rawFallback = await this.ragBudgetGuardService.executeFallbackQuery(context.queryRequest);
-        const fallbackAnswer: RagAnswerResponse =
-          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId };
+        const fallbackAnswer = await filterService.withholdRevokedSources(
+          actor,
+          context,
+          rawFallback.id === resolvedMessageId ? rawFallback : { ...rawFallback, id: resolvedMessageId },
+        );
         await this.persistAndRecordCompletedAnswer({
           messageId: resolvedMessageId,
           answer: fallbackAnswer,
@@ -853,7 +880,6 @@ export class ConversationsService implements OnModuleDestroy {
       const configErr = new BadRequestException('RAG_SERVICE is not configured on ConversationsService');
       const elapsedMs = performance.now() - execStartedAt;
       if (canPersistMessages) {
-        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
         if (this.ragPerformanceService && canPersistMetrics) {
           await this.ragPerformanceService.recordFailure({
             messageId: resolvedMessageId,
@@ -862,14 +888,18 @@ export class ConversationsService implements OnModuleDestroy {
             requestId: context.requestId,
           });
         }
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter);
       }
       throw configErr;
     }
 
     try {
       const rawAnswer = await this.ragService.query(context.queryRequest);
-      const answer: RagAnswerResponse =
-        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId };
+      const answer = await filterService.withholdRevokedSources(
+        actor,
+        context,
+        rawAnswer.id === resolvedMessageId ? rawAnswer : { ...rawAnswer, id: resolvedMessageId },
+      );
       await this.persistAndRecordCompletedAnswer({
         messageId: resolvedMessageId,
         answer,
@@ -882,7 +912,6 @@ export class ConversationsService implements OnModuleDestroy {
     } catch (err) {
       const elapsedMs = performance.now() - execStartedAt;
       if (canPersistMessages) {
-        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
         if (this.ragPerformanceService && canPersistMetrics) {
           await this.ragPerformanceService
             .recordFailure({
@@ -893,6 +922,7 @@ export class ConversationsService implements OnModuleDestroy {
             })
             .catch(() => undefined);
         }
+        await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
       }
       throw err;
     }

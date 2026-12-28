@@ -1,7 +1,7 @@
 <div class="row">
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <ul class="nav nav-pills gap-1" role="tablist" aria-label="Conversation monitoring">
+      <ul class="nav nav-pills flex-wrap gap-1" role="tablist" [attr.aria-label]="'monitoring.tabsAria' | t">
         <li class="nav-item" role="presentation">
           <button
             id="monitoring-tab-conversations"
@@ -12,7 +12,7 @@
             [attr.aria-selected]="tab() === 'conversations'"
             (click)="selectTab('conversations')"
           >
-            Conversations
+            {{ 'monitoring.tabConversations' | t }}
           </button>
         </li>
         <li class="nav-item" role="presentation">
@@ -25,7 +25,7 @@
             [attr.aria-selected]="tab() === 'reports'"
             (click)="selectTab('reports')"
           >
-            Reported answers
+            {{ 'monitoring.tabReports' | t }}
           </button>
         </li>
       </ul>
@@ -34,11 +34,11 @@
         <select
           id="monitoring-school-filter"
           class="form-select form-select-sm school-filter"
-          aria-label="Filter by school"
+          [attr.aria-label]="'groups.filterSchoolAria' | t"
           [ngModel]="schoolFilter()"
           (ngModelChange)="onSchoolFilter($event)"
         >
-          <option value="">All Schools</option>
+          <option value="">{{ 'common.allSchools' | t }}</option>
           @for (s of schools(); track s.id) {
             <option [value]="s.id">{{ s.name }}</option>
           }
@@ -48,23 +48,23 @@
 
     <p class="text-muted text-sm mb-3" id="monitoring-privacy-note">
       <i class="ti ti-lock me-1" aria-hidden="true"></i>
-      For privacy, only reported answers can be read. Other messages are never shown.
+      {{ 'monitoring.privacyNote' | t }}
     </p>
 
     @if (tab() === 'conversations') {
-      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+      <div class="d-flex align-items-center flex-wrap gap-2 mb-3 monitoring-filters">
         <input
           id="monitoring-user-search"
           type="search"
           class="form-control form-control-sm user-search"
-          placeholder="User name or email..."
-          aria-label="Search by user name or email"
+          [placeholder]="'monitoring.userSearchPlaceholder' | t"
+          [attr.aria-label]="'monitoring.userSearchAria' | t"
           maxlength="100"
           [ngModel]="userInput()"
           (ngModelChange)="onUserSearch($event)"
         />
-        <label class="d-inline-flex align-items-center gap-1 text-sm mb-0">
-          From
+        <label class="d-inline-flex align-items-center gap-1 text-sm mb-0 monitoring-date-field">
+          {{ 'monitoring.fromLabel' | t }}
           <input
             id="monitoring-from"
             type="date"
@@ -73,8 +73,8 @@
             (ngModelChange)="onFromDate($event)"
           />
         </label>
-        <label class="d-inline-flex align-items-center gap-1 text-sm mb-0">
-          To
+        <label class="d-inline-flex align-items-center gap-1 text-sm mb-0 monitoring-date-field">
+          {{ 'monitoring.toLabel' | t }}
           <input
             id="monitoring-to"
             type="date"
@@ -92,31 +92,31 @@
             [ngModel]="reportedOnly()"
             (ngModelChange)="onReportedOnly($event)"
           />
-          <label class="form-check-label text-sm" for="monitoring-reported-only"
-            >Only with reports</label
-          >
+          <label class="form-check-label text-sm" for="monitoring-reported-only">
+            {{ 'monitoring.onlyWithReports' | t }}
+          </label>
         </div>
         @if (hasConversationFilters()) {
           <button type="button" class="btn btn-sm btn-link" (click)="clearConversationFilters()">
-            Clear filters
+            {{ 'common.clearFilters' | t }}
           </button>
         }
       </div>
       @if (datesInverted()) {
         <div class="alert alert-warning py-2" role="alert" id="monitoring-dates-inverted">
-          The "To" date is before the "From" date: no conversation can match.
+          {{ 'monitoring.datesInvertedWarning' | t }}
         </div>
       }
 
       @if (conversations.error()) {
         <div
-          class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+          class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2"
           role="alert"
           id="monitoring-conversations-error"
         >
           <span>{{ conversations.error() }}</span>
           <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadConversations()">
-            Retry
+            {{ 'common.retry' | t }}
           </button>
         </div>
       }
@@ -129,14 +129,14 @@
           <table class="table table-hover mb-0">
             <thead>
               <tr>
-                <th>CONVERSATION</th>
-                <th>USER</th>
+                <th>{{ 'monitoring.colConversation' | t }}</th>
+                <th>{{ 'monitoring.colUser' | t }}</th>
                 @if (session.isPlatformAdmin()) {
-                  <th>SCHOOL</th>
+                  <th>{{ 'monitoring.colSchool' | t }}</th>
                 }
-                <th class="text-nowrap text-end">MESSAGES</th>
-                <th class="text-nowrap text-end">REPORTS</th>
-                <th class="text-nowrap date-column">LAST ACTIVITY</th>
+                <th class="text-nowrap text-end">{{ 'monitoring.colMessages' | t }}</th>
+                <th class="text-nowrap text-end">{{ 'monitoring.colReports' | t }}</th>
+                <th class="text-nowrap date-column">{{ 'monitoring.colLastActivity' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -147,7 +147,7 @@
                       class="spinner-border spinner-border-sm text-primary me-2"
                       role="status"
                     ></div>
-                    Loading conversations...
+                    {{ 'monitoring.loadingConversations' | t }}
                   </td>
                 </tr>
               } @else if (conversations.items().length === 0) {
@@ -159,8 +159,8 @@
                   >
                     {{
                       hasConversationFilters()
-                        ? 'No conversation matches these filters.'
-                        : 'No conversation yet.'
+                        ? ('monitoring.noMatchConversations' | t)
+                        : ('monitoring.noConversationsYet' | t)
                     }}
                   </td>
                 </tr>
@@ -196,7 +196,7 @@
                         <span class="text-muted">0</span>
                       }
                     </td>
-                    <td class="text-nowrap">{{ c.updatedAt | date: 'medium' }}</td>
+                    <td class="text-nowrap">{{ c.updatedAt | date: 'medium':'':i18n.dateLocale() }}</td>
                   </tr>
                 }
               }
@@ -207,15 +207,21 @@
           class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
         >
           <span class="text-muted text-sm">
-            Page {{ conversations.page() }} of {{ conversations.totalPages() }} ({{
-              conversations.total()
+            {{
+              'monitoring.paginationConversations'
+                | t
+                  : {
+                      page: conversations.page(),
+                      pages: conversations.totalPages(),
+                      total: conversations.total(),
+                      unit: conversations.total() === 1 ? ('monitoring.convSingular' | t) : ('monitoring.convPlural' | t)
+                    }
             }}
-            {{ conversations.total() === 1 ? 'conversation' : 'conversations' }})
           </span>
           <div class="d-flex align-items-center gap-2">
             <select
               class="form-select form-select-sm page-size-select"
-              aria-label="Conversations per page"
+              [attr.aria-label]="'monitoring.perPageConversationsAria' | t"
               [ngModel]="conversations.limit()"
               (ngModelChange)="changeConversationPageSize($event)"
             >
@@ -230,7 +236,7 @@
                 [disabled]="conversations.page() <= 1"
                 (click)="goToConversationPage(conversations.page() - 1)"
               >
-                Previous
+                {{ 'common.previous' | t }}
               </button>
               <button
                 type="button"
@@ -238,7 +244,7 @@
                 [disabled]="conversations.page() >= conversations.totalPages()"
                 (click)="goToConversationPage(conversations.page() + 1)"
               >
-                Next
+                {{ 'common.next' | t }}
               </button>
             </div>
           </div>
@@ -249,26 +255,26 @@
         <select
           id="monitoring-reason-filter"
           class="form-select form-select-sm reason-filter"
-          aria-label="Filter by reason"
+          [attr.aria-label]="'monitoring.filterReasonAria' | t"
           [ngModel]="reasonFilter()"
           (ngModelChange)="onReasonFilter($event)"
         >
-          <option value="">All reasons</option>
+          <option value="">{{ 'monitoring.allReasons' | t }}</option>
           @for (option of reasonOptions; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+            <option [value]="option.value">{{ reasonLabel(option.value) }}</option>
           }
         </select>
       </div>
 
       @if (reports.error()) {
         <div
-          class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+          class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2"
           role="alert"
           id="monitoring-reports-error"
         >
           <span>{{ reports.error() }}</span>
           <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadReports()">
-            Retry
+            {{ 'common.retry' | t }}
           </button>
         </div>
       }
@@ -281,14 +287,14 @@
           <table class="table table-hover mb-0">
             <thead>
               <tr>
-                <th class="text-nowrap reason-column">REASON</th>
-                <th>REPORTED ANSWER</th>
-                <th>CONVERSATION</th>
-                <th>REPORTED BY</th>
+                <th class="text-nowrap reason-column">{{ 'monitoring.colReason' | t }}</th>
+                <th>{{ 'monitoring.colReportedAnswer' | t }}</th>
+                <th>{{ 'monitoring.colConversation' | t }}</th>
+                <th>{{ 'monitoring.colReportedBy' | t }}</th>
                 @if (session.isPlatformAdmin()) {
-                  <th>SCHOOL</th>
+                  <th>{{ 'monitoring.colSchool' | t }}</th>
                 }
-                <th class="text-nowrap date-column">DATE</th>
+                <th class="text-nowrap date-column">{{ 'monitoring.colDate' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -299,7 +305,7 @@
                       class="spinner-border spinner-border-sm text-primary me-2"
                       role="status"
                     ></div>
-                    Loading reported answers...
+                    {{ 'monitoring.loadingReports' | t }}
                   </td>
                 </tr>
               } @else if (reports.items().length === 0) {
@@ -311,8 +317,8 @@
                   >
                     {{
                       reasonFilter()
-                        ? 'No answer was reported for this reason.'
-                        : 'No answer was reported.'
+                        ? ('monitoring.noMatchReasonReports' | t)
+                        : ('monitoring.noReportsYet' | t)
                     }}
                   </td>
                 </tr>
@@ -341,7 +347,7 @@
                           [routerLink]="['/admin/conversations', r.conversationId]"
                           [queryParams]="{ from: 'reports' }"
                         >
-                          {{ r.conversationTitle || 'Open conversation' }}
+                          {{ r.conversationTitle || ('monitoring.openConversation' | t) }}
                         </a>
                       }
                     </td>
@@ -351,7 +357,7 @@
                     @if (session.isPlatformAdmin()) {
                       <td class="text-nowrap">{{ schoolName(r.schoolId) }}</td>
                     }
-                    <td class="text-nowrap">{{ r.createdAt | date: 'medium' }}</td>
+                    <td class="text-nowrap">{{ r.createdAt | date: 'medium':'':i18n.dateLocale() }}</td>
                   </tr>
                 }
               }
@@ -362,13 +368,21 @@
           class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
         >
           <span class="text-muted text-sm">
-            Page {{ reports.page() }} of {{ reports.totalPages() }} ({{ reports.total() }}
-            {{ reports.total() === 1 ? 'report' : 'reports' }})
+            {{
+              'monitoring.paginationReports'
+                | t
+                  : {
+                      page: reports.page(),
+                      pages: reports.totalPages(),
+                      total: reports.total(),
+                      unit: reports.total() === 1 ? ('monitoring.reportSingular' | t) : ('monitoring.reportPlural' | t)
+                    }
+            }}
           </span>
           <div class="d-flex align-items-center gap-2">
             <select
               class="form-select form-select-sm page-size-select"
-              aria-label="Reports per page"
+              [attr.aria-label]="'monitoring.perPageReportsAria' | t"
               [ngModel]="reports.limit()"
               (ngModelChange)="changeReportPageSize($event)"
             >
@@ -383,7 +397,7 @@
                 [disabled]="reports.page() <= 1"
                 (click)="goToReportPage(reports.page() - 1)"
               >
-                Previous
+                {{ 'common.previous' | t }}
               </button>
               <button
                 type="button"
@@ -391,7 +405,7 @@
                 [disabled]="reports.page() >= reports.totalPages()"
                 (click)="goToReportPage(reports.page() + 1)"
               >
-                Next
+                {{ 'common.next' | t }}
               </button>
             </div>
           </div>

@@ -11,6 +11,7 @@
 }
 
 .title-cell {
+  min-width: 200px;
   max-width: 360px;
 }
 
@@ -32,4 +33,14 @@
 
 .date-column {
   width: 130px;
+}
+
+@media (max-width: 575.98px) {
+  .processing-toolbar {
+    width: 100%;
+
+    .search-input {
+      width: 100%;
+    }
+  }
 }

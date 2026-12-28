@@ -7,7 +7,7 @@
       class="cursor-pointer"
       (click)="setStatusFilter('ALL')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">Total Users</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'users.totalUsers' | t }}</h6>
       <h4 class="mb-3">
         {{ hasActiveFilters() ? overallTotal() : totalUsers() }}
         <span class="badge bg-light-primary border border-primary">
@@ -17,11 +17,11 @@
       </h4>
       <p class="mb-0 text-muted text-sm">
         @if (hasActiveFilters()) {
-          {{ totalUsers() }} matching current filters
+          {{ 'users.matchingFilters' | t: { count: totalUsers() } }}
         } @else {
-          All registered
-          <span class="text-primary">accounts</span>
-          in system
+          {{ 'users.allRegisteredPrefix' | t }}
+          <span class="text-primary">{{ 'users.accountsHighlight' | t }}</span>
+          {{ 'users.allRegisteredSuffix' | t }}
         }
       </p>
     </app-card>
@@ -34,18 +34,18 @@
       class="cursor-pointer"
       (click)="setStatusFilter('ACTIVE')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">Active Users</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'users.activeUsers' | t }}</h6>
       <h4 class="mb-3">
         {{ activeCount() }}
         <span class="badge bg-light-success border border-success">
           <i antIcon type="rise" theme="outline"></i>
-          Active
+          {{ 'common.active' | t }}
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Permitted to
-        <span class="text-success">authenticate</span>
-        normally
+        {{ 'users.permittedPrefix' | t }}
+        <span class="text-success">{{ 'users.authenticateHighlight' | t }}</span>
+        {{ 'users.permittedSuffix' | t }}
       </p>
     </app-card>
   </div>
@@ -57,18 +57,18 @@
       class="cursor-pointer"
       (click)="setStatusFilter('SUSPENDED')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">Suspended</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'users.suspendedTitle' | t }}</h6>
       <h4 class="mb-3">
         {{ suspendedCount() }}
         <span class="badge bg-light-danger border border-danger">
           <i antIcon type="fall" theme="outline"></i>
-          Suspended
+          {{ 'common.suspended' | t }}
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Sessions
-        <span class="text-danger">revoked</span>
-        and blocked
+        {{ 'users.sessionsPrefix' | t }}
+        <span class="text-danger">{{ 'users.revokedHighlight' | t }}</span>
+        {{ 'users.sessionsSuffix' | t }}
       </p>
     </app-card>
   </div>
@@ -80,18 +80,18 @@
       class="cursor-pointer"
       (click)="setStatusFilter('INVITED')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">Pending Invitations</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'users.pendingInvitations' | t }}</h6>
       <h4 class="mb-3">
         {{ invitedCount() }}
         <span class="badge bg-light-warning border border-warning">
           <i antIcon type="rise" theme="outline"></i>
-          Invited
+          {{ 'common.invited' | t }}
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Awaiting
-        <span class="text-warning">first sign-in</span>
-        via Google
+        {{ 'users.awaitingPrefix' | t }}
+        <span class="text-warning">{{ 'users.firstSignInHighlight' | t }}</span>
+        {{ 'users.viaGoogleSuffix' | t }}
       </p>
     </app-card>
   </div>
@@ -101,8 +101,8 @@
 <div class="row">
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2">
-        <h5 class="mb-0">All Users</h5>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <h5 class="mb-0">{{ 'users.allUsersHeading' | t }}</h5>
         @if (!session.isPlatformAdmin() && session.activeSchoolName()) {
           <span class="badge bg-light-primary border border-primary" id="user-list-fixed-school">
             {{ session.activeSchoolName() }}
@@ -111,21 +111,21 @@
         @if (canInvite()) {
           <a routerLink="/admin/users/invite" class="btn btn-sm btn-primary" id="invite-user">
             <i class="ti ti-user-plus me-1"></i>
-            Invite user
+            {{ 'users.inviteUser' | t }}
           </a>
         }
       </div>
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap user-filters">
         @if (session.isPlatformAdmin()) {
           <div class="form-group mb-0">
             <select
               id="school-filter-select"
               class="form-select form-select-sm"
-              aria-label="Filter by school"
+              [attr.aria-label]="'groups.filterSchoolAria' | t"
               [ngModel]="selectedSchoolId()"
               (ngModelChange)="onSchoolFilterChange($event)"
             >
-              <option value="">All Schools</option>
+              <option value="">{{ 'common.allSchools' | t }}</option>
               @for (s of schools(); track s.id) {
                 <option [value]="s.id">{{ s.name }}</option>
               }
@@ -137,11 +137,11 @@
             <select
               id="role-filter-select"
               class="form-select form-select-sm"
-              aria-label="Filter by role"
+              [attr.aria-label]="'users.filterRoleAria' | t"
               [ngModel]="selectedRole()"
               (ngModelChange)="onRoleFilterChange($event)"
             >
-              <option value="ALL">All Roles</option>
+              <option value="ALL">{{ 'users.allRoles' | t }}</option>
               @for (r of assignableRoles(); track r.name) {
                 <option [value]="r.name">{{ r.name }}</option>
               }
@@ -151,9 +151,8 @@
         <div class="form-group mb-0">
           <input
             type="text"
-            class="form-control form-control-sm"
-            placeholder="Search email or name..."
-            style="min-width: 220px;"
+            class="form-control form-control-sm search-input"
+            [placeholder]="'users.searchPlaceholder' | t"
             [ngModel]="searchTerm()"
             (ngModelChange)="onSearchChange($event)"
           />
@@ -165,7 +164,7 @@
             [ngClass]="selectedStatus() === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter('ALL')"
           >
-            All
+            {{ 'common.all' | t }}
           </button>
           <button
             type="button"
@@ -173,7 +172,7 @@
             [ngClass]="selectedStatus() === 'ACTIVE' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter('ACTIVE')"
           >
-            Active
+            {{ 'common.active' | t }}
           </button>
           <button
             type="button"
@@ -181,7 +180,7 @@
             [ngClass]="selectedStatus() === 'SUSPENDED' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter('SUSPENDED')"
           >
-            Suspended
+            {{ 'common.suspended' | t }}
           </button>
           <button
             type="button"
@@ -189,7 +188,7 @@
             [ngClass]="selectedStatus() === 'INVITED' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter('INVITED')"
           >
-            Invited
+            {{ 'common.invited' | t }}
           </button>
         </div>
         @if (hasActiveFilters()) {
@@ -197,20 +196,20 @@
             type="button"
             class="btn btn-sm btn-outline-secondary"
             id="reset-filters"
-            title="Clear the search and every filter"
+            [title]="'users.resetFiltersTitle' | t"
             (click)="resetFilters()"
           >
             <i class="ti ti-filter-off me-1"></i>
-            Reset filters
+            {{ 'common.resetFilters' | t }}
           </button>
         }
       </div>
     </div>
 
     @if (errorMessage()) {
-      <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+      <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadUsers()">Retry</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadUsers()">{{ 'common.retry' | t }}</button>
       </div>
     }
 
@@ -225,38 +224,38 @@
           <thead>
             <tr>
               <th (click)="toggleSort('fullName')" class="cursor-pointer user-select-none">
-                FULL NAME
+                {{ 'users.colFullName' | t }}
                 <i
                   class="ti ms-1"
                   [ngClass]="sortBy() === 'fullName' ? (sortOrder() === 'asc' ? 'ti-arrow-up text-primary' : 'ti-arrow-down text-primary') : 'ti-arrows-sort text-muted'"
                 ></i>
               </th>
               <th (click)="toggleSort('email')" class="cursor-pointer user-select-none">
-                EMAIL
+                {{ 'users.colEmail' | t }}
                 <i
                   class="ti ms-1"
                   [ngClass]="sortBy() === 'email' ? (sortOrder() === 'asc' ? 'ti-arrow-up text-primary' : 'ti-arrow-down text-primary') : 'ti-arrows-sort text-muted'"
                 ></i>
               </th>
               @if (session.showSchoolColumn()) {
-                <th class="text-nowrap school-column">SCHOOL</th>
+                <th class="text-nowrap school-column">{{ 'users.colSchool' | t }}</th>
               }
               <th (click)="toggleSort('status')" class="cursor-pointer user-select-none text-nowrap" style="width: 125px;">
-                STATUS
+                {{ 'users.colStatus' | t }}
                 <i
                   class="ti ms-1"
                   [ngClass]="sortBy() === 'status' ? (sortOrder() === 'asc' ? 'ti-arrow-up text-primary' : 'ti-arrow-down text-primary') : 'ti-arrows-sort text-muted'"
                 ></i>
               </th>
-              <th class="text-nowrap" style="width: 125px;">AUTH PROVIDER</th>
+              <th class="text-nowrap" style="width: 125px;">{{ 'users.colAuthProvider' | t }}</th>
               <th (click)="toggleSort('createdAt')" class="cursor-pointer user-select-none text-nowrap" style="width: 125px;">
-                CREATED AT
+                {{ 'users.colCreatedAt' | t }}
                 <i
                   class="ti ms-1"
                   [ngClass]="sortBy() === 'createdAt' ? (sortOrder() === 'asc' ? 'ti-arrow-up text-primary' : 'ti-arrow-down text-primary') : 'ti-arrows-sort text-muted'"
                 ></i>
               </th>
-              <th class="text-end text-nowrap pe-4" style="width: 60px;">ACTION</th>
+              <th class="text-end text-nowrap pe-4" style="width: 60px;">{{ 'users.colAction' | t }}</th>
             </tr>
           </thead>
           <tbody>
@@ -264,16 +263,16 @@
               <tr>
                 <td [attr.colspan]="session.showSchoolColumn() ? 7 : 6" class="text-center py-5 text-muted">
                   <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                  Loading users...
+                  {{ 'users.loading' | t }}
                 </td>
               </tr>
             } @else if (users().length === 0) {
               <tr>
                 <td [attr.colspan]="session.showSchoolColumn() ? 7 : 6" class="text-center py-5 text-muted">
-                  No users found matching current filters.
+                  {{ 'users.emptyMatch' | t }}
                   @if (hasActiveFilters()) {
                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="resetFilters()">
-                      Reset filters
+                      {{ 'common.resetFilters' | t }}
                     </button>
                   }
                 </td>
@@ -299,11 +298,11 @@
                   <td class="text-nowrap">
                     <span class="status-indicator">
                       <i class="badge-circle {{ getStatusBadgeClass(u.status) }} me-2"></i>
-                      <span>{{ u.status | titlecase }}</span>
+                      <span>{{ getStatusLabel(u.status) }}</span>
                     </span>
                   </td>
                   <td class="text-nowrap">{{ u.authProvider | uppercase }}</td>
-                  <td class="text-nowrap">{{ u.createdAt | date:'mediumDate' }}</td>
+                  <td class="text-nowrap">{{ u.createdAt | date:'mediumDate':'':i18n.dateLocale() }}</td>
                   <td class="text-end text-nowrap pe-4">
                     @if (canEditUser(u) || canChangeUserStatus(u)) {
                       <div class="d-inline-block" ngbDropdown container="body" placement="bottom-end">
@@ -311,8 +310,8 @@
                           type="button"
                           class="btn btn-icon btn-link-secondary dropdown-toggle arrow-none"
                           ngbDropdownToggle
-                          title="Actions"
-                          aria-label="User actions"
+                          [title]="'common.actions' | t"
+                          [attr.aria-label]="'users.actionsAria' | t"
                         >
                           <i class="ti ti-dots-vertical f-18"></i>
                         </button>
@@ -324,7 +323,7 @@
                               ngbDropdownItem
                             >
                               <i class="ti ti-edit text-primary me-2 f-15"></i>
-                              <span>Edit Details</span>
+                              <span>{{ 'users.editDetails' | t }}</span>
                             </a>
                           }
                           @if (canChangeUserStatus(u)) {
@@ -337,7 +336,7 @@
                                 ngbDropdownItem
                               >
                                 <i class="ti ti-ban text-danger me-2 f-15"></i>
-                                <span>Suspend User</span>
+                                <span>{{ 'users.suspendUser' | t }}</span>
                               </button>
                             } @else if (u.status === 'SUSPENDED') {
                               <button
@@ -347,7 +346,7 @@
                                 ngbDropdownItem
                               >
                                 <i class="ti ti-check text-success me-2 f-15"></i>
-                                <span>Reactivate User</span>
+                                <span>{{ 'users.reactivateUser' | t }}</span>
                               </button>
                             }
                           }
@@ -365,7 +364,7 @@
       <!-- Pagination footer -->
       <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2">
         <span class="text-muted text-sm">
-          Showing page {{ currentPage() }} of {{ totalPages() }} ({{ totalUsers() }} total users)
+          {{ 'users.paginationSummary' | t: { page: currentPage(), pages: totalPages(), total: totalUsers() } }}
         </span>
         <div class="d-flex align-items-center gap-2">
           <select
@@ -386,7 +385,7 @@
               [disabled]="currentPage() <= 1"
               (click)="goToPage(currentPage() - 1)"
             >
-              Previous
+              {{ 'common.previous' | t }}
             </button>
             <button
               type="button"
@@ -394,7 +393,7 @@
               [disabled]="currentPage() >= totalPages()"
               (click)="goToPage(currentPage() + 1)"
             >
-              Next
+              {{ 'common.next' | t }}
             </button>
           </div>
         </div>
@@ -406,10 +405,10 @@
 <!-- Confirmation Modals -->
 <app-confirmation-modal
   [isOpen]="modalAction() === 'suspend'"
-  title="Suspend User Account"
-  message="Are you sure you want to suspend this user? This will revoke all their active sessions immediately and block them from logging in."
-  [detailText]="'User: ' + (targetUser()?.fullName || '') + ' (' + (targetUser()?.email || '') + ')'"
-  confirmText="Suspend Account"
+  [title]="'users.suspendModalTitle' | t"
+  [message]="'users.suspendModalMessageList' | t"
+  [detailText]="('users.userDetailPrefix' | t) + (targetUser()?.fullName || '') + ' (' + (targetUser()?.email || '') + ')'"
+  [confirmText]="'users.suspendConfirm' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="confirmModalAction()"
@@ -418,10 +417,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalAction() === 'reactivate'"
-  title="Reactivate User Account"
-  message="Are you sure you want to reactivate this user? Account access will be restored."
-  [detailText]="'User: ' + (targetUser()?.fullName || '') + ' (' + (targetUser()?.email || '') + ')'"
-  confirmText="Reactivate Account"
+  [title]="'users.reactivateModalTitle' | t"
+  [message]="'users.reactivateModalMessage' | t"
+  [detailText]="('users.userDetailPrefix' | t) + (targetUser()?.fullName || '') + ' (' + (targetUser()?.email || '') + ')'"
+  [confirmText]="'users.reactivateConfirm' | t"
   confirmButtonClass="btn-success"
   [isLoading]="modalLoading()"
   (confirmed)="confirmModalAction()"

@@ -6,6 +6,8 @@ import { IconDirective, IconService } from '@ant-design/icons-angular';
 import { FallOutline, RiseOutline } from '@ant-design/icons-angular/icons';
 import { NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 import { GoeyToastService } from 'goey-toast-angular';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
 import { ConfirmationModalComponent } from '../../users/components/confirmation-modal/confirmation-modal.component';
 import {
@@ -27,7 +29,8 @@ import { RoleManagementService } from '../services/role-management.service';
     CardComponent,
     IconDirective,
     ConfirmationModalComponent,
-    NgbDropdownModule
+    NgbDropdownModule,
+    TranslatePipe
   ],
   templateUrl: './role-list.component.html',
   styleUrls: ['./role-list.component.scss']
@@ -37,6 +40,7 @@ export class RoleListComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly iconService = inject(IconService);
   private readonly toast = inject(GoeyToastService, { optional: true });
+  readonly i18n = inject(I18nService);
 
   // Data signals
   readonly roles = signal<RoleEntity[]>([]);
@@ -154,8 +158,12 @@ export class RoleListComponent implements OnInit {
       },
       error: (err) => {
         this.isLoading.set(false);
-        const msg = this.roleService.extractErrorMessage(err, 'Failed to retrieve roles.');
-        this.toast?.error('Failed to load roles', { description: msg });
+        const isFr = this.i18n.locale() === 'fr';
+        const msg = this.roleService.extractErrorMessage(
+          err,
+          isFr ? 'Impossible de récupérer les rôles.' : 'Failed to retrieve roles.'
+        );
+        this.toast?.error(isFr ? 'Impossible de charger les rôles' : 'Failed to load roles', { description: msg });
       }
     });
   }
@@ -201,8 +209,11 @@ export class RoleListComponent implements OnInit {
 
   navigateToEdit(role: RoleEntity): void {
     if (role.isBase) {
-      this.toast?.info('System Base Role', {
-        description: 'Base roles are immutable system definitions and cannot be edited.'
+      const isFr = this.i18n.locale() === 'fr';
+      this.toast?.info(isFr ? 'Rôle système de base' : 'System Base Role', {
+        description: isFr
+          ? 'Les rôles de base sont des définitions système immuables et ne peuvent pas être modifiés.'
+          : 'Base roles are immutable system definitions and cannot be edited.'
       });
       return;
     }
@@ -221,8 +232,11 @@ export class RoleListComponent implements OnInit {
 
   openDeleteModal(role: RoleEntity): void {
     if (role.isBase) {
-      this.toast?.warning('Action Denied', {
-        description: 'System base roles are protected and cannot be deleted.'
+      const isFr = this.i18n.locale() === 'fr';
+      this.toast?.warning(isFr ? 'Action refusée' : 'Action Denied', {
+        description: isFr
+          ? 'Les rôles système de base sont protégés et ne peuvent pas être supprimés.'
+          : 'System base roles are protected and cannot be deleted.'
       });
       return;
     }
@@ -241,13 +255,16 @@ export class RoleListComponent implements OnInit {
     if (!role) return;
 
     this.isDeleting.set(true);
+    const isFr = this.i18n.locale() === 'fr';
     this.roleService.deleteRole(role.id).subscribe({
       next: () => {
         this.isDeleting.set(false);
         this.isDeleteModalOpen.set(false);
         this.roles.update((list) => list.filter((r) => r.id !== role.id));
-        this.toast?.success('Role Deleted', {
-          description: `Role '${role.name}' was successfully deleted.`
+        this.toast?.success(isFr ? 'Rôle supprimé' : 'Role Deleted', {
+          description: isFr
+            ? `Le rôle « ${role.name} » a bien été supprimé.`
+            : `Role '${role.name}' was successfully deleted.`
         });
         this.roleToDelete.set(null);
       },
@@ -255,9 +272,11 @@ export class RoleListComponent implements OnInit {
         this.isDeleting.set(false);
         const msg = this.roleService.extractErrorMessage(
           error,
-          `Cannot delete role '${role.name}'. It may still be assigned to active users.`
+          isFr
+            ? `Impossible de supprimer le rôle « ${role.name} ». Il est peut-être encore attribué à des utilisateurs actifs.`
+            : `Cannot delete role '${role.name}'. It may still be assigned to active users.`
         );
-        this.toast?.error('Deletion Blocked', {
+        this.toast?.error(isFr ? 'Suppression bloquée' : 'Deletion Blocked', {
           description: msg
         });
       }

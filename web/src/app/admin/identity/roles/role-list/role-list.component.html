@@ -7,7 +7,7 @@
       class="cursor-pointer"
       (click)="setTypeFilter('ALL')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">Total Roles</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'roles.totalRoles' | t }}</h6>
       <h4 class="mb-3">
         {{ totalRolesCount() }}
         <span class="badge bg-light-primary border border-primary">
@@ -16,9 +16,9 @@
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        All configured
-        <span class="text-primary">roles</span>
-        in system
+        {{ 'roles.configuredPrefix' | t }}
+        <span class="text-primary">{{ 'roles.rolesHighlight' | t }}</span>
+        {{ 'roles.inSystemSuffix' | t }}
       </p>
     </app-card>
   </div>
@@ -30,18 +30,18 @@
       class="cursor-pointer"
       (click)="setTypeFilter('BASE')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">System Base Roles</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'roles.systemBaseRoles' | t }}</h6>
       <h4 class="mb-3">
         {{ baseRolesCount() }}
         <span class="badge bg-light-info border border-info">
           <i antIcon type="rise" theme="outline"></i>
-          Base
+          {{ 'roles.baseBadge' | t }}
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Protected
-        <span class="text-info">immutable</span>
-        definitions
+        {{ 'roles.protectedPrefix' | t }}
+        <span class="text-info">{{ 'roles.immutableHighlight' | t }}</span>
+        {{ 'roles.definitionsSuffix' | t }}
       </p>
     </app-card>
   </div>
@@ -53,17 +53,17 @@
       class="cursor-pointer"
       (click)="setTypeFilter('CUSTOM')"
     >
-      <h6 class="mb-2 f-w-400 text-muted">Custom Roles</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'roles.customRoles' | t }}</h6>
       <h4 class="mb-3">
         {{ customRolesCount() }}
         <span class="badge bg-light-success border border-success">
           <i antIcon type="rise" theme="outline"></i>
-          Custom
+          {{ 'roles.customBadge' | t }}
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Configured by
-        <span class="text-success">administrators</span>
+        {{ 'roles.configuredByPrefix' | t }}
+        <span class="text-success">{{ 'roles.adminsHighlight' | t }}</span>
       </p>
     </app-card>
   </div>
@@ -75,18 +75,18 @@
       class="cursor-pointer"
       (click)="resetFilters()"
     >
-      <h6 class="mb-2 f-w-400 text-muted">System Permissions</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ 'roles.systemPermissions' | t }}</h6>
       <h4 class="mb-3">
         {{ totalPermissionsCount() }}
         <span class="badge bg-light-warning border border-warning">
           <i antIcon type="rise" theme="outline"></i>
-          Total
+          {{ 'roles.totalBadge' | t }}
         </span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Platform
-        <span class="text-warning">capabilities</span>
-        catalog
+        {{ 'roles.platformCapabilitiesPrefix' | t }}
+        <span class="text-warning">{{ 'roles.capabilitiesHighlight' | t }}</span>
+        {{ 'roles.catalogSuffix' | t }}
       </p>
     </app-card>
   </div>
@@ -96,15 +96,15 @@
 <div class="row">
   <div class="col-12">
     <!-- Uniform Role Type Tabs -->
-    <ul class="nav nav-tabs tabs-border mb-3" role="tablist">
+    <ul class="nav nav-tabs tabs-border mb-3 flex-nowrap overflow-auto" role="tablist">
       <li class="nav-item">
         <button
           type="button"
-          class="nav-link"
+          class="nav-link text-nowrap"
           [class.active]="selectedType() === 'ALL'"
           (click)="setTypeFilter('ALL')"
         >
-          All Roles
+          {{ 'roles.allRolesTab' | t }}
           <span class="badge ms-1" [ngClass]="selectedType() === 'ALL' ? 'bg-primary' : 'bg-light text-muted'">
             {{ totalRolesCount() }}
           </span>
@@ -113,11 +113,11 @@
       <li class="nav-item">
         <button
           type="button"
-          class="nav-link"
+          class="nav-link text-nowrap"
           [class.active]="selectedType() === 'BASE'"
           (click)="setTypeFilter('BASE')"
         >
-          <i class="ti ti-lock me-1"></i>System Base
+          <i class="ti ti-lock me-1"></i>{{ 'roles.systemBaseTab' | t }}
           <span class="badge ms-1" [ngClass]="selectedType() === 'BASE' ? 'bg-primary' : 'bg-light text-muted'">
             {{ baseRolesCount() }}
           </span>
@@ -126,11 +126,11 @@
       <li class="nav-item">
         <button
           type="button"
-          class="nav-link"
+          class="nav-link text-nowrap"
           [class.active]="selectedType() === 'CUSTOM'"
           (click)="setTypeFilter('CUSTOM')"
         >
-          Custom Roles
+          {{ 'roles.customRoles' | t }}
           <span class="badge ms-1" [ngClass]="selectedType() === 'CUSTOM' ? 'bg-primary' : 'bg-light text-muted'">
             {{ customRolesCount() }}
           </span>
@@ -141,8 +141,8 @@
     <!-- Filter & Action Controls Bar -->
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
       <!-- Scope Filter Buttons -->
-      <div class="d-flex align-items-center gap-2">
-        <span class="text-muted text-xs text-uppercase f-w-600">Scope:</span>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <span class="text-muted text-xs text-uppercase f-w-600">{{ 'roles.scopeLabel' | t }}</span>
         <div class="btn-group btn-group-sm">
           <button
             type="button"
@@ -150,7 +150,7 @@
             [ngClass]="selectedScope() === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setScopeFilter('ALL')"
           >
-            All
+            {{ 'common.all' | t }}
           </button>
           <button
             type="button"
@@ -158,7 +158,7 @@
             [ngClass]="selectedScope() === 'platform' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setScopeFilter('platform')"
           >
-            Platform
+            {{ 'roles.platformScope' | t }}
           </button>
           <button
             type="button"
@@ -166,7 +166,7 @@
             [ngClass]="selectedScope() === 'school' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setScopeFilter('school')"
           >
-            School
+            {{ 'roles.schoolScope' | t }}
           </button>
           <button
             type="button"
@@ -174,19 +174,18 @@
             [ngClass]="selectedScope() === 'group' ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setScopeFilter('group')"
           >
-            Group
+            {{ 'roles.groupScope' | t }}
           </button>
         </div>
       </div>
 
       <!-- Right: Search & Create Role -->
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap role-filters">
         <div class="form-group mb-0">
           <input
             type="text"
-            class="form-control form-control-sm"
-            placeholder="Search role name..."
-            style="min-width: 220px;"
+            class="form-control form-control-sm search-input"
+            [placeholder]="'roles.searchPlaceholder' | t"
             [ngModel]="searchTerm()"
             (ngModelChange)="onSearchChange($event)"
           />
@@ -197,7 +196,7 @@
           (click)="navigateToCreate()"
         >
           <i class="ti ti-plus"></i>
-          <span>Create Role</span>
+          <span>{{ 'roles.createRole' | t }}</span>
         </button>
       </div>
     </div>
@@ -214,24 +213,24 @@
           <thead>
             <tr>
               <th (click)="toggleSort('name')" class="cursor-pointer user-select-none">
-                ROLE NAME
+                {{ 'roles.colRoleName' | t }}
                 <i
                   class="ti ms-1"
                   [ngClass]="sortBy() === 'name' ? (sortOrder() === 'asc' ? 'ti-arrow-up text-primary' : 'ti-arrow-down text-primary') : 'ti-arrows-sort text-muted'"
                 ></i>
               </th>
-              <th class="text-nowrap" style="width: 130px;">SCOPE</th>
-              <th class="text-nowrap" style="width: 200px;">PERMISSIONS COVERAGE</th>
-              <th class="text-nowrap" style="width: 140px;">ASSIGNED USERS</th>
-              <th class="text-nowrap" style="width: 130px;">TYPE</th>
+              <th class="text-nowrap" style="width: 130px;">{{ 'roles.colScope' | t }}</th>
+              <th class="text-nowrap" style="width: 200px;">{{ 'roles.colCoverage' | t }}</th>
+              <th class="text-nowrap" style="width: 140px;">{{ 'roles.colAssignedUsers' | t }}</th>
+              <th class="text-nowrap" style="width: 130px;">{{ 'roles.colType' | t }}</th>
               <th (click)="toggleSort('createdAt')" class="cursor-pointer user-select-none text-nowrap" style="width: 130px;">
-                CREATED AT
+                {{ 'roles.colCreatedAt' | t }}
                 <i
                   class="ti ms-1"
                   [ngClass]="sortBy() === 'createdAt' ? (sortOrder() === 'asc' ? 'ti-arrow-up text-primary' : 'ti-arrow-down text-primary') : 'ti-arrows-sort text-muted'"
                 ></i>
               </th>
-              <th class="text-end text-nowrap pe-4" style="width: 60px;">ACTION</th>
+              <th class="text-end text-nowrap pe-4" style="width: 60px;">{{ 'roles.colAction' | t }}</th>
             </tr>
           </thead>
           <tbody>
@@ -239,16 +238,16 @@
               <tr>
                 <td colspan="7" class="text-center py-5 text-muted">
                   <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                  Loading roles...
+                  {{ 'roles.loading' | t }}
                 </td>
               </tr>
             } @else if (filteredRoles().length === 0) {
               <tr>
                 <td colspan="7" class="text-center py-5 text-muted">
                   <i class="ti ti-shield-lock f-24 mb-2 d-block text-muted"></i>
-                  <p class="mb-2">No roles found matching current filters.</p>
+                  <p class="mb-2">{{ 'roles.emptyMatch' | t }}</p>
                   <button type="button" class="btn btn-sm btn-outline-secondary" (click)="resetFilters()">
-                    Reset Filters
+                    {{ 'common.resetFilters' | t }}
                   </button>
                 </td>
               </tr>
@@ -269,11 +268,11 @@
                   </td>
                   <td class="text-nowrap">
                     @if (role.scope === 'platform') {
-                      <span class="badge bg-light-primary text-primary border border-primary">Platform</span>
+                      <span class="badge bg-light-primary text-primary border border-primary">{{ 'roles.platformScope' | t }}</span>
                     } @else if (role.scope === 'school') {
-                      <span class="badge bg-light-info text-info border border-info">School</span>
+                      <span class="badge bg-light-info text-info border border-info">{{ 'roles.schoolScope' | t }}</span>
                     } @else {
-                      <span class="badge bg-light-secondary text-secondary border">Group</span>
+                      <span class="badge bg-light-secondary text-secondary border">{{ 'roles.groupScope' | t }}</span>
                     }
                   </td>
                   <td class="text-nowrap">
@@ -282,7 +281,7 @@
                         type="button"
                         class="btn btn-link btn-sm p-0 text-decoration-none text-primary f-w-600"
                         (click)="openPermissionsPreview(role)"
-                        title="Inspect permissions"
+                        [title]="'roles.inspectPermissionsTitle' | t"
                       >
                         {{ role.permissions?.length ?? 0 }} / {{ totalPermissionsCount() }}
                       </button>
@@ -299,23 +298,23 @@
                     </div>
                   </td>
                   <td class="text-nowrap">
-                    <span class="text-muted text-sm">{{ role.assignedUsersCount ?? 0 }} user(s)</span>
+                    <span class="text-muted text-sm">{{ 'roles.usersAssignedCount' | t: { count: role.assignedUsersCount ?? 0 } }}</span>
                   </td>
                   <td class="text-nowrap">
                     <span class="status-indicator">
                       <i class="badge-circle {{ role.isBase ? 'bg-primary' : 'bg-success' }} me-2"></i>
-                      <span>{{ role.isBase ? 'System Base' : 'Custom' }}</span>
+                      <span>{{ role.isBase ? ('roles.systemBaseTab' | t) : ('roles.customBadge' | t) }}</span>
                     </span>
                   </td>
-                  <td class="text-nowrap">{{ role.createdAt | date:'mediumDate' }}</td>
+                  <td class="text-nowrap">{{ role.createdAt | date:'mediumDate':'':i18n.dateLocale() }}</td>
                   <td class="text-end text-nowrap pe-4">
                     <div class="d-inline-block" ngbDropdown container="body" placement="bottom-end">
                       <button
                         type="button"
                         class="btn btn-icon btn-link-secondary dropdown-toggle arrow-none"
                         ngbDropdownToggle
-                        title="Actions"
-                        aria-label="Role actions"
+                        [title]="'common.actions' | t"
+                        [attr.aria-label]="'roles.roleActionsAria' | t"
                       >
                         <i class="ti ti-dots-vertical f-18"></i>
                       </button>
@@ -327,7 +326,7 @@
                             ngbDropdownItem
                           >
                             <i class="ti ti-eye text-primary me-2 f-15"></i>
-                            <span>View Details</span>
+                            <span>{{ 'roles.viewDetails' | t }}</span>
                           </a>
                           <button
                             type="button"
@@ -336,7 +335,7 @@
                             ngbDropdownItem
                           >
                             <i class="ti ti-key text-muted me-2 f-15"></i>
-                            <span>View Permissions</span>
+                            <span>{{ 'roles.viewPermissions' | t }}</span>
                           </button>
                         } @else {
                           <a
@@ -345,7 +344,7 @@
                             ngbDropdownItem
                           >
                             <i class="ti ti-edit text-primary me-2 f-15"></i>
-                            <span>Edit Role</span>
+                            <span>{{ 'roles.editRole' | t }}</span>
                           </a>
                           <div class="dropdown-divider my-1"></div>
                           <button
@@ -355,7 +354,7 @@
                             ngbDropdownItem
                           >
                             <i class="ti ti-trash text-danger me-2 f-15"></i>
-                            <span>Delete Role</span>
+                            <span>{{ 'roles.deleteRole' | t }}</span>
                           </button>
                         }
                       </div>
@@ -375,10 +374,10 @@
 <app-confirmation-modal
   [isOpen]="isDeleteModalOpen()"
   [isLoading]="isDeleting()"
-  title="Delete Custom Role"
-  [message]="'Are you sure you want to permanently delete role \'' + (roleToDelete()?.name || '') + '\'?'"
-  [detailText]="(roleToDelete()?.assignedUsersCount ?? 0) > 0 ? 'Warning: Role is currently assigned to ' + roleToDelete()?.assignedUsersCount + ' user(s).' : 'Role ID: ' + (roleToDelete()?.id || '')"
-  confirmText="Delete Role"
+  [title]="'roles.deleteModalTitle' | t"
+  [message]="'roles.deleteModalMessage' | t: { name: roleToDelete()?.name || '' }"
+  [detailText]="(roleToDelete()?.assignedUsersCount ?? 0) > 0 ? ('roles.deleteWarningAssigned' | t: { count: roleToDelete()?.assignedUsersCount ?? 0 }) : ('roles.roleIdDetail' | t: { id: roleToDelete()?.id || '' })"
+  [confirmText]="'roles.deleteRole' | t"
   confirmButtonClass="btn-danger"
   iconType="danger"
   (confirm)="confirmDelete()"
@@ -391,17 +390,17 @@
   <div class="modal fade show d-block" tabindex="-1" role="dialog" (click)="closePermissionsPreview()">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="document" (click)="$event.stopPropagation()">
       <div class="modal-content shadow border-0">
-        <div class="modal-header border-bottom py-3">
+        <div class="modal-header border-bottom py-3 gap-2">
           <div>
             <h5 class="modal-title mb-0 f-w-600">{{ previewRole()?.name }}</h5>
             <small class="text-muted">
-              Scope: {{ previewRole()?.scope | uppercase }} &bull; {{ previewRole()?.permissions?.length ?? 0 }} permissions assigned
+              {{ 'roles.previewMeta' | t: { scope: (previewRole()?.scope || '') | uppercase, count: previewRole()?.permissions?.length ?? 0 } }}
               @if (previewRole()?.isBase) {
-                &bull; <span class="text-primary f-w-600">System Base (Read-only)</span>
+                &bull; <span class="text-primary f-w-600">{{ 'roles.systemBaseReadOnly' | t }}</span>
               }
             </small>
           </div>
-          <button type="button" class="btn-close" (click)="closePermissionsPreview()"></button>
+          <button type="button" class="btn-close" [attr.aria-label]="'common.close' | t" (click)="closePermissionsPreview()"></button>
         </div>
 
         <div class="modal-body p-3">
@@ -410,11 +409,11 @@
             <li class="nav-item">
               <button
                 type="button"
-                class="nav-link py-2 px-3 text-xs"
+                class="nav-link py-2 px-3 text-xs text-nowrap"
                 [class.active]="activePreviewTab() === 'all'"
                 (click)="activePreviewTab.set('all')"
               >
-                All ({{ previewRole()?.permissions?.length ?? 0 }})
+                {{ 'roles.allCount' | t: { count: previewRole()?.permissions?.length ?? 0 } }}
               </button>
             </li>
             @for (cat of previewGrouped(); track cat.key) {
@@ -433,7 +432,7 @@
 
           @if (activePreviewCategories().length === 0) {
             <div class="text-center py-4 text-muted">
-              No permissions assigned in this category.
+              {{ 'roles.noPermsInCategory' | t }}
             </div>
           } @else {
             @for (cat of activePreviewCategories(); track cat.key) {
@@ -446,7 +445,7 @@
                     <div class="col-md-6">
                       <div class="p-2 border rounded bg-light-subtle">
                         <div class="font-monospace text-xs f-w-600 text-dark">{{ perm.code }}</div>
-                        <small class="text-muted text-xs d-block mt-1">{{ perm.description || 'System capability' }}</small>
+                        <small class="text-muted text-xs d-block mt-1">{{ perm.description || ('roles.systemCapability' | t) }}</small>
                       </div>
                     </div>
                   }
@@ -458,7 +457,7 @@
 
         <div class="modal-footer border-top py-2">
           <button type="button" class="btn btn-secondary btn-sm" (click)="closePermissionsPreview()">
-            Close
+            {{ 'common.close' | t }}
           </button>
         </div>
       </div>

@@ -2,51 +2,55 @@
   <div class="auth-wrapper v3">
     <div class="auth-form">
       <div class="auth-header">
-        <a [routerLink]="['/']"><img src="assets/images/logo.png" alt="logo" /></a>
+        <a [routerLink]="['/']"><img src="assets/images/logo.png" [alt]="i18n.dict().common.orvia" /></a>
+        <app-language-switcher />
       </div>
       <div class="card my-5">
         <div class="card-body">
-          <div class="d-flex justify-content-between align-items-end mb-4">
-            <h3 class="mb-0"><b>Login</b></h3>
-            <a [routerLink]="['/register']" class="link-primary">Don't have an account?</a>
+          <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+            <h3 class="mb-0"><b>{{ i18n.dict().auth.loginTitle }}</b></h3>
+            <a [routerLink]="['/register']" class="link-primary">{{ i18n.dict().auth.noAccountLink }}</a>
           </div>
+          @if (error()) {
+            <div class="alert alert-danger py-2 px-3 mb-3 text-sm" role="alert">{{ error() }}</div>
+          }
           <div class="form-group mb-3">
-            <label class="form-label" for="email">Email Address</label>
+            <label class="form-label" for="email">{{ i18n.dict().auth.emailLabel }}</label>
             <input
               type="email"
               class="form-control"
               id="email"
               #email
-              placeholder="Email Address"
+              [placeholder]="i18n.dict().auth.emailPlaceholder"
               (keyup.enter)="signIn(email.value, password.value)"
             />
           </div>
           <div class="form-group mb-3">
-            <label class="form-label" for="password">Password</label>
+            <label class="form-label" for="password">{{ i18n.dict().auth.passwordLabel }}</label>
             <div class="password-field">
               <input
                 [type]="showPassword() ? 'text' : 'password'"
                 class="form-control"
                 id="password"
                 #password
-                placeholder="Password"
+                [placeholder]="i18n.dict().auth.passwordPlaceholder"
                 (keyup.enter)="signIn(email.value, password.value)"
               />
               <button
                 type="button"
                 class="password-toggle"
                 (click)="togglePasswordVisibility()"
-                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                [attr.aria-label]="showPassword() ? i18n.dict().auth.hidePassword : i18n.dict().auth.showPassword"
                 [attr.aria-pressed]="showPassword()"
               >
                 <i class="ti" [class.ti-eye]="!showPassword()" [class.ti-eye-off]="showPassword()"></i>
               </button>
             </div>
           </div>
-          <div class="d-flex mt-1 justify-content-between">
+          <div class="d-flex mt-1 justify-content-between flex-wrap gap-2">
             <div class="form-check">
               <input class="form-check-input input-primary" type="checkbox" id="customCheckc1" checked="" />
-              <label class="form-check-label text-muted" for="customCheckc1">Keep me sign in</label>
+              <label class="form-check-label text-muted" for="customCheckc1">{{ i18n.dict().auth.keepSignedIn }}</label>
             </div>
             <h5 class="text-secondary f-w-400">
               <button
@@ -54,7 +58,7 @@
                 class="btn btn-link text-secondary p-0 text-decoration-none"
                 style="font-size: inherit; font-weight: inherit; line-height: inherit; vertical-align: baseline;"
               >
-                Forgot Password?
+                {{ i18n.dict().auth.forgotPassword }}
               </button>
             </h5>
           </div>
@@ -65,11 +69,11 @@
               [disabled]="loading() || googleLoading()"
               (click)="signIn(email.value, password.value)"
             >
-              {{ loading() ? 'Signing in…' : 'Login' }}
+              {{ loading() ? i18n.dict().auth.signingIn : i18n.dict().auth.loginButton }}
             </button>
           </div>
           <div class="saprator mt-3">
-            <span>Login with</span>
+            <span>{{ i18n.dict().auth.loginWithDivider }}</span>
           </div>
           <div class="d-grid mt-2">
             @for (item of SignInOptions; track item) {
@@ -80,8 +84,8 @@
                 [disabled]="loading() || googleLoading()"
                 (click)="signInWithGoogle()"
               >
-                <img src="{{ item.image }}" alt="google img" />
-                <span>{{ googleLoading() ? 'Signing in with Google…' : item.name }}</span>
+                <img src="{{ item.image }}" alt="Google" />
+                <span>{{ googleLoading() ? i18n.dict().auth.signingInWithGoogle : i18n.dict().auth.googleButton }}</span>
               </button>
             }
           </div>

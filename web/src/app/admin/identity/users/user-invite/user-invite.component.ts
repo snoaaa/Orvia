@@ -5,6 +5,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, firstValueFrom, forkJoin, of, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
 import { notBlank, trimmedMaxLength } from '../../../documents/shared/form-validators';
 import { AssignmentService } from '../../assignments/services/assignment.service';
@@ -76,7 +78,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 @Component({
   selector: 'app-user-invite',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, ReactiveFormsModule, RouterLink, TranslatePipe],
   templateUrl: './user-invite.component.html',
   styleUrls: ['./user-invite.component.scss']
 })
@@ -88,6 +90,7 @@ export class UserInviteComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   private readonly loadLookupsTrigger$ = new Subject<string>();
   private schoolSyncInitialized = false;
@@ -265,7 +268,12 @@ export class UserInviteComponent implements OnInit {
             }
           },
           error: (error) => {
-            this.submitError.set(this.userService.extractErrorMessage(error, 'Failed to load the schools.'));
+            this.submitError.set(
+              this.userService.extractErrorMessage(
+                error,
+                this.i18n.locale() === 'fr' ? 'Impossible de charger les écoles.' : 'Failed to load the schools.'
+              )
+            );
             this.isLoading.set(false);
             this.syncSelectControlStates();
           }
@@ -351,17 +359,32 @@ export class UserInviteComponent implements OnInit {
     const control = this.form.controls[controlName];
     if (controlName === 'email' && this.emailError()) return this.emailError();
     if (!control.invalid || (!control.touched && !control.dirty)) return '';
+    const isFr = this.i18n.locale() === 'fr';
     if (control.hasError('required')) {
-      if (controlName === 'schoolId') return 'Choose an active school.';
-      return controlName === 'email' ? 'The email address is required.' : 'The full name is required.';
+      if (controlName === 'schoolId') return isFr ? 'Choisissez une école active.' : 'Choose an active school.';
+      return controlName === 'email'
+        ? isFr
+          ? 'L’adresse e-mail est requise.'
+          : 'The email address is required.'
+        : isFr
+          ? 'Le nom complet est requis.'
+          : 'The full name is required.';
     }
-    if (control.hasError('email')) return 'Enter a valid email address, for example jane@school.edu.';
+    if (control.hasError('email')) {
+      return isFr
+        ? 'Saisissez une adresse e-mail valide, par exemple jeanne@ecole.fr.'
+        : 'Enter a valid email address, for example jane@school.edu.';
+    }
     if (control.hasError('maxlength')) {
       return controlName === 'email'
-        ? 'The email cannot be longer than 254 characters.'
-        : 'The name cannot be longer than 100 characters.';
+        ? isFr
+          ? 'L’e-mail ne peut pas dépasser 254 caractères.'
+          : 'The email cannot be longer than 254 characters.'
+        : isFr
+          ? 'Le nom ne peut pas dépasser 100 caractères.'
+          : 'The name cannot be longer than 100 characters.';
     }
-    return 'This value is not valid.';
+    return isFr ? 'Cette valeur n’est pas valide.' : 'This value is not valid.';
   }
 
   /** Trims (and lowercases) the email when the field loses focus or before submit. */
@@ -379,9 +402,14 @@ export class UserInviteComponent implements OnInit {
     this.form.markAllAsTouched();
     this.emailError.set('');
     this.submitError.set('');
+    const isFr = this.i18n.locale() === 'fr';
 
     if (this.form.invalid) {
-      this.submitError.set('Some fields are invalid. Check the messages below.');
+      this.submitError.set(
+        isFr
+          ? 'Certains champs sont invalides. Vérifiez les messages ci-dessous.'
+          : 'Some fields are invalid. Check the messages below.'
+      );
       return;
     }
 
@@ -414,20 +442,25 @@ export class UserInviteComponent implements OnInit {
             setupLink: setupToken ? this.buildSetupLink(setupToken) : null,
             expiresAt: user.setupTokenExpiresAt ?? null
           });
-          this.toast.success('Invitation created', {
-            description: `${user.fullName} is invited as ${this.roleLabel(role)} and appears in the user list with the Invited status.`
+          this.toast.success(isFr ? 'Invitation créée' : 'Invitation created', {
+            description: isFr
+              ? `${user.fullName} est invité(e) comme ${this.roleLabel(role)} et apparaît dans la liste des utilisateurs avec le statut Invité.`
+              : `${user.fullName} is invited as ${this.roleLabel(role)} and appears in the user list with the Invited status.`
           });
         },
         error: (error) => {
           this.isSaving.set(false);
-          const message = this.userService.extractErrorMessage(error, 'The invitation could not be sent.');
+          const message = this.userService.extractErrorMessage(
+            error,
+            isFr ? 'L’invitation n’a pas pu être envoyée.' : 'The invitation could not be sent.'
+          );
           // A domain refusal belongs to the email field; anything else is a summary above the form.
           if (message.toLowerCase().includes('domain')) {
             this.emailError.set(message);
           } else {
             this.submitError.set(message);
           }
-          this.toast.error('Invitation failed', { description: message });
+          this.toast.error(isFr ? 'Échec de l’invitation' : 'Invitation failed', { description: message });
         }
       });
   }
@@ -516,6 +549,22 @@ export class UserInviteComponent implements OnInit {
     this.bulkParseError.set('');
   }
 
+  csvColumnDescription(name: string, fallback: string): string {
+    if (this.i18n.locale() !== 'fr') return fallback;
+    switch (name) {
+      case 'email':
+        return 'Adresse à inviter ; son domaine doit être autorisé par l’école.';
+      case 'fullName':
+        return 'Nom affiché dans la liste des utilisateurs (alias : name).';
+      case 'role':
+        return 'Un rôle de l’école, STUDENT par défaut.';
+      case 'groupId':
+        return 'Identifiant d’un groupe de l’école ; laisser vide sans groupe.';
+      default:
+        return fallback;
+    }
+  }
+
   /** Reads the file that was picked and puts its text in the box, as if it had been pasted. */
   async onBulkFileChange(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -526,7 +575,11 @@ export class UserInviteComponent implements OnInit {
       this.onBulkTextChange(text);
       this.parseBulk();
     } catch {
-      this.bulkParseError.set('The file could not be read. Paste its content instead.');
+      this.bulkParseError.set(
+        this.i18n.locale() === 'fr'
+          ? 'Impossible de lire le fichier. Collez son contenu à la place.'
+          : 'The file could not be read. Paste its content instead.'
+      );
     } finally {
       // Let the same file be picked again after an edit.
       input.value = '';
@@ -537,9 +590,12 @@ export class UserInviteComponent implements OnInit {
   parseBulk(): void {
     this.bulkParseError.set('');
     const text = this.bulkText().trim();
+    const isFr = this.i18n.locale() === 'fr';
     if (!text) {
       this.bulkRows.set([]);
-      this.bulkParseError.set('Paste the rows or pick a file first.');
+      this.bulkParseError.set(
+        isFr ? 'Collez les lignes ou choisissez un fichier d’abord.' : 'Paste the rows or pick a file first.'
+      );
       return;
     }
 
@@ -548,13 +604,21 @@ export class UserInviteComponent implements OnInit {
       rows = this.bulkFormat() === 'csv' ? this.parseCsv(text) : this.parseJson(text);
     } catch (error) {
       this.bulkRows.set([]);
-      this.bulkParseError.set(error instanceof Error ? error.message : 'The content could not be read.');
+      this.bulkParseError.set(
+        error instanceof Error
+          ? error.message
+          : isFr
+            ? 'Le contenu n’a pas pu être lu.'
+            : 'The content could not be read.'
+      );
       return;
     }
 
     if (rows.length === 0) {
       this.bulkRows.set([]);
-      this.bulkParseError.set('No row was found in that content.');
+      this.bulkParseError.set(
+        isFr ? 'Aucune ligne n’a été trouvée dans ce contenu.' : 'No row was found in that content.'
+      );
       return;
     }
 
@@ -567,10 +631,15 @@ export class UserInviteComponent implements OnInit {
   async runBulk(): Promise<void> {
     const rows = this.bulkRows();
     if (rows.length === 0 || this.isBulkRunning() || this.bulkReadyCount() === 0 || !this.canInvite()) return;
+    const isFr = this.i18n.locale() === 'fr';
 
     const schoolId = this.form.controls.schoolId.value;
     if (!schoolId) {
-      this.bulkParseError.set('Choose the school first: every invitation of the batch goes into it.');
+      this.bulkParseError.set(
+        isFr
+          ? 'Choisissez d’abord l’école : toutes les invitations du lot y seront envoyées.'
+          : 'Choose the school first: every invitation of the batch goes into it.'
+      );
       return;
     }
 
@@ -602,13 +671,20 @@ export class UserInviteComponent implements OnInit {
         );
         if (this.destroyed) break;
         created += 1;
-        rows[index] = { ...row, status: 'created', message: `Invited ${user.email}` };
+        rows[index] = {
+          ...row,
+          status: 'created',
+          message: isFr ? `Invité(e) : ${user.email}` : `Invited ${user.email}`
+        };
       } catch (error) {
         if (this.destroyed) break;
         rows[index] = {
           ...row,
           status: 'failed',
-          message: this.userService.extractErrorMessage(error, 'The invitation was refused.')
+          message: this.userService.extractErrorMessage(
+            error,
+            isFr ? 'L’invitation a été refusée.' : 'The invitation was refused.'
+          )
         };
       }
       this.bulkRows.set([...rows]);
@@ -618,8 +694,10 @@ export class UserInviteComponent implements OnInit {
     if (this.destroyed) return;
     this.isBulkRunning.set(false);
     const failed = rows.filter((row) => row.status === 'failed').length;
-    this.toast.success('Bulk invitation finished', {
-      description: `${created} invited, ${failed} refused. Each row keeps its own message below.`
+    this.toast.success(isFr ? 'Invitation en masse terminée' : 'Bulk invitation finished', {
+      description: isFr
+        ? `${created} invité(s), ${failed} refusé(s). Chaque ligne conserve son message ci-dessous.`
+        : `${created} invited, ${failed} refused. Each row keeps its own message below.`
     });
   }
 
@@ -647,7 +725,11 @@ export class UserInviteComponent implements OnInit {
     const groupAt = column(['groupid', 'group id', 'group']);
 
     if (emailAt < 0 || nameAt < 0) {
-      throw new Error('The header row must contain at least "email" and "fullName" columns.');
+      throw new Error(
+        this.i18n.locale() === 'fr'
+          ? 'La ligne d’en-tête doit contenir au moins les colonnes « email » et « fullName ».'
+          : 'The header row must contain at least "email" and "fullName" columns.'
+      );
     }
 
     return table.slice(1).map((cells, index) => ({
@@ -711,10 +793,15 @@ export class UserInviteComponent implements OnInit {
   /** Accepts an array of objects, or `{ "users": [...] }`, with the same fields as the CSV. */
   private parseJson(text: string): BulkInviteRow[] {
     let parsed: unknown;
+    const isFr = this.i18n.locale() === 'fr';
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error('That is not valid JSON. The box accepts an array of objects, or { "users": [...] }.');
+      throw new Error(
+        isFr
+          ? 'Ce JSON n’est pas valide. Le champ accepte un tableau d’objets ou { "users": [...] }.'
+          : 'That is not valid JSON. The box accepts an array of objects, or { "users": [...] }.'
+      );
     }
 
     const list = Array.isArray(parsed)
@@ -724,7 +811,11 @@ export class UserInviteComponent implements OnInit {
         : null;
 
     if (!list) {
-      throw new Error('The JSON must be an array of objects, or an object with a "users" array.');
+      throw new Error(
+        isFr
+          ? 'Le JSON doit être un tableau d’objets ou un objet contenant un tableau « users ».'
+          : 'The JSON must be an array of objects, or an object with a "users" array.'
+      );
     }
 
     return list.map((entry, index) => {
@@ -744,27 +835,46 @@ export class UserInviteComponent implements OnInit {
 
   /** Everything that can be checked before the round trip: email shape/length, duplicates, name, role and group of the school. */
   private validateBulkRow(row: BulkInviteRow, seenEmails: Set<string>): string | null {
-    if (!row.email) return 'The email is missing.';
-    if (row.email.length > 254) return 'The email cannot be longer than 254 characters.';
-    if (!EMAIL_PATTERN.test(row.email)) return `"${row.email}" is not a valid email address.`;
-    if (seenEmails.has(row.email)) return `"${row.email}" appears twice in this batch.`;
+    const isFr = this.i18n.locale() === 'fr';
+    if (!row.email) return isFr ? 'L’e-mail est manquant.' : 'The email is missing.';
+    if (row.email.length > 254) {
+      return isFr ? 'L’e-mail ne peut pas dépasser 254 caractères.' : 'The email cannot be longer than 254 characters.';
+    }
+    if (!EMAIL_PATTERN.test(row.email)) {
+      return isFr ? `« ${row.email} » n’est pas une adresse e-mail valide.` : `"${row.email}" is not a valid email address.`;
+    }
+    if (seenEmails.has(row.email)) {
+      return isFr ? `« ${row.email} » apparaît deux fois dans ce lot.` : `"${row.email}" appears twice in this batch.`;
+    }
     seenEmails.add(row.email);
 
-    if (!row.fullName) return 'The full name is missing.';
-    if (row.fullName.length > 100) return 'The full name cannot be longer than 100 characters.';
+    if (!row.fullName) return isFr ? 'Le nom complet est manquant.' : 'The full name is missing.';
+    if (row.fullName.length > 100) {
+      return isFr
+        ? 'Le nom complet ne peut pas dépasser 100 caractères.'
+        : 'The full name cannot be longer than 100 characters.';
+    }
 
     let matchedRole: AssignableRoleOption | undefined;
     if (row.role) {
       matchedRole = this.assignableRoles().find((option) => option.name.toUpperCase() === row.role);
-      if (!matchedRole) return `"${row.role}" is not a role you can assign.`;
+      if (!matchedRole) {
+        return isFr ? `« ${row.role} » n’est pas un rôle que vous pouvez attribuer.` : `"${row.role}" is not a role you can assign.`;
+      }
     }
 
     if (row.groupId) {
       if (matchedRole?.scope === 'platform') {
-        return 'A platform role cannot be limited to a school group.';
+        return isFr
+          ? 'Un rôle plateforme ne peut pas être limité à un groupe d’école.'
+          : 'A platform role cannot be limited to a school group.';
       }
       const group = this.groups().find((option) => option.id === row.groupId);
-      if (!group) return `No group of this school has the id "${row.groupId}".`;
+      if (!group) {
+        return isFr
+          ? `Aucun groupe de cette école ne porte l’identifiant « ${row.groupId} ».`
+          : `No group of this school has the id "${row.groupId}".`;
+      }
     }
 
     return null;

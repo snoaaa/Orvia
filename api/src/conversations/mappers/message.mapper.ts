@@ -1,5 +1,9 @@
 import type { DocumentVersionStatus, Prisma } from '@prisma/client';
-import { CitationZoneEntity, MessageCitationEntity } from '../entities/message-citation.entity.js';
+import {
+  type CitationUnavailableReason,
+  CitationZoneEntity,
+  MessageCitationEntity,
+} from '../entities/message-citation.entity.js';
 import { MessageEntity } from '../entities/message.entity.js';
 import { normalizeGenerationStatus } from '../utils/generation-status.util.js';
 
@@ -45,6 +49,18 @@ export interface MessageReadOptions {
    * this set is marked `available: false` even if the underlying row has not been deleted.
    */
   visibleDocumentIds?: ReadonlySet<string>;
+  /**
+   * Documents the caller keeps access to while their version is processed again (#279). Without it, a source
+   * outside `visibleDocumentIds` is never said to be re-indexing: the caller may have lost it.
+   */
+  grantedDocumentIds?: ReadonlySet<string>;
+}
+
+const PROCESSING_STATUSES: ReadonlySet<DocumentVersionStatus> = new Set(['pending', 'ocr', 'segmentation', 'indexing']);
+
+/** Whether the cited version of a live document is being processed (again). */
+export function isSourceProcessing(version: RawMessageReference['documentVersion']): boolean {
+  return version.document.deletedAt === null && PROCESSING_STATUSES.has(version.status);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -81,20 +97,27 @@ export function parseCitationZone(stored: string | null | undefined): CitationZo
 
 export class MessageMapper {
   static toCitationEntity(ref: RawMessageReference, options?: MessageReadOptions): MessageCitationEntity {
+    const documentId = ref.documentVersion.documentId;
+    const available =
+      ref.documentVersion.document.deletedAt === null &&
+      ref.documentVersion.status === 'available' &&
+      (options?.visibleDocumentIds === undefined || options.visibleDocumentIds.has(documentId));
+    const reindexing =
+      isSourceProcessing(ref.documentVersion) &&
+      (options?.visibleDocumentIds === undefined || options.grantedDocumentIds?.has(documentId) === true);
+    const unavailableReason: CitationUnavailableReason | null = available ? null : reindexing ? 'reindexing' : 'removed';
     return new MessageCitationEntity({
       id: ref.id,
       marker: ref.marker,
-      documentId: ref.documentVersion.documentId,
+      documentId,
       versionId: ref.documentVersionId,
       documentName: ref.documentVersion.document.title,
       versionNumber: ref.documentVersion.versionNo,
       pageOrImageId: ref.pageOrImageId,
       excerpt: ref.excerpt,
       zone: parseCitationZone(ref.coordinates),
-      available:
-        ref.documentVersion.document.deletedAt === null &&
-        ref.documentVersion.status === 'available' &&
-        (options?.visibleDocumentIds === undefined || options.visibleDocumentIds.has(ref.documentVersion.documentId)),
+      available,
+      unavailableReason,
     });
   }
 

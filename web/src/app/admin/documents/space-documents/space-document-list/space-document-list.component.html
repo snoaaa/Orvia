@@ -4,13 +4,13 @@
       <a
         routerLink="/admin/spaces"
         class="btn btn-icon btn-link-secondary"
-        aria-label="Back to spaces"
+        [attr.aria-label]="'spaces.backToSpacesAria' | t"
       >
         <i class="ti ti-arrow-left f-18"></i>
       </a>
       <div class="min-w-0">
         <h5 class="mb-0 text-truncate" id="space-documents-title">
-          {{ space()?.name ?? 'Documents' }}
+          {{ space()?.name ?? ('docs.documentsHeadingFallback' | t) }}
         </h5>
         @if (space()?.description) {
           <small class="text-muted d-block text-truncate">{{ space()?.description }}</small>
@@ -19,24 +19,24 @@
     </div>
 
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap doc-filters">
         <input
           id="document-search"
           type="search"
           class="form-control form-control-sm filter-input"
-          placeholder="Search by title..."
-          aria-label="Search documents by title"
+          [placeholder]="'docs.searchTitlePlaceholder' | t"
+          [attr.aria-label]="'docs.searchTitleAria' | t"
           [maxlength]="searchMaxLength"
           [ngModel]="searchInput()"
           (ngModelChange)="onSearchChange($event)"
         />
-        <div class="position-relative">
+        <div class="position-relative filter-tag-wrap">
           <input
             id="document-tag-filter"
             type="search"
             class="form-control form-control-sm filter-input"
-            placeholder="Tags, e.g. math, exam"
-            aria-label="Filter by tags (comma-separated, all must match)"
+            [placeholder]="'docs.tagsPlaceholder' | t"
+            [attr.aria-label]="'docs.tagsAria' | t"
             aria-describedby="document-tag-filter-error"
             [class.is-invalid]="tooManyTags()"
             [ngModel]="tagInput()"
@@ -44,48 +44,48 @@
           />
           @if (tooManyTags()) {
             <div class="invalid-tooltip d-block" id="document-tag-filter-error">
-              At most {{ maxTags }} tags.
+              {{ 'docs.tooManyTags' | t: { max: maxTags } }}
             </div>
           }
         </div>
         <select
           id="document-status-filter"
           class="form-select form-select-sm filter-select"
-          aria-label="Filter by status"
+          [attr.aria-label]="'docs.filterStatusAria' | t"
           [ngModel]="statusFilter()"
           (ngModelChange)="onStatusFilterChange($event)"
         >
-          <option value="">All statuses</option>
+          <option value="">{{ 'docs.allStatuses' | t }}</option>
           @for (option of statusOptions; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+            <option [value]="option.value">{{ statusOptionLabel(option.value) }}</option>
           }
         </select>
         <select
           id="document-type-filter"
           class="form-select form-select-sm filter-select"
-          aria-label="Filter by type"
+          [attr.aria-label]="'docs.filterTypeAria' | t"
           [ngModel]="typeFilter()"
           (ngModelChange)="onTypeFilterChange($event)"
         >
-          <option value="">All types</option>
+          <option value="">{{ 'docs.allTypes' | t }}</option>
           @for (option of typeOptions; track option.value) {
-            <option [value]="option.value">{{ option.label }}</option>
+            <option [value]="option.value">{{ typeOptionLabel(option.value, option.label) }}</option>
           }
         </select>
         @if (hasFilters()) {
           <button type="button" class="btn btn-sm btn-link" (click)="clearFilters()">
-            Clear filters
+            {{ 'common.clearFilters' | t }}
           </button>
         }
       </div>
-      <div class="d-flex align-items-center gap-2">
+      <div class="d-flex align-items-center flex-wrap gap-2">
         @if (hasProcessing()) {
           <span
             class="text-muted text-sm d-inline-flex align-items-center gap-1"
             id="document-live-status"
           >
             <span class="spinner-grow spinner-grow-sm text-primary" role="status"></span>
-            Processing: statuses update automatically
+            {{ 'docs.liveProcessingBanner' | t }}
           </span>
         }
         @if (canManage()) {
@@ -96,7 +96,7 @@
             [queryParams]="{ spaceId: spaceId }"
           >
             <i class="ti ti-upload"></i>
-            <span>Upload</span>
+            <span>{{ 'docs.uploadBtn' | t }}</span>
           </a>
         }
         <button
@@ -106,19 +106,19 @@
           (click)="loadDocuments()"
         >
           <i class="ti ti-refresh"></i>
-          <span>Refresh</span>
+          <span>{{ 'common.refresh' | t }}</span>
         </button>
       </div>
     </div>
 
     @if (spaceError() || errorMessage()) {
       <div
-        class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+        class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2"
         role="alert"
         id="document-list-error"
       >
         <span>{{ spaceError() || errorMessage() }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="retry()">Retry</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="retry()">{{ 'common.retry' | t }}</button>
       </div>
     }
 
@@ -134,12 +134,12 @@
           <table class="table table-hover mb-0">
             <thead>
               <tr>
-                <th>TITLE</th>
-                <th class="text-nowrap type-column">TYPE</th>
-                <th class="text-nowrap version-column">VERSION</th>
-                <th class="text-nowrap status-column">STATUS</th>
-                <th class="text-nowrap date-column">UPDATED</th>
-                <th class="text-end text-nowrap pe-4 action-column">ACTIONS</th>
+                <th>{{ 'docs.colTitle' | t }}</th>
+                <th class="text-nowrap type-column">{{ 'docs.colType' | t }}</th>
+                <th class="text-nowrap version-column">{{ 'docs.colVersion' | t }}</th>
+                <th class="text-nowrap status-column">{{ 'docs.colStatus' | t }}</th>
+                <th class="text-nowrap date-column">{{ 'docs.colUpdated' | t }}</th>
+                <th class="text-end text-nowrap pe-4 action-column">{{ 'docs.colActions' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -150,23 +150,23 @@
                       class="spinner-border spinner-border-sm text-primary me-2"
                       role="status"
                     ></div>
-                    Loading documents...
+                    {{ 'docs.loading' | t }}
                   </td>
                 </tr>
               } @else if (documents().length === 0) {
                 <tr>
                   <td colspan="6" class="text-center py-5 text-muted" id="document-list-empty">
                     @if (hasFilters()) {
-                      <p class="mb-2">No document matches these filters.</p>
+                      <p class="mb-2">{{ 'docs.noMatch' | t }}</p>
                       <button
                         type="button"
                         class="btn btn-sm btn-outline-secondary"
                         (click)="clearFilters()"
                       >
-                        Clear filters
+                        {{ 'common.clearFilters' | t }}
                       </button>
                     } @else {
-                      <p class="mb-0">No document in this space yet.</p>
+                      <p class="mb-0">{{ 'docs.emptyInSpace' | t }}</p>
                     }
                   </td>
                 </tr>
@@ -177,12 +177,30 @@
                       <div class="f-w-500 text-dark text-truncate" [title]="doc.title">
                         {{ doc.title }}
                       </div>
+                      @if (
+                        doc.currentVersion?.status === 'error' && doc.currentVersion?.statusError
+                      ) {
+                        <small
+                          class="text-danger d-block text-truncate document-status-error"
+                          [title]="doc.currentVersion?.statusError"
+                        >
+                          {{ doc.currentVersion?.statusError }}
+                        </small>
+                      }
                       @if (tagsOf(doc.tags).length > 0) {
                         <div class="d-flex flex-wrap gap-1 mt-1">
                           @for (tag of tagsOf(doc.tags); track tag) {
                             <span class="badge bg-light-secondary text-secondary">{{ tag }}</span>
                           }
                         </div>
+                      }
+                      @if (doc.accessSummary; as summary) {
+                        <small
+                          class="text-muted d-block mt-1 access-summary"
+                          [title]="accessSummaryText(summary)"
+                        >
+                          {{ accessSummaryText(summary, maxAccessTargets) }}
+                        </small>
                       }
                     </td>
                     <td class="text-nowrap">{{ typeLabel(doc.currentVersion?.mimeType) }}</td>
@@ -197,14 +215,26 @@
                         [interactive]="canManage() && !!doc.currentVersion"
                         (pressed)="openDetails(doc)"
                       />
+                      @if (lastIndexedAt(doc.currentVersion); as indexedAt) {
+                        <small class="text-muted d-block mt-1 document-indexed-at">
+                          {{ 'docs.indexedAtPrefix' | t }}{{ indexedAt | date: 'MMM d, y, h:mm a':'':i18n.dateLocale() }}
+                        </small>
+                      } @else if (doc.currentVersion?.status === 'error' && canManage()) {
+                        <app-retry-processing-button
+                          class="d-block mt-1"
+                          [documentId]="doc.id"
+                          [documentTitle]="doc.title"
+                          (changed)="loadDocuments(true)"
+                        />
+                      }
                     </td>
-                    <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate' }}</td>
+                    <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate':'':i18n.dateLocale() }}</td>
                     <td class="text-end text-nowrap pe-4">
                       <button
                         type="button"
                         class="btn btn-icon btn-link-secondary document-open-action"
-                        title="Open the current version"
-                        [attr.aria-label]="'Open ' + doc.title"
+                        [title]="'docs.openVersionTitle' | t"
+                        [attr.aria-label]="('docs.openBtn' | t) + ' ' + doc.title"
                         [disabled]="!doc.currentVersion || isOpening(doc.id)"
                         (click)="openDocument(doc)"
                       >
@@ -218,24 +248,24 @@
                         <button
                           type="button"
                           class="btn btn-icon btn-link-primary document-edit-action"
-                          title="Edit details"
-                          [attr.aria-label]="'Edit details of ' + doc.title"
+                          [title]="'docs.editDetailsTitle' | t"
+                          [attr.aria-label]="('docs.editDetailsTitle' | t) + ' - ' + doc.title"
                           (click)="openEditModal(doc)"
                         >
                           <i class="ti ti-edit f-18"></i>
                         </button>
                         <a
                           class="btn btn-icon btn-link-secondary document-versions-action"
-                          title="Version history"
-                          [attr.aria-label]="'Version history of ' + doc.title"
+                          [title]="'docs.versionHistoryTitle' | t"
+                          [attr.aria-label]="('docs.versionHistoryTitle' | t) + ' - ' + doc.title"
                           [routerLink]="['/admin/documents', doc.id, 'versions']"
                         >
                           <i class="ti ti-history f-18"></i>
                         </a>
                         <a
                           class="btn btn-icon btn-link-secondary document-access-action"
-                          title="Access rules"
-                          [attr.aria-label]="'Access rules of ' + doc.title"
+                          [title]="'docs.accessRulesTitle' | t"
+                          [attr.aria-label]="('docs.accessRulesTitle' | t) + ' - ' + doc.title"
                           [routerLink]="['/admin/documents', doc.id, 'access']"
                         >
                           <i class="ti ti-lock f-18"></i>
@@ -243,8 +273,8 @@
                         <button
                           type="button"
                           class="btn btn-icon btn-link-danger document-delete-action"
-                          title="Delete document"
-                          [attr.aria-label]="'Delete ' + doc.title"
+                          [title]="'docs.deleteDocumentTitle' | t"
+                          [attr.aria-label]="('common.delete' | t) + ' ' + doc.title"
                           (click)="openDeleteModal(doc)"
                         >
                           <i class="ti ti-trash f-18"></i>
@@ -262,13 +292,21 @@
           class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
         >
           <span class="text-muted text-sm">
-            Page {{ currentPage() }} of {{ totalPages() }} ({{ total() }}
-            {{ total() === 1 ? 'document' : 'documents' }})
+            {{
+              'docs.paginationSummary'
+                | t
+                  : {
+                      page: currentPage(),
+                      pages: totalPages(),
+                      total: total(),
+                      unit: total() === 1 ? ('docs.unitSingular' | t) : ('docs.unitPlural' | t)
+                    }
+            }}
           </span>
           <div class="d-flex align-items-center gap-2">
             <select
               class="form-select form-select-sm page-size-select"
-              aria-label="Documents per page"
+              [attr.aria-label]="'docs.perPageAria' | t"
               [ngModel]="pageSize()"
               (ngModelChange)="changePageSize($event)"
             >
@@ -283,7 +321,7 @@
                 [disabled]="currentPage() <= 1"
                 (click)="goToPage(currentPage() - 1)"
               >
-                Previous
+                {{ 'common.previous' | t }}
               </button>
               <button
                 type="button"
@@ -291,7 +329,7 @@
                 [disabled]="currentPage() >= totalPages()"
                 (click)="goToPage(currentPage() + 1)"
               >
-                Next
+                {{ 'common.next' | t }}
               </button>
             </div>
           </div>
@@ -316,10 +354,10 @@
 
 <app-confirmation-modal
   [isOpen]="deleteTarget() !== null"
-  title="Delete Document"
-  message="Delete this document? It will no longer be listed, downloadable or used in chat answers."
-  [detailText]="'Document: ' + (deleteTarget()?.title ?? '')"
-  confirmText="Delete Document"
+  [title]="'docs.deleteModalTitle' | t"
+  [message]="'docs.deleteModalMessage' | t"
+  [detailText]="('docs.deleteDetailPrefix' | t) + (deleteTarget()?.title ?? '')"
+  [confirmText]="'docs.deleteModalTitle' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="isDeleting()"
   (confirmed)="confirmDelete()"

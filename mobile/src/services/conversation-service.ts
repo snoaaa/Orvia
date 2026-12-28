@@ -26,6 +26,7 @@ import {
   type ChatServiceErrorCode,
 } from "@/utils/chat-helpers";
 import { apiClient } from "./api";
+import { spaceService } from "./space-service";
 import { localStorage } from "./storage";
 
 export {
@@ -67,18 +68,10 @@ export const conversationService = {
     query: ListSpacesQuery = {},
     signal?: AbortSignal,
   ): Promise<PaginatedSpaces> {
-    const params = new URLSearchParams();
-    if (query.page && query.page >= 1) params.set("page", String(query.page));
-    if (query.limit && query.limit >= 1) params.set("limit", String(Math.min(100, query.limit)));
     const trimmedSearch = query.search?.trim().slice(0, 100);
-    if (trimmedSearch) params.set("search", trimmedSearch);
-    if (query.schoolId?.trim()) params.set("schoolId", query.schoolId.trim());
-
-    const qs = params.toString();
-    const path = qs ? `/documents/spaces?${qs}` : "/documents/spaces";
 
     try {
-      const res = await apiClient.get<PaginatedSpaces>(path, { signal });
+      const res = await spaceService.listSpaces(query, signal);
       if (!trimmedSearch && (!query.page || query.page === 1)) {
         void localStorage.saveCachedSpaces(res.data).catch(() => {});
       }

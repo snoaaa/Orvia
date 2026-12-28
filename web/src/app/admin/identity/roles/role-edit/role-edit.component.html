@@ -1,25 +1,25 @@
 <div class="row">
   <!-- Left Column: Role Details & Form -->
   <div class="col-md-12 col-xl-5">
-    <app-card cardTitle="Role Details">
+    <app-card [cardTitle]="'roles.roleDetailsCard' | t">
       @if (isLoading()) {
         <div class="py-5 text-center text-muted">
           <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-          <span>Loading role details...</span>
+          <span>{{ 'roles.loadingRoleDetails' | t }}</span>
         </div>
       } @else {
         <!-- Role Status & Quick Actions Header -->
         <div class="d-flex align-items-center justify-content-between mb-4 pb-3 border-bottom flex-wrap gap-2">
           <div>
-            <h5 class="mb-1 f-w-600">{{ isCreateMode() ? (roleForm.get('name')?.value || 'New Role Definition') : role()?.name }}</h5>
+            <h5 class="mb-1 f-w-600">{{ isCreateMode() ? (roleForm.get('name')?.value || ('roles.newRoleDraftTitle' | t)) : role()?.name }}</h5>
             <small class="text-muted d-block">
-              Authorization Scope: <span class="text-uppercase f-w-600 text-dark">{{ roleForm.get('scope')?.value }}</span>
+              {{ 'roles.authScopeLabel' | t }} <span class="text-uppercase f-w-600 text-dark">{{ roleForm.get('scope')?.value }}</span>
             </small>
           </div>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center flex-wrap gap-2">
             <span class="status-indicator me-2">
               <i class="badge-circle {{ isReadOnly() ? 'bg-primary' : (isCreateMode() ? 'bg-info' : 'bg-success') }} me-2"></i>
-              <span class="f-w-600 f-14">{{ isReadOnly() ? 'System Base' : (isCreateMode() ? 'Draft' : 'Custom') }}</span>
+              <span class="f-w-600 f-14">{{ isReadOnly() ? ('roles.systemBaseTab' | t) : (isCreateMode() ? ('roles.draftBadge' | t) : ('roles.customBadge' | t)) }}</span>
             </span>
             @if (!isCreateMode() && !isReadOnly()) {
               <button
@@ -28,7 +28,7 @@
                 (click)="openDeleteModal()"
               >
                 <i class="ti ti-trash f-14"></i>
-                <span>Delete</span>
+                <span>{{ 'common.delete' | t }}</span>
               </button>
             }
           </div>
@@ -39,7 +39,7 @@
           <!-- Role Name Input -->
           <div class="form-group mb-3">
             <label class="form-label" for="name">
-              Role Name <span class="text-danger">*</span>
+              {{ 'roles.colRoleName' | t }} <span class="text-danger">*</span>
             </label>
             <input
               type="text"
@@ -52,26 +52,26 @@
             />
             @if (roleForm.get('name')?.invalid && (roleForm.get('name')?.touched || roleForm.get('name')?.dirty)) {
               @if (roleForm.get('name')?.errors?.['required']) {
-                <small class="text-danger d-block mt-1">Role name is required.</small>
+                <small class="text-danger d-block mt-1">{{ 'roles.roleNameRequired' | t }}</small>
               } @else if (roleForm.get('name')?.errors?.['minlength']) {
-                <small class="text-danger d-block mt-1">Role name must be at least 2 characters.</small>
+                <small class="text-danger d-block mt-1">{{ 'roles.roleNameMin' | t }}</small>
               } @else if (roleForm.get('name')?.errors?.['maxlength']) {
-                <small class="text-danger d-block mt-1">Role name cannot exceed 50 characters.</small>
+                <small class="text-danger d-block mt-1">{{ 'roles.roleNameMax' | t }}</small>
               } @else if (roleForm.get('name')?.errors?.['pattern']) {
-                <small class="text-danger d-block mt-1">Only uppercase letters, numbers, and underscores are allowed (e.g. TEACHING_ASSISTANT).</small>
+                <small class="text-danger d-block mt-1">{{ 'roles.roleNamePattern' | t }}</small>
               }
             } @else {
-              <small class="text-muted d-block mt-1">Unique alphanumeric identifier with uppercase letters and underscores.</small>
+              <small class="text-muted d-block mt-1">{{ 'roles.roleNameHint' | t }}</small>
             }
           </div>
 
           <!-- Enterprise Scope Selection Cards -->
           <div class="form-group mb-3">
             <label class="form-label mb-1">
-              Authorization Scope <span class="text-danger">*</span>
+              {{ 'roles.authScopeLabel' | t }} <span class="text-danger">*</span>
             </label>
             <small class="text-muted d-block mb-3">
-              Defines the operational boundary where users assigned this role can exercise their permissions.
+              {{ 'roles.authScopeDesc' | t }}
             </small>
             <div class="row g-2">
               <!-- Platform Scope Card -->
@@ -84,7 +84,7 @@
                   }"
                   (click)="setScope('platform')"
                 >
-                  <div class="d-flex align-items-center justify-content-between">
+                  <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="d-flex align-items-center gap-3">
                       <div class="scope-radio-indicator">
                         <input
@@ -97,19 +97,19 @@
                         />
                       </div>
                       <div>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
                           <i class="ti ti-world text-primary f-16"></i>
-                          <span class="f-w-600 text-dark">Platform Scope</span>
-                          <span class="badge bg-light-primary text-primary border border-primary text-2xs">Global</span>
+                          <span class="f-w-600 text-dark">{{ 'roles.platformScopeTitle' | t }}</span>
+                          <span class="badge bg-light-primary text-primary border border-primary text-2xs">{{ 'roles.globalBadge' | t }}</span>
                         </div>
                         <small class="text-muted d-block mt-1">
-                          Grants tenant-wide reach across all schools, administrative modules, and global platform services.
+                          {{ 'roles.platformScopeDesc' | t }}
                         </small>
                       </div>
                     </div>
                     @if (roleForm.get('scope')?.value === 'platform') {
                       <span class="badge bg-primary text-white d-none d-sm-inline-flex align-items-center gap-1">
-                        <i class="ti ti-check"></i> Selected
+                        <i class="ti ti-check"></i> {{ 'roles.selectedBadge' | t }}
                       </span>
                     }
                   </div>
@@ -126,7 +126,7 @@
                   }"
                   (click)="setScope('school')"
                 >
-                  <div class="d-flex align-items-center justify-content-between">
+                  <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="d-flex align-items-center gap-3">
                       <div class="scope-radio-indicator">
                         <input
@@ -139,19 +139,19 @@
                         />
                       </div>
                       <div>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
                           <i class="ti ti-school text-info f-16"></i>
-                          <span class="f-w-600 text-dark">School Scope</span>
-                          <span class="badge bg-light-info text-info border border-info text-2xs">Institution</span>
+                          <span class="f-w-600 text-dark">{{ 'roles.schoolScopeTitle' | t }}</span>
+                          <span class="badge bg-light-info text-info border border-info text-2xs">{{ 'roles.institutionBadge' | t }}</span>
                         </div>
                         <small class="text-muted d-block mt-1">
-                          Confined to the user's assigned school institution, its departments, course offerings, and campus rosters.
+                          {{ 'roles.schoolScopeDesc' | t }}
                         </small>
                       </div>
                     </div>
                     @if (roleForm.get('scope')?.value === 'school') {
                       <span class="badge bg-primary text-white d-none d-sm-inline-flex align-items-center gap-1">
-                        <i class="ti ti-check"></i> Selected
+                        <i class="ti ti-check"></i> {{ 'roles.selectedBadge' | t }}
                       </span>
                     }
                   </div>
@@ -168,7 +168,7 @@
                   }"
                   (click)="setScope('group')"
                 >
-                  <div class="d-flex align-items-center justify-content-between">
+                  <div class="d-flex align-items-center justify-content-between gap-2">
                     <div class="d-flex align-items-center gap-3">
                       <div class="scope-radio-indicator">
                         <input
@@ -181,19 +181,19 @@
                         />
                       </div>
                       <div>
-                        <div class="d-flex align-items-center gap-2">
+                        <div class="d-flex align-items-center flex-wrap gap-2">
                           <i class="ti ti-hierarchy text-secondary f-16"></i>
-                          <span class="f-w-600 text-dark">Group Scope</span>
-                          <span class="badge bg-light-secondary text-secondary border text-2xs">Cohort / Team</span>
+                          <span class="f-w-600 text-dark">{{ 'roles.groupScopeTitle' | t }}</span>
+                          <span class="badge bg-light-secondary text-secondary border text-2xs">{{ 'roles.cohortBadge' | t }}</span>
                         </div>
                         <small class="text-muted d-block mt-1">
-                          Restricted strictly to specific classes, student cohorts, or research project groups.
+                          {{ 'roles.groupScopeDesc' | t }}
                         </small>
                       </div>
                     </div>
                     @if (roleForm.get('scope')?.value === 'group') {
                       <span class="badge bg-primary text-white d-none d-sm-inline-flex align-items-center gap-1">
-                        <i class="ti ti-check"></i> Selected
+                        <i class="ti ti-check"></i> {{ 'roles.selectedBadge' | t }}
                       </span>
                     }
                   </div>
@@ -205,7 +205,7 @@
           @if (!isCreateMode()) {
             <!-- Role Identifier with Copy Button (Uniform Mantis User Pattern) -->
             <div class="form-group mb-3">
-              <label class="form-label">Role Identifier</label>
+              <label class="form-label">{{ 'roles.roleIdentifierLabel' | t }}</label>
               <div class="input-group">
                 <input
                   type="text"
@@ -217,9 +217,9 @@
                   type="button"
                   class="btn btn-outline-secondary"
                   (click)="copyRoleId()"
-                  [title]="copiedId() ? 'Copied!' : 'Copy Role ID'"
+                  [title]="copiedId() ? ('common.copied' | t) : ('roles.copyRoleIdTitle' | t)"
                 >
-                  {{ copiedId() ? 'Copied' : 'Copy' }}
+                  {{ copiedId() ? ('common.copied' | t) : ('common.copy' | t) }}
                 </button>
               </div>
             </div>
@@ -227,12 +227,12 @@
             <!-- Metadata Row -->
             <div class="row mb-3">
               <div class="col-6">
-                <small class="text-muted d-block">Created At</small>
-                <span class="text-sm f-w-500">{{ role()?.createdAt | date:'mediumDate' }}</span>
+                <small class="text-muted d-block">{{ 'users.createdAtLabel' | t }}</small>
+                <span class="text-sm f-w-500">{{ role()?.createdAt | date:'mediumDate':'':i18n.dateLocale() }}</span>
               </div>
               <div class="col-6">
-                <small class="text-muted d-block">Active Assignments</small>
-                <span class="text-sm f-w-500">{{ role()?.assignedUsersCount ?? 0 }} account(s)</span>
+                <small class="text-muted d-block">{{ 'roles.activeAssignmentsLabel' | t }}</small>
+                <span class="text-sm f-w-500">{{ 'roles.accountsCount' | t: { count: role()?.assignedUsersCount ?? 0 } }}</span>
               </div>
             </div>
           }
@@ -240,14 +240,14 @@
           @if (isReadOnly()) {
             <div class="alert alert-info py-2 px-3 mb-3 text-sm d-flex align-items-center gap-2">
               <i class="ti ti-lock f-16 text-info"></i>
-              <span><strong>System Base Role</strong>: Built-in platform primitives cannot be modified or deleted.</span>
+              <span>{{ 'roles.systemBaseWarning' | t }}</span>
             </div>
           }
 
           <!-- Form Buttons Bar (Uniform Mantis User Edit Pattern) -->
           <div class="d-flex align-items-center justify-content-between pt-3 border-top flex-wrap gap-2 mt-4">
             <a [routerLink]="['/admin/roles']" class="btn btn-outline-secondary">
-              Back to Roles
+              {{ 'roles.backToRoles' | t }}
             </a>
             <div class="d-flex align-items-center gap-2">
               @if (!isReadOnly()) {
@@ -257,7 +257,7 @@
                   (click)="resetForm()"
                   [disabled]="!isDirty() || isSaving()"
                 >
-                  Reset
+                  {{ 'common.reset' | t }}
                 </button>
                 <button
                   type="submit"
@@ -266,9 +266,9 @@
                 >
                   @if (isSaving()) {
                     <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                    <span>Saving...</span>
+                    <span>{{ 'common.saving' | t }}</span>
                   } @else {
-                    <span>{{ isCreateMode() ? 'Create Role' : 'Save Changes' }}</span>
+                    <span>{{ isCreateMode() ? ('roles.createRole' | t) : ('users.saveChanges' | t) }}</span>
                   }
                 </button>
               }
@@ -281,41 +281,41 @@
 
   <!-- Right Column: Permissions Matrix with Category Tabs -->
   <div class="col-md-12 col-xl-7">
-    <app-card cardTitle="Permissions Matrix">
+    <app-card [cardTitle]="'roles.permissionsMatrixCard' | t">
       <!-- Search & Global Counters Header -->
       <div class="d-flex align-items-center justify-content-between mb-3 pb-2 border-bottom flex-wrap gap-2">
-        <div class="input-group input-group-sm flex-grow-1" style="max-width: 320px;">
+        <div class="input-group input-group-sm flex-grow-1" style="min-width: 0;">
           <span class="input-group-text bg-white border-end-0">
             <i class="ti ti-search text-muted"></i>
           </span>
           <input
             type="text"
             class="form-control border-start-0 ps-0"
-            placeholder="Filter permissions by code or keyword..."
+            [placeholder]="'roles.filterPermsPlaceholder' | t"
             [ngModel]="permissionSearchTerm()"
             (ngModelChange)="onSearchTermChange($event)"
           />
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center flex-wrap gap-2">
           <span class="badge bg-light-primary border border-primary text-primary px-2 py-1">
-            <strong>{{ totalSelectedCount() }}</strong> of {{ totalAvailableCount() }} granted
+            {{ 'roles.grantedSummary' | t: { selected: totalSelectedCount(), total: totalAvailableCount() } }}
           </span>
           @if (!isReadOnly()) {
             <button
               type="button"
               class="btn btn-sm btn-outline-primary py-1 px-2"
               (click)="selectAllPermissions()"
-              title="Grant all permissions across all categories"
+              [title]="'roles.selectAllTitle' | t"
             >
-              Select All
+              {{ 'roles.selectAll' | t }}
             </button>
             <button
               type="button"
               class="btn btn-sm btn-outline-secondary py-1 px-2"
               (click)="clearAllPermissions()"
-              title="Revoke all selected permissions"
+              [title]="'roles.clearAllTitle' | t"
             >
-              Clear All
+              {{ 'roles.clearAll' | t }}
             </button>
           }
         </div>
@@ -330,7 +330,7 @@
             [class.active]="activeCategoryTab() === 'all'"
             (click)="activeCategoryTab.set('all')"
           >
-            All Categories
+            {{ 'roles.allCategoriesTab' | t }}
             <span class="badge ms-1" [ngClass]="totalSelectedCount() > 0 ? 'bg-primary' : 'bg-light text-muted'">
               {{ totalSelectedCount() }}/{{ totalAvailableCount() }}
             </span>
@@ -358,18 +358,18 @@
         @if (isLoading()) {
           <div class="text-center py-4 text-muted">
             <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-            Loading permissions catalog...
+            {{ 'roles.loadingCatalog' | t }}
           </div>
         } @else if (displayedCategories().length === 0) {
           <div class="text-center py-5 text-muted">
             <i class="ti ti-search f-24 mb-2 d-block"></i>
-            <p class="mb-2">No permissions matching search criteria in this category.</p>
+            <p class="mb-2">{{ 'roles.noMatchingPerms' | t }}</p>
             <button
               type="button"
               class="btn btn-sm btn-outline-secondary"
               (click)="permissionSearchTerm.set(''); activeCategoryTab.set('all')"
             >
-              Clear Filter & View All
+              {{ 'roles.clearFilterViewAll' | t }}
             </button>
           </div>
         } @else {
@@ -383,7 +383,7 @@
                 </div>
                 <div class="d-flex align-items-center gap-2">
                   <span class="badge bg-light text-muted border">
-                    {{ getCategorySelectedCount(category) }} / {{ category.permissions.length }} granted
+                    {{ 'roles.categoryGrantedCount' | t: { selected: getCategorySelectedCount(category), total: category.permissions.length } }}
                   </span>
                   @if (!isReadOnly()) {
                     <button
@@ -391,7 +391,7 @@
                       class="btn btn-xs btn-outline-secondary py-1 px-2 text-xs"
                       (click)="toggleCategory(category)"
                     >
-                      {{ isCategoryFullySelected(category) ? 'Deselect Category' : 'Select Category' }}
+                      {{ isCategoryFullySelected(category) ? ('roles.deselectCategory' | t) : ('roles.selectCategory' | t) }}
                     </button>
                   }
                 </div>
@@ -430,13 +430,13 @@
                               {{ perm.code }}
                             </span>
                             @if (isPermissionSelected(perm.code)) {
-                              <span class="badge bg-light-primary text-primary border border-primary text-2xs">Granted</span>
+                              <span class="badge bg-light-primary text-primary border border-primary text-2xs">{{ 'roles.grantedBadge' | t }}</span>
                             } @else {
-                              <span class="badge bg-light text-muted border text-2xs">Optional</span>
+                              <span class="badge bg-light text-muted border text-2xs">{{ 'roles.optionalBadge' | t }}</span>
                             }
                           </div>
-                          <small class="text-muted text-xs d-block line-clamp-2" [title]="perm.description || 'System capability'">
-                            {{ perm.description || 'System capability' }}
+                          <small class="text-muted text-xs d-block line-clamp-2" [title]="perm.description || ('roles.systemCapability' | t)">
+                            {{ perm.description || ('roles.systemCapability' | t) }}
                           </small>
                         </div>
                       </div>
@@ -456,10 +456,10 @@
 <app-confirmation-modal
   [isOpen]="isDeleteModalOpen()"
   [isLoading]="isDeleting()"
-  title="Delete Custom Role"
-  [message]="'Are you sure you want to permanently delete role \'' + (role()?.name || '') + '\'?'"
-  [detailText]="(role()?.assignedUsersCount ?? 0) > 0 ? 'Warning: Role is currently assigned to ' + role()?.assignedUsersCount + ' user(s).' : 'Role ID: ' + (role()?.id || '')"
-  confirmText="Delete Role"
+  [title]="'roles.deleteModalTitle' | t"
+  [message]="'roles.deleteModalMessage' | t: { name: role()?.name || '' }"
+  [detailText]="(role()?.assignedUsersCount ?? 0) > 0 ? ('roles.deleteWarningAssigned' | t: { count: role()?.assignedUsersCount ?? 0 }) : ('roles.roleIdDetail' | t: { id: role()?.id || '' })"
+  [confirmText]="'roles.deleteRole' | t"
   confirmButtonClass="btn-danger"
   iconType="danger"
   (confirm)="confirmDelete()"

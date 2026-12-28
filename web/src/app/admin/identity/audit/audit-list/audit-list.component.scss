@@ -60,3 +60,20 @@
   word-break: break-word;
   white-space: pre-wrap;
 }
+
+@media (max-width: 575.98px) {
+  .audit-filters {
+    .audit-date-field {
+      flex: 1 1 calc(50% - 0.25rem);
+      min-width: 0;
+    }
+
+    .actor-picker,
+    .audit-select-field,
+    #audit-reset {
+      flex: 1 1 100%;
+      width: 100%;
+      min-width: 0;
+    }
+  }
+}

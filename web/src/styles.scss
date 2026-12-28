@@ -66,3 +66,55 @@ app-admin select,
 app-admin textarea {
   font-family: inherit;
 }
+
+// Responsive safeguards across all screen sizes (320px phones to 4K monitors)
+app-admin .card-header {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+app-admin .table-responsive {
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+app-admin apx-chart,
+app-admin .apexcharts-canvas {
+  max-width: 100%;
+}
+
+@media (max-width: 575.98px) {
+  app-admin .school-filter,
+  app-admin .user-search,
+  app-admin .reason-filter,
+  app-admin .date-input,
+  app-admin .search-input,
+  app-admin .filter-input,
+  app-admin .filter-select,
+  app-admin .school-select,
+  app-admin .range-select,
+  app-admin .actor-picker {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .auth-main .auth-wrapper.v3 .auth-form {
+    padding: 12px;
+  }
+
+  .auth-main .auth-form .card.my-5 {
+    margin-top: 1rem !important;
+    margin-bottom: 1rem !important;
+  }
+
+  .auth-main .auth-header {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .modal-dialog {
+    margin: 0.75rem;
+    max-width: calc(100vw - 1.5rem);
+  }
+}

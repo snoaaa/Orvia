@@ -4,5 +4,8 @@ export const environment = {
   appVersion: packageInfo.version,
   production: false,
   apiUrl: 'http://localhost:8084',
-  googleClientId: '914322029670-38rtk1a8enu127ht753ifsr9h3haehhe.apps.googleusercontent.com'
+  // Left empty: the login page loads the Google Web client ID from the API
+  // (GET /auth/google/config → first entry of GOOGLE_CLIENT_IDS in api/.env).
+  // Set it here only if you want the portal to use a different client ID.
+  googleClientId: ''
 };

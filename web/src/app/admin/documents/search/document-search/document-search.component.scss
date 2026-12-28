@@ -1,0 +1,39 @@
+.search-box {
+  max-width: 640px;
+}
+
+.filter-select {
+  width: 170px;
+}
+
+.date-input {
+  width: 150px;
+}
+
+.min-w-0 {
+  min-width: 0;
+}
+
+.passage-text {
+  overflow-wrap: anywhere;
+
+  mark {
+    padding: 0 1px;
+    border-radius: 2px;
+  }
+}
+
+.results-loading {
+  opacity: 0.6;
+}
+
+@media (max-width: 575.98px) {
+  .filter-select,
+  .date-input {
+    width: 100%;
+  }
+
+  .filter-field {
+    flex: 1 1 45%;
+  }
+}

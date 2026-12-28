@@ -5,15 +5,17 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import { ConfirmationModalComponent } from '../../../identity/users/components/confirmation-modal/confirmation-modal.component';
 import { sessionGrantsInSchool } from '../../shared/api-permissions.util';
+import { localizedSpaceLanguage, localizedSpacePrivacy } from '../../shared/doc-i18n.util';
 import {
   PaginatedSpaces,
   SchoolOption,
   SPACE_SEARCH_MAX_LENGTH,
   SpaceEntity,
-  spaceLanguageLabel,
   spacePrivacyOption
 } from '../models/space.model';
 import { SpaceManagementService } from '../services/space-management.service';
@@ -30,7 +32,7 @@ export const SPACE_SEARCH_DEBOUNCE_MS = 300;
 @Component({
   selector: 'app-space-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, ConfirmationModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, ConfirmationModalComponent, TranslatePipe],
   templateUrl: './space-list.component.html',
   styleUrls: ['./space-list.component.scss']
 })
@@ -39,10 +41,18 @@ export class SpaceListComponent {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly searchMaxLength = SPACE_SEARCH_MAX_LENGTH;
-  readonly languageLabel = spaceLanguageLabel;
   readonly privacyOption = spacePrivacyOption;
+
+  languageLabel(language: string): string {
+    return localizedSpaceLanguage(this.i18n, language);
+  }
+
+  privacyLabel(privacy: string): string {
+    return localizedSpacePrivacy(this.i18n, privacy);
+  }
 
   readonly spaces = signal<SpaceEntity[]>([]);
   readonly total = signal(0);
@@ -154,10 +164,18 @@ export class SpaceListComponent {
         .pipe(takeUntilDestroyed())
         .subscribe({
           next: (schools) => this.schools.set(schools),
-          error: (error) =>
-            this.toast?.warning('School names could not be loaded', {
-              description: this.spaceService.errorMessage(error, 'The school filter is empty.')
-            })
+          error: (error) => {
+            const isFr = this.i18n.locale() === 'fr';
+            this.toast?.warning(
+              isFr ? 'Les noms d’écoles n’ont pas pu être chargés' : 'School names could not be loaded',
+              {
+                description: this.spaceService.errorMessage(
+                  error,
+                  isFr ? 'Le filtre par école est vide.' : 'The school filter is empty.'
+                )
+              }
+            );
+          }
         });
     }
 
@@ -231,24 +249,30 @@ export class SpaceListComponent {
     if (!space || this.isDeleting()) return;
     this.isDeleting.set(true);
 
+    const isFr = this.i18n.locale() === 'fr';
     this.spaceService.deleteSpace(space.id).subscribe({
       next: () => {
-        this.toast?.success('Space deleted', { description: `"${space.name}" was deleted.` });
+        this.toast?.success(isFr ? 'Espace supprimé' : 'Space deleted', {
+          description: isFr ? `« ${space.name} » a été supprimé.` : `"${space.name}" was deleted.`
+        });
         this.afterDelete();
       },
       error: (error) => {
         if (error?.status === 404) {
           // Already deleted, for example by someone else: the list is simply out of date.
-          this.toast?.info('Space already deleted', {
-            description: `"${space.name}" no longer exists.`
+          this.toast?.info(isFr ? 'Espace déjà supprimé' : 'Space already deleted', {
+            description: isFr ? `« ${space.name} » n’existe plus.` : `"${space.name}" no longer exists.`
           });
           this.afterDelete();
           return;
         }
         this.isDeleting.set(false);
         this.deleteTarget.set(null);
-        this.toast?.error('Could not delete the space', {
-          description: this.spaceService.errorMessage(error, 'The space could not be deleted.')
+        this.toast?.error(isFr ? 'Impossible de supprimer l’espace' : 'Could not delete the space', {
+          description: this.spaceService.errorMessage(
+            error,
+            isFr ? 'L’espace n’a pas pu être supprimé.' : 'The space could not be deleted.'
+          )
         });
       }
     });
@@ -298,8 +322,14 @@ export class SpaceListComponent {
   private showLoadError(error: unknown): void {
     this.isInitialLoading.set(false);
     this.isUpdating.set(false);
-    const message = this.spaceService.errorMessage(error, 'Failed to load the spaces.');
+    const isFr = this.i18n.locale() === 'fr';
+    const message = this.spaceService.errorMessage(
+      error,
+      isFr ? 'Impossible de charger les espaces.' : 'Failed to load the spaces.'
+    );
     this.errorMessage.set(message);
-    this.toast?.error('Failed to load spaces', { description: message });
+    this.toast?.error(isFr ? 'Impossible de charger les espaces' : 'Failed to load spaces', {
+      description: message
+    });
   }
 }

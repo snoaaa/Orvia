@@ -8,9 +8,9 @@
     </span>
     }
     @if (item().icon) {
-    <span class="coded-mtext">{{ item().title }}</span>
+    <span class="coded-mtext">{{ item().translate ? i18n.t(item().translate!) : item().title }}</span>
     } @else {
-    {{ item().title }}
+    {{ item().translate ? i18n.t(item().translate!) : item().title }}
     }
   </a>
 </li>
@@ -26,9 +26,9 @@
     </span>
     }
     @if (item().icon) {
-    <span class="coded-mtext">{{ item().title }}</span>
+    <span class="coded-mtext">{{ item().translate ? i18n.t(item().translate!) : item().title }}</span>
     } @else {
-    {{ item().title }}
+    {{ item().translate ? i18n.t(item().translate!) : item().title }}
     }
   </a>
 </li>
@@ -43,9 +43,9 @@
     </span>
     }
     @if (item().icon) {
-    <span class="coded-mtext">{{ item().title }}</span>
+    <span class="coded-mtext">{{ item().translate ? i18n.t(item().translate!) : item().title }}</span>
     } @else {
-    {{ item().title }}
+    {{ item().translate ? i18n.t(item().translate!) : item().title }}
     }
   </a>
 </li>

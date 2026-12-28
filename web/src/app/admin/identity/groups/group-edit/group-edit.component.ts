@@ -6,6 +6,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, of, switchMap } from 'rxjs';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { notBlank, trimmedMaxLength } from '../../../documents/shared/form-validators';
 import { SchoolSummaryOption } from '../../users/models/user.model';
 import { UserManagementService } from '../../users/services/user-management.service';
@@ -37,6 +38,15 @@ export class GroupEditComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
+
+  groupTypeLabel(key: string): string {
+    const g = this.i18n.dict().groups;
+    if (key === 'class') return g.typeClass;
+    if (key === 'department') return g.typeDepartment;
+    if (key === 'team') return g.typeTeam;
+    return key;
+  }
 
   private readonly loadTrigger$ = new Subject<string>();
 
@@ -110,7 +120,14 @@ export class GroupEditComponent implements OnInit {
           this.loadError.set('');
           return this.groupService.getGroup(id).pipe(
             catchError((error) => {
-              this.loadError.set(this.groupService.extractErrorMessage(error, 'Failed to load this group.'));
+              this.loadError.set(
+                this.groupService.extractErrorMessage(
+                  error,
+                  this.i18n.locale() === 'fr'
+                    ? 'Impossible de charger ce groupe.'
+                    : 'Failed to load this group.'
+                )
+              );
               this.isLoading.set(false);
               return EMPTY;
             })
@@ -188,19 +205,33 @@ export class GroupEditComponent implements OnInit {
   fieldError(controlName: 'name' | 'schoolId'): string {
     const control = this.form.controls[controlName];
     if (!control.invalid || (!control.touched && !control.dirty)) return '';
+    const isFr = this.i18n.locale() === 'fr';
     if (control.hasError('required')) {
-      return controlName === 'schoolId' ? 'Choose the school of the group.' : 'The group name is required.';
+      return controlName === 'schoolId'
+        ? isFr
+          ? 'Choisissez l’école du groupe.'
+          : 'Choose the school of the group.'
+        : isFr
+          ? 'Le nom du groupe est requis.'
+          : 'The group name is required.';
     }
-    if (control.hasError('maxlength')) return 'The name cannot be longer than 191 characters.';
-    return 'This value is not valid.';
+    if (control.hasError('maxlength')) {
+      return isFr ? 'Le nom ne peut pas dépasser 191 caractères.' : 'The name cannot be longer than 191 characters.';
+    }
+    return isFr ? 'Cette valeur n’est pas valide.' : 'This value is not valid.';
   }
 
   submit(): void {
     if (this.isSaving() || !this.canSave()) return;
     this.form.markAllAsTouched();
+    const isFr = this.i18n.locale() === 'fr';
 
     if (this.form.invalid) {
-      this.submitError.set('Some fields are invalid. Check the messages below.');
+      this.submitError.set(
+        isFr
+          ? 'Certains champs sont invalides. Vérifiez les messages ci-dessous.'
+          : 'Some fields are invalid. Check the messages below.'
+      );
       return;
     }
 
@@ -216,15 +247,27 @@ export class GroupEditComponent implements OnInit {
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (group) => {
         this.isSaving.set(false);
-        this.toast.success(id ? 'Group saved' : 'Group created', { description: group.name });
+        this.toast.success(
+          id
+            ? isFr
+              ? 'Groupe enregistré'
+              : 'Group saved'
+            : isFr
+              ? 'Groupe créé'
+              : 'Group created',
+          { description: group.name }
+        );
         // Back to the list (which reloads) or to the roster of the group just created.
         void this.router.navigate(id ? ['/admin/groups'] : ['/admin/groups', group.id, 'members']);
       },
       error: (error) => {
         this.isSaving.set(false);
-        const message = this.groupService.extractErrorMessage(error, 'The group could not be saved.');
+        const message = this.groupService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible d’enregistrer le groupe.' : 'The group could not be saved.'
+        );
         this.submitError.set(message);
-        this.toast.error('Save failed', { description: message });
+        this.toast.error(isFr ? 'Échec de l’enregistrement' : 'Save failed', { description: message });
       }
     });
   }

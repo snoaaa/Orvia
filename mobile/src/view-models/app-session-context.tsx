@@ -4,6 +4,7 @@ import {
   chatService,
   getAccessToken,
   localStorage,
+  registerSuspendedAccountHandler,
   registerUnauthorizedHandler,
   setAccessToken,
 } from "@/services";
@@ -23,11 +24,24 @@ import {
 } from "@/utils/permissions";
 import React, { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 
+/**
+ * - `booting`: the stored session is being restored (show the splash, no route yet).
+ * - `unauthenticated`: no valid session — the sign-in screen is the only screen (#132).
+ * - `authenticated`: an internal profile was loaded; the drawer + chat are available.
+ */
+export type SessionStatus = "booting" | "unauthenticated" | "authenticated";
+
+/** Why the session ended on its own, so the sign-in screen can explain it (#134). */
+export type SessionEndNotice = "suspended" | null;
+
 interface AppSessionContextValue {
   user: AuthenticatedUser | null;
+  status: SessionStatus;
   isReady: boolean;
   isLoading: boolean;
   isAuthenticated: boolean;
+  /** Set when the API refused the account as suspended; cleared on the next successful sign-in. */
+  sessionEndNotice: SessionEndNotice;
   roles: string[];
   permissionsCount: number;
   canManageDocuments: boolean;
@@ -39,6 +53,8 @@ interface AppSessionContextValue {
   canUseOfflineSync: boolean;
   hasPermission: (code: PermissionCode) => boolean;
   hasAnyPermission: (codes: PermissionCode[]) => boolean;
+  /** Runs the Google sign-in flow (#132) and switches the app to the authenticated state. */
+  signInWithGoogle: () => Promise<AuthenticatedUser>;
   refreshSession: () => Promise<AuthenticatedUser | null>;
   signOut: () => Promise<void>;
 }
@@ -49,43 +65,62 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [sessionEndNotice, setSessionEndNotice] = useState<SessionEndNotice>(null);
 
   const loadSession = useCallback(async () => {
     await localStorage.init();
     await chatService.purgeLegacyTemplateSeedChats().catch(() => {});
-    await authService.bootstrapDevSession();
-    if (getAccessToken()) {
-      return authService.fetchCurrentUser();
-    }
-    return null;
+    // Restores the session from the stored refresh token (rotation), or the dev bypass (#132).
+    return authService.restoreSession();
   }, []);
 
   const refreshSession = useCallback(async (): Promise<AuthenticatedUser | null> => {
     setIsLoading(true);
     try {
-      const me = await loadSession();
+      await localStorage.init();
+      // A 401 is retried once with a refreshed token by api-client; if the refresh fails the
+      // unauthorized handler clears the session. Network errors keep the current session.
+      const me = await authService.fetchCurrentUser();
       setUser(me);
       return me;
     } catch {
-      setUser(null);
+      if (!getAccessToken()) setUser(null);
       return null;
     } finally {
       setIsLoading(false);
       setIsReady(true);
     }
-  }, [loadSession]);
+  }, []);
+
+  const signInWithGoogle = useCallback(async (): Promise<AuthenticatedUser> => {
+    const me = await authService.signInWithGoogle();
+    setSessionEndNotice(null);
+    setUser(me);
+    return me;
+  }, []);
 
   const signOut = useCallback(async () => {
     await authService.logout();
     await localStorage.clearOfflineData().catch(() => {});
+    setSessionEndNotice(null);
     setUser(null);
   }, []);
 
   useEffect(() => {
     let active = true;
+    // Session ended by the API (expired/revoked): drop the user, wipe cached data → login screen.
     registerUnauthorizedHandler(() => {
       setAccessToken(null);
       setUser(null);
+      void localStorage.clearOfflineData().catch(() => {});
+    });
+    // The account was suspended (#134): same sign-out, wipe persisted keystore tokens, and keep notice.
+    registerSuspendedAccountHandler(() => {
+      setAccessToken(null);
+      setUser(null);
+      setSessionEndNotice("suspended");
+      void authService.clearLocalSession().catch(() => {});
+      void localStorage.clearOfflineData().catch(() => {});
     });
     loadSession()
       .then((me) => {
@@ -103,15 +138,24 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     return () => {
       active = false;
       registerUnauthorizedHandler(null);
+      registerSuspendedAccountHandler(null);
     };
   }, [loadSession]);
 
-  const value = useMemo<AppSessionContextValue>(
-    () => ({
+  const value = useMemo<AppSessionContextValue>(() => {
+    const isAuthenticated = Boolean(user && getAccessToken());
+    const status: SessionStatus = !isReady
+      ? "booting"
+      : isAuthenticated
+        ? "authenticated"
+        : "unauthenticated";
+    return {
       user,
+      status,
       isReady,
       isLoading,
-      isAuthenticated: Boolean(user && getAccessToken()),
+      isAuthenticated,
+      sessionEndNotice,
       roles: getUserRoles(user),
       permissionsCount: getUserPermissions(user).size,
       canManageDocuments: canManageDocuments(user),
@@ -123,11 +167,11 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       canUseOfflineSync: canUseOfflineSync(user),
       hasPermission: (code) => hasPermission(user, code),
       hasAnyPermission: (codes) => hasAnyPermission(user, codes),
+      signInWithGoogle,
       refreshSession,
       signOut,
-    }),
-    [user, isReady, isLoading, refreshSession, signOut],
-  );
+    };
+  }, [user, isReady, isLoading, sessionEndNotice, signInWithGoogle, refreshSession, signOut]);
 
   return <AppSessionContext value={value}>{children}</AppSessionContext>;
 }

@@ -2,6 +2,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
+import { LanguageSwitcherComponent } from 'src/app/admin/core/i18n/language-switcher.component';
 import {
   PortalSessionService,
   PortalSessionUser
@@ -30,19 +32,7 @@ const PORTAL_ALLOWED_PERMISSIONS = new Set([
   'users:suspend',
   'schools:update',
   'documents:manage',
-  'documents.manage',
-  'documents:create',
-  'documents:update',
-  'documents:delete',
-  'documents:publish',
-  'documents:manage_access',
-  'documents:process',
-  'documents:access.manage',
-  'documents.access.manage',
-  'spaces:create',
-  'spaces:update',
-  'spaces:delete',
-  'spaces:manage'
+  'documents.manage'
 ]);
 
 const MOBILE_ONLY_MESSAGE =
@@ -53,7 +43,7 @@ const GOOGLE_NONCE_STORAGE_KEY = 'orvia_google_oauth_nonce';
 
 @Component({
   selector: 'app-auth-login',
-  imports: [RouterModule],
+  imports: [RouterModule, LanguageSwitcherComponent],
   templateUrl: './auth-login.component.html',
   styleUrl: './auth-login.component.scss'
 })
@@ -63,6 +53,7 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly toast = inject(GoeyToastService);
   private readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly loading = signal(false);
   readonly googleLoading = signal(false);
@@ -81,24 +72,23 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
     this.clearPopupMonitor();
     if (data.idToken) {
       if (!this.verifyAndConsumeNonce(data.idToken)) {
-        const msg = 'Google authentication session expired or invalid nonce. Please try again.';
+        const msg = this.i18n.dict().auth.googleNonceExpired;
         this.googleLoading.set(false);
         this.error.set(msg);
-        this.toast.error('Google Sign-In Failed', { description: msg });
+        this.toast.error(this.i18n.dict().auth.googleFailedTitle, { description: msg });
         return;
       }
       this.exchangeGoogleIdToken(data.idToken);
     } else if (data.error) {
       this.googleLoading.set(false);
       this.error.set(data.error);
-      this.toast.error('Google Sign-In Cancelled', { description: data.error });
+      this.toast.error(this.i18n.dict().auth.googleCancelledTitle, { description: data.error });
     }
   };
 
   SignInOptions = [
     {
-      image: 'assets/images/authentication/google.svg',
-      name: 'Se connecter avec Google'
+      image: 'assets/images/authentication/google.svg'
     }
   ];
 
@@ -130,9 +120,9 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
 
         if (hashIdToken) {
           if (!this.verifyAndConsumeNonce(hashIdToken)) {
-            const msg = 'Google authentication session expired or invalid nonce. Please try again.';
+            const msg = this.i18n.dict().auth.googleNonceExpired;
             this.error.set(msg);
-            this.toast.error('Google Sign-In Failed', { description: msg });
+            this.toast.error(this.i18n.dict().auth.googleFailedTitle, { description: msg });
             return;
           }
           this.exchangeGoogleIdToken(hashIdToken);
@@ -140,7 +130,7 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
         }
         if (hashError) {
           this.error.set(hashError);
-          this.toast.error('Google Sign-In Failed', { description: hashError });
+          this.toast.error(this.i18n.dict().auth.googleFailedTitle, { description: hashError });
           return;
         }
       }
@@ -191,23 +181,26 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
           })
           .subscribe({
             next: (me) => {
+              const t = this.i18n.dict().auth;
               this.session.setUser(me);
               this.loading.set(false);
-              this.toast.success('Signed In', { description: 'Welcome to the WAMDP Admin Console.' });
+              this.toast.success(t.signedInTitle, { description: t.welcomeConsole });
               void this.router.navigateByUrl(this.session.defaultLandingUrl());
             },
             error: () => {
+              const t = this.i18n.dict().auth;
               this.loading.set(false);
-              this.toast.success('Signed In', { description: 'Welcome to the WAMDP Admin Console.' });
+              this.toast.success(t.signedInTitle, { description: t.welcomeConsole });
               void this.router.navigateByUrl('/admin/dashboard/default');
             }
           });
       },
       error: (response: HttpErrorResponse) => {
+        const t = this.i18n.dict().auth;
         this.loading.set(false);
-        const errorMsg = readErrorMessage(response, 'Login failed. Please check your email and password.');
+        const errorMsg = readErrorMessage(response, t.loginFailedDefault);
         this.error.set(errorMsg);
-        this.toast.error('Authentication Failed', { description: errorMsg });
+        this.toast.error(t.authFailedTitle, { description: errorMsg });
       }
     });
   }
@@ -234,10 +227,9 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
 
     const clientId = this.googleClientId();
     if (!clientId) {
-      const msg =
-        'Google OAuth Client ID is not configured. Set GOOGLE_CLIENT_IDS in api/.env or googleClientId in environment.ts.';
-      this.error.set(msg);
-      this.toast.error('Google Sign-In Unavailable', { description: msg });
+      const t = this.i18n.dict().auth;
+      this.error.set(t.googleConfigMissing);
+      this.toast.error(t.googleUnavailableTitle, { description: t.googleConfigMissing });
       return;
     }
 
@@ -276,8 +268,9 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
                     .post(`${environment.apiUrl}/auth/logout`, {}, { headers: { Authorization: `Bearer ${accessToken}` } })
                     .subscribe({ error: () => {} });
                   this.googleLoading.set(false);
-                  this.error.set(MOBILE_ONLY_MESSAGE);
-                  this.toast.error('Portal Access Refused', { description: MOBILE_ONLY_MESSAGE });
+                  const msg = this.i18n.dict().auth.mobileOnlyError;
+                  this.error.set(msg);
+                  this.toast.error(this.i18n.dict().auth.portalAccessRefusedTitle, { description: msg });
                   return;
                 }
 
@@ -285,29 +278,30 @@ export class AuthLoginComponent implements OnInit, OnDestroy {
                 localStorage.setItem('refreshToken', refreshToken);
                 this.session.setUser(me);
                 this.googleLoading.set(false);
-                this.toast.success('Signed In', {
-                  description: `Welcome, ${me.fullName || me.email}.`
+                this.toast.success(this.i18n.dict().auth.signedInTitle, {
+                  description: this.i18n.format(this.i18n.dict().auth.welcomeUser, {
+                    name: me.fullName || me.email
+                  })
                 });
                 void this.router.navigateByUrl(this.session.defaultLandingUrl());
               },
               error: (meErr: HttpErrorResponse) => {
+                const t = this.i18n.dict().auth;
                 this.session.clearSession();
                 this.googleLoading.set(false);
-                const errorMsg = readErrorMessage(meErr, 'Could not verify portal permissions.');
+                const errorMsg = readErrorMessage(meErr, t.verifyPermissionsError);
                 this.error.set(errorMsg);
-                this.toast.error('Authentication Failed', { description: errorMsg });
+                this.toast.error(t.authFailedTitle, { description: errorMsg });
               }
             });
         },
         error: (response: HttpErrorResponse) => {
+          const t = this.i18n.dict().auth;
           this.session.clearSession();
           this.googleLoading.set(false);
-          const errorMsg = readErrorMessage(
-            response,
-            'Google sign-in failed. Please verify your institutional account.'
-          );
+          const errorMsg = readErrorMessage(response, t.googleFailedDefault);
           this.error.set(errorMsg);
-          this.toast.error('Google Sign-In Refused', { description: errorMsg });
+          this.toast.error(t.googleRefusedTitle, { description: errorMsg });
         }
       });
   }

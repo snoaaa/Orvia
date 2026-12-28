@@ -1,5 +1,5 @@
 <li class="nav-item coded-menu-caption" [ngClass]="item().classes">
-  <label>{{ item().title }}</label>
+  <label>{{ item().translate ? i18n.t(item().translate!) : item().title }}</label>
 </li>
 @for (items of item().children; track items) {
   @if (items.type === 'collapse') {

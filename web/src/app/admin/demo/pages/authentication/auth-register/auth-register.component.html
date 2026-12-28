@@ -2,66 +2,67 @@
   <div class="auth-wrapper v3">
     <div class="auth-form">
       <div class="auth-header">
-        <a [routerLink]="['/']"><img src="assets/images/logo.png" alt="logo img" /></a>
+        <a [routerLink]="['/']"><img src="assets/images/logo.png" [alt]="i18n.dict().common.orvia" /></a>
+        <app-language-switcher />
       </div>
       <div class="card my-5">
         <div class="card-body">
-          <div class="d-flex justify-content-between align-items-end mb-4">
-            <h3 class="mb-0"><b>Sign up</b></h3>
-            <a [routerLink]="['/login']" class="link-primary">Already have an account?</a>
+          <div class="d-flex justify-content-between align-items-end mb-4 flex-wrap gap-2">
+            <h3 class="mb-0"><b>{{ i18n.dict().auth.registerTitle }}</b></h3>
+            <a [routerLink]="['/login']" class="link-primary">{{ i18n.dict().auth.alreadyHaveAccount }}</a>
           </div>
           <div class="row">
             <div class="col-md-6">
               <div class="form-group mb-3">
-                <label class="form-label" for="firstName">First Name*</label>
-                <input type="text" class="form-control" id="firstName" placeholder="First Name" />
+                <label class="form-label" for="firstName">{{ i18n.dict().auth.firstNameRequired }}</label>
+                <input type="text" class="form-control" id="firstName" [placeholder]="i18n.dict().auth.firstNamePlaceholder" />
               </div>
             </div>
             <div class="col-md-6">
               <div class="form-group mb-3">
-                <label class="form-label" for="lastName">Last Name*</label>
-                <input type="text" class="form-control" id="lastName" placeholder="Last Name" />
+                <label class="form-label" for="lastName">{{ i18n.dict().auth.lastNameRequired }}</label>
+                <input type="text" class="form-control" id="lastName" [placeholder]="i18n.dict().auth.lastNamePlaceholder" />
               </div>
             </div>
           </div>
           <div class="form-group mb-3">
-            <label class="form-label" for="company">Company</label>
-            <input type="text" class="form-control" id="company" placeholder="Company" />
+            <label class="form-label" for="company">{{ i18n.dict().auth.companyLabel }}</label>
+            <input type="text" class="form-control" id="company" [placeholder]="i18n.dict().auth.companyPlaceholder" />
           </div>
           <div class="form-group mb-3">
-            <label class="form-label" for="emailAddress">Email Address*</label>
-            <input type="email" class="form-control" id="emailAddress" placeholder="Email Address" />
+            <label class="form-label" for="emailAddress">{{ i18n.dict().auth.emailRequiredLabel }}</label>
+            <input type="email" class="form-control" id="emailAddress" [placeholder]="i18n.dict().auth.emailPlaceholder" />
           </div>
           <div class="form-group mb-3">
-            <label class="form-label" for="password">Password</label>
+            <label class="form-label" for="password">{{ i18n.dict().auth.passwordLabel }}</label>
             <div class="password-field">
               <input
                 [type]="showPassword() ? 'text' : 'password'"
                 class="form-control"
                 id="password"
-                placeholder="Password"
+                [placeholder]="i18n.dict().auth.passwordPlaceholder"
               />
               <button
                 type="button"
                 class="password-toggle"
                 (click)="togglePasswordVisibility()"
-                [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'"
+                [attr.aria-label]="showPassword() ? i18n.dict().auth.hidePassword : i18n.dict().auth.showPassword"
               >
                 <i class="ti" [class.ti-eye]="!showPassword()" [class.ti-eye-off]="showPassword()"></i>
               </button>
             </div>
           </div>
           <p class="mt-4 text-sm text-muted">
-            By Signing up, you agree to our
-            <button type="button" class="btn btn-link text-primary p-0 text-decoration-none align-baseline" style="font-size: inherit; font-weight: inherit; line-height: inherit;">Terms of Service</button>
-            and
-            <button type="button" class="btn btn-link text-primary p-0 text-decoration-none align-baseline" style="font-size: inherit; font-weight: inherit; line-height: inherit;">Privacy Policy</button>
+            {{ i18n.dict().auth.termsPrefix }}
+            <button type="button" class="btn btn-link text-primary p-0 text-decoration-none align-baseline" style="font-size: inherit; font-weight: inherit; line-height: inherit;">{{ i18n.dict().auth.termsOfService }}</button>
+            {{ i18n.dict().auth.termsAnd }}
+            <button type="button" class="btn btn-link text-primary p-0 text-decoration-none align-baseline" style="font-size: inherit; font-weight: inherit; line-height: inherit;">{{ i18n.dict().auth.privacyPolicy }}</button>
           </p>
           <div class="d-grid mt-3">
-            <button type="button" class="btn btn-primary">Create Account</button>
+            <button type="button" class="btn btn-primary">{{ i18n.dict().auth.createAccountButton }}</button>
           </div>
           <div class="saprator mt-3">
-            <span>Sign up with</span>
+            <span>{{ i18n.dict().auth.signUpWithDivider }}</span>
           </div>
           <div class="row">
             @for (item of SignUpOptions; track item) {

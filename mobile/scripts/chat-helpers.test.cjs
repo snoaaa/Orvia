@@ -13,6 +13,7 @@ const {
   buildAllSpacesFilter,
   buildDocumentViewerRouteParams,
   buildListConversationsSearchParams,
+  citationNotice,
   computeDaysAgoFromIso,
   formatAnswerForCopy,
   formatAnswerForShare,
@@ -27,6 +28,7 @@ const {
   normalizeReportFeedback,
   normalizeSpaceIds,
   parseCitationPageDisplay,
+  refreshCitationAvailability,
   sortChatsByRecency,
   stripCitationMarkers,
   stripLegacySeedChats,
@@ -250,6 +252,76 @@ describe("tokenizeCitationText, parseCitationPageDisplay, and buildDocumentViewe
         excerpt: "Backpropagation computes gradients.",
       },
     });
+  });
+});
+
+describe("citation notices (#279)", () => {
+  const citation = (id, extra) => ({
+    id,
+    marker: 1,
+    documentId: `doc-${id}`,
+    versionId: "v1",
+    documentName: "Notes",
+    versionNumber: 1,
+    pageOrImageId: "page_1",
+    excerpt: `Saved excerpt ${id}`,
+    zone: null,
+    available: true,
+    unavailableReason: null,
+    ...extra,
+  });
+  const deleted = { available: false, unavailableReason: "removed" };
+  const reindexing = { available: false, unavailableReason: "reindexing" };
+
+  it("tells a source being re-indexed from one that is gone", () => {
+    assert.equal(citationNotice(citation("a")), null);
+    assert.equal(citationNotice(citation("a", reindexing)), "reindexing");
+    assert.equal(citationNotice(citation("a", deleted)), "removed");
+    // An older server sends no reason: never promise that the source comes back.
+    assert.equal(citationNotice({ available: false }), "removed");
+    // An open source has no notice, whatever else is sent.
+    assert.equal(citationNotice({ available: true, unavailableReason: "removed" }), null);
+  });
+
+  it("never opens a source being re-indexed or deleted", () => {
+    assert.equal(buildDocumentViewerRouteParams(citation("a", reindexing)), null);
+    assert.equal(buildDocumentViewerRouteParams(citation("a", deleted)), null);
+  });
+
+  it("shows the notice when a source is deleted, keeps its excerpt, and drops it once access is back", () => {
+    const shown = [
+      { id: "q", content: "Question" },
+      { id: "m1", content: "Answer [1]", citations: [citation("a")] },
+      { id: "m2", content: "Other [1]", citations: [citation("b")] },
+    ];
+    const lost = refreshCitationAvailability(shown, [
+      { id: "m1", citations: [citation("a", { ...deleted, excerpt: "" })] },
+      { id: "m2", citations: [citation("b")] },
+    ]);
+    assert.equal(citationNotice(lost[1].citations[0]), "removed");
+    assert.equal(lost[1].citations[0].excerpt, "Saved excerpt a");
+    assert.equal(lost[2], shown[2]);
+
+    const back = refreshCitationAvailability(lost, [{ id: "m1", citations: [citation("a")] }]);
+    assert.equal(citationNotice(back[1].citations[0]), null);
+    assert.equal(back[1].citations[0].unavailableReason, null);
+    assert.notEqual(buildDocumentViewerRouteParams(back[1].citations[0]), null);
+
+    const legacyDowngrade = refreshCitationAvailability(
+      [{ id: "m1", citations: [citation("a", reindexing)] }],
+      [{ id: "m1", citations: [{ id: "a", available: false }] }],
+    );
+    assert.equal(citationNotice(legacyDowngrade[0].citations[0]), "removed");
+    assert.equal(legacyDowngrade[0].citations[0].unavailableReason, null);
+  });
+
+  it("keeps the same list when nothing changed", () => {
+    const shown = [{ id: "m1", citations: [citation("a", reindexing)] }];
+    assert.equal(
+      refreshCitationAvailability(shown, [{ id: "m1", citations: [citation("a", reindexing)] }]),
+      shown,
+    );
+    assert.equal(refreshCitationAvailability(shown, []), shown);
   });
 });
 

@@ -6,6 +6,12 @@ export type MessageGenerationStatus =
   | "done"
   | "failed";
 
+/**
+ * Why a source cannot be opened (#279): `reindexing` comes back by itself, `removed` was deleted or is no
+ * longer shared with the reader. Older servers do not send it.
+ */
+export type CitationUnavailableReason = "reindexing" | "removed";
+
 export interface MessageCitation {
   id: string;
   marker: number;
@@ -17,6 +23,7 @@ export interface MessageCitation {
   excerpt: string;
   zone: CitationZone | null;
   available: boolean;
+  unavailableReason?: CitationUnavailableReason | null;
 }
 
 export interface ConversationMessage {

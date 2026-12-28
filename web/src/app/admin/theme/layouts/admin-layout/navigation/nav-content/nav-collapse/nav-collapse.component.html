@@ -14,7 +14,7 @@
   </span>
   }
   <span class="coded-mtext">
-    {{ item().title }}
+    {{ item().translate ? i18n.t(item().translate!) : item().title }}
   </span>
 </ng-template>
 <ng-template #subMenuContent>

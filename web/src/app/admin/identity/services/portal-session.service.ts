@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, tap } from 'rxjs';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { Observable, Subscription, catchError, map, of, tap } from 'rxjs';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import {
   ADMIN_TYPE_STORAGE_KEY,
   DOCUMENT_MANAGEMENT_PERMISSIONS,
@@ -8,6 +9,7 @@ import {
   hasMenuPermission,
   navigationForPermissions
 } from 'src/app/admin/theme/layouts/admin-layout/navigation/navigation';
+import { computeUserInitials } from '../profile/utils/avatar-file.util';
 import { environment } from 'src/environments/environment';
 
 export interface PortalSchool {
@@ -31,6 +33,10 @@ export interface PortalSessionUser {
   email: string;
   fullName: string;
   status: string;
+  authProvider?: string;
+  avatarUrl?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
   role: string | null;
   roles?: string[];
   permissions: string[];
@@ -55,14 +61,46 @@ export const ACTIVE_SCHOOL_STORAGE_KEY = 'orvia.activeSchoolId';
 })
 export class PortalSessionService {
   private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
+
+  private avatarSub?: Subscription;
+  private loadedAvatarPath: string | null = null;
 
   readonly user = signal<PortalSessionUser | null>(this.readCachedUser());
   readonly loading = signal<boolean>(false);
   readonly initialized = signal<boolean>(this.user() !== null);
+  readonly avatarObjectUrl = signal<string | null>(null);
   readonly selectedSchoolId = signal<string | null>(
     typeof localStorage !== 'undefined' ? localStorage.getItem(ACTIVE_SCHOOL_STORAGE_KEY) : null
   );
+
+  /** Display initials derived from the user's full name or email fallback. */
+  readonly initials = computed<string>(() => {
+    const u = this.user();
+    return computeUserInitials(u?.fullName, u?.email);
+  });
+
+  /** Human-readable portal user type badge shown in the header and profile summary. */
+  readonly portalRoleLabel = computed<string>(() => {
+    const t = this.i18n.dict().header;
+    if (this.isPlatformAdmin()) return t.platformAdmin;
+    const perms = this.activePermissions();
+    const isAdmin = ['users:read', 'users:invite', 'users:assign_role', 'schools:update', 'metrics:view', 'audit:read'].some(
+      (p) => perms.includes(p)
+    );
+    if (isAdmin) return t.schoolAdmin;
+    if (perms.some((p) => DOCUMENT_MANAGEMENT_PERMISSIONS.has(p))) return t.documentManager;
+    return t.portalUser;
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.avatarSub?.unsubscribe();
+      this.revokeAvatarObjectUrl();
+    });
+  }
 
   /** True when the user holds a platform-scoped assignment or wildcard access. */
   readonly isPlatformAdmin = computed<boolean>(() => {
@@ -129,7 +167,7 @@ export class PortalSessionService {
   /** Human-readable name of the active school, if any. */
   readonly activeSchoolName = computed<string | null>(() => {
     const activeId = this.activeSchoolId();
-    if (!activeId) return this.isPlatformAdmin() ? 'All Schools' : null;
+    if (!activeId) return this.isPlatformAdmin() ? this.i18n.dict().common.allSchools : null;
     const found = this.schools().find((s) => s.id === activeId);
     return found?.name ?? activeId;
   });
@@ -302,6 +340,31 @@ export class PortalSessionService {
         this.isPlatformAdmin() ? 'platform' : 'school'
       );
     }
+
+    this.syncAvatarBlob(user.avatarUrl ?? null);
+  }
+
+  /** Merges profile updates (fullName, avatarUrl) into the reactive session and refreshes the navbar avatar. */
+  syncProfileIdentity(patch: {
+    fullName?: string;
+    avatarUrl?: string | null;
+    updatedAt?: string;
+  }): void {
+    const current = this.user();
+    if (!current) return;
+    const next: PortalSessionUser = {
+      ...current,
+      ...(patch.fullName !== undefined ? { fullName: patch.fullName } : {}),
+      ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+      ...(patch.updatedAt !== undefined ? { updatedAt: patch.updatedAt } : {})
+    };
+    this.user.set(next);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(CURRENT_USER_STORAGE_KEY, JSON.stringify(next));
+    }
+    if (patch.avatarUrl !== undefined) {
+      this.syncAvatarBlob(patch.avatarUrl ?? null);
+    }
   }
 
   /** Clears the session store and removes stored tokens on sign-out or account switch. */
@@ -309,6 +372,7 @@ export class PortalSessionService {
     this.user.set(null);
     this.initialized.set(false);
     this.selectedSchoolId.set(null);
+    this.syncAvatarBlob(null);
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem('accessToken');
       localStorage.removeItem('refreshToken');
@@ -357,5 +421,44 @@ export class PortalSessionService {
     } catch {
       return null;
     }
+  }
+
+  private syncAvatarBlob(avatarUrl: string | null): void {
+    if (!avatarUrl) {
+      this.avatarSub?.unsubscribe();
+      this.avatarSub = undefined;
+      this.loadedAvatarPath = null;
+      this.revokeAvatarObjectUrl();
+      return;
+    }
+
+    if (avatarUrl === this.loadedAvatarPath && this.avatarObjectUrl()) {
+      return;
+    }
+
+    this.avatarSub?.unsubscribe();
+    this.loadedAvatarPath = avatarUrl;
+    const targetUrl = avatarUrl.startsWith('http') ? avatarUrl : `${this.apiUrl}${avatarUrl}`;
+
+    this.avatarSub = this.http
+      .get(targetUrl, { responseType: 'blob' })
+      .pipe(catchError(() => of(null)))
+      .subscribe((blob) => {
+        if (!blob || blob.size === 0 || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+          this.revokeAvatarObjectUrl();
+          return;
+        }
+        const nextObjectUrl = URL.createObjectURL(blob);
+        this.revokeAvatarObjectUrl();
+        this.avatarObjectUrl.set(nextObjectUrl);
+      });
+  }
+
+  private revokeAvatarObjectUrl(): void {
+    const previous = this.avatarObjectUrl();
+    if (previous && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(previous);
+    }
+    this.avatarObjectUrl.set(null);
   }
 }

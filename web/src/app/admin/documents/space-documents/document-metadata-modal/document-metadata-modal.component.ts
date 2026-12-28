@@ -12,6 +12,8 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import {
   maxTags,
   normalizeTagList,
@@ -42,13 +44,14 @@ const FIELD_LABELS: Record<DocumentFormField, string> = {
 @Component({
   selector: 'app-document-metadata-modal',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule],
+  imports: [CommonModule, ReactiveFormsModule, TranslatePipe],
   templateUrl: './document-metadata-modal.component.html',
   styleUrls: ['./document-metadata-modal.component.scss']
 })
 export class DocumentMetadataModalComponent implements OnChanges {
   private readonly fb = inject(FormBuilder);
   private readonly documentService = inject(SpaceDocumentService);
+  readonly i18n = inject(I18nService);
 
   @Input() document: SpaceDocument | null = null;
   @Output() saved = new EventEmitter<SpaceDocument>();
@@ -104,15 +107,31 @@ export class DocumentMetadataModalComponent implements OnChanges {
     if (!control.errors || !(control.touched || control.dirty)) return null;
     const errors = control.errors;
     if (errors['server']) return errors['server'] as string;
-    if (errors['required']) return `${FIELD_LABELS[field]} is required.`;
+    const isFr = this.i18n.locale() === 'fr';
+    const labelMap: Record<DocumentFormField, string> = isFr
+      ? {
+          title: this.i18n.t('docs.titleLabel'),
+          author: this.i18n.t('docs.authorLabel'),
+          tags: this.i18n.t('docs.tagsLabel')
+        }
+      : FIELD_LABELS;
+    if (errors['required']) {
+      return isFr ? `${labelMap[field]} est requis.` : `${labelMap[field]} is required.`;
+    }
     if (errors['maxlength']) {
-      return `${FIELD_LABELS[field]} cannot exceed ${errors['maxlength'].requiredLength} characters.`;
+      return isFr
+        ? `${labelMap[field]} ne peut pas dépasser ${errors['maxlength'].requiredLength} caractères.`
+        : `${labelMap[field]} cannot exceed ${errors['maxlength'].requiredLength} characters.`;
     }
-    if (errors['maxTags']) return `At most ${errors['maxTags'].max} tags.`;
+    if (errors['maxTags']) {
+      return this.i18n.t('docs.tooManyTags', { max: errors['maxTags'].max });
+    }
     if (errors['tagsMaxLength']) {
-      return `Tags cannot exceed ${errors['tagsMaxLength'].max} characters in total.`;
+      return isFr
+        ? `Les étiquettes ne peuvent pas dépasser ${errors['tagsMaxLength'].max} caractères au total.`
+        : `Tags cannot exceed ${errors['tagsMaxLength'].max} characters in total.`;
     }
-    return `${FIELD_LABELS[field]} is not valid.`;
+    return isFr ? `${labelMap[field]} n’est pas valide.` : `${labelMap[field]} is not valid.`;
   }
 
   save(): void {

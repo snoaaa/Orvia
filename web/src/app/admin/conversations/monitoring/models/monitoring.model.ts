@@ -117,6 +117,8 @@ export interface ReportFilter {
   reason?: ReportReason;
 }
 
+import type { AppLocale } from '../../../core/i18n/i18n.types';
+
 /** Report reasons accepted by the API (`report-answer.dto.ts`). */
 export type ReportReason =
   | 'hallucination'
@@ -135,7 +137,19 @@ export const REPORT_REASON_OPTIONS: readonly { value: ReportReason; label: strin
   { value: 'other', label: 'Other' }
 ];
 
-export function reportReasonLabel(reason: string): string {
+const REPORT_REASON_LABELS_FR: Readonly<Record<string, string>> = {
+  hallucination: 'Contenu inventé',
+  incorrect_citation: 'Citation incorrecte',
+  incomplete: 'Incomplet',
+  irrelevant: 'Hors sujet',
+  toxic: 'Inapproprié',
+  other: 'Autre'
+};
+
+export function reportReasonLabel(reason: string, locale: AppLocale = 'en'): string {
+  if (locale === 'fr' && REPORT_REASON_LABELS_FR[reason]) {
+    return REPORT_REASON_LABELS_FR[reason];
+  }
   return REPORT_REASON_OPTIONS.find((o) => o.value === reason)?.label ?? reason;
 }
 

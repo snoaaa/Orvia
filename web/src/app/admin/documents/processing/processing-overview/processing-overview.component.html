@@ -1,7 +1,7 @@
 <div class="row">
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <ul class="nav nav-pills gap-1" role="tablist" aria-label="Documents by processing state">
+      <ul class="nav nav-pills flex-wrap gap-1" role="tablist" [attr.aria-label]="'docs.tabsAria' | t">
         <li class="nav-item" role="presentation">
           <button
             id="processing-tab-errors"
@@ -12,7 +12,7 @@
             [attr.aria-selected]="tab() === 'errors'"
             (click)="selectTab('errors')"
           >
-            Errors
+            {{ 'docs.tabErrors' | t }}
             @if (errorCount() !== null) {
               <span
                 class="badge"
@@ -33,7 +33,7 @@
             [attr.aria-selected]="tab() === 'processing'"
             (click)="selectTab('processing')"
           >
-            Processing
+            {{ 'docs.tabProcessing' | t }}
             @if (processingCount() !== null) {
               <span class="badge bg-light-primary text-primary">{{ processingCount() }}</span>
             }
@@ -49,27 +49,27 @@
             [attr.aria-selected]="tab() === 'all'"
             (click)="selectTab('all')"
           >
-            All
+            {{ 'common.all' | t }}
           </button>
         </li>
       </ul>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap processing-toolbar">
         @if (hasProcessing()) {
           <span
             class="text-muted text-sm d-inline-flex align-items-center gap-1"
             id="processing-live-status"
           >
             <span class="spinner-grow spinner-grow-sm text-primary" role="status"></span>
-            Statuses update automatically
+            {{ 'docs.statusesAutoUpdate' | t }}
           </span>
         }
         <input
           id="processing-search"
           type="search"
           class="form-control form-control-sm search-input"
-          placeholder="Search by title..."
-          aria-label="Search documents by title"
+          [placeholder]="'docs.searchTitlePlaceholder' | t"
+          [attr.aria-label]="'docs.searchTitleAria' | t"
           [maxlength]="searchMaxLength"
           [ngModel]="searchInput()"
           (ngModelChange)="onSearchChange($event)"
@@ -81,7 +81,7 @@
             routerLink="/admin/documents/upload"
           >
             <i class="ti ti-upload"></i>
-            <span>Upload</span>
+            <span>{{ 'docs.uploadBtn' | t }}</span>
           </a>
         }
         <button
@@ -91,20 +91,20 @@
           (click)="loadDocuments()"
         >
           <i class="ti ti-refresh"></i>
-          <span>Refresh</span>
+          <span>{{ 'common.refresh' | t }}</span>
         </button>
       </div>
     </div>
 
     @if (errorMessage()) {
       <div
-        class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+        class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2"
         role="alert"
         id="processing-list-error"
       >
         <span>{{ errorMessage() }}</span>
         <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDocuments()">
-          Retry
+          {{ 'common.retry' | t }}
         </button>
       </div>
     }
@@ -119,12 +119,12 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th>TITLE</th>
-              <th>SPACE</th>
-              <th class="text-nowrap type-column">TYPE</th>
-              <th class="text-nowrap version-column">VERSION</th>
-              <th class="text-nowrap status-column">STATUS</th>
-              <th class="text-nowrap date-column">UPDATED</th>
+              <th>{{ 'docs.colTitle' | t }}</th>
+              <th>{{ 'docs.colSpace' | t }}</th>
+              <th class="text-nowrap type-column">{{ 'docs.colType' | t }}</th>
+              <th class="text-nowrap version-column">{{ 'docs.colVersion' | t }}</th>
+              <th class="text-nowrap status-column">{{ 'docs.colStatus' | t }}</th>
+              <th class="text-nowrap date-column">{{ 'docs.colUpdated' | t }}</th>
             </tr>
           </thead>
           <tbody>
@@ -135,20 +135,20 @@
                     class="spinner-border spinner-border-sm text-primary me-2"
                     role="status"
                   ></div>
-                  Loading documents...
+                  {{ 'docs.loading' | t }}
                 </td>
               </tr>
             } @else if (documents().length === 0) {
               <tr>
                 <td colspan="6" class="text-center py-5 text-muted" id="processing-list-empty">
                   @if (searchTerm()) {
-                    No document matches this search.
+                    {{ 'docs.emptySearch' | t }}
                   } @else if (tab() === 'errors') {
-                    No document failed processing.
+                    {{ 'docs.emptyErrors' | t }}
                   } @else if (tab() === 'processing') {
-                    No document is being processed.
+                    {{ 'docs.emptyProcessing' | t }}
                   } @else {
-                    No document yet.
+                    {{ 'docs.emptyAll' | t }}
                   }
                 </td>
               </tr>
@@ -169,13 +169,21 @@
                         {{ doc.currentVersion?.statusError }}
                       </small>
                     }
+                    @if (doc.accessSummary; as summary) {
+                      <small
+                        class="text-muted d-block mt-1 access-summary"
+                        [title]="accessSummaryText(summary)"
+                      >
+                        {{ accessSummaryText(summary, maxAccessTargets) }}
+                      </small>
+                    }
                   </td>
                   <td class="space-cell">
                     @if (space(doc); as space) {
                       <a
                         class="text-truncate d-block"
                         [routerLink]="['/admin/spaces', space.id, 'documents']"
-                        [title]="'Open the documents of ' + space.name"
+                        [title]="'spaces.openDocsTitle' | t: { name: space.name }"
                       >
                         {{ space.name }}
                       </a>
@@ -184,7 +192,7 @@
                         class="text-muted"
                         [routerLink]="['/admin/spaces', doc.spaceId, 'documents']"
                       >
-                        Open space
+                        {{ 'docs.openSpace' | t }}
                       </a>
                     }
                   </td>
@@ -199,8 +207,20 @@
                       [interactive]="canManage(doc) && !!doc.currentVersion"
                       (pressed)="openDetails(doc)"
                     />
+                    @if (lastIndexedAt(doc.currentVersion); as indexedAt) {
+                      <small class="text-muted d-block mt-1 document-indexed-at">
+                        {{ 'docs.indexedAtPrefix' | t }}{{ indexedAt | date: 'MMM d, y, h:mm a':'':i18n.dateLocale() }}
+                      </small>
+                    } @else if (doc.currentVersion?.status === 'error' && canManage(doc)) {
+                      <app-retry-processing-button
+                        class="d-block mt-1"
+                        [documentId]="doc.id"
+                        [documentTitle]="doc.title"
+                        (changed)="loadDocuments(true)"
+                      />
+                    }
                   </td>
-                  <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate' }}</td>
+                  <td class="text-nowrap">{{ doc.updatedAt | date: 'mediumDate':'':i18n.dateLocale() }}</td>
                 </tr>
               }
             }
@@ -212,13 +232,21 @@
         class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
       >
         <span class="text-muted text-sm">
-          Page {{ currentPage() }} of {{ totalPages() }} ({{ total() }}
-          {{ total() === 1 ? 'document' : 'documents' }})
+          {{
+            'docs.paginationSummary'
+              | t
+                : {
+                    page: currentPage(),
+                    pages: totalPages(),
+                    total: total(),
+                    unit: total() === 1 ? ('docs.unitSingular' | t) : ('docs.unitPlural' | t)
+                  }
+          }}
         </span>
         <div class="d-flex align-items-center gap-2">
           <select
             class="form-select form-select-sm page-size-select"
-            aria-label="Documents per page"
+            [attr.aria-label]="'docs.perPageAria' | t"
             [ngModel]="pageSize()"
             (ngModelChange)="changePageSize($event)"
           >
@@ -233,7 +261,7 @@
               [disabled]="currentPage() <= 1"
               (click)="goToPage(currentPage() - 1)"
             >
-              Previous
+              {{ 'common.previous' | t }}
             </button>
             <button
               type="button"
@@ -241,7 +269,7 @@
               [disabled]="currentPage() >= totalPages()"
               (click)="goToPage(currentPage() + 1)"
             >
-              Next
+              {{ 'common.next' | t }}
             </button>
           </div>
         </div>

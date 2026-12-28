@@ -7,6 +7,7 @@ import { NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
 import { ConfirmationModalComponent } from '../../users/components/confirmation-modal/confirmation-modal.component';
 import { SchoolSummaryOption } from '../../users/models/user.model';
@@ -41,6 +42,7 @@ export class GroupListComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   private readonly loadTrigger$ = new Subject<void>();
   private searchDebounceTimer?: ReturnType<typeof setTimeout>;
@@ -268,6 +270,10 @@ export class GroupListComponent implements OnInit {
   }
 
   typeLabel(type: string): string {
+    const g = this.i18n.dict().groups;
+    if (type === 'class') return g.typeClass;
+    if (type === 'department') return g.typeDepartment;
+    if (type === 'team') return g.typeTeam;
     return this.typeOptions.find((option) => option.key === type)?.label ?? (type || '—');
   }
 

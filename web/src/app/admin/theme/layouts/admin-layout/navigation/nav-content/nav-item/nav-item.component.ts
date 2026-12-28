@@ -4,6 +4,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 
 // Project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { NavigationItem } from '../../navigation';
 import { SharedModule } from 'src/app/admin/theme/shared/shared.module';
 import { LayoutStateService } from 'src/app/admin/theme/shared/service/layout-state.service';
@@ -16,6 +17,7 @@ import { LayoutStateService } from 'src/app/admin/theme/shared/service/layout-st
 })
 export class NavItemComponent {
   private layoutState = inject(LayoutStateService);
+  readonly i18n = inject(I18nService);
 
   // public props
   readonly item = input.required<NavigationItem>();

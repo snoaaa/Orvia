@@ -159,8 +159,8 @@ describe('Document list (e2e)', () => {
       expect(await seen(ids.StudentA)).toEqual(['ClassOnly', 'Replaced', 'SchoolWide']);
     });
 
-    it('parent: the school-wide ones and what is shared with them', async () => {
-      expect(await seen(ids.ParentA)).toEqual(['ParentShared', 'Replaced', 'SchoolWide']);
+    it('parent: only what is shared with them, not the school-wide ones (#278)', async () => {
+      expect(await seen(ids.ParentA)).toEqual(['ParentShared']);
     });
 
     it('a student of another school sees only theirs', async () => {
@@ -178,11 +178,53 @@ describe('Document list (e2e)', () => {
       expect(res.body.data[0].currentVersion).toMatchObject({ versionNo: 2, status: 'indexing', mimeType: 'application/pdf' });
     });
 
-    it('GET /documents/:id returns the current version too', async () => {
+    it('tells managers, and only them, who else can see each document (#277)', async () => {
+      const summaries = async (userId: string) => {
+        const res = check(await list(userId, { q: tag, limit: '100' }), 200);
+        return Object.fromEntries(
+          res.body.data.map((d: { title: string; accessSummary?: unknown }) => [d.title.replace(`${tag} `, ''), d.accessSummary]),
+        );
+      };
+      const forManager = await summaries(ids.ManagerA);
+      expect(forManager.SchoolWide).toEqual({
+        readable: true,
+        targets: [{ type: 'school', name: `Test E2E DocList School A ${stamp}` }],
+      });
+      expect(forManager.ClassOnly.targets).toEqual([{ type: 'class', name: `${tag} 6e A` }]);
+      expect(forManager.StaffOnly.targets).toEqual([{ type: 'role', name: 'STAFF' }]);
+      expect(forManager.ParentShared.targets).toEqual([{ type: 'user', name: expect.any(String) }]);
+      expect(forManager.Draft).toEqual({ readable: true, targets: [] });
+      expect(forManager.Processing.readable).toBe(false);
+      // The new version is in processing, but readers still have the previous one.
+      expect(forManager.Replaced.readable).toBe(true);
+
+      expect(Object.values(await summaries(ids.StudentA)).every((s) => s === undefined)).toBe(true);
+    });
+
+    it('GET /documents/:id returns the current version and accessSummary for managers only', async () => {
       const res = check(await http().get(`/documents/${docs.Replaced}`).set('Authorization', await bearer(ids.AdminA)), 200);
       expect(res.body.currentVersion).toMatchObject({ versionNo: 2, status: 'indexing', mimeType: 'application/pdf' });
+      expect(res.body.accessSummary).toEqual({
+        readable: true,
+        targets: [{ type: 'school', name: `Test E2E DocList School A ${stamp}` }],
+      });
+      const processing = check(
+        await http().get(`/documents/${docs.Processing}`).set('Authorization', await bearer(ids.AdminA)),
+        200,
+      );
+      expect(processing.body.accessSummary).toEqual({
+        readable: false,
+        targets: [{ type: 'school', name: `Test E2E DocList School A ${stamp}` }],
+      });
       const draft = check(await http().get(`/documents/${docs.Draft}`).set('Authorization', await bearer(ids.AdminA)), 200);
       expect(draft.body.currentVersion).toMatchObject({ versionNo: 1 });
+      expect(draft.body.accessSummary).toEqual({ readable: true, targets: [] });
+
+      const studentView = check(
+        await http().get(`/documents/${docs.Replaced}`).set('Authorization', await bearer(ids.StudentA)),
+        200,
+      );
+      expect(studentView.body.accessSummary).toBeUndefined();
     });
   });
 

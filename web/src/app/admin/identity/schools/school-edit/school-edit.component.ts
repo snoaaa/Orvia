@@ -8,6 +8,7 @@ import { EMPTY, Subject, catchError, of, switchMap } from 'rxjs';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
 import { notBlank, trimmedMaxLength } from '../../../documents/shared/form-validators';
 import { ConfirmationModalComponent } from '../../users/components/confirmation-modal/confirmation-modal.component';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import {
   SCHOOL_FEATURE_OPTIONS,
   SCHOOL_SETTING_CONTACT_EMAIL,
@@ -53,6 +54,7 @@ export class SchoolEditComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   /** Trigger stream for loading/reloading a school so rapid route switches cancel stale requests. */
   private readonly loadTrigger$ = new Subject<string>();
@@ -121,7 +123,12 @@ export class SchoolEditComponent implements OnInit {
           return this.schoolService.getSchoolById(id).pipe(
             catchError((error) => {
               this.loadError.set(
-                this.schoolService.extractErrorMessage(error, 'Failed to load this school.')
+                this.schoolService.extractErrorMessage(
+                  error,
+                  this.i18n.locale() === 'fr'
+                    ? 'Impossible de charger cette école.'
+                    : 'Failed to load this school.'
+                )
               );
               this.isLoading.set(false);
               return EMPTY;
@@ -206,41 +213,56 @@ export class SchoolEditComponent implements OnInit {
     if (!control.invalid || (!control.touched && !control.dirty)) {
       return '';
     }
+    const isFr = this.i18n.locale() === 'fr';
     if (control.hasError('required')) {
-      return 'The school name is required.';
+      return isFr ? 'Le nom de l’école est requis.' : 'The school name is required.';
     }
     if (control.hasError('maxlength')) {
       return controlName === 'contactEmail'
-        ? 'The email cannot be longer than 191 characters.'
-        : 'The name cannot be longer than 191 characters.';
+        ? isFr
+          ? 'L’e-mail ne peut pas dépasser 191 caractères.'
+          : 'The email cannot be longer than 191 characters.'
+        : isFr
+          ? 'Le nom ne peut pas dépasser 191 caractères.'
+          : 'The name cannot be longer than 191 characters.';
     }
     if (control.hasError('invalidDomains')) {
-      return `These domains are not valid: ${(control.getError('invalidDomains') as string[]).join(', ')}.`;
+      const list = (control.getError('invalidDomains') as string[]).join(', ');
+      return isFr ? `Ces domaines ne sont pas valides : ${list}.` : `These domains are not valid: ${list}.`;
     }
     if (control.hasError('domainsMaxLength')) {
-      return 'The allowed domains list cannot be longer than 1000 characters.';
+      return isFr
+        ? 'La liste des domaines autorisés ne peut pas dépasser 1000 caractères.'
+        : 'The allowed domains list cannot be longer than 1000 characters.';
     }
     if (control.hasError('integer')) {
-      return 'The user limit must be a whole number.';
+      return isFr ? 'La limite d’utilisateurs doit être un nombre entier.' : 'The user limit must be a whole number.';
     }
     if (control.hasError('min')) {
-      return 'The user limit must be at least 1.';
+      return isFr ? 'La limite d’utilisateurs doit être d’au moins 1.' : 'The user limit must be at least 1.';
     }
     if (control.hasError('max')) {
-      return 'That user limit is too large.';
+      return isFr ? 'Cette limite d’utilisateurs est trop élevée.' : 'That user limit is too large.';
     }
     if (control.hasError('email')) {
-      return 'Enter a valid email address, for example admin@school.edu.';
+      return isFr
+        ? 'Saisissez une adresse e-mail valide, par exemple admin@ecole.fr.'
+        : 'Enter a valid email address, for example admin@school.edu.';
     }
-    return 'This value is not valid.';
+    return isFr ? 'Cette valeur n’est pas valide.' : 'This value is not valid.';
   }
 
   submit(): void {
     if (this.isSaving() || !this.canSave()) return;
     this.form.markAllAsTouched();
+    const isFr = this.i18n.locale() === 'fr';
 
     if (this.form.invalid) {
-      this.submitError.set('Some fields are invalid. Check the messages below.');
+      this.submitError.set(
+        isFr
+          ? 'Certains champs sont invalides. Vérifiez les messages ci-dessous.'
+          : 'Some fields are invalid. Check the messages below.'
+      );
       return;
     }
 
@@ -265,17 +287,33 @@ export class SchoolEditComponent implements OnInit {
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (school) => {
         this.isSaving.set(false);
-        this.toast.success(id ? 'School saved' : 'School created', {
-          description: `${school.name} is ${school.status}.`
+        const title = id
+          ? isFr
+            ? 'École enregistrée'
+            : 'School saved'
+          : isFr
+            ? 'École créée'
+            : 'School created';
+        const statusText =
+          school.status === 'active'
+            ? this.i18n.t('common.active').toLowerCase()
+            : school.status === 'deactivated'
+              ? this.i18n.t('common.deactivated').toLowerCase()
+              : school.status;
+        this.toast.success(title, {
+          description: isFr ? `${school.name} est ${statusText}.` : `${school.name} is ${school.status}.`
         });
         // Back to the list, which reloads from the API, so the change is visible immediately.
         void this.router.navigate(['/admin/schools']);
       },
       error: (error) => {
         this.isSaving.set(false);
-        const message = this.schoolService.extractErrorMessage(error, 'The school could not be saved.');
+        const message = this.schoolService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible d’enregistrer l’école.' : 'The school could not be saved.'
+        );
         this.submitError.set(message);
-        this.toast.error('Save failed', { description: message });
+        this.toast.error(isFr ? 'Échec de l’enregistrement' : 'Save failed', { description: message });
       }
     });
   }
@@ -299,6 +337,7 @@ export class SchoolEditComponent implements OnInit {
     const action = this.modalAction();
     if (!school || !action || this.modalLoading() || !this.canChangeStatus()) return;
 
+    const isFr = this.i18n.locale() === 'fr';
     this.modalLoading.set(true);
     const request$ =
       action === 'deactivate'
@@ -310,19 +349,35 @@ export class SchoolEditComponent implements OnInit {
         this.school.set(updated);
         this.modalLoading.set(false);
         this.modalAction.set(null);
-        this.toast.success(action === 'deactivate' ? 'School deactivated' : 'School reactivated', {
-          description:
-            action === 'deactivate'
-              ? `${updated.name} can no longer sign in. Its data is kept.`
-              : `${updated.name} can sign in again.`
-        });
+        this.toast.success(
+          action === 'deactivate'
+            ? isFr
+              ? 'École désactivée'
+              : 'School deactivated'
+            : isFr
+              ? 'École réactivée'
+              : 'School reactivated',
+          {
+            description:
+              action === 'deactivate'
+                ? isFr
+                  ? `${updated.name} ne peut plus se connecter. Ses données sont conservées.`
+                  : `${updated.name} can no longer sign in. Its data is kept.`
+                : isFr
+                  ? `${updated.name} peut de nouveau se connecter.`
+                  : `${updated.name} can sign in again.`
+          }
+        );
       },
       error: (error) => {
         this.modalLoading.set(false);
         this.modalAction.set(null);
-        const message = this.schoolService.extractErrorMessage(error, 'The status could not be changed.');
+        const message = this.schoolService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible de modifier le statut.' : 'The status could not be changed.'
+        );
         this.submitError.set(message);
-        this.toast.error('Status change failed', { description: message });
+        this.toast.error(isFr ? 'Échec du changement de statut' : 'Status change failed', { description: message });
       }
     });
   }

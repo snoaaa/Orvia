@@ -4,7 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { environment } from 'src/environments/environment';
-import { portalLandingGuard, portalPermissionGuard } from '../guards/portal-permission.guard';
+import { portalLandingGuard, portalPermissionGuard, portalProfileGuard } from '../guards/portal-permission.guard';
+import { PERMISSION_MENU_MAP } from '../../theme/layouts/admin-layout/navigation/navigation';
 import { PortalSessionService, PortalSessionUser } from './portal-session.service';
 
 describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
@@ -211,6 +212,7 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
       'invite',
       'spaces',
       'documents',
+      'search',
       'conversations',
       'metrics',
       'audit',
@@ -239,6 +241,7 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
       'invite',
       'spaces',
       'documents',
+      'search',
       'conversations',
       'metrics',
       'audit'
@@ -253,10 +256,10 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     expect(service.hasPermission('schools:create')).toBe(false);
   });
 
-  it('shows only Spaces and Documents menu and defaults to /admin/spaces for Staff with document-management rights', () => {
+  it('shows only the Spaces, Documents and Search menu and defaults to /admin/spaces for Staff with document-management rights', () => {
     service.setUser(singleSchoolStaffDocProfile);
 
-    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents', 'search']);
     expect(service.defaultLandingUrl()).toBe('/admin/spaces');
     expect(service.showSchoolSelector()).toBe(false);
     expect(service.showSchoolColumn()).toBe(false);
@@ -270,6 +273,40 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
     service.selectSchool('school-b');
     expect(service.activeSchoolId()).toBe('school-b');
     expect(service.activeSchoolName()).toBe('Demo School B');
+  });
+
+  it('denies portal access and manager menu items when staff only holds narrower rights without documents:manage (#276)', () => {
+    service.setUser({
+      ...singleSchoolStaffDocProfile,
+      id: 'staff-partial',
+      permissions: [
+        'spaces:read',
+        'documents:read',
+        'documents:update',
+        'spaces:create',
+        'documents:publish'
+      ],
+      assignments: [
+        {
+          role: 'STAFF',
+          scope: 'school',
+          schoolId: 'school-a',
+          schoolName: 'Demo School A',
+          groupId: null,
+          permissions: [
+            'spaces:read',
+            'documents:read',
+            'documents:update',
+            'spaces:create',
+            'documents:publish'
+          ]
+        }
+      ]
+    });
+
+    expect(service.hasPortalAccess()).toBe(false);
+    expect(service.hasPermission('documents:manage')).toBe(false);
+    expect(flattenMenuIds()).toEqual([]);
   });
 
   it('updates the sidebar menu reactively when switching accounts without page reload', () => {
@@ -286,7 +323,31 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
 
     service.clearSession();
     service.setUser(singleSchoolStaffDocProfile);
-    expect(flattenMenuIds()).toEqual(['spaces', 'documents']);
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents', 'search']);
+  });
+
+  it('keeps document staff out of Groups even when they hold groups:read to pick publication targets (#277)', () => {
+    const permissions = ['groups:read', 'spaces:read', 'documents:read', 'documents:manage'];
+    const documentStaff = (extra: string[] = []): PortalSessionUser => ({
+      ...singleSchoolStaffDocProfile,
+      permissions: [...permissions, ...extra],
+      assignments: [
+        {
+          ...singleSchoolStaffDocProfile.assignments[0],
+          permissions: [...permissions, ...extra]
+        }
+      ]
+    });
+
+    service.setUser(documentStaff());
+    expect(flattenMenuIds()).toEqual(['spaces', 'documents', 'search']);
+    for (const page of ['groups', 'users', 'roles', 'schools', 'audit', 'metrics', 'system']) {
+      expect(service.hasPermission(PERMISSION_MENU_MAP[page])).toBe(false);
+    }
+
+    // Someone who also manages groups keeps the page.
+    service.setUser(documentStaff(['groups:manage_members']));
+    expect(flattenMenuIds()).toEqual(['groups', 'spaces', 'documents', 'search']);
   });
 
   it('blocks direct URL access to hidden pages and redirects to /admin/forbidden via portalPermissionGuard', async () => {
@@ -321,5 +382,69 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
 
     expect(service.user()?.email).toBe('admin.a@demo.test');
     expect(service.activeSchoolId()).toBe('school-a');
+  });
+
+  it('synchronizes profile updates and fetches authenticated avatar blob (#394)', () => {
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-avatar');
+    const revokeUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+
+    service.setUser(schoolAdminProfile);
+    expect(service.initials()).toBe('SA');
+
+    service.syncProfileIdentity({
+      fullName: 'Updated Admin',
+      avatarUrl: '/profile/avatar?v=abc'
+    });
+
+    const avatarReq = httpMock.expectOne(`${environment.apiUrl}/profile/avatar?v=abc`);
+    expect(avatarReq.request.method).toBe('GET');
+    expect(avatarReq.request.responseType).toBe('blob');
+    avatarReq.flush(new Blob(['img'], { type: 'image/png' }));
+
+    expect(service.user()?.fullName).toBe('Updated Admin');
+    expect(service.initials()).toBe('UA');
+    expect(service.avatarObjectUrl()).toBe('blob:mock-avatar');
+
+    service.syncProfileIdentity({ avatarUrl: null });
+    expect(service.avatarObjectUrl()).toBeNull();
+    expect(revokeUrlSpy).toHaveBeenCalledWith('blob:mock-avatar');
+
+    createUrlSpy.mockRestore();
+    revokeUrlSpy.mockRestore();
+  });
+
+  it('allows all 3 portal user types through portalProfileGuard and blocks non-portal users (#394)', async () => {
+    for (const user of [platformAdminProfile, schoolAdminProfile, singleSchoolStaffDocProfile]) {
+      service.setUser(user);
+      const allowed = await firstValueFrom(
+        TestBed.runInInjectionContext(() =>
+          portalProfileGuard({} as any, { url: '/admin/profile' } as any)
+        ) as any
+      );
+      expect(allowed).toBe(true);
+    }
+
+    service.setUser({
+      ...singleSchoolStaffDocProfile,
+      permissions: ['documents:read'],
+      assignments: [
+        {
+          role: 'STUDENT',
+          scope: 'group',
+          schoolId: 'school-a',
+          groupId: null,
+          permissions: ['documents:read']
+        }
+      ]
+    });
+    const blocked = await firstValueFrom(
+      TestBed.runInInjectionContext(() =>
+        portalProfileGuard({} as any, { url: '/admin/profile' } as any)
+      ) as any
+    );
+    expect(blocked).toBe(false);
+    expect(routerMock.navigate).toHaveBeenCalledWith(['/admin/forbidden'], {
+      queryParams: { blocked: '/admin/profile' }
+    });
   });
 });

@@ -10,9 +10,9 @@
   >
     <div class="modal-dialog modal-dialog-centered modal-lg" role="document">
       <div class="modal-content shadow-lg border-0 rounded-3">
-        <div class="modal-header">
+        <div class="modal-header gap-2">
           <div class="min-w-0">
-            <h5 class="modal-title" id="processing-details-title">Processing details</h5>
+            <h5 class="modal-title" id="processing-details-title">{{ 'docs.processingDetailsTitle' | t }}</h5>
             <small class="text-muted d-block text-truncate" [title]="document.title">
               {{ document.title }}
             </small>
@@ -20,7 +20,7 @@
           <button
             type="button"
             class="btn-close"
-            aria-label="Close"
+            [attr.aria-label]="'common.close' | t"
             [disabled]="isRetrying()"
             (click)="close()"
           ></button>
@@ -30,17 +30,17 @@
           @if (isLoading() && !details()) {
             <div class="py-4 text-center text-muted">
               <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-              Loading the processing details...
+              {{ 'docs.loadingProcessingDetails' | t }}
             </div>
           } @else if (loadError(); as message) {
             <div
-              class="alert alert-danger d-flex align-items-center justify-content-between gap-2 mb-0"
+              class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2 mb-0"
               role="alert"
               id="processing-details-error"
             >
               <span>{{ message }}</span>
               <button type="button" class="btn btn-sm btn-outline-danger" (click)="load()">
-                Retry
+                {{ 'common.retry' | t }}
               </button>
             </div>
           } @else if (details(); as d) {
@@ -51,21 +51,35 @@
               >
                 <app-document-status-badge [status]="version.status" />
                 <span class="text-muted text-sm">
-                  Version {{ version.versionNo }} · since
-                  {{ version.statusChangedAt | date: 'medium' }}
+                  {{
+                    'docs.versionSince'
+                      | t
+                        : {
+                            version: version.versionNo,
+                            date: (version.statusChangedAt | date: 'medium':'':i18n.dateLocale()) || ''
+                          }
+                  }}
                 </span>
                 @if (inProgress()) {
                   <span class="text-muted text-sm ms-auto" id="processing-details-live">
-                    Updates automatically
+                    {{ 'docs.updatesAutomatically' | t }}
                   </span>
                 }
               </div>
 
+              <p class="text-muted text-sm mb-3" id="processing-details-indexed">
+                @if (lastIndexing(); as indexedAt) {
+                  {{ 'docs.lastIndexed' | t: { date: (indexedAt | date: 'medium':'':i18n.dateLocale()) || '' } }}
+                } @else {
+                  {{ 'docs.neverIndexedYet' | t }}
+                }
+              </p>
+
               @if (failed()) {
                 <div class="alert alert-danger" role="alert" id="processing-details-reason">
-                  <div class="f-w-600 mb-1">Why processing failed</div>
+                  <div class="f-w-600 mb-1">{{ 'docs.whyFailed' | t }}</div>
                   <div class="reason-text">
-                    {{ version.statusError || 'No reason was recorded.' }}
+                    {{ version.statusError || ('docs.noReasonRecorded' | t) }}
                   </div>
                 </div>
 
@@ -76,9 +90,9 @@
                 }
 
                 @if (canRetry) {
-                  <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                  <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                     <small class="text-muted">
-                      Retrying processes this version again from the start.
+                      {{ 'docs.retryHint' | t }}
                     </small>
                     <button
                       id="processing-retry"
@@ -89,28 +103,28 @@
                     >
                       @if (isRetrying()) {
                         <span class="spinner-border spinner-border-sm" role="status"></span>
-                        <span>Restarting...</span>
+                        <span>{{ 'docs.restarting' | t }}</span>
                       } @else {
                         <i class="ti ti-refresh"></i>
-                        <span>Retry processing</span>
+                        <span>{{ 'docs.retryProcessing' | t }}</span>
                       }
                     </button>
                   </div>
                 }
               }
 
-              <h6 class="mb-2">Processing steps</h6>
+              <h6 class="mb-2">{{ 'docs.processingStepsTitle' | t }}</h6>
               @if (d.steps.length === 0) {
-                <p class="text-muted mb-0" id="processing-steps-empty">No processing step yet.</p>
+                <p class="text-muted mb-0" id="processing-steps-empty">{{ 'docs.noProcessingSteps' | t }}</p>
               } @else {
                 <div class="table-responsive">
                   <table class="table table-sm mb-0" id="processing-steps">
                     <thead>
                       <tr>
-                        <th>STEP</th>
-                        <th class="text-nowrap">RESULT</th>
-                        <th class="text-nowrap">DURATION</th>
-                        <th class="text-nowrap">STARTED</th>
+                        <th>{{ 'docs.colStep' | t }}</th>
+                        <th class="text-nowrap">{{ 'docs.colResult' | t }}</th>
+                        <th class="text-nowrap">{{ 'docs.colDuration' | t }}</th>
+                        <th class="text-nowrap">{{ 'docs.colStarted' | t }}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -130,7 +144,7 @@
                             </span>
                           </td>
                           <td class="text-nowrap">{{ duration(step.durationMs) }}</td>
-                          <td class="text-nowrap">{{ step.createdAt | date: 'short' }}</td>
+                          <td class="text-nowrap">{{ step.createdAt | date: 'short':'':i18n.dateLocale() }}</td>
                         </tr>
                       }
                     </tbody>
@@ -139,7 +153,7 @@
               }
             } @else {
               <p class="text-muted mb-0" id="processing-details-no-file">
-                This document has no file yet, so there is nothing to process.
+                {{ 'docs.noFileToProcess' | t }}
               </p>
             }
           }
@@ -152,7 +166,7 @@
             [disabled]="isRetrying()"
             (click)="close()"
           >
-            Close
+            {{ 'common.close' | t }}
           </button>
         </div>
       </div>

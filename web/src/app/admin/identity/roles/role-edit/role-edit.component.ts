@@ -3,6 +3,8 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
 import { ConfirmationModalComponent } from '../../users/components/confirmation-modal/confirmation-modal.component';
 import {
@@ -23,7 +25,8 @@ import { RoleManagementService } from '../services/role-management.service';
     ReactiveFormsModule,
     RouterModule,
     CardComponent,
-    ConfirmationModalComponent
+    ConfirmationModalComponent,
+    TranslatePipe
   ],
   templateUrl: './role-edit.component.html',
   styleUrls: ['./role-edit.component.scss']
@@ -34,6 +37,7 @@ export class RoleEditComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly roleService = inject(RoleManagementService);
   private readonly toast = inject(GoeyToastService, { optional: true });
+  readonly i18n = inject(I18nService);
 
   // State signals
   readonly roleId = signal<string>('');
@@ -244,8 +248,12 @@ export class RoleEditComponent implements OnInit {
       },
       error: (error) => {
         this.isLoading.set(false);
-        const msg = this.roleService.extractErrorMessage(error, 'Role could not be found.');
-        this.toast?.error('Failed to Load Role', { description: msg });
+        const isFr = this.i18n.locale() === 'fr';
+        const msg = this.roleService.extractErrorMessage(
+          error,
+          isFr ? 'Le rôle est introuvable.' : 'Role could not be found.'
+        );
+        this.toast?.error(isFr ? 'Impossible de charger le rôle' : 'Failed to Load Role', { description: msg });
         void this.router.navigate(['/admin/roles']);
       }
     });
@@ -316,10 +324,13 @@ export class RoleEditComponent implements OnInit {
 
   onSave(): void {
     if (this.isReadOnly()) return;
+    const isFr = this.i18n.locale() === 'fr';
     if (this.roleForm.invalid) {
       this.roleForm.markAllAsTouched();
-      this.toast?.error('Validation Error', {
-        description: 'Please fix form fields before saving.'
+      this.toast?.error(isFr ? 'Erreur de validation' : 'Validation Error', {
+        description: isFr
+          ? 'Veuillez corriger les champs du formulaire avant d’enregistrer.'
+          : 'Please fix form fields before saving.'
       });
       return;
     }
@@ -341,8 +352,10 @@ export class RoleEditComponent implements OnInit {
         .subscribe({
           next: () => {
             this.isSaving.set(false);
-            this.toast?.success('Role Created', {
-              description: `Role '${roleName}' has been successfully registered.`
+            this.toast?.success(isFr ? 'Rôle créé' : 'Role Created', {
+              description: isFr
+                ? `Le rôle « ${roleName} » a bien été créé.`
+                : `Role '${roleName}' has been successfully registered.`
             });
             void this.router.navigate(['/admin/roles']);
           },
@@ -350,9 +363,11 @@ export class RoleEditComponent implements OnInit {
             this.isSaving.set(false);
             const msg = this.roleService.extractErrorMessage(
               err,
-              'Failed to create role. Please verify the name is unique.'
+              isFr
+                ? 'Impossible de créer le rôle. Vérifiez que le nom est unique.'
+                : 'Failed to create role. Please verify the name is unique.'
             );
-            this.toast?.error('Creation Failed', { description: msg });
+            this.toast?.error(isFr ? 'Échec de la création' : 'Creation Failed', { description: msg });
           }
         });
     } else {
@@ -365,8 +380,10 @@ export class RoleEditComponent implements OnInit {
         .subscribe({
           next: () => {
             this.isSaving.set(false);
-            this.toast?.success('Role Updated', {
-              description: `Role '${roleName}' has been updated successfully.`
+            this.toast?.success(isFr ? 'Rôle mis à jour' : 'Role Updated', {
+              description: isFr
+                ? `Le rôle « ${roleName} » a bien été mis à jour.`
+                : `Role '${roleName}' has been updated successfully.`
             });
             void this.router.navigate(['/admin/roles']);
           },
@@ -374,9 +391,11 @@ export class RoleEditComponent implements OnInit {
             this.isSaving.set(false);
             const msg = this.roleService.extractErrorMessage(
               err,
-              'Failed to update role. Please verify input data.'
+              isFr
+                ? 'Impossible de mettre à jour le rôle. Vérifiez les données saisies.'
+                : 'Failed to update role. Please verify input data.'
             );
-            this.toast?.error('Update Failed', { description: msg });
+            this.toast?.error(isFr ? 'Échec de la mise à jour' : 'Update Failed', { description: msg });
           }
         });
     }
@@ -396,13 +415,14 @@ export class RoleEditComponent implements OnInit {
     const roleId = this.roleId();
     if (!roleId || this.isReadOnly()) return;
 
+    const isFr = this.i18n.locale() === 'fr';
     this.isDeleting.set(true);
     this.roleService.deleteRole(roleId).subscribe({
       next: () => {
         this.isDeleting.set(false);
         this.isDeleteModalOpen.set(false);
-        this.toast?.success('Role Deleted', {
-          description: `Role was successfully deleted.`
+        this.toast?.success(isFr ? 'Rôle supprimé' : 'Role Deleted', {
+          description: isFr ? 'Le rôle a bien été supprimé.' : 'Role was successfully deleted.'
         });
         void this.router.navigate(['/admin/roles']);
       },
@@ -410,9 +430,11 @@ export class RoleEditComponent implements OnInit {
         this.isDeleting.set(false);
         const msg = this.roleService.extractErrorMessage(
           error,
-          'Cannot delete role: still assigned to active users.'
+          isFr
+            ? 'Impossible de supprimer le rôle : encore attribué à des utilisateurs actifs.'
+            : 'Cannot delete role: still assigned to active users.'
         );
-        this.toast?.error('Deletion Blocked', {
+        this.toast?.error(isFr ? 'Suppression bloquée' : 'Deletion Blocked', {
           description: msg
         });
       }

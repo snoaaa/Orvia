@@ -1,0 +1,72 @@
+name: Orvia Access-Control Matrix
+
+# Who can see which document, on every path (#278): no secret and no external service needed.
+# The same matrix against the real RAG and the sample corpus is `full-flow-e2e` in rag-eval-and-e2e.yml.
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "api/**"
+      - "rag/src/**"
+      - "rag/tests/**"
+      - ".github/workflows/access-control.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-matrix:
+    name: Documents, search filter & chat
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: wamdp_test
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    defaults:
+      run:
+        working-directory: api
+    env:
+      DATABASE_URL: mysql://root@127.0.0.1:3306/wamdp_test
+      JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else
+      PLATFORM_ADMIN_EMAIL: admin@wamdp.platform
+      PLATFORM_ADMIN_PASSWORD: ci-only-Password-1
+      STORAGE_DRIVER: local
+      RAG_PROVIDER: mock
+      RAG_OUTBOX_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npx prisma migrate deploy
+      - run: npm run seed
+      - name: Run the matrix
+        run: >-
+          npx vitest run --config ./vitest.config.e2e.ts
+          test/access-control-matrix.e2e-spec.ts test/rag-access-filters.e2e-spec.ts test/search.e2e-spec.ts
+
+  rag-filter:
+    name: Real RAG retrieval filter
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rag
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev,eval]"
+      - name: Retrieval access tests
+        run: pytest -q tests/test_dense_retrieval.py tests/test_sparse_retrieval.py tests/test_search_api.py tests/test_update_access_metadata.py

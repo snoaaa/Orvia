@@ -1,5 +1,6 @@
 import type {
   ChatSummary,
+  CitationUnavailableReason,
   Conversation,
   ListConversationsQuery,
   MessageCitation,
@@ -320,6 +321,53 @@ export function parseCitationPageDisplay(pageOrImageId: string): CitationLocatio
     }
   }
   return { kind: "id", label: trimmed || "page_1" };
+}
+
+/**
+ * The notice a citation needs: none while its source can be opened. Anything but a source known to be
+ * re-indexing is shown as removed, so the app never promises that a lost document comes back (#279).
+ */
+export function citationNotice(
+  citation: Pick<MessageCitation, "available" | "unavailableReason">,
+): CitationUnavailableReason | null {
+  if (citation.available) return null;
+  return citation.unavailableReason === "reindexing" ? "reindexing" : "removed";
+}
+
+function sameAvailability(a: MessageCitation, b: MessageCitation): boolean {
+  return a.available === b.available && citationNotice(a) === citationNotice(b);
+}
+
+/**
+ * Updates whether the sources of the shown answers can be opened, from freshly read messages (#279).
+ * Texts, excerpts and order stay as shown. Messages without a change keep their identity, and so does the
+ * list when nothing changed, so nothing is drawn again for nothing.
+ */
+export function refreshCitationAvailability<
+  T extends { id: string; citations?: MessageCitation[] },
+>(shown: T[], fresh: readonly { id: string; citations?: MessageCitation[] }[]): T[] {
+  const freshCitations = new Map(
+    fresh.flatMap((message) => (message.citations ?? []).map((c) => [c.id, c] as const)),
+  );
+  let changed = false;
+  const next = shown.map((message) => {
+    const outdated = message.citations?.some((c) => {
+      const update = freshCitations.get(c.id);
+      return update !== undefined && !sameAvailability(c, update);
+    });
+    if (!outdated) return message;
+    changed = true;
+    return {
+      ...message,
+      citations: message.citations?.map((c) => {
+        const update = freshCitations.get(c.id);
+        return update
+          ? { ...c, available: update.available, unavailableReason: update.unavailableReason ?? null }
+          : c;
+      }),
+    };
+  });
+  return changed ? next : shown;
 }
 
 export type DocumentViewerRouteTarget = {

@@ -19,6 +19,7 @@
 }
 
 .title-cell {
+  min-width: 200px;
   max-width: 420px;
 }
 
@@ -47,4 +48,16 @@
   border-color: transparent;
   background-color: transparent;
   opacity: 0.4;
+}
+
+@media (max-width: 575.98px) {
+  .doc-filters {
+    width: 100%;
+
+    .filter-input,
+    .filter-tag-wrap,
+    .filter-select {
+      width: 100%;
+    }
+  }
 }

@@ -8,6 +8,8 @@ import { FallOutline, RiseOutline } from '@ant-design/icons-angular/icons';
 import { NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, forkJoin, of, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
 import { PortalSessionService } from '../../services/portal-session.service';
@@ -31,7 +33,8 @@ import { UserManagementService } from '../services/user-management.service';
     CardComponent,
     IconDirective,
     ConfirmationModalComponent,
-    NgbDropdownModule
+    NgbDropdownModule,
+    TranslatePipe
   ],
   templateUrl: './user-list.component.html',
   styleUrls: ['./user-list.component.scss']
@@ -43,6 +46,7 @@ export class UserListComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   private readonly loadUsersTrigger$ = new Subject<void>();
   private readonly loadCountersTrigger$ = new Subject<void>();
@@ -139,9 +143,15 @@ export class UserListComponent implements OnInit {
                 this.isInitialLoading.set(false);
                 this.isUpdating.set(false);
                 this.isLoading.set(false);
-                const msg = this.userService.extractErrorMessage(error, 'Failed to retrieve users.');
+                const isFr = this.i18n.locale() === 'fr';
+                const msg = this.userService.extractErrorMessage(
+                  error,
+                  isFr ? 'Impossible de récupérer les utilisateurs.' : 'Failed to retrieve users.'
+                );
                 this.errorMessage.set(msg);
-                this.toast.error('Failed to load users', { description: msg });
+                this.toast.error(isFr ? 'Impossible de charger les utilisateurs' : 'Failed to load users', {
+                  description: msg
+                });
                 return EMPTY;
               })
             );
@@ -441,6 +451,19 @@ export class UserListComponent implements OnInit {
     return sessionGrantsInSchool(this.session, fallbackSchool, permission);
   }
 
+  getStatusLabel(status?: string): string {
+    switch (status?.toUpperCase()) {
+      case 'ACTIVE':
+        return this.i18n.t('common.active');
+      case 'SUSPENDED':
+        return this.i18n.t('common.suspended');
+      case 'INVITED':
+        return this.i18n.t('common.invited');
+      default:
+        return status ?? '';
+    }
+  }
+
   getStatusBadgeClass(status?: string): string {
     switch (status?.toUpperCase()) {
       case 'ACTIVE':
@@ -483,6 +506,7 @@ export class UserListComponent implements OnInit {
     this.successMessage.set('');
     this.errorMessage.set('');
 
+    const isFr = this.i18n.locale() === 'fr';
     if (action === 'suspend') {
       this.userService
         .suspendUser(user.id)
@@ -492,10 +516,17 @@ export class UserListComponent implements OnInit {
             this.updateUserInList(updatedUser);
             this.modalLoading.set(false);
             this.closeModal();
-            this.successMessage.set(`User ${user.fullName} suspended successfully.`);
-            this.toast.success(`User ${user.fullName} suspended`, {
-              description: 'Account access blocked and all active sessions revoked.'
-            });
+            this.successMessage.set(
+              isFr ? `Utilisateur ${user.fullName} suspendu avec succès.` : `User ${user.fullName} suspended successfully.`
+            );
+            this.toast.success(
+              isFr ? `Utilisateur ${user.fullName} suspendu` : `User ${user.fullName} suspended`,
+              {
+                description: isFr
+                  ? 'L’accès au compte est bloqué et toutes les sessions actives ont été révoquées.'
+                  : 'Account access blocked and all active sessions revoked.'
+              }
+            );
             this.loadCounters();
             if (this.successTimer) clearTimeout(this.successTimer);
             this.successTimer = setTimeout(() => this.successMessage.set(''), 4000);
@@ -503,9 +534,12 @@ export class UserListComponent implements OnInit {
           error: (error) => {
             this.modalLoading.set(false);
             this.closeModal();
-            const msg = this.userService.extractErrorMessage(error, 'Failed to suspend user.');
+            const msg = this.userService.extractErrorMessage(
+              error,
+              isFr ? 'Impossible de suspendre l’utilisateur.' : 'Failed to suspend user.'
+            );
             this.errorMessage.set(msg);
-            this.toast.error('Action Failed', { description: msg });
+            this.toast.error(isFr ? 'Échec de l’action' : 'Action Failed', { description: msg });
           }
         });
     } else {
@@ -517,10 +551,15 @@ export class UserListComponent implements OnInit {
             this.updateUserInList(updatedUser);
             this.modalLoading.set(false);
             this.closeModal();
-            this.successMessage.set(`User ${user.fullName} reactivated successfully.`);
-            this.toast.success(`User ${user.fullName} reactivated`, {
-              description: 'Account access has been restored.'
-            });
+            this.successMessage.set(
+              isFr ? `Utilisateur ${user.fullName} réactivé avec succès.` : `User ${user.fullName} reactivated successfully.`
+            );
+            this.toast.success(
+              isFr ? `Utilisateur ${user.fullName} réactivé` : `User ${user.fullName} reactivated`,
+              {
+                description: isFr ? 'L’accès au compte a été rétabli.' : 'Account access has been restored.'
+              }
+            );
             this.loadCounters();
             if (this.successTimer) clearTimeout(this.successTimer);
             this.successTimer = setTimeout(() => this.successMessage.set(''), 4000);
@@ -528,9 +567,12 @@ export class UserListComponent implements OnInit {
           error: (error) => {
             this.modalLoading.set(false);
             this.closeModal();
-            const msg = this.userService.extractErrorMessage(error, 'Failed to reactivate user.');
+            const msg = this.userService.extractErrorMessage(
+              error,
+              isFr ? 'Impossible de réactiver l’utilisateur.' : 'Failed to reactivate user.'
+            );
             this.errorMessage.set(msg);
-            this.toast.error('Action Failed', { description: msg });
+            this.toast.error(isFr ? 'Échec de l’action' : 'Action Failed', { description: msg });
           }
         });
     }

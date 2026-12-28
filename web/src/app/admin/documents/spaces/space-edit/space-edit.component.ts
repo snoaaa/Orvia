@@ -5,7 +5,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { Observable } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
+import { localizedSpaceLanguage, localizedSpacePrivacy } from '../../shared/doc-i18n.util';
 import {
   PortalSchool,
   PortalSessionService
@@ -44,7 +47,7 @@ const FIELD_LABELS: Record<SpaceFormField, string> = {
 @Component({
   selector: 'app-space-edit',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterModule, CardComponent],
+  imports: [CommonModule, ReactiveFormsModule, RouterModule, CardComponent, TranslatePipe],
   templateUrl: './space-edit.component.html',
   styleUrls: ['./space-edit.component.scss']
 })
@@ -56,6 +59,15 @@ export class SpaceEditComponent {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
+
+  languageOptionLabel(language: string): string {
+    return localizedSpaceLanguage(this.i18n, language);
+  }
+
+  privacyOptionLabel(privacy: string): string {
+    return localizedSpacePrivacy(this.i18n, privacy);
+  }
 
   readonly nameMaxLength = SPACE_NAME_MAX_LENGTH;
   readonly descriptionMaxLength = SPACE_DESCRIPTION_MAX_LENGTH;
@@ -154,7 +166,9 @@ export class SpaceEditComponent {
         error: () => {
           this.isLoadingSchools.set(false);
           this.schoolsLoadError.set(
-            'The list of schools could not be loaded. Please try again.'
+            this.i18n.locale() === 'fr'
+              ? 'La liste des écoles n’a pas pu être chargée. Veuillez réessayer.'
+              : 'The list of schools could not be loaded. Please try again.'
           );
         }
       });
@@ -173,11 +187,25 @@ export class SpaceEditComponent {
     if (!control.errors || !(control.touched || control.dirty)) return null;
     const errors = control.errors;
     if (errors['server']) return errors['server'] as string;
-    if (errors['required']) return `${FIELD_LABELS[field]} is required.`;
-    if (errors['maxlength']) {
-      return `${FIELD_LABELS[field]} cannot exceed ${errors['maxlength'].requiredLength} characters.`;
+    const isFr = this.i18n.locale() === 'fr';
+    const labelMap: Record<SpaceFormField, string> = isFr
+      ? {
+          schoolId: this.i18n.t('spaces.schoolLabel'),
+          name: this.i18n.t('spaces.nameLabel'),
+          description: this.i18n.t('spaces.descriptionLabel'),
+          language: this.i18n.t('spaces.mainLanguageLabel'),
+          privacy: this.i18n.t('spaces.privacyLabel')
+        }
+      : FIELD_LABELS;
+    if (errors['required']) {
+      return isFr ? `${labelMap[field]} est requis.` : `${labelMap[field]} is required.`;
     }
-    return `${FIELD_LABELS[field]} is not valid.`;
+    if (errors['maxlength']) {
+      return isFr
+        ? `${labelMap[field]} ne peut pas dépasser ${errors['maxlength'].requiredLength} caractères.`
+        : `${labelMap[field]} cannot exceed ${errors['maxlength'].requiredLength} characters.`;
+    }
+    return isFr ? `${labelMap[field]} n’est pas valide.` : `${labelMap[field]} is not valid.`;
   }
 
   onSubmit(): void {
@@ -190,7 +218,11 @@ export class SpaceEditComponent {
     if (this.form.invalid) {
       // A hidden school field cannot be fixed by the user: say why instead.
       if (this.form.controls.schoolId.invalid && !this.showSchoolField()) {
-        this.generalError.set('You may not create spaces in any of your schools.');
+        this.generalError.set(
+          this.i18n.locale() === 'fr'
+            ? 'Vous ne pouvez créer d’espace dans aucune de vos écoles.'
+            : 'You may not create spaces in any of your schools.'
+        );
       }
       return;
     }
@@ -204,9 +236,19 @@ export class SpaceEditComponent {
     request.subscribe({
       next: (space) => {
         this.isSaving.set(false);
-        this.toast?.success(this.isEditMode ? 'Space updated' : 'Space created', {
-          description: `"${space.name}" was saved.`
-        });
+        const isFr = this.i18n.locale() === 'fr';
+        this.toast?.success(
+          this.isEditMode
+            ? isFr
+              ? 'Espace mis à jour'
+              : 'Space updated'
+            : isFr
+              ? 'Espace créé'
+              : 'Space created',
+          {
+            description: isFr ? `« ${space.name} » a été enregistré.` : `"${space.name}" was saved.`
+          }
+        );
         void this.router.navigate(['/admin/spaces']);
       },
       error: (error) => {
@@ -274,9 +316,13 @@ export class SpaceEditComponent {
       },
       error: (error) => {
         this.isLoading.set(false);
-        const message = this.spaceService.errorMessage(error, 'The space could not be loaded.');
+        const isFr = this.i18n.locale() === 'fr';
+        const message = this.spaceService.errorMessage(
+          error,
+          isFr ? 'L’espace n’a pas pu être chargé.' : 'The space could not be loaded.'
+        );
         if (error?.status === 404) {
-          this.toast?.error('Space not found', { description: message });
+          this.toast?.error(isFr ? 'Espace introuvable' : 'Space not found', { description: message });
           void this.router.navigate(['/admin/spaces']);
           return;
         }

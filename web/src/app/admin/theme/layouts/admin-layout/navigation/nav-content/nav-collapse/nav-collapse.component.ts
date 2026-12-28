@@ -4,6 +4,7 @@ import { CommonModule, Location } from '@angular/common';
 import { RouterModule } from '@angular/router';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { NavigationItem } from '../../navigation';
 import { SharedModule } from 'src/app/admin/theme/shared/shared.module';
 import { NavItemComponent } from '../nav-item/nav-item.component';
@@ -16,6 +17,7 @@ import { NavItemComponent } from '../nav-item/nav-item.component';
 })
 export class NavCollapseComponent {
   private location = inject(Location);
+  readonly i18n = inject(I18nService);
 
   // public props
   readonly showCollapseItem = output<NavigationItem>();

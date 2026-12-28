@@ -1,8 +1,9 @@
-﻿// angular import
-import { Component, viewChild } from '@angular/core';
+// angular import
+import { Component, inject, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 
 // third party
 import { NgApexchartsModule, ChartComponent, ApexOptions } from 'ng-apexcharts';
@@ -14,6 +15,7 @@ import { NgApexchartsModule, ChartComponent, ApexOptions } from 'ng-apexcharts';
   styleUrl: './analytics-chart.component.scss'
 })
 export class AnalyticsChartComponent {
+  readonly i18n = inject(I18nService);
   // public props
   chart = viewChild.required<ChartComponent>('chart');
   chartOptions: Partial<ApexOptions>;

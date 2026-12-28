@@ -1,7 +1,8 @@
-﻿// angular import
-import { Component, viewChild } from '@angular/core';
+// angular import
+import { Component, inject, viewChild } from '@angular/core';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 
 // third party
 import { NgApexchartsModule, ChartComponent, ApexOptions } from 'ng-apexcharts';
@@ -14,6 +15,7 @@ import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.c
   styleUrl: './income-overview-chart.component.scss'
 })
 export class IncomeOverviewChartComponent {
+  readonly i18n = inject(I18nService);
   // public props
   chart = viewChild.required<ChartComponent>('chart');
   chartOptions: Partial<ApexOptions>;

@@ -8,16 +8,16 @@
           </span>
         }
       </div>
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="d-flex align-items-center gap-2 flex-wrap space-toolbar">
         @if (session.isPlatformAdmin()) {
           <select
             id="space-school-filter"
             class="form-select form-select-sm school-filter"
-            aria-label="Filter by school"
+            [attr.aria-label]="'spaces.filterSchoolAria' | t"
             [ngModel]="selectedSchoolId()"
             (ngModelChange)="onSchoolFilterChange($event)"
           >
-            <option value="">All Schools</option>
+            <option value="">{{ 'common.allSchools' | t }}</option>
             @for (s of schools(); track s.id) {
               <option [value]="s.id">{{ s.name }}</option>
             }
@@ -27,8 +27,8 @@
           id="space-search"
           type="search"
           class="form-control form-control-sm search-input"
-          placeholder="Search spaces by name..."
-          aria-label="Search spaces by name"
+          [placeholder]="'spaces.searchPlaceholder' | t"
+          [attr.aria-label]="'spaces.searchAria' | t"
           [maxlength]="searchMaxLength"
           [ngModel]="searchInput()"
           (ngModelChange)="onSearchChange($event)"
@@ -40,7 +40,7 @@
             class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1"
           >
             <i class="ti ti-plus"></i>
-            <span>Create Space</span>
+            <span>{{ 'spaces.createSpace' | t }}</span>
           </a>
         }
       </div>
@@ -48,12 +48,12 @@
 
     @if (errorMessage()) {
       <div
-        class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+        class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2"
         role="alert"
       >
         <span>{{ errorMessage() }}</span>
         <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadSpaces()">
-          Retry
+          {{ 'common.retry' | t }}
         </button>
       </div>
     }
@@ -68,14 +68,14 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th>NAME</th>
+              <th>{{ 'spaces.colName' | t }}</th>
               @if (showSchoolColumn()) {
-                <th class="text-nowrap">SCHOOL</th>
+                <th class="text-nowrap">{{ 'spaces.colSchool' | t }}</th>
               }
-              <th class="text-nowrap language-column">LANGUAGE</th>
-              <th class="text-nowrap privacy-column">PRIVACY</th>
-              <th class="text-nowrap date-column">UPDATED</th>
-              <th class="text-end text-nowrap pe-4 action-column">ACTIONS</th>
+              <th class="text-nowrap language-column">{{ 'spaces.colLanguage' | t }}</th>
+              <th class="text-nowrap privacy-column">{{ 'spaces.colPrivacy' | t }}</th>
+              <th class="text-nowrap date-column">{{ 'spaces.colUpdated' | t }}</th>
+              <th class="text-end text-nowrap pe-4 action-column">{{ 'spaces.colActions' | t }}</th>
             </tr>
           </thead>
           <tbody>
@@ -86,7 +86,7 @@
                     class="spinner-border spinner-border-sm text-primary me-2"
                     role="status"
                   ></div>
-                  Loading spaces...
+                  {{ 'spaces.loading' | t }}
                 </td>
               </tr>
             } @else if (spaces().length === 0) {
@@ -97,20 +97,20 @@
                   id="space-list-empty"
                 >
                   @if (hasFilters()) {
-                    <p class="mb-2">No space matches these filters.</p>
+                    <p class="mb-2">{{ 'spaces.noMatch' | t }}</p>
                     <button
                       type="button"
                       class="btn btn-sm btn-outline-secondary"
                       (click)="clearFilters()"
                     >
-                      Clear filters
+                      {{ 'common.clearFilters' | t }}
                     </button>
                   } @else {
-                    <p class="mb-2">No space yet.</p>
+                    <p class="mb-2">{{ 'spaces.empty' | t }}</p>
                     @if (canCreate()) {
-                      <a routerLink="/admin/spaces/new" class="btn btn-sm btn-primary"
-                        >Create the first space</a
-                      >
+                      <a routerLink="/admin/spaces/new" class="btn btn-sm btn-primary">
+                        {{ 'spaces.createFirst' | t }}
+                      </a>
                     }
                   }
                 </td>
@@ -123,7 +123,7 @@
                       <a
                         [routerLink]="['/admin/spaces', space.id, 'documents']"
                         class="f-w-500 text-dark text-truncate d-block space-documents-link"
-                        [title]="'Open the documents of ' + space.name"
+                        [title]="'spaces.openDocsTitle' | t: { name: space.name }"
                       >
                         {{ space.name }}
                       </a>
@@ -147,17 +147,17 @@
                       class="badge"
                       [ngClass]="privacyOption(space.privacy)?.badgeClass ?? 'bg-light-secondary'"
                     >
-                      {{ privacyOption(space.privacy)?.label ?? space.privacy }}
+                      {{ privacyLabel(space.privacy) }}
                     </span>
                   </td>
-                  <td class="text-nowrap">{{ space.updatedAt | date: 'mediumDate' }}</td>
+                  <td class="text-nowrap">{{ space.updatedAt | date: 'mediumDate':'':i18n.dateLocale() }}</td>
                   <td class="text-end text-nowrap pe-4">
                     @if (canEditSpace(space)) {
                       <a
                         [routerLink]="['/admin/spaces', space.id, 'edit']"
                         class="btn btn-icon btn-link-primary space-edit-action"
-                        title="Edit space"
-                        [attr.aria-label]="'Edit ' + space.name"
+                        [title]="'spaces.editSpaceTitle' | t"
+                        [attr.aria-label]="('common.edit' | t) + ' ' + space.name"
                       >
                         <i class="ti ti-edit f-18"></i>
                       </a>
@@ -166,8 +166,8 @@
                       <button
                         type="button"
                         class="btn btn-icon btn-link-danger space-delete-action"
-                        title="Delete space"
-                        [attr.aria-label]="'Delete ' + space.name"
+                        [title]="'spaces.deleteSpaceTitle' | t"
+                        [attr.aria-label]="('common.delete' | t) + ' ' + space.name"
                         (click)="openDeleteModal(space)"
                       >
                         <i class="ti ti-trash f-18"></i>
@@ -185,13 +185,21 @@
         class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2"
       >
         <span class="text-muted text-sm">
-          Page {{ currentPage() }} of {{ totalPages() }} ({{ total() }}
-          {{ total() === 1 ? 'space' : 'spaces' }})
+          {{
+            'spaces.paginationSummary'
+              | t
+                : {
+                    page: currentPage(),
+                    pages: totalPages(),
+                    total: total(),
+                    unit: total() === 1 ? ('spaces.unitSingular' | t) : ('spaces.unitPlural' | t)
+                  }
+          }}
         </span>
         <div class="d-flex align-items-center gap-2">
           <select
             class="form-select form-select-sm page-size-select"
-            aria-label="Spaces per page"
+            [attr.aria-label]="'spaces.perPageAria' | t"
             [ngModel]="pageSize()"
             (ngModelChange)="changePageSize($event)"
           >
@@ -206,7 +214,7 @@
               [disabled]="currentPage() <= 1"
               (click)="goToPage(currentPage() - 1)"
             >
-              Previous
+              {{ 'common.previous' | t }}
             </button>
             <button
               type="button"
@@ -214,7 +222,7 @@
               [disabled]="currentPage() >= totalPages()"
               (click)="goToPage(currentPage() + 1)"
             >
-              Next
+              {{ 'common.next' | t }}
             </button>
           </div>
         </div>
@@ -225,10 +233,10 @@
 
 <app-confirmation-modal
   [isOpen]="deleteTarget() !== null"
-  title="Delete Space"
-  message="Delete this space? Its documents are hidden with it, and its name can be used again for a new space."
-  [detailText]="'Space: ' + (deleteTarget()?.name ?? '')"
-  confirmText="Delete Space"
+  [title]="'spaces.deleteModalTitle' | t"
+  [message]="'spaces.deleteModalMessage' | t"
+  [detailText]="('spaces.deleteDetailPrefix' | t) + (deleteTarget()?.name ?? '')"
+  [confirmText]="'spaces.deleteModalTitle' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="isDeleting()"
   (confirmed)="confirmDelete()"

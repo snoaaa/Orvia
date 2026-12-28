@@ -9,6 +9,8 @@ import {
 } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
+import { LanguageSwitcherComponent } from 'src/app/admin/core/i18n/language-switcher.component';
 import { environment } from 'src/environments/environment';
 
 function passwordStrengthValidator(control: AbstractControl): ValidationErrors | null {
@@ -34,7 +36,7 @@ function passwordMatchValidator(group: AbstractControl): ValidationErrors | null
 
 @Component({
   selector: 'app-set-first-password',
-  imports: [ReactiveFormsModule, RouterModule],
+  imports: [ReactiveFormsModule, RouterModule, LanguageSwitcherComponent],
   templateUrl: './set-first-password.component.html',
   styleUrl: './set-first-password.component.scss'
 })
@@ -44,6 +46,7 @@ export class SetFirstPasswordComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly toast = inject(GoeyToastService);
+  readonly i18n = inject(I18nService);
 
   readonly token = signal('');
   readonly loading = signal(false);
@@ -80,9 +83,9 @@ export class SetFirstPasswordComponent implements OnInit {
     this.token.set(resolved);
 
     if (!resolved) {
-      const msg = 'Missing invitation token. Please open the setup link from your invitation.';
-      this.error.set(msg);
-      this.toast.error('Invalid Invitation Link', { description: msg });
+      const t = this.i18n.dict().auth;
+      this.error.set(t.missingTokenError);
+      this.toast.error(t.invalidInviteLinkTitle, { description: t.missingTokenError });
     }
   }
 
@@ -97,20 +100,20 @@ export class SetFirstPasswordComponent implements OnInit {
   submit(): void {
     if (this.loading()) return;
 
+    const t = this.i18n.dict().auth;
     if (!this.token()) {
-      const msg = 'Missing invitation token. Please open the setup link from your invitation.';
-      this.error.set(msg);
-      this.toast.error('Invalid Invitation Link', { description: msg });
+      this.error.set(t.missingTokenError);
+      this.toast.error(t.invalidInviteLinkTitle, { description: t.missingTokenError });
       return;
     }
 
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       const msg = this.form.hasError('passwordMismatch')
-        ? 'Passwords do not match.'
-        : 'Please satisfy all password requirements before continuing.';
+        ? t.passwordsDoNotMatch
+        : t.satisfyPasswordRules;
       this.error.set(msg);
-      this.toast.error('Invalid Password', { description: msg });
+      this.toast.error(t.invalidPasswordTitle, { description: msg });
       return;
     }
 
@@ -129,23 +132,23 @@ export class SetFirstPasswordComponent implements OnInit {
           localStorage.removeItem('accessToken');
           localStorage.removeItem('refreshToken');
           this.loading.set(false);
-          this.toast.success('Password Set', {
-            description: 'Your account is now active. Please sign in with your new password.'
+          this.toast.success(t.passwordSetTitle, {
+            description: t.passwordSetBody
           });
           void this.router.navigateByUrl('/admin/login');
         },
         error: (response: HttpErrorResponse) => {
           this.loading.set(false);
-          const errorMsg = readErrorMessage(response);
+          const errorMsg = readErrorMessage(response, this.i18n);
           this.error.set(errorMsg);
-          this.toast.error('Password Setup Failed', { description: errorMsg });
+          this.toast.error(t.passwordSetupFailedTitle, { description: errorMsg });
         }
       });
   }
 }
 
 /** Nest returns `message` as a string or, for DTO validation, as an array of strings. */
-function readErrorMessage(response: HttpErrorResponse): string {
+function readErrorMessage(response: HttpErrorResponse, i18n: I18nService): string {
   const body: unknown = response.error;
   if (body && typeof body === 'object' && 'message' in body) {
     const message = (body as { message?: unknown }).message;
@@ -153,7 +156,7 @@ function readErrorMessage(response: HttpErrorResponse): string {
     if (typeof message === 'string') return message;
   }
   if (response.status === 0) {
-    return 'Unable to reach API server. Please verify the backend is running.';
+    return i18n.dict().auth.apiUnreachable;
   }
-  return 'Could not set password. The invitation link may be invalid or expired.';
+  return i18n.dict().auth.passwordSetupFailedDefault;
 }

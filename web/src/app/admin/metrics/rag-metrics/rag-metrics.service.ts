@@ -55,17 +55,18 @@ export class RagMetricsService {
     return this.http.get<RagSummary>(`${environment.apiUrl}/rag-performance/summary`, { params });
   }
 
-  errorMessage(error: unknown): string {
+  errorMessage(error: unknown, i18n?: { dict(): { metrics: { unreachableError: string; forbiddenError: string; loadFailedError: string } } }): string {
+    const m = i18n?.dict().metrics;
     switch (apiErrorStatus(error)) {
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return m?.unreachableError ?? 'Unable to reach the API server. Please check that the backend is running.';
       case 403:
-        return 'Only platform and school admins can see the chat assistant metrics.';
+        return m?.forbiddenError ?? 'Only platform and school admins can see the chat assistant metrics.';
     }
     const messages = apiErrorMessages(error);
     return messages.length > 0
       ? messages.join('. ')
-      : 'The chat assistant metrics could not be loaded.';
+      : (m?.loadFailedError ?? 'The chat assistant metrics could not be loaded.');
   }
 }
 
@@ -83,10 +84,10 @@ export function formatRate(rate: number | null): string {
 }
 
 /** Axis label of a bucket: "Dec 8" for a day, "Dec 2026" for a month (UTC, like the API). */
-export function bucketLabel(bucket: string): string {
+export function bucketLabel(bucket: string, locale = 'en-US'): string {
   const monthly = bucket.length === 7;
   const date = new Date(monthly ? `${bucket}-01T00:00:00Z` : `${bucket}T00:00:00Z`);
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(locale, {
     timeZone: 'UTC',
     month: 'short',
     ...(monthly ? { year: 'numeric' } : { day: 'numeric' })

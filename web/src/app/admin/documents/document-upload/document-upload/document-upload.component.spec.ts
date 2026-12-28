@@ -2,8 +2,9 @@ import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, provideRouter } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
-import { Subject, of, throwError } from 'rxjs';
+import { EMPTY, Subject, of, throwError } from 'rxjs';
 import { PortalSessionService, PortalSessionUser } from 'src/app/admin/identity/services/portal-session.service';
+import { DocumentProcessingService } from '../../processing/services/document-processing.service';
 import { UploadEvent, UploadedDocument } from '../models/upload.model';
 import { DocumentUploadService } from '../services/document-upload.service';
 import { DocumentUploadComponent } from './document-upload.component';
@@ -27,6 +28,7 @@ describe('DocumentUploadComponent', () => {
   let schoolsSig: ReturnType<typeof signal<{ id: string; name: string }[]>>;
 
   const doc = (id: string): UploadedDocument => ({ id, title: id });
+  const processing = { getStatus: vi.fn(), retry: vi.fn(), errorMessage: vi.fn() };
   const pdf = (name: string) => new File(['%PDF'], name, { type: 'application/pdf' });
 
   function create(): void {
@@ -39,6 +41,7 @@ describe('DocumentUploadComponent', () => {
   const statuses = () => component.items().map((i) => i.status);
 
   beforeEach(() => {
+    processing.getStatus.mockReset().mockReturnValue(EMPTY);
     uploads = [];
     canManage = true;
     queryParams = {};
@@ -72,6 +75,7 @@ describe('DocumentUploadComponent', () => {
         provideRouter([]),
         { provide: DocumentUploadService, useValue: service },
         { provide: GoeyToastService, useValue: toast },
+        { provide: DocumentProcessingService, useValue: processing },
         {
           provide: PortalSessionService,
           useValue: {
@@ -198,6 +202,26 @@ describe('DocumentUploadComponent', () => {
     expect(el().querySelector('.upload-versions')?.getAttribute('href')).toBe(
       '/admin/documents/d1/versions'
     );
+  });
+
+  it('shows the processing of an uploaded file (#274)', () => {
+    create();
+    component.pickedSpaceId.set('s1');
+    component.addFiles([pdf('a.pdf')]);
+    component.startUpload();
+    const answer = new Subject<unknown>();
+    processing.getStatus.mockReturnValue(answer);
+    uploads[0].subject.next({ type: 'done', document: doc('d1') });
+    fixture.detectChanges();
+    const row = () => el().querySelector('[data-status="done"]')?.textContent;
+    expect(row()).toContain('Uploaded');
+
+    answer.next({ documentId: 'd1', currentVersion: { id: 'v1', status: 'segmentation' }, steps: [] });
+    fixture.detectChanges();
+    expect(processing.getStatus).toHaveBeenCalledWith('d1');
+    expect(row()).toContain('Segmentation');
+    expect(row()).not.toContain('Uploaded');
+    fixture.destroy();
   });
 
   it('emits each created document and toasts once the batch is over', () => {

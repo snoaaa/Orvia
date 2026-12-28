@@ -1,10 +1,10 @@
-<ul class="list-unstyled d-flex align-items-center mb-0">
+<ul class="list-unstyled d-flex align-items-center mb-0 gap-1">
   @if (session.showSchoolSelector()) {
-    <li class="pc-h-item d-flex align-items-center me-2">
+    <li class="pc-h-item d-flex align-items-center me-1 me-sm-2">
       <select
         id="portal-school-selector"
         class="form-select form-select-sm"
-        aria-label="Active school"
+        [attr.aria-label]="i18n.dict().header.activeSchoolAria"
         [value]="session.activeSchoolId() || ''"
         (change)="onSchoolChange($any($event.target).value)"
       >
@@ -14,79 +14,202 @@
       </select>
     </li>
   } @else if (!session.isPlatformAdmin() && session.schools().length === 1) {
-    <li class="pc-h-item d-flex align-items-center me-2">
+    <li class="pc-h-item d-flex align-items-center me-1 me-sm-2">
       <span id="portal-fixed-school" class="badge bg-light-secondary text-dark border px-2 py-1">
         {{ session.activeSchoolName() }}
       </span>
     </li>
   }
 
-  <li class="pc-h-item header-user-profile" ngbDropdown>
-    <a href="javascript:void(0)" class="pc-head-link arrow-none me-0" ngbDropdownToggle>
-      <img src="assets/images/user/avatar-2.jpg" alt="user-image" class="user-avatar me-2" />
-      <span class="f-w-600">{{ session.user()?.fullName || session.user()?.email || 'Portal User' }}</span>
+  <li class="pc-h-item d-flex align-items-center me-1 me-sm-2">
+    <app-language-switcher [compact]="true" />
+  </li>
+
+  <li
+    class="pc-h-item header-user-profile"
+    ngbDropdown
+    [autoClose]="'outside'"
+    #profileDropdown="ngbDropdown"
+  >
+    <a
+      href="javascript:void(0)"
+      id="nav-user-menu-trigger"
+      class="pc-head-link arrow-none me-0 d-flex align-items-center gap-2"
+      ngbDropdownToggle
+    >
+      @if (session.avatarObjectUrl(); as avatarSrc) {
+        <img
+          [src]="avatarSrc"
+          [alt]="session.user()?.fullName || i18n.dict().header.profilePictureAlt"
+          class="user-avatar"
+        />
+      } @else {
+        <span class="user-avatar user-avatar-initials" aria-hidden="true">{{
+          session.initials()
+        }}</span>
+      }
+      <span class="d-none d-sm-flex flex-column text-start lh-sm">
+        <span class="f-w-600 text-body nav-trigger-name">
+          {{ session.user()?.fullName || session.user()?.email || i18n.dict().header.portalUser }}
+        </span>
+        <span class="text-muted nav-trigger-role">{{ session.portalRoleLabel() }}</span>
+      </span>
     </a>
-    <div class="dropdown-user-profile dropdown-menu-end pc-h-dropdown" ngbDropdownMenu>
-      <div class="dropdown-header">
-        <div class="d-flex mb-1 align-items-center">
-          <div class="flex-shrink-0">
-            <img src="assets/images/user/avatar-2.jpg" alt="user-image" class="user-avatar wid-35" />
+
+    <div
+      class="dropdown-user-profile dropdown-menu-end pc-h-dropdown"
+      ngbDropdownMenu
+      (click)="$event.stopPropagation()"
+    >
+      <!-- Dropdown Profile Identity Summary -->
+      <div class="dropdown-header border-bottom pb-3">
+        <div class="d-flex align-items-center gap-3">
+          <div class="flex-shrink-0 position-relative">
+            @if (displayDropdownAvatarUrl(); as avatarSrc) {
+              <img
+                [src]="avatarSrc"
+                [alt]="session.user()?.fullName || i18n.dict().header.profilePictureAlt"
+                class="user-avatar wid-45"
+                id="nav-dropdown-avatar-img"
+              />
+            } @else {
+              <span
+                class="user-avatar user-avatar-initials wid-45"
+                id="nav-dropdown-avatar-initials"
+                aria-hidden="true"
+              >
+                {{ session.initials() }}
+              </span>
+            }
           </div>
-          <div class="flex-grow-1 ms-3 text-start">
-            <h6 class="mb-0">{{ session.user()?.fullName || 'Portal User' }}</h6>
-            <span class="text-muted text-sm">{{ session.user()?.email || session.activeSchoolName() || '' }}</span>
+          <div class="flex-grow-1 overflow-hidden text-start">
+            <h6 class="mb-0 text-truncate" id="nav-dropdown-user-name">
+              {{ session.user()?.fullName || i18n.dict().header.portalUser }}
+            </h6>
+            <span class="text-muted text-sm d-block text-truncate">
+              {{ session.user()?.email || session.activeSchoolName() || '' }}
+            </span>
+            <span
+              class="badge bg-light-primary text-primary border border-primary-subtle mt-1 role-pill"
+              id="nav-dropdown-role-badge"
+            >
+              {{ session.portalRoleLabel() }}
+            </span>
           </div>
+        </div>
+
+        <!-- Inline Profile Picture Upload / Removal -->
+        <input
+          #navAvatarInput
+          type="file"
+          id="nav-avatar-input"
+          class="d-none"
+          accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
+          (change)="onAvatarSelected($event)"
+        />
+        <div class="d-flex align-items-center gap-2 mt-3 flex-wrap">
           <button
             type="button"
-            id="header-logout-btn"
-            class="btn btn-link p-0 bg-transparent text-dark"
-            title="Logout"
-            aria-label="Logout"
-            (click)="logout()"
+            id="nav-btn-upload-avatar"
+            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
+            [disabled]="isUploadingAvatar()"
+            (click)="navAvatarInput.click()"
           >
-            <i class="d-flex f-20" antIcon theme="outline" type="logout"></i>
+            <i class="ti ti-camera f-14"></i>
+            <span>
+              {{
+                isUploadingAvatar()
+                  ? i18n.dict().common.saving
+                  : session.user()?.avatarUrl
+                    ? i18n.dict().header.changePhoto
+                    : i18n.dict().header.addPhoto
+              }}
+            </span>
           </button>
+          @if (session.user()?.avatarUrl) {
+            <button
+              type="button"
+              id="nav-btn-remove-avatar"
+              class="btn btn-sm btn-light-danger d-inline-flex align-items-center gap-1"
+              [disabled]="isUploadingAvatar()"
+              (click)="removeAvatar()"
+            >
+              <i class="ti ti-trash f-14"></i>
+              <span>{{ i18n.dict().common.remove }}</span>
+            </button>
+          }
         </div>
+        <small class="text-muted d-block mt-1">{{ i18n.dict().header.avatarHint }}</small>
+
+        @if (avatarError()) {
+          <div
+            class="alert alert-danger py-1 px-2 mt-2 mb-0 text-sm"
+            role="alert"
+            id="nav-avatar-error"
+          >
+            {{ avatarError() }}
+          </div>
+        }
       </div>
-      <ul ngbNav #nav="ngbNav" class="drp-tabs nav-fill nav-tabs">
-        <li ngbNavItem="1">
-          <a ngbNavLink>
-            <i antIcon theme="outline" type="user" class="me-2"></i>
-            Profile
-          </a>
-          <ng-template ngbNavContent>
-            @for (task of profile; track task.title) {
-              <div>
-                <a
-                  href="javascript:void(0)"
-                  class="dropdown-item"
-                  (click)="onProfileTaskClick(task.action)"
-                >
-                  <i class="text-muted" antIcon theme="outline" type="{{ task.icon }}"></i>
-                  <span>{{ task.title }}</span>
-                </a>
-              </div>
-            }
-          </ng-template>
-        </li>
-        <li ngbNavItem="2">
-          <a ngbNavLink>
-            <i class="me-2" antIcon theme="outline" type="setting"></i>
-            Setting
-          </a>
-          <ng-template ngbNavContent>
-            @for (task of setting; track task.title) {
-              <div>
-                <a href="javascript:void(0)" class="dropdown-item">
-                  <i class="text-muted" antIcon theme="outline" type="{{ task.icon }}"></i>
-                  <span>{{ task.title }}</span>
-                </a>
-              </div>
-            }
-          </ng-template>
-        </li>
-      </ul>
-      <div [ngbNavOutlet]="nav"></div>
+
+      <!-- Inline Name Management -->
+      <div class="p-3 border-bottom">
+        <form [formGroup]="nameForm" (ngSubmit)="saveName()" novalidate>
+          <label
+            class="form-label text-xs text-muted text-uppercase f-w-600 mb-1"
+            for="nav-profile-fullname"
+          >
+            {{ i18n.dict().header.yourName }}
+          </label>
+          <div class="input-group input-group-sm">
+            <input
+              type="text"
+              id="nav-profile-fullname"
+              class="form-control"
+              formControlName="fullName"
+              [placeholder]="i18n.dict().header.enterYourName"
+              [class.is-invalid]="
+                nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched
+              "
+            />
+            <button
+              type="submit"
+              id="nav-save-name-btn"
+              class="btn btn-primary"
+              [disabled]="nameForm.invalid || nameForm.pristine || isSavingName()"
+            >
+              {{ isSavingName() ? i18n.dict().common.saving : i18n.dict().common.save }}
+            </button>
+          </div>
+          @if (nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched) {
+            <small class="text-danger d-block mt-1">{{ i18n.dict().header.nameLengthError }}</small>
+          }
+          @if (nameError()) {
+            <small class="text-danger d-block mt-1" id="nav-name-error">{{ nameError() }}</small>
+          }
+          @if (nameSuccess()) {
+            <small class="text-success d-block mt-1" id="nav-name-success">{{
+              nameSuccess()
+            }}</small>
+          }
+        </form>
+      </div>
+
+      <!-- Role-Specific View Profile Action -->
+      <div class="p-2">
+        <button
+          type="button"
+          id="nav-view-profile-btn"
+          class="btn btn-primary w-100 d-flex align-items-center justify-content-between"
+          (click)="openViewProfile()"
+        >
+          <span class="d-inline-flex align-items-center gap-2">
+            <i antIcon theme="outline" type="user"></i>
+            <span>{{ i18n.dict().header.viewProfile }}</span>
+          </span>
+          <i antIcon theme="outline" type="arrow-right"></i>
+        </button>
+      </div>
     </div>
   </li>
 </ul>

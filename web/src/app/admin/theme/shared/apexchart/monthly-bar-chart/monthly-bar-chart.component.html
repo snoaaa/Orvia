@@ -1,17 +1,17 @@
-<div class="d-flex align-items-center justify-content-between mb-3">
-  <h5 class="mb-0">Sign-in activity</h5>
+<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+  <h5 class="mb-0">{{ i18n.dict().charts.signInActivity }}</h5>
   <div class="d-flex gap-2 chart-income">
-    <div class="chart-income month" (click)="toggleActive('month')">Month</div>
-    <div class="chart-income week" (click)="toggleActive('week')">Week</div>
+    <div class="chart-income month" [class.active]="activePeriod() === 'month'" (click)="toggleActive('month')">{{ i18n.dict().charts.month }}</div>
+    <div class="chart-income week" [class.active]="activePeriod() === 'week'" (click)="toggleActive('week')">{{ i18n.dict().charts.week }}</div>
   </div>
 </div>
 <div class="card">
   <div class="card-body">
     <div id="chart">
-      <apx-chart [series]="chartOptions.series!" [chart]="chartOptions.chart!" [dataLabels]="chartOptions.dataLabels!"
-        [xaxis]="chartOptions.xaxis!" [colors]="chartOptions.colors!" [stroke]="chartOptions.stroke!"
-        [fill]="chartOptions.fill!" [yaxis]="chartOptions.yaxis!" [grid]="chartOptions.grid!"
-        [theme]="chartOptions.theme!" />
+      <apx-chart [series]="chartOptions().series!" [chart]="chartOptions().chart!" [dataLabels]="chartOptions().dataLabels!"
+        [xaxis]="chartOptions().xaxis!" [colors]="chartOptions().colors!" [stroke]="chartOptions().stroke!"
+        [fill]="chartOptions().fill!" [yaxis]="chartOptions().yaxis!" [grid]="chartOptions().grid!"
+        [theme]="chartOptions().theme!" />
     </div>
   </div>
 </div>
