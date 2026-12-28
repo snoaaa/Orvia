@@ -158,7 +158,8 @@ describe('Rolling summary (e2e, #251)', () => {
     const detail = await http().get(`/conversations/${conversationId}`).set('Authorization', token).expect(200);
     const messages = await http().get(`/conversations/${conversationId}/messages`).set('Authorization', token).expect(200);
     const list = await http().get('/conversations').query({ limit: 100 }).set('Authorization', token).expect(200);
-    for (const body of [detail.body, messages.body, list.body, status]) {
+    const saved = await http().get('/conversations/saved-answers').query({ limit: 100 }).set('Authorization', token).expect(200);
+    for (const body of [detail.body, messages.body, list.body, saved.body, status]) {
       expect(JSON.stringify(body)).not.toContain('SECRET-251');
       expect(JSON.stringify(body)).not.toContain('rollingSummary"');
     }
@@ -172,5 +173,17 @@ describe('Rolling summary (e2e, #251)', () => {
     expect(received.at(-1)?.conversationId).toBe(otherConversationId);
     expect(received.at(-1)?.rollingSummary ?? null).toBeNull();
     expect(await storedSummary(otherConversationId)).toBeNull();
+  });
+
+  it('deletes the summary when the conversation is deleted', async () => {
+    nextParameters = { rollingSummary: 'To be deleted with conversation', rollingSummaryUpdated: true };
+    await askAndWait(ids.Student, conversationId, 'Final question before deletion.');
+    expect(await storedSummary(conversationId)).toBe('To be deleted with conversation');
+
+    await http().delete(`/conversations/${conversationId}`).set('Authorization', await bearer(ids.Student)).expect(204);
+    const row = await prisma.conversation.findUniqueOrThrow({ where: { id: conversationId } });
+    expect(row.deletedAt).toBeInstanceOf(Date);
+    expect(row.rollingSummary).toBeNull();
+    expect(row.rollingSummaryUpdatedAt).toBeNull();
   });
 });

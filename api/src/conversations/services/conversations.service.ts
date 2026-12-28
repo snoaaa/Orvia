@@ -299,7 +299,12 @@ export class ConversationsService implements OnModuleDestroy {
     const deletedAt = new Date();
     const { count } = await this.prisma.conversation.updateMany({
       where: { id, userId: actor.id, deletedAt: null },
-      data: { deletedAt, updatedAt: deletedAt },
+      data: {
+        deletedAt,
+        updatedAt: deletedAt,
+        rollingSummary: null,
+        rollingSummaryUpdatedAt: null,
+      },
     });
     if (count === 0) {
       throw new NotFoundException(`Conversation with ID ${id} not found`);

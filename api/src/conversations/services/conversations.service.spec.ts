@@ -392,7 +392,12 @@ describe('ConversationsService (#123)', () => {
 
       expect(mockPrisma.conversation.updateMany).toHaveBeenCalledWith({
         where: { id: 'conv-1', userId: student.id, deletedAt: null },
-        data: { deletedAt: expect.any(Date), updatedAt: expect.any(Date) },
+        data: {
+          deletedAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+          rollingSummary: null,
+          rollingSummaryUpdatedAt: null,
+        },
       });
     });
 
@@ -1119,6 +1124,23 @@ describe('ConversationsService (#123)', () => {
       ragService.query.mockRejectedValueOnce(new Error('RAG down'));
       await expect(ask(svc)).rejects.toThrow('RAG down');
       expect(summaryWrites()).toHaveLength(0);
+    });
+
+    it('clears the stored summary when the conversation is deleted', async () => {
+      const { svc } = build({ storedSummary: 'old', parameters: null });
+      mockPrisma.conversation.findFirst.mockReset();
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1', userId: student.id });
+      mockPrisma.conversation.updateMany.mockClear();
+
+      await svc.remove('conv-1', student);
+      expect(mockPrisma.conversation.updateMany).toHaveBeenCalledWith({
+        where: { id: 'conv-1', userId: student.id, deletedAt: null },
+        data: expect.objectContaining({
+          deletedAt: expect.any(Date),
+          rollingSummary: null,
+          rollingSummaryUpdatedAt: null,
+        }),
+      });
     });
   });
 });
