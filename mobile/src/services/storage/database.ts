@@ -1,12 +1,45 @@
-import type { ChatMessageItem, ChatSummary } from "@/models/chat";
+import type {
+  ChatMessageItem,
+  ChatSummary,
+  Conversation,
+  ConversationDetail,
+  SavedAnswer,
+} from "@/models/chat";
 import type { Space } from "@/models/space";
+import {
+  buildConversationDetail,
+  conversationToRow,
+  flattenConversationDetail,
+  rowToConversation,
+  rowToSavedAnswer,
+  rowToSpace,
+  savedAnswerToRow,
+  spaceToRow,
+  type ConversationRow,
+  type MessageRow,
+  type ReferenceRow,
+  type SavedAnswerRow,
+  type SpaceRow,
+} from "@/utils/offline-mappers";
+import { createWriteQueue } from "@/utils/write-queue";
 import * as SQLite from "expo-sqlite";
+import { MIGRATION_2_STATEMENTS } from "./migrations";
 import type { LocalStorageAdapter, StorageStats } from "./types";
 
 const DB_NAME = "orvia.db";
-const LATEST_SCHEMA_VERSION = 1;
+const LATEST_SCHEMA_VERSION = 2;
 
 let readyPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+const enqueueWrite = createWriteQueue();
+
+function runInTransaction(
+  db: SQLite.SQLiteDatabase,
+  task: () => Promise<void>,
+): Promise<void> {
+  // SQLite shares one connection handle across concurrent cacheInBackground calls;
+  // queueing transactions avoids "cannot start a transaction within a transaction".
+  return enqueueWrite(() => db.withTransactionAsync(task));
+}
 
 async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
   await db.execAsync(`
@@ -86,6 +119,20 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
       new Date().toISOString(),
     );
   }
+
+  if (currentVersion < 2) {
+    // One transaction: if any statement fails nothing is applied and the next launch retries.
+    await db.withTransactionAsync(async () => {
+      for (const statement of MIGRATION_2_STATEMENTS) {
+        await db.runAsync(statement);
+      }
+      await db.runAsync(
+        "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+        2,
+        new Date().toISOString(),
+      );
+    });
+  }
 }
 
 // Memoize the initialization promise so concurrent startup hooks share one migration run.
@@ -103,6 +150,43 @@ function ensureReady(): Promise<SQLite.SQLiteDatabase> {
   return readyPromise;
 }
 
+/** Every table holding user data; app_preferences and schema_migrations are intentionally kept. */
+export const OFFLINE_TABLES = [
+  "message_references",
+  "saved_answers",
+  "messages",
+  "conversations",
+  "documents",
+  "spaces",
+  "sync_queue",
+] as const;
+
+async function deleteConversationRows(
+  db: SQLite.SQLiteDatabase,
+  userId: string,
+  conversationId: string,
+  includeConversation: boolean,
+): Promise<void> {
+  await db.runAsync(
+    "DELETE FROM message_references WHERE conversation_id = ? AND user_id = ?",
+    conversationId,
+    userId,
+  );
+  await db.runAsync(
+    "DELETE FROM messages WHERE conversation_id = ? AND user_id = ?",
+    conversationId,
+    userId,
+  );
+  if (includeConversation) {
+    await db.runAsync(
+      "DELETE FROM saved_answers WHERE conversation_id = ? AND user_id = ?",
+      conversationId,
+      userId,
+    );
+    await db.runAsync("DELETE FROM conversations WHERE id = ? AND user_id = ?", conversationId, userId);
+  }
+}
+
 export const localStorage: LocalStorageAdapter = {
   async init(): Promise<void> {
     await ensureReady();
@@ -118,53 +202,47 @@ export const localStorage: LocalStorageAdapter = {
   },
 
   async setPreference(key: string, value: string | null): Promise<void> {
-    const db = await ensureReady();
-    if (value === null) {
-      await db.runAsync("DELETE FROM app_preferences WHERE key = ?", key);
-    } else {
-      await db.runAsync(
-        "INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)",
-        key,
-        value,
-      );
-    }
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      if (value === null) {
+        await db.runAsync("DELETE FROM app_preferences WHERE key = ?", key);
+      } else {
+        await db.runAsync(
+          "INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)",
+          key,
+          value,
+        );
+      }
+    });
   },
 
-  async getCachedSpaces(): Promise<Space[]> {
+  async getCachedSpaces(userId: string): Promise<Space[]> {
     const db = await ensureReady();
-    const rows = await db.getAllAsync<{
-      id: string;
-      name: string;
-      description: string | null;
-      language: string | null;
-      school_id: string | null;
-      updated_at: string;
-    }>("SELECT id, name, description, language, school_id, updated_at FROM spaces ORDER BY name ASC");
-
-    return rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      description: r.description,
-      language: r.language,
-      schoolId: r.school_id ?? undefined,
-      updatedAt: r.updated_at,
-    }));
+    const rows = await db.getAllAsync<SpaceRow>(
+      "SELECT * FROM spaces WHERE user_id = ? ORDER BY name ASC",
+      userId,
+    );
+    return rows.map(rowToSpace);
   },
 
-  async saveCachedSpaces(spaces: Space[]): Promise<void> {
+  async saveCachedSpaces(userId: string, spaces: Space[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
-      await db.runAsync("DELETE FROM spaces");
-      for (const s of spaces) {
+    await runInTransaction(db, async () => {
+      await db.runAsync("DELETE FROM spaces WHERE user_id = ?", userId);
+      for (const space of spaces) {
+        const r = spaceToRow(space, userId, now);
         await db.runAsync(
-          "INSERT OR REPLACE INTO spaces (id, name, description, language, school_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-          s.id,
-          s.name,
-          s.description ?? null,
-          s.language ?? null,
-          s.schoolId ?? null,
-          s.updatedAt ?? now,
+          "INSERT OR REPLACE INTO spaces (id, user_id, name, description, language, school_id, sync_status, server_updated_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          r.id,
+          r.user_id,
+          r.name,
+          r.description,
+          r.language,
+          r.school_id,
+          r.sync_status,
+          r.server_updated_at,
+          r.updated_at,
         );
       }
     });
@@ -180,7 +258,7 @@ export const localStorage: LocalStorageAdapter = {
       space_id: string | null;
       updated_at: string;
     }>(
-      "SELECT id, title, days_ago, starred, space_id, updated_at FROM conversations ORDER BY days_ago ASC, id ASC",
+      "SELECT id, title, days_ago, starred, space_id, updated_at FROM conversations WHERE user_id IS NULL ORDER BY days_ago ASC, id ASC",
     );
 
     return rows.map((r) => ({
@@ -196,8 +274,8 @@ export const localStorage: LocalStorageAdapter = {
   async saveCachedConversations(conversations: ChatSummary[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
-      await db.runAsync("DELETE FROM conversations");
+    await runInTransaction(db, async () => {
+      await db.runAsync("DELETE FROM conversations WHERE user_id IS NULL");
       for (const c of conversations) {
         await db.runAsync(
           "INSERT OR REPLACE INTO conversations (id, title, days_ago, starred, space_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -221,7 +299,7 @@ export const localStorage: LocalStorageAdapter = {
       content: string;
       created_at: string;
     }>(
-      "SELECT id, conversation_id, role, content, created_at FROM messages WHERE conversation_id = ? ORDER BY created_at ASC",
+      "SELECT id, conversation_id, role, content, created_at FROM messages WHERE conversation_id = ? AND user_id IS NULL ORDER BY created_at ASC",
       conversationId,
     );
 
@@ -237,8 +315,8 @@ export const localStorage: LocalStorageAdapter = {
   async saveCachedMessages(conversationId: string, messages: ChatMessageItem[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
-      await db.runAsync("DELETE FROM messages WHERE conversation_id = ?", conversationId);
+    await runInTransaction(db, async () => {
+      await db.runAsync("DELETE FROM messages WHERE conversation_id = ? AND user_id IS NULL", conversationId);
       for (const m of messages) {
         await db.runAsync(
           "INSERT OR REPLACE INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -252,33 +330,225 @@ export const localStorage: LocalStorageAdapter = {
     });
   },
 
+  async saveConversationList(userId: string, conversations: Conversation[]): Promise<void> {
+    const db = await ensureReady();
+    const now = new Date().toISOString();
+    await runInTransaction(db, async () => {
+      for (const conversation of conversations) {
+        const r = conversationToRow(conversation, userId, now);
+        // Upsert keeps legacy-only columns and never touches the messages already stored.
+        await db.runAsync(
+          `INSERT INTO conversations (id, user_id, space_id, space_name, title, message_count, created_at, sync_status, server_updated_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET user_id = excluded.user_id, space_id = excluded.space_id,
+             space_name = excluded.space_name, title = excluded.title, message_count = excluded.message_count,
+             created_at = excluded.created_at, sync_status = excluded.sync_status,
+             server_updated_at = excluded.server_updated_at, updated_at = excluded.updated_at`,
+          r.id,
+          r.user_id,
+          r.space_id,
+          r.space_name,
+          r.title,
+          r.message_count,
+          r.created_at,
+          r.sync_status,
+          r.server_updated_at,
+          r.updated_at,
+        );
+      }
+    });
+  },
+
+  async getOfflineConversations(userId: string): Promise<Conversation[]> {
+    const db = await ensureReady();
+    const rows = await db.getAllAsync<ConversationRow>(
+      "SELECT * FROM conversations WHERE user_id = ? ORDER BY updated_at DESC, id ASC",
+      userId,
+    );
+    return rows.map(rowToConversation);
+  },
+
+  async saveConversationDetail(userId: string, detail: ConversationDetail): Promise<void> {
+    const db = await ensureReady();
+    const flat = flattenConversationDetail(detail, userId, new Date().toISOString());
+    await runInTransaction(db, async () => {
+      await deleteConversationRows(db, userId, detail.id, false);
+      const c = flat.conversation;
+      await db.runAsync(
+        `INSERT OR REPLACE INTO conversations (id, user_id, space_id, space_name, title, message_count, created_at, sync_status, server_updated_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        c.id,
+        c.user_id,
+        c.space_id,
+        c.space_name,
+        c.title,
+        c.message_count,
+        c.created_at,
+        c.sync_status,
+        c.server_updated_at,
+        c.updated_at,
+      );
+      for (const m of flat.messages) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO messages (id, user_id, conversation_id, role, content, model_used, status, not_enough_evidence, sync_status, server_updated_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          m.id,
+          m.user_id,
+          m.conversation_id,
+          m.role,
+          m.content,
+          m.model_used,
+          m.status,
+          m.not_enough_evidence,
+          m.sync_status,
+          m.server_updated_at,
+          m.created_at,
+        );
+      }
+      for (const r of flat.references) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO message_references (id, user_id, message_id, conversation_id, marker, document_id, version_id, document_name, version_number, page_or_image_id, excerpt, zone_json, available, unavailable_reason)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          r.id,
+          r.user_id,
+          r.message_id,
+          r.conversation_id,
+          r.marker,
+          r.document_id,
+          r.version_id,
+          r.document_name,
+          r.version_number,
+          r.page_or_image_id,
+          r.excerpt,
+          r.zone_json,
+          r.available,
+          r.unavailable_reason,
+        );
+      }
+    });
+  },
+
+  async getOfflineConversationDetail(
+    userId: string,
+    conversationId: string,
+  ): Promise<ConversationDetail | null> {
+    const db = await ensureReady();
+    const conversation = await db.getFirstAsync<ConversationRow>(
+      "SELECT * FROM conversations WHERE id = ? AND user_id = ?",
+      conversationId,
+      userId,
+    );
+    if (!conversation) return null;
+    const messages = await db.getAllAsync<MessageRow>(
+      "SELECT * FROM messages WHERE conversation_id = ? AND user_id = ? ORDER BY created_at ASC",
+      conversationId,
+      userId,
+    );
+    const references = await db.getAllAsync<ReferenceRow>(
+      "SELECT * FROM message_references WHERE conversation_id = ? AND user_id = ? ORDER BY marker ASC",
+      conversationId,
+      userId,
+    );
+    return buildConversationDetail(conversation, messages, references);
+  },
+
+  async deleteOfflineConversation(userId: string, conversationId: string): Promise<void> {
+    const db = await ensureReady();
+    await runInTransaction(db, async () => {
+      await deleteConversationRows(db, userId, conversationId, true);
+    });
+  },
+
+  async saveSavedAnswers(userId: string, answers: SavedAnswer[]): Promise<void> {
+    const db = await ensureReady();
+    const now = new Date().toISOString();
+    await runInTransaction(db, async () => {
+      await db.runAsync("DELETE FROM saved_answers WHERE user_id = ?", userId);
+      for (const answer of answers) {
+        const r = savedAnswerToRow(answer, userId, now);
+        await db.runAsync(
+          `INSERT OR REPLACE INTO saved_answers (id, user_id, message_id, conversation_id, conversation_title, message_json, sync_status, server_updated_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          r.id,
+          r.user_id,
+          r.message_id,
+          r.conversation_id,
+          r.conversation_title,
+          r.message_json,
+          r.sync_status,
+          r.server_updated_at,
+          r.created_at,
+        );
+      }
+    });
+  },
+
+  async upsertSavedAnswer(userId: string, answer: SavedAnswer): Promise<void> {
+    const db = await ensureReady();
+    const r = savedAnswerToRow(answer, userId, new Date().toISOString());
+    await runInTransaction(db, async () => {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO saved_answers (id, user_id, message_id, conversation_id, conversation_title, message_json, sync_status, server_updated_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        r.id,
+        r.user_id,
+        r.message_id,
+        r.conversation_id,
+        r.conversation_title,
+        r.message_json,
+        r.sync_status,
+        r.server_updated_at,
+        r.created_at,
+      );
+    });
+  },
+
+  async deleteOfflineSavedAnswer(userId: string, savedAnswerId: string): Promise<void> {
+    const db = await ensureReady();
+    await runInTransaction(db, async () => {
+      await db.runAsync(
+        "DELETE FROM saved_answers WHERE id = ? AND user_id = ?",
+        savedAnswerId,
+        userId,
+      );
+    });
+  },
+
+  async getOfflineSavedAnswers(userId: string): Promise<SavedAnswer[]> {
+    const db = await ensureReady();
+    const rows = await db.getAllAsync<SavedAnswerRow>(
+      "SELECT * FROM saved_answers WHERE user_id = ? ORDER BY created_at DESC",
+      userId,
+    );
+    return rows.map(rowToSavedAnswer);
+  },
+
   async clearOfflineData(): Promise<void> {
     const db = await ensureReady();
-    await db.withTransactionAsync(async () => {
-      await db.runAsync("DELETE FROM messages");
-      await db.runAsync("DELETE FROM conversations");
-      await db.runAsync("DELETE FROM documents");
-      await db.runAsync("DELETE FROM spaces");
-      await db.runAsync("DELETE FROM sync_queue");
+    await runInTransaction(db, async () => {
+      for (const table of OFFLINE_TABLES) {
+        await db.runAsync(`DELETE FROM ${table}`);
+      }
     });
   },
 
   async getStats(): Promise<StorageStats> {
     const db = await ensureReady();
-    const spacesRow = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM spaces");
-    const convRow = await db.getFirstAsync<{ count: number }>(
-      "SELECT COUNT(*) as count FROM conversations",
-    );
-    const msgRow = await db.getFirstAsync<{ count: number }>("SELECT COUNT(*) as count FROM messages");
+    const count = async (table: string): Promise<number> => {
+      const row = await db.getFirstAsync<{ count: number }>(`SELECT COUNT(*) as count FROM ${table}`);
+      return row?.count ?? 0;
+    };
     const verRow = await db.getFirstAsync<{ version: number }>(
       "SELECT MAX(version) as version FROM schema_migrations",
     );
 
     return {
       engine: "sqlite",
-      spacesCount: spacesRow?.count ?? 0,
-      conversationsCount: convRow?.count ?? 0,
-      messagesCount: msgRow?.count ?? 0,
+      spacesCount: await count("spaces"),
+      conversationsCount: await count("conversations"),
+      messagesCount: await count("messages"),
+      referencesCount: await count("message_references"),
+      savedAnswersCount: await count("saved_answers"),
       schemaVersion: verRow?.version ?? LATEST_SCHEMA_VERSION,
     };
   },

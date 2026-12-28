@@ -70,6 +70,7 @@
       ],
       "./plugins/with-jitpack-blurview.js",
       "./plugins/with-cleartext-http.js",
+      "./plugins/with-no-backup.js",
       "./plugins/with-release-signing.js"
     ],
     "experiments": {
