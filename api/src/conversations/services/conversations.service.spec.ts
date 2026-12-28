@@ -392,7 +392,12 @@ describe('ConversationsService (#123)', () => {
 
       expect(mockPrisma.conversation.updateMany).toHaveBeenCalledWith({
         where: { id: 'conv-1', userId: student.id, deletedAt: null },
-        data: { deletedAt: expect.any(Date), updatedAt: expect.any(Date) },
+        data: {
+          deletedAt: expect.any(Date),
+          updatedAt: expect.any(Date),
+          rollingSummary: null,
+          rollingSummaryUpdatedAt: null,
+        },
       });
     });
 
@@ -968,6 +973,174 @@ describe('ConversationsService (#123)', () => {
       const savedList = await svc.findSavedAnswers(student);
       expect(savedList.data[0].message.citations.map((c) => c.available)).toEqual([true, false]);
       expect(findMany).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  describe('rolling summary (#251)', () => {
+    const answerWith = (parameters: Record<string, unknown> | null) => ({
+      contractVersion: '1.0',
+      requestId: 'req-251',
+      id: 'msg-251',
+      conversationId: 'conv-1',
+      role: 'assistant' as const,
+      content: 'An answer.',
+      modelUsed: 'mock-rag-v1',
+      parameters,
+      status: 'done' as const,
+      notEnoughEvidence: false,
+      citations: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    function build(options: { storedSummary: string | null; parameters: Record<string, unknown> | null }) {
+      mockPrisma.message = {
+        findMany: vi.fn(),
+        findFirst: vi.fn(),
+        create: vi.fn(),
+        createMany: vi.fn().mockResolvedValue({ count: 2 }),
+        update: vi.fn().mockResolvedValue({}),
+      };
+      mockPrisma.conversation.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({
+        id: 'conv-1',
+        spaceId: 'space-1',
+        rollingSummary: options.storedSummary,
+        space: { language: 'en', schoolId: 'school-1' },
+      });
+      const ragService = { query: vi.fn().mockResolvedValue(answerWith(options.parameters)) };
+      const accessFilterService = {
+        buildUserQueryContext: vi.fn().mockImplementation(async (input: { rollingSummary?: string | null }) => ({
+          hasAccess: true,
+          emptyAccessReason: null,
+          requestId: 'req-251',
+          accessFilter: { userId: student.id, schoolIds: ['school-1'], roleIds: [], groupIds: [], spaceIds: ['space-1'] },
+          authorizedSpaceIds: ['space-1'],
+          accessFilterSha256: 'c'.repeat(64),
+          language: 'en',
+          recentTurns: [],
+          rollingSummary: input.rollingSummary ?? null,
+          queryRequest: {
+            contractVersion: '1.0',
+            requestId: 'req-251',
+            conversationId: 'conv-1',
+            messageId: 'msg-251',
+            question: 'And then?',
+            spaceIds: ['space-1'],
+            language: 'en',
+            accessFilter: { userId: student.id, schoolIds: ['school-1'], roleIds: [], groupIds: [], spaceIds: ['space-1'] },
+            recentTurns: [],
+            rollingSummary: input.rollingSummary ?? null,
+          },
+        })),
+        withholdRevokedSources: vi.fn().mockImplementation(async (_actor: unknown, _ctx: unknown, a: unknown) => a),
+      };
+      const svc = new ConversationsService(
+        mockPrisma as unknown as PrismaService,
+        undefined,
+        ragService as never,
+        accessFilterService as never,
+      );
+      return { svc, ragService, accessFilterService };
+    }
+
+    const ask = (svc: ConversationsService) =>
+      svc.queryRagWithUserContext('conv-1', { question: 'And then?' }, student, { messageId: 'msg-251' });
+    const summaryWrites = () =>
+      mockPrisma.conversation.updateMany.mock.calls.filter(([arg]: [{ data: Record<string, unknown> }]) => 'rollingSummary' in arg.data);
+
+    it('reads the stored summary of the owner conversation and sends it with the question', async () => {
+      const { svc, accessFilterService } = build({ storedSummary: 'Earlier: exam dates.', parameters: null });
+      await ask(svc);
+      expect(mockPrisma.conversation.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'conv-1', userId: student.id, deletedAt: null },
+          select: expect.objectContaining({ rollingSummary: true }),
+        }),
+      );
+      expect(accessFilterService.buildUserQueryContext).toHaveBeenCalledWith(
+        expect.objectContaining({ rollingSummary: 'Earlier: exam dates.' }),
+      );
+    });
+
+    it('sends no summary when none is stored yet', async () => {
+      const { svc, accessFilterService } = build({ storedSummary: null, parameters: null });
+      await ask(svc);
+      expect(accessFilterService.buildUserQueryContext).toHaveBeenCalledWith(expect.objectContaining({ rollingSummary: null }));
+    });
+
+    it('stores the refreshed summary, cut to the 4000 characters of the contract', async () => {
+      const { svc } = build({
+        storedSummary: 'old',
+        parameters: { rollingSummary: ` ${'n'.repeat(4300)} `, rollingSummaryUpdated: true },
+      });
+      await ask(svc);
+      const writes = summaryWrites();
+      expect(writes).toHaveLength(1);
+      expect(writes[0][0].where).toEqual({ id: 'conv-1', deletedAt: null });
+      expect(writes[0][0].data.rollingSummary).toBe('n'.repeat(4000));
+      expect(writes[0][0].data.rollingSummaryUpdatedAt).toBeInstanceOf(Date);
+    });
+
+    it('keeps the stored summary when the answer repeats it or carries none', async () => {
+      for (const parameters of [
+        { rollingSummary: 'old', rollingSummaryUpdated: false },
+        { rollingSummaryUpdated: false },
+        {},
+        null,
+      ]) {
+        mockPrisma.conversation.updateMany.mockClear();
+        const { svc } = build({ storedSummary: 'old', parameters });
+        await ask(svc);
+        expect(summaryWrites()).toHaveLength(0);
+      }
+    });
+
+    it('still answers when the summary cannot be saved', async () => {
+      const { svc } = build({ storedSummary: 'old', parameters: { rollingSummary: 'new', rollingSummaryUpdated: true } });
+      mockPrisma.conversation.updateMany.mockImplementation(async (arg: { data: Record<string, unknown> }) => {
+        if ('rollingSummary' in arg.data) throw new Error('db down');
+        return { count: 1 };
+      });
+      const res = await ask(svc);
+      expect(res.answer.status).toBe('done');
+      expect(mockPrisma.message.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: 'done', content: 'An answer.' }) }),
+      );
+    });
+
+    it('does not save the summary in the message parameters', async () => {
+      const { svc } = build({
+        storedSummary: null,
+        parameters: { rollingSummary: 'private recap', rollingSummaryUpdated: true, temperature: 0.2 },
+      });
+      await ask(svc);
+      const saved = mockPrisma.message.update.mock.calls.find(([arg]: [{ data: { status?: string } }]) => arg.data.status === 'done');
+      expect(saved?.[0].data.parameters).toEqual({ rollingSummaryUpdated: true, temperature: 0.2 });
+    });
+
+    it('does not touch the summary when the answer fails', async () => {
+      const { svc, ragService } = build({ storedSummary: 'old', parameters: null });
+      ragService.query.mockRejectedValueOnce(new Error('RAG down'));
+      await expect(ask(svc)).rejects.toThrow('RAG down');
+      expect(summaryWrites()).toHaveLength(0);
+    });
+
+    it('clears the stored summary when the conversation is deleted', async () => {
+      const { svc } = build({ storedSummary: 'old', parameters: null });
+      mockPrisma.conversation.findFirst.mockReset();
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1', userId: student.id });
+      mockPrisma.conversation.updateMany.mockClear();
+
+      await svc.remove('conv-1', student);
+      expect(mockPrisma.conversation.updateMany).toHaveBeenCalledWith({
+        where: { id: 'conv-1', userId: student.id, deletedAt: null },
+        data: expect.objectContaining({
+          deletedAt: expect.any(Date),
+          rollingSummary: null,
+          rollingSummaryUpdatedAt: null,
+        }),
+      });
     });
   });
 });

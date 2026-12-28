@@ -195,3 +195,17 @@ describe('parseCitationZone (#119)', () => {
     expect(parseCitationZone(stored)).toBeNull();
   });
 });
+
+describe('MessageMapper rolling summary (#251)', () => {
+  it('never returns the rolling summary, even for answers saved before it moved to the conversation', () => {
+    const entity = MessageMapper.toEntity(
+      answer({ parameters: { temperature: 0.2, rollingSummary: 'private recap', rollingSummaryUpdated: true } }),
+    );
+    expect(entity.parameters).toEqual({ temperature: 0.2, rollingSummaryUpdated: true });
+    expect(JSON.stringify(entity)).not.toContain('private recap');
+  });
+
+  it('keeps null parameters null', () => {
+    expect(MessageMapper.toEntity(answer({ parameters: null })).parameters).toBeNull();
+  });
+});

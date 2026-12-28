@@ -457,9 +457,17 @@ export class RagAccessFilterService {
       return { ...answer, retrievedPassages: passages.filter(isReadable) };
     }
     this.logger.warn(`Withheld an answer quoting a document its reader can no longer open (request ${context.requestId})`);
+    const safeParameters =
+      answer.parameters && typeof answer.parameters === 'object'
+        ? (() => {
+            const { rollingSummary: _dropped, ...rest } = answer.parameters;
+            return { ...rest, rollingSummaryUpdated: false };
+          })()
+        : answer.parameters;
     return {
       ...answer,
       content: REVOKED_SOURCES_MESSAGE[context.language],
+      parameters: safeParameters,
       notEnoughEvidence: true,
       citations: [],
       retrievedPassages: [],
@@ -567,7 +575,9 @@ export class RagAccessFilterService {
   }): Promise<{ recentTurns: RagConversationTurn[]; rollingSummary: string | null }> {
     const explicit = params.explicitRollingSummary?.trim();
     const boundedExplicit =
-      explicit && explicit.length > 0 ? explicit.slice(0, MAX_ROLLING_SUMMARY_LENGTH) : null;
+      explicit && explicit.length > 0
+        ? explicit.slice(0, MAX_ROLLING_SUMMARY_LENGTH).trim() || null
+        : null;
 
     if (!this.prisma) {
       return { recentTurns: [], rollingSummary: boundedExplicit };

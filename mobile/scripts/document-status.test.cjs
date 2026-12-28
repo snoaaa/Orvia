@@ -10,6 +10,7 @@ const {
   hasProcessingDocuments,
   isAutoRefreshPaused,
   isFinalProcessingState,
+  mergePolledDocuments,
   shouldPoll,
 } = require("../src/utils/document-status.ts");
 
@@ -70,5 +71,21 @@ describe("processing status helpers (#138)", () => {
     assert.equal(isAutoRefreshPaused({ ...base, stopped: true, hasProcessing: false }), false);
     // waiting for focus / foreground is not "paused"
     assert.equal(isAutoRefreshPaused({ ...base, isFocused: false }), false);
+  });
+
+  it("drops deleted documents within the polled window while keeping unloaded-tail rows", () => {
+    const doc = (id) => ({ id });
+    assert.deepEqual(
+      mergePolledDocuments([doc("a"), doc("deleted"), doc("c")], [doc("a"), doc("c")], 20),
+      [doc("a"), doc("c")],
+    );
+    assert.deepEqual(
+      mergePolledDocuments(
+        [doc("a"), doc("b"), doc("c"), doc("tail")],
+        [doc("new"), doc("a"), doc("c")],
+        3,
+      ),
+      [doc("new"), doc("a"), doc("c"), doc("tail")],
+    );
   });
 });

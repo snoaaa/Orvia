@@ -6,6 +6,7 @@ import {
 } from '../entities/message-citation.entity.js';
 import { MessageEntity } from '../entities/message.entity.js';
 import { normalizeGenerationStatus } from '../utils/generation-status.util.js';
+import { omitRollingSummary } from '../utils/rolling-summary.util.js';
 
 export interface RawMessageReference {
   id: string;
@@ -130,7 +131,9 @@ export class MessageMapper {
       role: raw.role,
       content: raw.content,
       modelUsed: raw.modelUsed || 'default',
-      parameters: asRecord(raw.parameters),
+      // The rolling summary is private to the conversation (#251): answers saved before it moved to the
+      // conversation may still carry it, so it is dropped here as well.
+      parameters: omitRollingSummary(asRecord(raw.parameters)),
       // Same rule as the status route (#122): legacy values such as 'completed' are given in the contract's
       // states, and a missing or unknown status is 'pending' (an answer is never claimed final by mistake).
       status: normalizeGenerationStatus(raw.status),

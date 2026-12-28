@@ -7,6 +7,7 @@ import { DocumentViewerError, documentService } from "@/services";
 import {
   hasProcessingDocuments,
   isAutoRefreshPaused,
+  mergePolledDocuments,
   POLL_INTERVAL_MS,
   shouldPoll,
 } from "@/utils/document-status";
@@ -188,35 +189,43 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
     if (!polling) return;
     let active = true;
     const snapshotRequestKey = requestKey;
+    const controller = new AbortController();
 
     const timer = setTimeout(() => {
       // Re-read everything loaded so far from page 1 (the API allows up to 100 per page).
       const limit = Math.min(MAX_POLL_LIMIT, Math.max(PAGE_LIMIT, loadedCountRef.current));
       let stop = false;
       documentService
-        .listDocuments({
-          page: 1,
-          limit,
-          q: debouncedSearch || undefined,
-          type: typeFilter === "all" ? undefined : typeFilter,
-          spaceId: cleanSpaceId,
-        })
+        .listDocuments(
+          {
+            page: 1,
+            limit,
+            q: debouncedSearch || undefined,
+            type: typeFilter === "all" ? undefined : typeFilter,
+            spaceId: cleanSpaceId,
+          },
+          { signal: controller.signal },
+        )
         .then((res) => {
           if (!active) return;
           setResult((prev) => {
             if (!prev || prev.requestKey !== snapshotRequestKey) return prev;
-            // Update loaded documents in place and put new ones on top.
-            const fresh = new Set(res.data.map((d) => d.id));
+            const documents = mergePolledDocuments(prev.documents, res.data, limit);
             return {
               ...prev,
               status: "ready",
-              documents: [...res.data, ...prev.documents.filter((d) => !fresh.has(d.id))],
+              documents,
+              page: Math.max(
+                1,
+                Math.min(prev.page, Math.ceil(documents.length / PAGE_LIMIT) || 1),
+              ),
               total: res.total,
               totalPages: Math.ceil(res.total / PAGE_LIMIT) || 1,
             };
           });
         })
         .catch((err) => {
+          if (!active) return;
           // A network blip is retried at the next tick; a lost session or permission ends polling.
           if (
             err instanceof DocumentViewerError &&
@@ -226,7 +235,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
           }
         })
         .finally(() => {
-          // Counted even when superseded, so the next tick is always scheduled.
+          if (!active) return;
           setPollState((prev) => {
             const same = prev?.key === snapshotRequestKey ? prev : null;
             return {
@@ -241,6 +250,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
     return () => {
       active = false;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [polling, pollsDone, requestKey, debouncedSearch, typeFilter, cleanSpaceId]);
 

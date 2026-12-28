@@ -59,3 +59,22 @@ export function isAutoRefreshPaused(
     (input.stopped || input.pollsDone >= MAX_POLLS)
   );
 }
+
+/**
+ * Merges a refreshed page-1 polling snapshot (`fresh`) covering up to `limit`
+ * items with previously loaded documents (`prev`): drops documents deleted or
+ * archived within the re-fetched window while keeping loaded tail rows beyond
+ * `limit` without duplicating updated items.
+ */
+export function mergePolledDocuments<T extends { id: string }>(
+  prev: readonly T[],
+  fresh: readonly T[],
+  limit: number,
+): T[] {
+  const freshIds = new Set(fresh.map((d) => d.id));
+  const tail =
+    fresh.length < limit || prev.length <= limit
+      ? []
+      : prev.slice(limit).filter((d) => !freshIds.has(d.id));
+  return [...fresh, ...tail];
+}
