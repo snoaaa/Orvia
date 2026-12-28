@@ -25,10 +25,11 @@ Everything on the backend and legal hosting side is already live over HTTPS and 
 - **Version**: `1.0.0` (`versionCode: 1`), URL scheme `orvia`
 - **SDK Levels**: `minSdkVersion 24`, `compileSdkVersion 37` (`android-37.0`), `targetSdkVersion 36`
 - **Permissions**: `usesCleartextTraffic="false"` (HTTPS-only in production); `RECORD_AUDIO` and `READ_MEDIA_VIDEO` stripped; `READ_MEDIA_IMAGES` omitted (uses privacy-preserving Android Photo Picker)
-- **Signed `.aab` File (local, gitignored)**: `docs/play-console/build/orvia-release.aab` (`76.27 MB` / `79,976,606` bytes, SHA-256 `42132D7CB5F119D105245F573A1BB4D84497B04570539E0A6AD3125C0C0F6051`, `jarsigner -verify` -> `jar verified.`, baked with `https://orvia-api.141.95.162.141.sslip.io`, `com.orvia.mobileapp`, `#133`, and `#134`)
-- **Play Upload Keystore (local, gitignored)**: `mobile/orvia-upload.jks` (alias `orvia-upload`, credentials in `mobile/keystore.properties` — **back both files up off your PC!**)
+- **Signed `.aab` File (local, gitignored)**: `d:\Projects\Orvia\docs\play-console\build\orvia-release.aab` (`76.27 MB` / `79,976,606` bytes, SHA-256 `42132D7CB5F119D105245F573A1BB4D84497B04570539E0A6AD3125C0C0F6051`, `jarsigner -verify` -> `jar verified.`, baked with `https://orvia-api.141.95.162.141.sslip.io`, `com.orvia.mobileapp`, `#133`, and `#134`)
+- **Play Upload Keystore (local, gitignored)**: `d:\Projects\Orvia\mobile\orvia-upload.jks` (alias `orvia-upload`, credentials in `d:\Projects\Orvia\mobile\keystore.properties` — **back both files up off your PC!**)
   - **Upload Key SHA-1**: `DE:E9:0A:81:97:CC:AC:BC:34:06:6E:D7:04:6D:A6:51:8F:BD:A5:F2`
   - **Upload Key SHA-256**: `F6:52:C8:4A:A0:F6:D1:FB:BD:E5:FA:B0:10:50:78:74:39:94:54:B5:6E:58:B5:2D:92:FE:22:CE:9E:71:90:B7`
+- **Upload Key Public Certificate PEM (ready for Play Console upload-key reset, gitignored)**: `d:\Projects\Orvia\docs\play-console\build\orvia-upload-cert.pem`
 
 ---
 
@@ -56,17 +57,19 @@ Your mobile `.aab` uses Web Client ID `797083439604-e83554drlntk5kb08ejjpmj2ls29
 > `powershell -NoProfile -ExecutionPolicy Bypass -File d:\Projects\Orvia\mobile\scripts\build-play-aab.ps1 -ApiUrl "https://orvia-api.141.95.162.141.sslip.io" -GoogleWebClientId "<new-web-client-id>"`
 
 ### Step 1B — Create a Dedicated Play Reviewer Google Account & Pre-Invite Testers in Orvia Admin
-Because Orvia mobile sign-in is **invite-only Google Sign-In** (unknown Google emails are refused, and admin accounts are web-only):
+Because Orvia mobile sign-in is **invite-only Google Sign-In** (unknown Google emails are refused, and admin accounts are web-only), and Google requires human phone/CAPTCHA verification to register a new `@gmail.com`:
 1. Create a dedicated **non-personal** Gmail account just for Google Play Review (e.g. `orvia.play.review@gmail.com`) — **never** hand Play reviewers your personal Gmail password.
    - Inside that reviewer Gmail's Google Account Security settings, turn on **2-Step Verification** only if required by Google, and generate **10 one-time 8-digit Backup Codes** (otherwise keep verification friction minimal so automated/human reviewers in US/India/EU can log in without a phone SMS prompt).
-2. Retrieve your VPS admin login:
-   ```powershell
-   ssh ubuntu@141.95.162.141 "grep PLATFORM_ADMIN /opt/orvia-api/.env"
-   ```
-3. Open **https://orvia.141.95.162.141.sslip.io** in your browser → sign in with `admin@wamdp.platform` and that password.
-4. Go to **Users → Invite user**, select school **`Orvia Academy`**, role **`STUDENT`** (or `STAFF`), and invite:
-   - Your dedicated reviewer Gmail (`orvia.play.review@gmail.com`)
-   - All **15–20+ closed testers' Gmail addresses** (having 15–20 avoids dropping below Google's 12-tester minimum).
+2. Pre-invite the reviewer Gmail + all 15–20+ closed testers into **`Orvia Academy`** using **either**:
+   - **Option 1 (Bulk CLI script)**:
+     ```powershell
+     powershell -NoProfile -ExecutionPolicy Bypass -File d:\Projects\Orvia\docs\play-console\invite-testers.ps1 -Emails "orvia.play.review@gmail.com","tester1@gmail.com","tester2@gmail.com"
+     ```
+   - **Option 2 (Admin Web Portal UI)**:
+     - Retrieve your VPS admin password: `ssh ubuntu@141.95.162.141 "grep PLATFORM_ADMIN /opt/orvia-api/.env"`
+     - Open **https://orvia.141.95.162.141.sslip.io/admin/users/invite** → sign in as `admin@wamdp.platform`, choose school **`Orvia Academy`**, role **`STUDENT`** (or `STAFF`), and invite each tester Gmail.
+
+> *Already pre-invited in `Orvia Academy`:* `ab.noumsi@gmail.com` (`STAFF`). All invited users immediately see **`Orvia Campus Guide` → `Orvia Institutional Handbook`** (`available` in RAG).
 
 ---
 
@@ -74,8 +77,21 @@ Because Orvia mobile sign-in is **invite-only Google Sign-In** (unknown Google e
 
 Open your `com.orvia.mobileapp` Draft in **Google Play Console** and complete **every section in this order**:
 
+### Step 0.5 — Fix `"signed with the wrong key"` (`24:7F:...` Expected vs `DE:E9:...` Upload Key)
+If Play Console rejects `orvia-release.aab` saying it expects `SHA1: 24:7F:57:B6:BA:13:AD:91:EB:A2:E8:DE:B6:8C:32:22:4A:00:A9:34` (from an earlier build/keystore not present on this PC, such as teammate `@n2k-keli`'s Expo EAS keystore), you have two clean paths:
+
+- **Path A (Play Console Upload Key Reset — No teammate needed, ~1–2 business days):**
+  1. In Play Console left sidebar, go to **Test and release → Setup → App integrity** → **App signing** tab.
+  2. Click **Request upload key reset**.
+  3. Select *"I lost my upload key"* (or reset upload key) and upload the ready certificate PEM exported from `mobile\orvia-upload.jks`:
+     **`d:\Projects\Orvia\docs\play-console\build\orvia-upload-cert.pem`** (`SHA1: DE:E9:0A:81:97:CC:AC:BC:34:06:6E:D7:04:6D:A6:51:8F:BD:A5:F2`).
+  4. Submit the reset request. While waiting 1–2 business days for Google's approval email, complete **all** Store Listing, App Content, and Tester setup in Steps 1B–4 so you only need to drag-and-drop `orvia-release.aab` once approved!
+- **Path B (Fastest if teammate `@n2k-keli` has the `24:7F:...` `.jks` on Expo EAS):**
+  - If `@n2k-keli` downloads that `.jks` from **EAS Dashboard → `@n2k-keli/mobile` → Credentials → Android Keystore** along with its alias/passwords, replace `mobile/keystore.properties` + keystore file locally and run:
+    `powershell -NoProfile -ExecutionPolicy Bypass -File d:\Projects\Orvia\mobile\scripts\build-play-aab.ps1 -SkipPrebuild -ApiUrl "https://orvia-api.141.95.162.141.sslip.io" -GoogleWebClientId "797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com"`
+
 ### Step 1 — Upload the Signed `.aab` in Closed Testing (Gets Your App Signing SHA-1)
-Do **NOT** use *Internal testing* alone — on personal developer accounts created after Nov 13, 2023, only **Closed testing** counts toward the 12-tester / 14-day Production gate.
+Do **NOT** stay on *Create internal testing release* — on personal developer accounts created after Nov 13, 2023, only **Closed testing** counts toward the 12-tester / 14-day Production gate.
 
 1. Left sidebar → **Test and release → Testing → Closed testing**.
 2. Click **Manage track** on the **Alpha** (or custom closed) track → **Countries/regions** tab → **Add countries/regions** → select countries where you and your testers live (e.g., *Rest of the world* / France / your country / US so Google Play reviewers can download the app).
@@ -233,15 +249,18 @@ Click **Start** / **Next** through the Data Safety wizard using these exact answ
      Institutional Access Note:
      Orvia uses Google Sign-In linked to pre-invited school and institutional accounts. Contact your school administrator to ensure your Google email is invited before signing in.
      ```
-   - **Graphics & Screenshots** (upload from `d:\Projects\Orvia\docs\play-console\assets\`):
-     - **App icon** (`512 × 512`): `icons\play-store-icon-512x512.png`
-     - **Feature graphic** (`1024 × 500`): `feature-graphic\feature-graphic-1024x500.png`
-     - **Phone screenshots** (`1080 × 1920` — upload all 5):
-       1. `screenshots\01-sign-in.png`
-       2. `screenshots\02-chat-citations.png`
-       3. `screenshots\03-corpus-search.png`
-       4. `screenshots\04-document-viewer.png`
-       5. `screenshots\05-spaces.png`
+   - **Graphics & Screenshots** (upload from these exact Windows paths):
+     - **App icon** *(`512 × 512 px` PNG, `21.4 KB`)*:
+       `d:\Projects\Orvia\docs\play-console\assets\icons\play-store-icon-512x512.png`
+     - **Feature graphic** *(`1024 × 500 px` PNG, `211.0 KB`)*:
+       `d:\Projects\Orvia\docs\play-console\assets\feature-graphic\feature-graphic-1024x500.png`
+     - **Phone screenshots** *(`1080 × 1920 px`, `9:16` PNG — upload all 5; meets Play's `>= 4 screenshots >= 1080 px` promotion rule)*:
+       1. `d:\Projects\Orvia\docs\play-console\assets\screenshots\01-sign-in.png`
+       2. `d:\Projects\Orvia\docs\play-console\assets\screenshots\02-chat-citations.png`
+       3. `d:\Projects\Orvia\docs\play-console\assets\screenshots\03-corpus-search.png`
+       4. `d:\Projects\Orvia\docs\play-console\assets\screenshots\04-document-viewer.png`
+       5. `d:\Projects\Orvia\docs\play-console\assets\screenshots\05-spaces.png`
+     - **Foldable / Tablet / Desktop / Android XR / Video**: Leave blank (optional — not required to publish).
    - *(Optional French `fr-FR` translation — click Manage translations → Add French)*:
      - **App name**: `Orvia`
      - **Short description** *(77 chars)*: `Réponses IA sourcées à partir des documents officiels de votre établissement.`
