@@ -25,12 +25,16 @@
 
   .header-wrapper {
     display: flex;
+    align-items: center;
+    gap: 0.5rem;
     padding: 0 25px 0px 12px;
     flex-grow: 1;
+    min-width: 0;
     justify-content: space-between;
 
     @include media-breakpoint-down(sm) {
-      padding: 0 15px;
+      padding: 0 10px;
+      gap: 0.25rem;
     }
   }
 
@@ -449,17 +453,30 @@
 @include media-breakpoint-down(sm) {
   .pc-header {
     .pc-head-link {
-      padding: 0.65rem;
-      margin: 0 5px;
+      padding: 0.45rem;
+      margin: 0 2px;
     }
 
     .pc-h-item {
       position: static;
 
       .pc-h-dropdown {
-        left: 0 !important;
-        right: 0 !important;
+        left: 0.5rem !important;
+        right: 0.5rem !important;
+        width: auto !important;
       }
+    }
+
+    #portal-school-selector {
+      max-width: 120px;
+      text-overflow: ellipsis;
+    }
+
+    #portal-fixed-school {
+      max-width: 110px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 }

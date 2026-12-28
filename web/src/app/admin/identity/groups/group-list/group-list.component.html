@@ -2,33 +2,33 @@
 <div class="row">
   <div class="col-md-6 col-xl-4">
     <app-card [showHeader]="false" blockClass="dashboard-card">
-      <h6 class="mb-2 f-w-400 text-muted">Groups</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().groups.heading }}</h6>
       <h4 class="mb-3">{{ hasActiveFilters() ? overallTotal() : totalGroups() }}</h4>
       <p class="mb-0 text-muted text-sm">
         @if (hasActiveFilters()) {
-          {{ totalGroups() }} match the current filters
+          {{ i18n.format(i18n.dict().groups.summaryFilterMatch, { count: totalGroups() }) }}
         } @else {
-          Classes, departments and teams of your schools
+          {{ i18n.dict().groups.summaryAllSubtitle }}
         }
       </p>
     </app-card>
   </div>
   <div class="col-md-6 col-xl-4">
     <app-card [showHeader]="false" blockClass="dashboard-card">
-      <h6 class="mb-2 f-w-400 text-muted">Members on this page</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().groups.membersOnPage }}</h6>
       <h4 class="mb-3">{{ totalMembers() }}</h4>
-      <p class="mb-0 text-muted text-sm">Each group also shows its own count</p>
+      <p class="mb-0 text-muted text-sm">{{ i18n.dict().groups.membersOnPageSub }}</p>
     </app-card>
   </div>
   <div class="col-md-6 col-xl-4">
     <app-card [showHeader]="false" blockClass="dashboard-card">
-      <h6 class="mb-2 f-w-400 text-muted">Groups you can act on</h6>
-      <h4 class="mb-3 text-capitalize">{{ canManageMembers() ? 'Members' : (canEdit() ? 'Read and edit' : 'Read only') }}</h4>
+      <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().groups.accessLevelHeading }}</h6>
+      <h4 class="mb-3">{{ canManageMembers() ? i18n.dict().groups.accessMembers : (canEdit() ? i18n.dict().groups.accessReadEdit : i18n.dict().common.readOnly) }}</h4>
       <p class="mb-0 text-muted text-sm">
         @if (canCreate()) {
-          You can also create and delete groups.
+          {{ i18n.dict().groups.accessCanCreate }}
         } @else {
-          Members follow the permissions of your role.
+          {{ i18n.dict().groups.accessByRole }}
         }
       </p>
     </app-card>
@@ -39,42 +39,41 @@
 <div class="row">
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <h5 class="mb-0">Groups</h5>
+      <h5 class="mb-0">{{ i18n.dict().groups.heading }}</h5>
       <div class="d-flex align-items-center gap-2 flex-wrap">
         @if (session.showSchoolColumn()) {
-          <div class="form-group mb-0">
+          <div class="form-group mb-0 school-filter">
             <select
               class="form-select form-select-sm"
-              aria-label="Filter by school"
+              [attr.aria-label]="i18n.dict().groups.filterSchoolAria"
               [ngModel]="selectedSchoolId()"
               (ngModelChange)="onSchoolFilterChange($event)"
             >
-              <option value="">All Schools</option>
+              <option value="">{{ i18n.dict().common.allSchools }}</option>
               @for (school of filterSchools(); track school.id) {
                 <option [value]="school.id">{{ school.name }}</option>
               }
             </select>
           </div>
         }
-        <div class="form-group mb-0">
+        <div class="form-group mb-0 search-input">
           <input
             type="text"
             class="form-control form-control-sm"
-            placeholder="Search by name..."
-            aria-label="Search groups by name"
-            style="min-width: 210px;"
+            [placeholder]="i18n.dict().groups.searchPlaceholder"
+            [attr.aria-label]="i18n.dict().groups.searchAria"
             [ngModel]="searchTerm()"
             (ngModelChange)="onSearchChange($event)"
           />
         </div>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Filter by type">
+        <div class="btn-group btn-group-sm" role="group" [attr.aria-label]="i18n.dict().groups.filterTypeAria">
           <button
             type="button"
             class="btn"
             [ngClass]="selectedType() === GROUP_TYPE_ALL ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setTypeFilter(GROUP_TYPE_ALL)"
           >
-            All
+            {{ i18n.dict().common.all }}
           </button>
           @for (option of typeOptions; track option.key) {
             <button
@@ -83,28 +82,28 @@
               [ngClass]="selectedType() === option.key ? 'btn-primary' : 'btn-outline-secondary'"
               (click)="setTypeFilter(option.key)"
             >
-              {{ option.label }}
+              {{ typeLabel(option.key) }}
             </button>
           }
         </div>
         @if (hasActiveFilters()) {
           <button type="button" class="btn btn-sm btn-outline-secondary" (click)="resetFilters()">
-            Reset filters
+            {{ i18n.dict().common.resetFilters }}
           </button>
         }
         @if (canCreate()) {
           <a routerLink="/admin/groups/new" class="btn btn-sm btn-primary">
             <i class="ti ti-plus me-1"></i>
-            New group
+            {{ i18n.dict().groups.newGroup }}
           </a>
         }
       </div>
     </div>
 
     @if (errorMessage()) {
-      <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+      <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadGroups()">Retry</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadGroups()">{{ i18n.dict().common.retry }}</button>
       </div>
     }
 
@@ -118,13 +117,13 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th class="text-nowrap">NAME</th>
-              <th class="text-nowrap" style="width: 130px;">TYPE</th>
-              <th class="text-nowrap">SCHOOL</th>
-              <th class="text-nowrap" style="width: 110px;">MEMBERS</th>
-              <th class="text-nowrap">CREATED BY</th>
-              <th class="text-nowrap" style="width: 130px;">CREATED</th>
-              <th class="text-end text-nowrap pe-4" style="width: 70px;">ACTIONS</th>
+              <th class="text-nowrap">{{ i18n.dict().groups.colName }}</th>
+              <th class="text-nowrap" style="width: 130px;">{{ i18n.dict().groups.colType }}</th>
+              <th class="text-nowrap">{{ i18n.dict().groups.colSchool }}</th>
+              <th class="text-nowrap" style="width: 110px;">{{ i18n.dict().groups.colMembers }}</th>
+              <th class="text-nowrap">{{ i18n.dict().groups.colCreatedBy }}</th>
+              <th class="text-nowrap" style="width: 130px;">{{ i18n.dict().groups.colCreated }}</th>
+              <th class="text-end text-nowrap pe-4" style="width: 70px;">{{ i18n.dict().groups.colActions }}</th>
             </tr>
           </thead>
           <tbody>
@@ -132,21 +131,21 @@
               <tr>
                 <td colspan="7" class="text-center py-5 text-muted">
                   <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                  Loading groups...
+                  {{ i18n.dict().groups.loading }}
                 </td>
               </tr>
             } @else if (groups().length === 0) {
               <tr>
                 <td colspan="7" class="text-center py-5 text-muted">
                   @if (hasActiveFilters()) {
-                    No groups match the current filters.
+                    {{ i18n.dict().groups.noMatch }}
                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="resetFilters()">
-                      Clear filters
+                      {{ i18n.dict().common.clearFilters }}
                     </button>
                   } @else {
-                    No groups yet.
+                    {{ i18n.dict().groups.empty }}
                     @if (canCreate()) {
-                      <a routerLink="/admin/groups/new" class="ms-1">Create the first one</a>
+                      <a routerLink="/admin/groups/new" class="ms-1">{{ i18n.dict().groups.createFirst }}</a>
                     }
                   }
                 </td>
@@ -177,10 +176,10 @@
                       <span class="d-block text-truncate" [title]="group.createdBy.email">{{ group.createdBy.fullName }}</span>
                       <small class="text-muted">{{ group.createdBy.email }}</small>
                     } @else {
-                      <span class="text-muted">— not recorded</span>
+                      <span class="text-muted">{{ i18n.dict().groups.notRecorded }}</span>
                     }
                   </td>
-                  <td class="text-nowrap">{{ group.createdAt | date: 'mediumDate' }}</td>
+                  <td class="text-nowrap">{{ group.createdAt | date: 'mediumDate':'':i18n.dateLocale() }}</td>
                   <td class="text-end text-nowrap pe-4">
                     @if (canEditGroup(group.schoolId) || canDeleteGroup(group.schoolId) || canManageGroupMembers(group.schoolId)) {
                       <div class="d-inline-block" ngbDropdown container="body" placement="bottom-end">
@@ -188,33 +187,33 @@
                           type="button"
                           class="btn btn-icon btn-link-secondary dropdown-toggle arrow-none"
                           ngbDropdownToggle
-                          title="Actions"
-                          aria-label="Group actions"
+                          [title]="i18n.dict().schools.actionsTitle"
+                          [attr.aria-label]="i18n.dict().groups.actionsAria"
                         >
                           <i class="ti ti-dots-vertical f-18"></i>
                         </button>
                         <div class="dropdown-menu dropdown-menu-end shadow" ngbDropdownMenu>
                           <a class="dropdown-item" [routerLink]="['/admin/groups', group.id, 'members']" ngbDropdownItem>
                             <i class="ti ti-users text-primary me-2 f-15"></i>
-                            <span>View members</span>
+                            <span>{{ i18n.dict().groups.viewMembers }}</span>
                           </a>
                           @if (canEditGroup(group.schoolId)) {
                             <a class="dropdown-item" [routerLink]="['/admin/groups', group.id, 'edit']" ngbDropdownItem>
                               <i class="ti ti-edit text-primary me-2 f-15"></i>
-                              <span>Edit group</span>
+                              <span>{{ i18n.dict().groups.editGroup }}</span>
                             </a>
                           }
                           @if (canDeleteGroup(group.schoolId)) {
                             <div class="dropdown-divider my-1"></div>
                             <button type="button" class="dropdown-item text-danger" (click)="openDeleteModal(group, $event)" ngbDropdownItem>
                               <i class="ti ti-trash text-danger me-2 f-15"></i>
-                              <span>Delete group</span>
+                              <span>{{ i18n.dict().groups.deleteGroup }}</span>
                             </button>
                           }
                         </div>
                       </div>
                     } @else {
-                      <a [routerLink]="['/admin/groups', group.id, 'members']" class="btn btn-sm btn-link p-0">View</a>
+                      <a [routerLink]="['/admin/groups', group.id, 'members']" class="btn btn-sm btn-link p-0">{{ i18n.dict().common.view }}</a>
                     }
                   </td>
                 </tr>
@@ -226,20 +225,20 @@
 
       <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2">
         <span class="text-muted text-sm">
-          Showing page {{ currentPage() }} of {{ totalPages() }} ({{ totalGroups() }} total groups)
+          {{ i18n.format(i18n.dict().groups.paginationSummary, { page: currentPage(), pages: totalPages(), total: totalGroups() }) }}
         </span>
         <div class="d-flex align-items-center gap-2">
-          <select class="form-select form-select-sm" style="width: 75px;" aria-label="Groups per page" [ngModel]="pageSize()" (ngModelChange)="changePageSize($event)">
+          <select class="form-select form-select-sm page-size-select" [attr.aria-label]="i18n.dict().groups.perPageAria" [ngModel]="pageSize()" (ngModelChange)="changePageSize($event)">
             <option [ngValue]="10">10</option>
             <option [ngValue]="25">25</option>
             <option [ngValue]="50">50</option>
           </select>
           <div class="btn-group btn-group-sm">
             <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage() <= 1" (click)="goToPage(currentPage() - 1)">
-              Previous
+              {{ i18n.dict().common.previous }}
             </button>
             <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage() >= totalPages()" (click)="goToPage(currentPage() + 1)">
-              Next
+              {{ i18n.dict().common.next }}
             </button>
           </div>
         </div>
@@ -250,10 +249,10 @@
 
 <app-confirmation-modal
   [isOpen]="groupToDelete() !== null"
-  title="Delete Group"
-  message="Delete this group? Its memberships and the document access it granted are removed; members keep their school role. The name becomes available again."
-  [detailText]="'Group: ' + (groupToDelete()?.name || '')"
-  confirmText="Delete Group"
+  [title]="i18n.dict().groups.deleteModalTitle"
+  [message]="i18n.dict().groups.deleteModalMessage"
+  [detailText]="i18n.dict().groups.deleteDetailPrefix + (groupToDelete()?.name || '')"
+  [confirmText]="i18n.dict().groups.deleteModalTitle"
   confirmButtonClass="btn-danger"
   [isLoading]="isDeleting()"
   (confirmed)="confirmDelete()"

@@ -2,6 +2,8 @@ import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { Subscription } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { apiErrorStatus } from '../../../documents/shared/api-error.util';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import {
@@ -18,7 +20,7 @@ import { ConversationMonitoringService } from '../services/conversation-monitori
 @Component({
   selector: 'app-monitored-conversation',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, TranslatePipe],
   templateUrl: './monitored-conversation.component.html',
   styleUrls: ['./monitored-conversation.component.scss']
 })
@@ -26,9 +28,13 @@ export class MonitoredConversationComponent {
   private readonly route = inject(ActivatedRoute);
   private readonly monitoringService = inject(ConversationMonitoringService);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
-  readonly reasonLabel = reportReasonLabel;
   readonly pageLabel = pageLabel;
+
+  reasonLabel(reason: string): string {
+    return reportReasonLabel(reason, this.i18n.locale());
+  }
 
   readonly conversationId = this.route.snapshot.paramMap.get('id') ?? '';
   /** The tab to go back to on the monitoring page. */
@@ -59,16 +65,22 @@ export class MonitoredConversationComponent {
       },
       error: (error) => {
         this.isLoading.set(false);
+        const isFr = this.i18n.locale() === 'fr';
         const status = apiErrorStatus(error);
         if (status === 404 || status === 400) {
           this.notFound.set(true);
           this.errorMessage.set(
-            'This conversation does not exist, was deleted, or belongs to another school.'
+            isFr
+              ? 'Cette conversation n’existe pas, a été supprimée ou appartient à une autre école.'
+              : 'This conversation does not exist, was deleted, or belongs to another school.'
           );
           return;
         }
         this.errorMessage.set(
-          this.monitoringService.errorMessage(error, 'The conversation could not be loaded.')
+          this.monitoringService.errorMessage(
+            error,
+            isFr ? 'La conversation n’a pas pu être chargée.' : 'The conversation could not be loaded.'
+          )
         );
       }
     });

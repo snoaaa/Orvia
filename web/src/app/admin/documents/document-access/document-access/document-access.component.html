@@ -3,7 +3,7 @@
     <app-card [cardTitle]="heading()">
       @if (!canManage()) {
         <div class="alert alert-warning mb-0" id="access-no-access" role="alert">
-          <i class="ti ti-lock me-1"></i>You do not have permission to manage documents.
+          <i class="ti ti-lock me-1"></i>{{ 'docs.noManagePerm' | t }}
         </div>
       } @else {
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -14,15 +14,15 @@
                 class="btn btn-sm btn-outline-secondary"
                 [routerLink]="['/admin/spaces', sid, 'documents']"
               >
-                <i class="ti ti-arrow-left me-1"></i>Back to documents
+                <i class="ti ti-arrow-left me-1"></i>{{ 'docs.backToDocuments' | t }}
               </a>
             } @else {
               <a id="access-back-spaces" class="btn btn-sm btn-outline-secondary" routerLink="/admin/spaces">
-                <i class="ti ti-arrow-left me-1"></i>Spaces
+                <i class="ti ti-arrow-left me-1"></i>{{ 'docs.spacesBtn' | t }}
               </a>
             }
             <span class="text-muted text-sm">
-              Choose who can read this document. Targets always belong to the school of the document.
+              {{ 'docs.accessHelpText' | t }}
             </span>
           </div>
           <a
@@ -30,51 +30,51 @@
             id="access-versions-link"
             [routerLink]="['/admin/documents', documentId(), 'versions']"
           >
-            <i class="ti ti-history me-1"></i>Versions
+            <i class="ti ti-history me-1"></i>{{ 'docs.versionsBtn' | t }}
           </a>
         </div>
 
         @if (error()) {
-          <div class="alert alert-danger d-flex align-items-center justify-content-between" id="access-error" role="alert">
+          <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" id="access-error" role="alert">
             <span>{{ error() }}</span>
-            <button type="button" class="btn btn-sm btn-light-danger" (click)="load()">Retry</button>
+            <button type="button" class="btn btn-sm btn-light-danger" (click)="load()">{{ 'common.retry' | t }}</button>
           </div>
         } @else if (loading()) {
-          <p class="text-muted mb-0" id="access-loading">Loading access rules…</p>
+          <p class="text-muted mb-0" id="access-loading">{{ 'docs.loadingAccess' | t }}</p>
         } @else {
           @if (summary(); as sentence) {
             <p class="mb-3" id="access-summary" role="status">
-              <i class="ti ti-users me-1" aria-hidden="true"></i>{{ sentence }} Document managers always see it.
+              <i class="ti ti-users me-1" aria-hidden="true"></i>{{ sentence }} {{ 'docs.managersAlwaysSee' | t }}
             </p>
           }
           @if (isDraft()) {
             <div class="alert alert-info" id="access-draft" role="status">
-              <i class="ti ti-eye-off me-1"></i>Draft: visible only to managers. Add a rule to publish it.
+              <i class="ti ti-eye-off me-1"></i>{{ 'docs.draftAccessNotice' | t }}
             </div>
           } @else {
             <div class="table-responsive mb-4">
               <table class="table align-middle mb-0" id="access-list">
                 <thead>
                   <tr>
-                    <th>TYPE</th>
-                    <th>TARGET</th>
-                    <th>ADDED</th>
-                    <th class="text-end">ACTIONS</th>
+                    <th>{{ 'groups.colType' | t }}</th>
+                    <th>{{ 'docs.colTarget' | t }}</th>
+                    <th>{{ 'docs.colAdded' | t }}</th>
+                    <th class="text-end">{{ 'docs.colActions' | t }}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @for (rule of rules(); track rule.id) {
                     <tr>
-                      <td><span class="badge bg-light-primary text-primary">{{ typeLabels[rule.type] }}</span></td>
-                      <td>{{ ruleLabel(rule) }}</td>
-                      <td>{{ rule.createdAt | date: 'medium' }}</td>
+                      <td><span class="badge bg-light-primary text-primary">{{ typeLabel(rule.type) }}</span></td>
+                      <td>{{ ruleDisplay(rule) }}</td>
+                      <td class="text-nowrap">{{ rule.createdAt | date: 'medium':'':i18n.dateLocale() }}</td>
                       <td class="text-end">
                         <button
                           type="button"
                           class="btn btn-sm btn-light-danger rule-remove"
                           (click)="askRemove(rule)"
                         >
-                          <i class="ti ti-trash me-1"></i>Remove
+                          <i class="ti ti-trash me-1"></i>{{ 'common.remove' | t }}
                         </button>
                       </td>
                     </tr>
@@ -84,10 +84,10 @@
             </div>
           }
 
-          <h6 class="mb-2">Add a rule</h6>
+          <h6 class="mb-2">{{ 'docs.addRuleHeading' | t }}</h6>
           @if (options(); as opts) {
             <p class="text-muted text-sm mb-2" id="access-school">
-              School: <strong>{{ opts.school.name }}</strong>
+              {{ 'groups.schoolLabel' | t }}: <strong>{{ opts.school.name }}</strong>
             </p>
           }
           @if (addError()) {
@@ -95,7 +95,7 @@
           }
           <div class="row g-2 align-items-end">
             <div class="col-12 col-md-3">
-              <label class="form-label" for="access-type">Type</label>
+              <label class="form-label" for="access-type">{{ 'docs.accessTypeLabel' | t }}</label>
               <select
                 id="access-type"
                 class="form-select"
@@ -103,13 +103,13 @@
                 (ngModelChange)="onTypeChange($event)"
               >
                 @for (t of types(); track t) {
-                  <option [value]="t">{{ typeLabels[t] }}</option>
+                  <option [value]="t">{{ typeLabel(t) }}</option>
                 }
               </select>
             </div>
             <div class="col-12 col-md-6">
               @if (newType() === 'user') {
-                <label class="form-label" for="access-user-search">Search a user (name or email)</label>
+                <label class="form-label" for="access-user-search">{{ 'docs.searchUserLabel' | t }}</label>
                 <div class="input-group">
                   <input
                     id="access-user-search"
@@ -126,7 +126,7 @@
                     [disabled]="searchingUsers() || !userSearch().trim()"
                     (click)="searchUsers()"
                   >
-                    Search
+                    {{ 'common.search' | t }}
                   </button>
                 </div>
                 @if (userSearchError()) {
@@ -144,11 +144,11 @@
                   </ul>
                 } @else if (userResults().length > 0) {
                   <div class="text-muted text-sm mt-1" id="access-user-all-added">
-                    Every matching user already has access.
+                    {{ 'docs.everyUserHasAccess' | t }}
                   </div>
                 }
               } @else {
-                <label class="form-label" for="access-target">Target</label>
+                <label class="form-label" for="access-target">{{ 'docs.targetLabel' | t }}</label>
                 <select
                   id="access-target"
                   class="form-select"
@@ -157,7 +157,7 @@
                   [disabled]="choices().length === 0"
                 >
                   <option value="">
-                    {{ choices().length === 0 ? 'Nothing left to add' : 'Select…' }}
+                    {{ choices().length === 0 ? ('docs.nothingLeftToAdd' | t) : ('docs.selectPlaceholder' | t) }}
                   </option>
                   @for (c of choices(); track c.id) {
                     <option [value]="c.id">{{ c.name }}</option>
@@ -173,13 +173,13 @@
                 [disabled]="!newTargetId() || adding()"
                 (click)="add()"
               >
-                <i class="ti ti-plus me-1"></i>{{ adding() ? 'Adding…' : 'Add' }}
+                <i class="ti ti-plus me-1"></i>{{ adding() ? ('docs.adding' | t) : ('docs.addBtn' | t) }}
               </button>
             </div>
           </div>
           @if (!canPickUsers()) {
             <p class="text-muted text-sm mt-2 mb-0" id="access-users-note">
-              Searching individual users needs the permission to view users, which you do not have.
+              {{ 'docs.usersReadNote' | t }}
             </p>
           }
         }
@@ -190,10 +190,10 @@
 
 <app-confirmation-modal
   [isOpen]="ruleToRemove() !== null"
-  title="Remove access rule"
-  message="Readers reached only through this rule will lose access to the document."
+  [title]="'docs.removeRuleModalTitle' | t"
+  [message]="'docs.removeRuleModalMessage' | t"
   [detailText]="removeDetail()"
-  confirmText="Remove"
+  [confirmText]="'common.remove' | t"
   [isLoading]="removing()"
   (confirmed)="confirmRemove()"
   (cancelled)="cancelRemove()"

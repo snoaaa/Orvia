@@ -1,7 +1,8 @@
 // angular import
-import { Component, OnInit, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 
 // third party
 import { NgApexchartsModule, ChartComponent, ApexOptions } from 'ng-apexcharts';
@@ -12,12 +13,15 @@ import { NgApexchartsModule, ChartComponent, ApexOptions } from 'ng-apexcharts';
   templateUrl: './monthly-bar-chart.component.html',
   styleUrl: './monthly-bar-chart.component.scss'
 })
-export class MonthlyBarChartComponent implements OnInit {
+export class MonthlyBarChartComponent {
+  readonly i18n = inject(I18nService);
+  readonly activePeriod = signal<'week' | 'month'>('week');
   // public props
   chart = viewChild.required<ChartComponent>('chart');
-  chartOptions: Partial<ApexOptions>;
-  constructor() {
-    this.chartOptions = {
+  readonly chartOptions = computed<Partial<ApexOptions>>(() => {
+    const ch = this.i18n.dict().charts;
+    const isMonth = this.activePeriod() === 'month';
+    return {
       chart: {
         height: 450,
         type: 'area',
@@ -45,12 +49,14 @@ export class MonthlyBarChartComponent implements OnInit {
       },
       series: [
         {
-          name: 'Successful logins',
-          data: [42, 51, 38, 64, 58, 21, 12]
+          name: ch.successfulLogins,
+          data: isMonth
+            ? [820, 910, 1040, 980, 1120, 760, 690, 1240, 1310, 1180, 1090, 640]
+            : [42, 51, 38, 64, 58, 21, 12]
         },
         {
-          name: 'Failed logins',
-          data: [3, 5, 2, 7, 4, 1, 0]
+          name: ch.failedLogins,
+          data: isMonth ? [41, 38, 57, 44, 61, 33, 29, 52, 74, 66, 48, 31] : [3, 5, 2, 7, 4, 1, 0]
         }
       ],
       stroke: {
@@ -59,7 +65,7 @@ export class MonthlyBarChartComponent implements OnInit {
         dashArray: [0, 6]
       },
       xaxis: {
-        categories: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+        categories: [...(isMonth ? ch.monthsShort : ch.daysShort)],
         labels: {
           style: {
             colors: [
@@ -82,7 +88,7 @@ export class MonthlyBarChartComponent implements OnInit {
           show: true,
           color: '#f0f0f0'
         },
-        tickAmount: 7
+        tickAmount: isMonth ? 11 : 7
       },
       yaxis: {
         labels: {
@@ -99,41 +105,10 @@ export class MonthlyBarChartComponent implements OnInit {
         mode: 'light'
       }
     };
-  }
-
-  // life cycle hook
-  ngOnInit() {
-    document.querySelector('.chart-income.week')?.classList.add('active');
-  }
+  });
 
   // public method
-  toggleActive(value: string) {
-    this.chartOptions.series = [
-      {
-        name: 'Successful logins',
-        data:
-          value === 'month'
-            ? [820, 910, 1040, 980, 1120, 760, 690, 1240, 1310, 1180, 1090, 640]
-            : [42, 51, 38, 64, 58, 21, 12]
-      },
-      {
-        name: 'Failed logins',
-        data: value === 'month' ? [41, 38, 57, 44, 61, 33, 29, 52, 74, 66, 48, 31] : [3, 5, 2, 7, 4, 1, 0]
-      }
-    ];
-    const xaxis = { ...this.chartOptions.xaxis };
-    xaxis.categories =
-      value === 'month'
-        ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-        : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    xaxis.tickAmount = value === 'month' ? 11 : 7;
-    this.chartOptions = { ...this.chartOptions, xaxis };
-    if (value === 'month') {
-      document.querySelector('.chart-income.month')?.classList.add('active');
-      document.querySelector('.chart-income.week')?.classList.remove('active');
-    } else {
-      document.querySelector('.chart-income.week')?.classList.add('active');
-      document.querySelector('.chart-income.month')?.classList.remove('active');
-    }
+  toggleActive(value: string): void {
+    this.activePeriod.set(value === 'month' ? 'month' : 'week');
   }
 }

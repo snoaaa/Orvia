@@ -1,26 +1,26 @@
 <!-- Create / edit a school (#54, Section 4.5) -->
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h5 class="mb-1">{{ isEditMode() ? 'Edit School' : 'New School' }}</h5>
+    <h5 class="mb-1">{{ isEditMode() ? i18n.dict().schools.editTitle : i18n.dict().schools.newTitle }}</h5>
     <p class="mb-0 text-muted text-sm">
       @if (isEditMode()) {
-        Update this institution's name, allowed email domains and settings.
+        {{ i18n.dict().schools.editSubtitle }}
       } @else {
-        Register an institution. Its users sign in with the email domains you allow here.
+        {{ i18n.dict().schools.newSubtitle }}
       }
     </p>
   </div>
   <a routerLink="/admin/schools" class="btn btn-sm btn-outline-secondary">
     <i class="ti ti-arrow-left me-1"></i>
-    Back to schools
+    {{ i18n.dict().schools.backToList }}
   </a>
 </div>
 
 @if (loadError()) {
-  <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+  <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
     <span>{{ loadError() }}</span>
     @if (schoolId(); as id) {
-      <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadSchool(id)">Try again</button>
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadSchool(id)">{{ i18n.dict().common.tryAgain }}</button>
     }
   </div>
 }
@@ -29,21 +29,21 @@
   <div class="card">
     <div class="card-body text-center py-5 text-muted">
       <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-      Loading the school...
+      {{ i18n.dict().schools.loadingOne }}
     </div>
   </div>
 } @else if (!loadError()) {
   @if (isEditMode() && !canSave()) {
     <div class="alert alert-warning" role="alert">
       <i class="ti ti-lock me-1"></i>
-      You do not have permission to edit this school (`schools:update` is required in this institution).
+      {{ i18n.dict().schools.noEditPermission }}
     </div>
   }
   <div class="row">
     <div class="col-12 col-xl-8">
       <div class="card">
         <div class="card-header">
-          <h5 class="mb-0">School details</h5>
+          <h5 class="mb-0">{{ i18n.dict().schools.detailsCard }}</h5>
         </div>
         <div class="card-body">
           @if (submitError()) {
@@ -56,7 +56,7 @@
           <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
             <!-- Name -->
             <div class="mb-3">
-              <label class="form-label" for="school-name">School name <span class="text-danger">*</span></label>
+              <label class="form-label" for="school-name">{{ i18n.dict().schools.nameLabel }} <span class="text-danger">*</span></label>
               <input
                 type="text"
                 id="school-name"
@@ -69,13 +69,13 @@
               @if (fieldError('name')) {
                 <div class="invalid-feedback d-block">{{ fieldError('name') }}</div>
               } @else {
-                <div class="form-text">Must be unique. It is what the school is listed by everywhere.</div>
+                <div class="form-text">{{ i18n.dict().schools.nameHint }}</div>
               }
             </div>
 
             <!-- Allowed domains -->
             <div class="mb-3">
-              <label class="form-label" for="school-domains">Allowed email domains</label>
+              <label class="form-label" for="school-domains">{{ i18n.dict().schools.domainsLabel }}</label>
               <input
                 type="text"
                 id="school-domains"
@@ -87,10 +87,7 @@
               @if (fieldError('allowedDomains')) {
                 <div class="invalid-feedback d-block">{{ fieldError('allowedDomains') }}</div>
               } @else {
-                <div class="form-text">
-                  Comma-separated, without `@`. Emails from these domains (or their subdomains) may be invited
-                  and may sign in with Google. Leave empty to restrict nothing.
-                </div>
+                <div class="form-text">{{ i18n.dict().schools.domainsHint }}</div>
               }
               @if (domainList().length > 0) {
                 <div class="d-flex flex-wrap gap-1 mt-2">
@@ -103,8 +100,8 @@
 
             <!-- Settings: typed controls instead of a raw JSON box (#54) -->
             <fieldset class="mb-3 settings-fieldset">
-              <legend class="form-label mb-1">Capabilities and limits</legend>
-              <p class="text-muted text-sm mb-2">Tick what this school may use. Nothing ticked is fine too.</p>
+              <legend class="form-label mb-1">{{ i18n.dict().schools.capabilitiesLegend }}</legend>
+              <p class="text-muted text-sm mb-2">{{ i18n.dict().schools.capabilitiesHint }}</p>
 
               <div class="feature-list" formGroupName="features">
                 @for (feature of featureOptions; track feature.key) {
@@ -125,7 +122,7 @@
 
               <div class="row mt-3">
                 <div class="col-md-6">
-                  <label class="form-label" for="school-max-users">Maximum users</label>
+                  <label class="form-label" for="school-max-users">{{ i18n.dict().schools.maxUsersLabel }}</label>
                   <input
                     type="number"
                     id="school-max-users"
@@ -134,17 +131,17 @@
                     formControlName="maxUsers"
                     min="1"
                     step="1"
-                    placeholder="No limit"
+                    [placeholder]="i18n.dict().schools.maxUsersPlaceholder"
                   />
                   @if (fieldError('maxUsers')) {
                     <div class="invalid-feedback d-block">{{ fieldError('maxUsers') }}</div>
                   } @else {
-                    <div class="form-text">Leave empty for no limit.</div>
+                    <div class="form-text">{{ i18n.dict().schools.maxUsersHint }}</div>
                   }
                 </div>
 
                 <div class="col-md-6">
-                  <label class="form-label" for="school-contact-email">Contact email</label>
+                  <label class="form-label" for="school-contact-email">{{ i18n.dict().schools.contactEmailLabel }}</label>
                   <input
                     type="email"
                     id="school-contact-email"
@@ -156,7 +153,7 @@
                   @if (fieldError('contactEmail')) {
                     <div class="invalid-feedback d-block">{{ fieldError('contactEmail') }}</div>
                   } @else {
-                    <div class="form-text">Who the platform reaches about this school.</div>
+                    <div class="form-text">{{ i18n.dict().schools.contactEmailHint }}</div>
                   }
                 </div>
               </div>
@@ -164,7 +161,7 @@
               @if (preservedKeys().length > 0) {
                 <div class="alert alert-light border mt-3 mb-0 py-2 px-3 text-sm">
                   <i class="ti ti-info-circle me-1"></i>
-                  This school also holds settings this form does not edit; they are kept as they are:
+                  {{ i18n.dict().schools.preservedKeysNotice }}
                   @for (key of preservedKeys(); track key) {
                     <span class="badge bg-light-secondary border border-secondary ms-1">{{ key }}</span>
                   }
@@ -172,15 +169,15 @@
               }
             </fieldset>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
               <button type="submit" class="btn btn-primary" [disabled]="isSaving() || !canSave()">
                 @if (isSaving()) {
                   <span class="spinner-border spinner-border-sm me-1" role="status"></span>
                 }
-                {{ isEditMode() ? 'Save changes' : 'Create school' }}
+                {{ isEditMode() ? i18n.dict().schools.saveChanges : i18n.dict().schools.createSchoolBtn }}
               </button>
               <button type="button" class="btn btn-outline-secondary" [disabled]="isSaving()" (click)="cancel()">
-                Cancel
+                {{ i18n.dict().common.cancel }}
               </button>
             </div>
           </form>
@@ -193,39 +190,39 @@
       <div class="col-12 col-xl-4">
         <div class="card">
           <div class="card-header">
-            <h5 class="mb-0">Status</h5>
+            <h5 class="mb-0">{{ i18n.dict().schools.statusCard }}</h5>
           </div>
           <div class="card-body">
             <p class="mb-3">
               <span class="badge" [ngClass]="isDeactivated() ? 'bg-light-danger border border-danger text-danger' : 'bg-light-success border border-success text-success'">
-                {{ existing.status | titlecase }}
+                {{ existing.status === 'deactivated' ? i18n.dict().common.deactivated : i18n.dict().common.active }}
               </span>
             </p>
             <dl class="row mb-3 detail-list">
-              <dt class="col-5">Created</dt>
-              <dd class="col-7">{{ existing.createdAt | date: 'mediumDate' }}</dd>
-              <dt class="col-5">Last update</dt>
-              <dd class="col-7">{{ existing.updatedAt | date: 'medium' }}</dd>
+              <dt class="col-5">{{ i18n.dict().schools.createdLabel }}</dt>
+              <dd class="col-7">{{ existing.createdAt | date: 'mediumDate':'':i18n.dateLocale() }}</dd>
+              <dt class="col-5">{{ i18n.dict().schools.lastUpdateLabel }}</dt>
+              <dd class="col-7">{{ existing.updatedAt | date: 'medium':'':i18n.dateLocale() }}</dd>
             </dl>
 
             @if (canChangeStatus()) {
               @if (isDeactivated()) {
                 <button type="button" class="btn btn-sm btn-success" (click)="openStatusModal('reactivate')">
                   <i class="ti ti-check me-1"></i>
-                  Reactivate school
+                  {{ i18n.dict().schools.reactivateSchool }}
                 </button>
               } @else {
                 <button type="button" class="btn btn-sm btn-danger" (click)="openStatusModal('deactivate')">
                   <i class="ti ti-ban me-1"></i>
-                  Deactivate school
+                  {{ i18n.dict().schools.deactivateSchool }}
                 </button>
               }
               <p class="text-muted text-sm mb-0 mt-2">
-                Deactivation blocks sign-in and refresh; the data is kept.
+                {{ i18n.dict().schools.deactivationHint }}
               </p>
             } @else {
               <p class="text-muted text-sm mb-0">
-                Only a platform administrator can deactivate or reactivate a school.
+                {{ i18n.dict().schools.onlyPlatformDeactivate }}
               </p>
             }
           </div>
@@ -237,10 +234,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalAction() === 'deactivate'"
-  title="Deactivate School"
-  message="Are you sure you want to deactivate this school? Its users can no longer sign in or refresh their sessions. All data is kept, and you can reactivate it later."
-  [detailText]="'School: ' + (school()?.name || '')"
-  confirmText="Deactivate School"
+  [title]="i18n.dict().schools.deactivateSchool"
+  [message]="i18n.dict().schools.deactivateModalMessage"
+  [detailText]="i18n.dict().schools.detailPrefix + (school()?.name || '')"
+  [confirmText]="i18n.dict().schools.deactivateSchool"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="confirmStatusChange()"
@@ -249,10 +246,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalAction() === 'reactivate'"
-  title="Reactivate School"
-  message="Are you sure you want to reactivate this school? Its users will be able to sign in again."
-  [detailText]="'School: ' + (school()?.name || '')"
-  confirmText="Reactivate School"
+  [title]="i18n.dict().schools.reactivateSchool"
+  [message]="i18n.dict().schools.reactivateModalMessage"
+  [detailText]="i18n.dict().schools.detailPrefix + (school()?.name || '')"
+  [confirmText]="i18n.dict().schools.reactivateSchool"
   confirmButtonClass="btn-success"
   [isLoading]="modalLoading()"
   (confirmed)="confirmStatusChange()"

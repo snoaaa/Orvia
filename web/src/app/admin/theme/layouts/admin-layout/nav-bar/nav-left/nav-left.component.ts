@@ -2,6 +2,7 @@
 import { Component, input, output, inject } from '@angular/core';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { SharedModule } from 'src/app/admin/theme/shared/shared.module';
 
 // icons
@@ -16,6 +17,7 @@ import { MenuUnfoldOutline, MenuFoldOutline, SearchOutline } from '@ant-design/i
 })
 export class NavLeftComponent {
   private iconService = inject(IconService);
+  readonly i18n = inject(I18nService);
 
   // public props
   readonly navCollapsed = input.required<boolean>();

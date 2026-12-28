@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, forkJoin, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
 import { ConfirmationModalComponent } from '../../users/components/confirmation-modal/confirmation-modal.component';
 import { PortalSessionService } from '../../services/portal-session.service';
@@ -38,6 +39,7 @@ export class SchoolListComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   // Status values shared with the template (`ALL`, `active`, `deactivated`).
   readonly SCHOOL_STATUS_ALL = SCHOOL_STATUS_ALL;
@@ -237,6 +239,16 @@ export class SchoolListComponent implements OnInit {
 
   isDeactivated(school: SchoolEntity): boolean {
     return (school.status || '').toLowerCase() === SCHOOL_STATUS_DEACTIVATED;
+  }
+
+  statusLabel(status?: string): string {
+    const low = (status || '').toLowerCase();
+    const c = this.i18n.dict().common;
+    if (low === 'active') return c.active;
+    if (low === 'deactivated') return c.deactivated;
+    if (low === 'suspended') return c.suspended;
+    if (low === 'invited') return c.invited;
+    return status ?? '';
   }
 
   getStatusBadgeClass(status?: string): string {

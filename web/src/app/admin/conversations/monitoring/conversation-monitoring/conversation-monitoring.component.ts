@@ -4,6 +4,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import { SchoolOption } from '../../../documents/spaces/models/space.model';
 import { SpaceManagementService } from '../../../documents/spaces/services/space-management.service';
@@ -63,7 +65,7 @@ class PagedList<T> {
 @Component({
   selector: 'app-conversation-monitoring',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, TranslatePipe],
   templateUrl: './conversation-monitoring.component.html',
   styleUrls: ['./conversation-monitoring.component.scss']
 })
@@ -74,9 +76,13 @@ export class ConversationMonitoringComponent {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly reasonOptions = REPORT_REASON_OPTIONS;
-  readonly reasonLabel = reportReasonLabel;
+
+  reasonLabel(reason: string): string {
+    return reportReasonLabel(reason, this.i18n.locale());
+  }
 
   readonly tab = signal<MonitoringTab>(
     this.route.snapshot.queryParamMap.get('tab') === 'reports' ? 'reports' : 'conversations'
@@ -118,7 +124,12 @@ export class ConversationMonitoringComponent {
             .pipe(
               catchError((error: unknown) => {
                 this.conversations.fail(
-                  this.monitoringService.errorMessage(error, 'Failed to load the conversations.')
+                  this.monitoringService.errorMessage(
+                    error,
+                    this.i18n.locale() === 'fr'
+                      ? 'Impossible de charger les conversations.'
+                      : 'Failed to load the conversations.'
+                  )
                 );
                 return EMPTY;
               })
@@ -141,7 +152,12 @@ export class ConversationMonitoringComponent {
             .pipe(
               catchError((error: unknown) => {
                 this.reports.fail(
-                  this.monitoringService.errorMessage(error, 'Failed to load the reported answers.')
+                  this.monitoringService.errorMessage(
+                    error,
+                    this.i18n.locale() === 'fr'
+                      ? 'Impossible de charger les réponses signalées.'
+                      : 'Failed to load the reported answers.'
+                  )
                 );
                 return EMPTY;
               })

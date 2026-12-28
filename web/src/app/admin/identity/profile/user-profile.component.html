@@ -1,13 +1,13 @@
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h4 class="mb-1 f-w-600">My Profile</h4>
+    <h4 class="mb-1 f-w-600">{{ i18n.dict().profile.title }}</h4>
     <p class="mb-0 text-muted text-sm">
-      Account details and portal information tailored to your role.
+      {{ i18n.dict().profile.subtitle }}
     </p>
   </div>
   <a [routerLink]="[session.defaultLandingUrl()]" class="btn btn-sm btn-outline-secondary">
     <i class="ti ti-arrow-left me-1"></i>
-    Back to {{ session.defaultLandingUrl().includes('spaces') ? 'Spaces' : 'Dashboard' }}
+    {{ session.defaultLandingUrl().includes('spaces') ? i18n.dict().header.backToSpaces : i18n.dict().header.backToDashboard }}
   </a>
 </div>
 
@@ -15,27 +15,27 @@
   <div class="card">
     <div class="card-body py-5 text-center text-muted">
       <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-      <span>Loading your profile...</span>
+      <span>{{ i18n.dict().profile.loading }}</span>
     </div>
   </div>
 } @else if (loadError()) {
-  <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+  <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
     <span>{{ loadError() }}</span>
     <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadProfile()">
-      Try again
+      {{ i18n.dict().common.tryAgain }}
     </button>
   </div>
 } @else if (profile(); as p) {
   <div class="row">
     <!-- Left Column: User Account & Profile Picture / Name -->
     <div class="col-12 col-xl-4">
-      <app-card cardTitle="Account Information">
+      <app-card [cardTitle]="i18n.dict().profile.accountInfoCard">
         <div class="text-center pb-4 mb-4 border-bottom">
           <div class="profile-avatar-frame mx-auto mb-3">
             @if (displayAvatarUrl(); as avatarSrc) {
               <img
                 [src]="avatarSrc"
-                [alt]="p.fullName + ' profile picture'"
+                [alt]="p.fullName + ' ' + i18n.dict().header.profilePictureAlt"
                 class="profile-avatar-img"
                 id="profile-avatar-image"
               />
@@ -86,7 +86,7 @@
               (click)="avatarFileInput.click()"
             >
               <i class="ti ti-camera f-15"></i>
-              <span>{{ p.avatarUrl ? 'Change Photo' : 'Upload Photo' }}</span>
+              <span>{{ p.avatarUrl ? i18n.dict().header.changePhoto : i18n.dict().profile.uploadPhoto }}</span>
             </button>
             @if (p.avatarUrl) {
               <button
@@ -97,12 +97,12 @@
                 (click)="openRemoveAvatarModal()"
               >
                 <i class="ti ti-trash f-15"></i>
-                <span>Remove</span>
+                <span>{{ i18n.dict().common.remove }}</span>
               </button>
             }
           </div>
 
-          <small class="text-muted d-block mt-2">JPEG, PNG, WebP or HEIC · Max 5 MB</small>
+          <small class="text-muted d-block mt-2">{{ i18n.dict().header.avatarHint }}</small>
 
           @if (avatarError()) {
             <div
@@ -117,24 +117,24 @@
 
         <form [formGroup]="nameForm" (ngSubmit)="saveFullName()" novalidate>
           <div class="mb-3">
-            <label class="form-label" for="profile-full-name">Full Name</label>
+            <label class="form-label" for="profile-full-name">{{ i18n.dict().profile.fullNameLabel }}</label>
             <input
               type="text"
               id="profile-full-name"
               class="form-control"
               formControlName="fullName"
-              placeholder="Enter your full name"
+              [placeholder]="i18n.dict().profile.fullNamePlaceholder"
               [class.is-invalid]="
                 nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched
               "
             />
             @if (nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched) {
-              <div class="invalid-feedback d-block">Full name is required (2–191 characters).</div>
+              <div class="invalid-feedback d-block">{{ i18n.dict().profile.fullNameRequired }}</div>
             }
           </div>
 
           <div class="mb-3">
-            <label class="form-label" for="profile-email">Email Address</label>
+            <label class="form-label" for="profile-email">{{ i18n.dict().profile.emailLabel }}</label>
             <input
               type="email"
               id="profile-email"
@@ -144,15 +144,15 @@
             />
             <div class="form-text">
               @if (p.authProvider === 'google') {
-                Linked to your institutional Google account.
+                {{ i18n.dict().profile.googleLinkedHint }}
               } @else {
-                Managed by an administrator.
+                {{ i18n.dict().profile.managedByAdminHint }}
               }
             </div>
           </div>
 
           <div class="mb-3">
-            <label class="form-label" for="profile-user-id">User Identifier</label>
+            <label class="form-label" for="profile-user-id">{{ i18n.dict().profile.userIdentifierLabel }}</label>
             <div class="input-group input-group-sm">
               <input
                 type="text"
@@ -162,14 +162,14 @@
                 readonly
               />
               <button type="button" class="btn btn-outline-secondary" (click)="copyUserId()">
-                {{ copiedId() ? 'Copied' : 'Copy' }}
+                {{ copiedId() ? i18n.dict().common.copied : i18n.dict().common.copy }}
               </button>
             </div>
           </div>
 
           <div class="row g-2 mb-3 text-sm">
             <div class="col-6">
-              <span class="text-muted d-block">Sign-in Method</span>
+              <span class="text-muted d-block">{{ i18n.dict().profile.signInMethodLabel }}</span>
               <span class="f-w-600 d-inline-flex align-items-center gap-1">
                 <i
                   class="ti"
@@ -179,17 +179,25 @@
                       : 'ti-key text-primary'
                   "
                 ></i>
-                <span>{{ p.authProvider === 'google' ? 'Google OAuth' : 'Local Password' }}</span>
+                <span>{{ p.authProvider === 'google' ? i18n.dict().profile.googleOauth : i18n.dict().profile.localPassword }}</span>
               </span>
             </div>
             <div class="col-6">
-              <span class="text-muted d-block">Member Since</span>
-              <span class="f-w-600">{{ p.createdAt | date: 'mediumDate' }}</span>
+              <span class="text-muted d-block">{{ i18n.dict().profile.memberSinceLabel }}</span>
+              <span class="f-w-600">{{ p.createdAt | date: 'mediumDate':'':i18n.dateLocale() }}</span>
             </div>
             <div class="col-12 mt-2">
-              <span class="text-muted d-block">Last Profile Update</span>
-              <span class="f-w-600">{{ p.updatedAt | date: 'medium' }}</span>
+              <span class="text-muted d-block">{{ i18n.dict().profile.lastProfileUpdateLabel }}</span>
+              <span class="f-w-600">{{ p.updatedAt | date: 'medium':'':i18n.dateLocale() }}</span>
             </div>
+          </div>
+
+          <div class="mb-3 p-2 rounded border bg-light-subtle d-flex align-items-center justify-content-between flex-wrap gap-2">
+            <div>
+              <span class="f-w-600 d-block text-sm">{{ i18n.dict().profile.languageCardLabel }}</span>
+              <small class="text-muted">{{ i18n.dict().profile.languageCardHint }}</small>
+            </div>
+            <app-language-switcher />
           </div>
 
           @if (nameError()) {
@@ -210,7 +218,7 @@
               [disabled]="nameForm.pristine || isSavingName()"
               (click)="resetNameForm()"
             >
-              Reset
+              {{ i18n.dict().common.reset }}
             </button>
             <button
               type="submit"
@@ -218,7 +226,7 @@
               class="btn btn-sm btn-primary"
               [disabled]="nameForm.invalid || nameForm.pristine || isSavingName()"
             >
-              {{ isSavingName() ? 'Saving...' : 'Save Name' }}
+              {{ isSavingName() ? i18n.dict().common.saving : i18n.dict().profile.saveNameButton }}
             </button>
           </div>
         </form>
@@ -229,48 +237,48 @@
     <div class="col-12 col-xl-8">
       <!-- 1. Platform Administrator Specific View -->
       @if (isPlatformAdmin() && p.platformSummary; as platform) {
-        <app-card cardTitle="Platform Administrator Details" id="platform-admin-profile-section">
+        <app-card [cardTitle]="i18n.dict().profile.platformAdminTitle" id="platform-admin-profile-section">
           <ng-template #headerOptionsTemplate>
             <span class="badge bg-light-primary text-primary border border-primary">
-              Global Scope · All Institutions
+              {{ i18n.dict().profile.platformGlobalScopeBadge }}
             </span>
           </ng-template>
 
           <p class="text-muted mb-3">{{ p.portalScopeDescription }}</p>
 
           <div class="border rounded p-3 mb-3 bg-light-subtle">
-            <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">Role &amp; Authority</h6>
+            <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">{{ i18n.dict().profile.roleAuthorityHeading }}</h6>
             <div class="row g-2 mb-3 text-sm">
               <div class="col-sm-6">
-                <span class="text-muted d-block">Assigned Role</span>
+                <span class="text-muted d-block">{{ i18n.dict().profile.assignedRoleLabel }}</span>
                 <span class="badge bg-light-primary text-primary border border-primary-subtle mt-1">
                   {{ p.roles.join(', ') || 'PLATFORM_ADMIN' }}
                 </span>
               </div>
               <div class="col-sm-6">
-                <span class="text-muted d-block">Access Scope</span>
-                <span class="f-w-600">Platform-wide (Global Administrator)</span>
+                <span class="text-muted d-block">{{ i18n.dict().profile.accessScopeLabel }}</span>
+                <span class="f-w-600">{{ i18n.dict().profile.platformWideValue }}</span>
               </div>
             </div>
             <ul class="mb-0 ps-3 text-sm text-body">
-              <li>Create, configure, activate, or deactivate schools and allowed email domains.</li>
-              <li>Manage administrator accounts, roles, and cross-institution policies.</li>
-              <li>Monitor system health, database status, and platform audit logs.</li>
+              <li>{{ i18n.dict().profile.platformCap1 }}</li>
+              <li>{{ i18n.dict().profile.platformCap2 }}</li>
+              <li>{{ i18n.dict().profile.platformCap3 }}</li>
             </ul>
           </div>
 
           @if (platform.governedSchools && platform.governedSchools.length > 0) {
             <div class="mb-3">
               <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-                Institutions Under Governance
+                {{ i18n.dict().profile.institutionsGovernanceHeading }}
               </h6>
               <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0">
                   <thead>
                     <tr>
-                      <th>SCHOOL</th>
-                      <th>ALLOWED DOMAINS</th>
-                      <th class="text-end">STATUS</th>
+                      <th>{{ i18n.dict().profile.colSchool }}</th>
+                      <th>{{ i18n.dict().profile.colAllowedDomains }}</th>
+                      <th class="text-end">{{ i18n.dict().profile.colStatus }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -287,7 +295,7 @@
                               }
                             </div>
                           } @else {
-                            <span class="text-muted text-sm">None configured</span>
+                            <span class="text-muted text-sm">{{ i18n.dict().profile.noneConfigured }}</span>
                           }
                         </td>
                         <td class="text-end">
@@ -311,11 +319,11 @@
           }
 
           <div class="d-flex flex-wrap gap-2">
-            <a routerLink="/admin/schools" class="btn btn-sm btn-outline-primary">Manage Schools</a>
-            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">Manage Users</a>
-            <a routerLink="/admin/roles" class="btn btn-sm btn-outline-primary">Manage Roles</a>
+            <a routerLink="/admin/schools" class="btn btn-sm btn-outline-primary">{{ i18n.dict().profile.manageSchools }}</a>
+            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">{{ i18n.dict().profile.manageUsers }}</a>
+            <a routerLink="/admin/roles" class="btn btn-sm btn-outline-primary">{{ i18n.dict().profile.manageRoles }}</a>
             <a routerLink="/admin/system" class="btn btn-sm btn-outline-secondary"
-              >Servers &amp; Database</a
+              >{{ i18n.dict().system.title }}</a
             >
           </div>
         </app-card>
@@ -323,10 +331,10 @@
 
       <!-- 2. School Administrator Specific View -->
       @else if (isSchoolAdmin() && p.schoolAdminSummary; as schoolSummary) {
-        <app-card cardTitle="School Administrator Details" id="school-admin-profile-section">
+        <app-card [cardTitle]="i18n.dict().profile.schoolAdminTitle" id="school-admin-profile-section">
           <ng-template #headerOptionsTemplate>
             <span class="badge bg-light-info text-info border border-info">
-              Institution Scope
+              {{ i18n.dict().profile.institutionScopeBadge }}
             </span>
           </ng-template>
 
@@ -341,7 +349,7 @@
                     <span class="badge bg-light-info text-info border border-info-subtle">
                       {{ school.role || 'SCHOOL_ADMIN' }}
                     </span>
-                    <span class="text-muted">Institution-scoped administration</span>
+                    <span class="text-muted">{{ i18n.dict().profile.institutionScopedDesc }}</span>
                   </div>
                 </div>
                 <span
@@ -357,14 +365,14 @@
               </div>
 
               <div>
-                <span class="text-muted text-sm d-block mb-1">Authorized Institution Domains</span>
+                <span class="text-muted text-sm d-block mb-1">{{ i18n.dict().profile.authorizedDomainsLabel }}</span>
                 <div class="d-flex align-items-center flex-wrap gap-1">
                   @if (school.allowedDomains.length > 0) {
                     @for (domain of school.allowedDomains; track domain) {
                       <span class="badge bg-white text-dark border">&#64;{{ domain }}</span>
                     }
                   } @else {
-                    <span class="text-muted text-sm">No domain restrictions configured</span>
+                    <span class="text-muted text-sm">{{ i18n.dict().profile.noDomainRestrictions }}</span>
                   }
                 </div>
               </div>
@@ -373,25 +381,19 @@
 
           <div class="border rounded p-3 mb-3">
             <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-              Administrative Responsibilities
+              {{ i18n.dict().profile.adminResponsibilitiesHeading }}
             </h6>
             <ul class="mb-0 ps-3 text-sm text-body">
-              <li>
-                Invite users, assign school/group roles, and manage staff rights inside your school.
-              </li>
-              <li>
-                Create and manage classes, departments, and knowledge spaces for your institution.
-              </li>
-              <li>
-                Review school audit events, active user sessions, and monitored conversations.
-              </li>
+              <li>{{ i18n.dict().profile.schoolCap1 }}</li>
+              <li>{{ i18n.dict().profile.schoolCap2 }}</li>
+              <li>{{ i18n.dict().profile.schoolCap3 }}</li>
             </ul>
           </div>
 
           @if (p.groups.length > 0) {
             <div class="mb-3">
               <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-                Group &amp; Department Memberships
+                {{ i18n.dict().profile.groupMembershipsHeading }}
               </h6>
               <div class="d-flex flex-wrap gap-2">
                 @for (group of p.groups; track group.groupId) {
@@ -406,25 +408,25 @@
           }
 
           <div class="d-flex flex-wrap gap-2">
-            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">Manage Users</a>
-            <a routerLink="/admin/groups" class="btn btn-sm btn-outline-primary">Manage Groups</a>
+            <a routerLink="/admin/users" class="btn btn-sm btn-outline-primary">{{ i18n.dict().profile.manageUsers }}</a>
+            <a routerLink="/admin/groups" class="btn btn-sm btn-outline-primary">{{ i18n.dict().profile.manageGroups }}</a>
             <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary"
-              >Knowledge Spaces</a
+              >{{ i18n.dict().profile.knowledgeSpaces }}</a
             >
-            <a routerLink="/admin/audit" class="btn btn-sm btn-outline-secondary">Audit Trail</a>
+            <a routerLink="/admin/audit" class="btn btn-sm btn-outline-secondary">{{ i18n.dict().profile.auditTrail }}</a>
           </div>
         </app-card>
       }
 
       <!-- 3. Staff Member with Document-Management Rights Specific View -->
       @else if (isDocumentStaff() && p.documentManagerSummary; as docSummary) {
-        <app-card cardTitle="Document Manager Details" id="document-staff-profile-section">
+        <app-card [cardTitle]="i18n.dict().profile.documentManagerTitle" id="document-staff-profile-section">
           <ng-template #headerOptionsTemplate>
             <span class="badge bg-light-success text-success border border-success">
               {{
                 docSummary.multiSchool
-                  ? 'Multi-School Document Portal'
-                  : 'Document Management Portal'
+                  ? i18n.dict().profile.multiSchoolBadge
+                  : i18n.dict().profile.singleSchoolBadge
               }}
             </span>
           </ng-template>
@@ -433,16 +435,16 @@
 
           <div class="mb-3">
             <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-              Assigned Schools &amp; Role
+              {{ i18n.dict().profile.assignedSchoolsHeading }}
             </h6>
             <div class="table-responsive">
               <table class="table table-hover mb-0">
                 <thead>
                   <tr>
-                    <th>ASSIGNED SCHOOL</th>
-                    <th>ROLE</th>
-                    <th>ALLOWED DOMAINS</th>
-                    <th class="text-end">STATUS</th>
+                    <th>{{ i18n.dict().profile.colAssignedSchool }}</th>
+                    <th>{{ i18n.dict().profile.colRole }}</th>
+                    <th>{{ i18n.dict().profile.colAllowedDomains }}</th>
+                    <th class="text-end">{{ i18n.dict().profile.colStatus }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -454,7 +456,7 @@
                           <span
                             class="badge bg-light-primary text-primary border border-primary-subtle ms-1"
                           >
-                            Active
+                            {{ i18n.dict().common.active }}
                           </span>
                         }
                       </td>
@@ -500,7 +502,7 @@
           @if (p.groups.length > 0) {
             <div class="mb-3">
               <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-                Group &amp; Department Memberships
+                {{ i18n.dict().profile.groupMembershipsHeading }}
               </h6>
               <div class="d-flex flex-wrap gap-2">
                 @for (group of p.groups; track group.groupId) {
@@ -517,16 +519,16 @@
           @if (docSummary.managedSpaces && docSummary.managedSpaces.length > 0) {
             <div class="mb-3">
               <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-                Managed Knowledge Spaces
+                {{ i18n.dict().profile.managedSpacesHeading }}
               </h6>
               <div class="table-responsive">
                 <table class="table table-sm table-hover mb-0">
                   <thead>
                     <tr>
-                      <th>SPACE</th>
-                      <th>SCHOOL</th>
-                      <th>LANGUAGE</th>
-                      <th class="text-end">OPEN</th>
+                      <th>{{ i18n.dict().profile.colSpace }}</th>
+                      <th>{{ i18n.dict().profile.colSchool }}</th>
+                      <th>{{ i18n.dict().profile.colLanguage }}</th>
+                      <th class="text-end">{{ i18n.dict().profile.colOpen }}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -544,7 +546,7 @@
                             [routerLink]="['/admin/spaces', space.spaceId, 'documents']"
                             class="btn btn-sm btn-light-primary"
                           >
-                            View Space
+                            {{ i18n.dict().profile.viewSpace }}
                           </a>
                         </td>
                       </tr>
@@ -557,45 +559,42 @@
 
           <div class="border rounded p-3 mb-3 bg-light-subtle">
             <h6 class="text-sm text-muted text-uppercase f-w-600 mb-2">
-              Granted Document-Management Capabilities
+              {{ i18n.dict().profile.docCapsHeading }}
             </h6>
             <ul class="mb-0 ps-3 text-sm text-body">
-              <li>Create and update knowledge spaces within your assigned school(s).</li>
-              <li>Upload documents, manage versions, and control class/group/role visibility.</li>
-              <li>
-                User administration, school configuration, and platform governance remain
-                restricted.
-              </li>
+              <li>{{ i18n.dict().profile.docCap1 }}</li>
+              <li>{{ i18n.dict().profile.docCap2 }}</li>
+              <li>{{ i18n.dict().profile.docCap3 }}</li>
             </ul>
           </div>
 
           <div class="d-flex flex-wrap gap-2">
-            <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary">Browse Spaces</a>
+            <a routerLink="/admin/spaces" class="btn btn-sm btn-outline-primary">{{ i18n.dict().profile.browseSpaces }}</a>
             <a routerLink="/admin/documents" class="btn btn-sm btn-outline-primary"
-              >Documents Overview</a
+              >{{ i18n.dict().profile.documentsOverview }}</a
             >
             <a routerLink="/admin/documents/upload" class="btn btn-sm btn-outline-secondary"
-              >Upload Document</a
+              >{{ i18n.dict().profile.uploadDocument }}</a
             >
           </div>
         </app-card>
       }
 
       <!-- Active Devices & Sessions (No logout functionality here) -->
-      <app-card cardTitle="Active Sessions &amp; Devices">
+      <app-card [cardTitle]="i18n.dict().profile.activeSessionsTitle">
         @if (p.sessions.length === 0) {
-          <p class="text-muted text-center py-3 mb-0">No active sessions recorded.</p>
+          <p class="text-muted text-center py-3 mb-0">{{ i18n.dict().profile.noActiveSessions }}</p>
         } @else {
           <div class="table-responsive">
             <table class="table table-hover mb-0">
               <thead>
                 <tr>
-                  <th>DEVICE / CLIENT</th>
-                  <th>IP ADDRESS</th>
-                  <th>SIGNED IN</th>
-                  <th>LAST ACTIVE</th>
+                  <th>{{ i18n.dict().profile.colDeviceClient }}</th>
+                  <th>{{ i18n.dict().profile.colIpAddress }}</th>
+                  <th>{{ i18n.dict().profile.colSignedIn }}</th>
+                  <th>{{ i18n.dict().profile.colLastActive }}</th>
                   @if (hasOtherSessions()) {
-                    <th class="text-end">ACTION</th>
+                    <th class="text-end">{{ i18n.dict().profile.colAction }}</th>
                   }
                 </tr>
               </thead>
@@ -611,14 +610,14 @@
                         <div>
                           <span class="f-w-500">
                             {{
-                              s.device?.platform ? (s.device?.platform | titlecase) : 'Web Browser'
+                              s.device?.platform ? (s.device?.platform | titlecase) : i18n.dict().profile.webBrowser
                             }}
                           </span>
                           @if (s.current) {
                             <span
                               class="badge bg-light-primary text-primary border border-primary-subtle ms-1"
                             >
-                              Current
+                              {{ i18n.dict().profile.currentBadge }}
                             </span>
                           }
                           <small
@@ -633,8 +632,8 @@
                     <td>
                       <code>{{ s.ip || '—' }}</code>
                     </td>
-                    <td>{{ s.createdAt | date: 'short' }}</td>
-                    <td>{{ s.lastUsedAt ? (s.lastUsedAt | date: 'short') : 'Active' }}</td>
+                    <td>{{ s.createdAt | date: 'short':'':i18n.dateLocale() }}</td>
+                    <td>{{ s.lastUsedAt ? (s.lastUsedAt | date: 'short':'':i18n.dateLocale()) : i18n.dict().common.active }}</td>
                     @if (hasOtherSessions()) {
                       <td class="text-end">
                         @if (!s.current) {
@@ -643,10 +642,10 @@
                             class="btn btn-sm btn-light-danger"
                             (click)="openRevokeSessionModal(s)"
                           >
-                            Revoke
+                            {{ i18n.dict().profile.revoke }}
                           </button>
                         } @else {
-                          <span class="text-muted text-sm">This session</span>
+                          <span class="text-muted text-sm">{{ i18n.dict().profile.thisSession }}</span>
                         }
                       </td>
                     }
@@ -663,9 +662,9 @@
 
 <app-confirmation-modal
   [isOpen]="modalType() === 'remove-avatar'"
-  title="Remove Profile Picture"
-  message="Are you sure you want to remove your profile picture? Your account initials will be displayed instead."
-  confirmText="Remove Photo"
+  [title]="i18n.dict().profile.removeAvatarModalTitle"
+  [message]="i18n.dict().profile.removeAvatarModalMessage"
+  [confirmText]="i18n.dict().profile.removeAvatarModalConfirm"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"
@@ -674,10 +673,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalType() === 'revoke-session'"
-  title="Revoke Other Session"
-  message="Are you sure you want to disconnect this device session? That device will need to sign in again."
-  [detailText]="'Session IP: ' + (selectedSessionToRevoke()?.ip || 'Unknown')"
-  confirmText="Revoke Session"
+  [title]="i18n.dict().profile.revokeSessionModalTitle"
+  [message]="i18n.dict().profile.revokeSessionModalMessage"
+  [detailText]="i18n.dict().profile.revokeSessionDetailPrefix + (selectedSessionToRevoke()?.ip || i18n.dict().profile.unknownIp)"
+  [confirmText]="i18n.dict().profile.revokeSessionConfirm"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"

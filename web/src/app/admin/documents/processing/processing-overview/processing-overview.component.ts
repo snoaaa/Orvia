@@ -5,19 +5,21 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, forkJoin, map, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import {
   ACCESS_SENTENCE_MAX_TARGETS,
   accessSentence
 } from '../../document-access/models/access-sentence.util';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
+import { localizedDocType } from '../../shared/doc-i18n.util';
 import {
   DOCUMENT_SEARCH_MAX_LENGTH,
   DocumentStatus,
   PROCESSING_STATUSES,
   PaginatedDocuments,
   SpaceDocument,
-  documentTypeLabel,
   lastIndexedAt
 } from '../../space-documents/models/document.model';
 import { SpaceDocumentService } from '../../space-documents/services/space-document.service';
@@ -59,7 +61,8 @@ const TAB_STATUSES: Record<ProcessingTab, readonly DocumentStatus[] | undefined>
     RouterModule,
     DocumentStatusBadgeComponent,
     ProcessingDetailsModalComponent,
-    RetryProcessingButtonComponent
+    RetryProcessingButtonComponent,
+    TranslatePipe
   ],
   templateUrl: './processing-overview.component.html',
   styleUrls: ['./processing-overview.component.scss']
@@ -71,12 +74,22 @@ export class ProcessingOverviewComponent {
   private readonly browserDocument = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
-  readonly typeLabel = documentTypeLabel;
-  readonly accessSentence = accessSentence;
   readonly maxAccessTargets = ACCESS_SENTENCE_MAX_TARGETS;
   readonly lastIndexedAt = lastIndexedAt;
+
+  typeLabel(mimeType: string | null | undefined): string {
+    return localizedDocType(this.i18n, mimeType);
+  }
+
+  accessSummaryText(
+    summary: NonNullable<SpaceDocument['accessSummary']>,
+    maxTargets?: number
+  ): string {
+    return accessSentence(summary, maxTargets, this.i18n.locale());
+  }
 
   readonly tab = signal<ProcessingTab>('errors');
   /** Number of documents in error and in processing, shown on the tabs. */
@@ -293,9 +306,15 @@ export class ProcessingOverviewComponent {
       this.scheduleRefresh();
       return;
     }
-    const message = this.documentService.errorMessage(error, 'Failed to load the documents.');
+    const isFr = this.i18n.locale() === 'fr';
+    const message = this.documentService.errorMessage(
+      error,
+      isFr ? 'Impossible de charger les documents.' : 'Failed to load the documents.'
+    );
     this.errorMessage.set(message);
-    this.toast?.error('Failed to load documents', { description: message });
+    this.toast?.error(isFr ? 'Impossible de charger les documents' : 'Failed to load documents', {
+      description: message
+    });
   }
 
   /** Loads the spaces of the page that are not known yet, once each. */

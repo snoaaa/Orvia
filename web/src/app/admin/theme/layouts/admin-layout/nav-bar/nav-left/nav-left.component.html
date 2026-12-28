@@ -1,7 +1,14 @@
 <ul class="list-unstyled">
   <li class="pc-h-item pc-sidebar-collapse">
-    <button type="button" title="click to menu collapse" class="pc-head-link ms-0 bg-transparent border-0"
-      [ngClass]="{ on: navCollapsed() }" id="sidebar-hide mobile-collapse" (click)="navCollapse()">
+    <button
+      type="button"
+      [title]="i18n.dict().common.menuCollapseTooltip"
+      [attr.aria-label]="i18n.dict().common.menuCollapseTooltip"
+      class="pc-head-link ms-0 bg-transparent border-0"
+      [ngClass]="{ on: navCollapsed() }"
+      id="sidebar-hide mobile-collapse"
+      (click)="navCollapse()"
+    >
       @if (navCollapsed() === true) {
       <i antIcon type="menu-unfold" theme="outline"></i>
       } @else {
@@ -10,12 +17,17 @@
     </button>
   </li>
   <li class="pc-h-item pc-sidebar-popup">
-    <button type="button" class="pc-head-link ms-0 bg-transparent border-0" id="mobile-collapse1"
-      (click)="navCollapsedMob()">
+    <button
+      type="button"
+      class="pc-head-link ms-0 bg-transparent border-0"
+      id="mobile-collapse1"
+      [attr.aria-label]="i18n.dict().common.openMenuAria"
+      (click)="navCollapsedMob()"
+    >
       <i antIcon type="menu-fold" theme="outline"></i>
     </button>
   </li>
-  <li class="pc-h-item d-inline-flex">
+  <li class="pc-h-item d-none d-md-inline-flex">
     <div class="search-trigger">
       <i class="search-icon" antIcon type="search" theme="outline"></i>
       <span class="search-shortcut">

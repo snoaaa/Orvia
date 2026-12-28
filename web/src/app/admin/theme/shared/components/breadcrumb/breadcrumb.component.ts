@@ -3,6 +3,7 @@ import { Component, input, inject, ChangeDetectionStrategy, ChangeDetectorRef } 
 import { NavigationEnd, Router, RouterModule, Event } from '@angular/router';
 
 // Project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { NavigationItem, NavigationItems } from 'src/app/admin/theme/layouts/admin-layout/navigation/navigation';
 
 // Icons
@@ -12,6 +13,7 @@ import { GlobalOutline, NodeExpandOutline } from '@ant-design/icons-angular/icon
 interface titleType {
   url: string | boolean | undefined;
   title: string;
+  translate?: string;
   breadcrumbs: unknown;
   type: string;
   link?: string | undefined;
@@ -30,6 +32,7 @@ export class BreadcrumbComponent {
   private route = inject(Router);
   private iconService = inject(IconService);
   private cdr = inject(ChangeDetectorRef);
+  readonly i18n = inject(I18nService);
 
   // public props
   type = input<string>('theme1');
@@ -87,6 +90,7 @@ export class BreadcrumbComponent {
         return {
           url: navItem.url || true,
           title: navItem.title,
+          translate: navItem.translate,
           link: navItem.link,
           description: navItem.description,
           path: navItem.path,

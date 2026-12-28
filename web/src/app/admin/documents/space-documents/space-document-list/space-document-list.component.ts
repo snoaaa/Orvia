@@ -5,6 +5,8 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, finalize, map, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { PortalSessionService } from '../../../identity/services/portal-session.service';
 import { ConfirmationModalComponent } from '../../../identity/users/components/confirmation-modal/confirmation-modal.component';
 import { SpaceEntity } from '../../spaces/models/space.model';
@@ -14,6 +16,11 @@ import {
   accessSentence
 } from '../../document-access/models/access-sentence.util';
 import { sessionGrantsInSchool } from '../../shared/api-permissions.util';
+import {
+  localizedDocStatus,
+  localizedDocType,
+  localizedDocTypeByValue
+} from '../../shared/doc-i18n.util';
 import { DocumentStatusBadgeComponent } from '../../processing/document-status-badge/document-status-badge.component';
 import {
   ProcessingDetailsModalComponent,
@@ -60,7 +67,8 @@ const OPENED_FILE_URL_LIFETIME_MS = 60_000;
     DocumentMetadataModalComponent,
     DocumentStatusBadgeComponent,
     ProcessingDetailsModalComponent,
-    RetryProcessingButtonComponent
+    RetryProcessingButtonComponent,
+    TranslatePipe
   ],
   templateUrl: './space-document-list.component.html',
   styleUrls: ['./space-document-list.component.scss']
@@ -74,15 +82,33 @@ export class SpaceDocumentListComponent {
   private readonly browserDocument = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
   readonly statusOptions = DOCUMENT_STATUS_OPTIONS;
   readonly typeOptions = DOCUMENT_TYPE_OPTIONS;
-  readonly typeLabel = documentTypeLabel;
   readonly lastIndexedAt = lastIndexedAt;
   readonly tagsOf = tagList;
-  readonly accessSentence = accessSentence;
   readonly maxAccessTargets = ACCESS_SENTENCE_MAX_TARGETS;
+
+  statusOptionLabel(status: string): string {
+    return localizedDocStatus(this.i18n, status);
+  }
+
+  typeOptionLabel(type: string, fallback: string): string {
+    return localizedDocTypeByValue(this.i18n, type, fallback);
+  }
+
+  typeLabel(mimeType: string | null | undefined): string {
+    return localizedDocType(this.i18n, mimeType);
+  }
+
+  accessSummaryText(
+    summary: NonNullable<SpaceDocument['accessSummary']>,
+    maxTargets?: number
+  ): string {
+    return accessSentence(summary, maxTargets, this.i18n.locale());
+  }
 
   readonly spaceId = this.route.snapshot.paramMap.get('spaceId') ?? '';
   readonly space = signal<SpaceEntity | null>(null);
@@ -266,8 +292,11 @@ export class SpaceDocumentListComponent {
     if (this.isOpening(doc.id)) return;
     const tab = this.browserDocument.defaultView?.open('', '_blank');
     if (!tab) {
-      this.toast?.error('Could not open the document', {
-        description: 'Your browser blocked the new tab. Please allow pop-ups for this site.'
+      const isFr = this.i18n.locale() === 'fr';
+      this.toast?.error(isFr ? 'Impossible d’ouvrir le document' : 'Could not open the document', {
+        description: isFr
+          ? 'Votre navigateur a bloqué le nouvel onglet. Veuillez autoriser les fenêtres contextuelles pour ce site.'
+          : 'Your browser blocked the new tab. Please allow pop-ups for this site.'
       });
       return;
     }
@@ -290,10 +319,15 @@ export class SpaceDocumentListComponent {
           shown = true;
           setTimeout(() => URL.revokeObjectURL(url), OPENED_FILE_URL_LIFETIME_MS);
         },
-        error: (error) =>
-          this.toast?.error('Could not open the document', {
-            description: this.documentService.errorMessage(error, 'The file could not be loaded.')
-          })
+        error: (error) => {
+          const isFr = this.i18n.locale() === 'fr';
+          this.toast?.error(isFr ? 'Impossible d’ouvrir le document' : 'Could not open the document', {
+            description: this.documentService.errorMessage(
+              error,
+              isFr ? 'Le fichier n’a pas pu être chargé.' : 'The file could not be loaded.'
+            )
+          });
+        }
       });
   }
 
@@ -319,7 +353,10 @@ export class SpaceDocumentListComponent {
 
   onMetadataSaved(updated: SpaceDocument): void {
     this.editTarget.set(null);
-    this.toast?.success('Document updated', { description: `"${updated.title}" was saved.` });
+    const isFr = this.i18n.locale() === 'fr';
+    this.toast?.success(isFr ? 'Document mis à jour' : 'Document updated', {
+      description: isFr ? `« ${updated.title} » a été enregistré.` : `"${updated.title}" was saved.`
+    });
     this.loadDocuments();
   }
 
@@ -336,26 +373,29 @@ export class SpaceDocumentListComponent {
     if (!doc || this.isDeleting()) return;
     this.isDeleting.set(true);
 
+    const isFr = this.i18n.locale() === 'fr';
     this.documentService.deleteDocument(doc.id).subscribe({
       next: () => {
-        this.toast?.success('Document deleted', { description: `"${doc.title}" was deleted.` });
+        this.toast?.success(isFr ? 'Document supprimé' : 'Document deleted', {
+          description: isFr ? `« ${doc.title} » a été supprimé.` : `"${doc.title}" was deleted.`
+        });
         this.afterDelete();
       },
       error: (error) => {
         if (error?.status === 404) {
           // Already deleted, for example by someone else: the list is simply out of date.
-          this.toast?.info('Document already deleted', {
-            description: `"${doc.title}" no longer exists.`
+          this.toast?.info(isFr ? 'Document déjà supprimé' : 'Document already deleted', {
+            description: isFr ? `« ${doc.title} » n’existe plus.` : `"${doc.title}" no longer exists.`
           });
           this.afterDelete();
           return;
         }
         this.isDeleting.set(false);
         this.deleteTarget.set(null);
-        this.toast?.error('Could not delete the document', {
+        this.toast?.error(isFr ? 'Impossible de supprimer le document' : 'Could not delete the document', {
           description: this.documentService.errorMessage(
             error,
-            'The document could not be deleted.'
+            isFr ? 'Le document n’a pas pu être supprimé.' : 'The document could not be deleted.'
           )
         });
       }
@@ -427,11 +467,15 @@ export class SpaceDocumentListComponent {
       .subscribe({
         next: (space) => this.space.set(space),
         error: (error) => {
-          const message = this.spaceService.errorMessage(error, 'The space could not be loaded.');
+          const isFr = this.i18n.locale() === 'fr';
+          const message = this.spaceService.errorMessage(
+            error,
+            isFr ? 'L’espace n’a pas pu être chargé.' : 'The space could not be loaded.'
+          );
           // 400 is an invalid id in the address and 403 a space of another school: none of them is
           // a space this user can open.
           if ([400, 403, 404].includes(error?.status)) {
-            this.toast?.error('Space not found', { description: message });
+            this.toast?.error(isFr ? 'Espace introuvable' : 'Space not found', { description: message });
             void this.router.navigate(['/admin/spaces']);
             return;
           }
@@ -467,9 +511,15 @@ export class SpaceDocumentListComponent {
       this.scheduleStatusRefresh();
       return;
     }
-    const message = this.documentService.errorMessage(error, 'Failed to load the documents.');
+    const isFr = this.i18n.locale() === 'fr';
+    const message = this.documentService.errorMessage(
+      error,
+      isFr ? 'Impossible de charger les documents.' : 'Failed to load the documents.'
+    );
     this.errorMessage.set(message);
-    this.toast?.error('Failed to load documents', { description: message });
+    this.toast?.error(isFr ? 'Impossible de charger les documents' : 'Failed to load documents', {
+      description: message
+    });
   }
 
   /** Fetches the page again in a few seconds while one of its documents is processing. */

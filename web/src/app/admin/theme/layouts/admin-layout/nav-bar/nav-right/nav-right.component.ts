@@ -17,6 +17,8 @@ import { NgbDropdown } from '@ng-bootstrap/ng-bootstrap';
 import { GoeyToastService } from 'goey-toast-angular';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
+import { LanguageSwitcherComponent } from 'src/app/admin/core/i18n/language-switcher.component';
 import { ProfileService } from 'src/app/admin/identity/profile/services/profile.service';
 import { validateAvatarFile } from 'src/app/admin/identity/profile/utils/avatar-file.util';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
@@ -28,7 +30,7 @@ import { ArrowRightOutline, UserOutline } from '@ant-design/icons-angular/icons'
 
 @Component({
   selector: 'app-nav-right',
-  imports: [SharedModule, ReactiveFormsModule, RouterModule],
+  imports: [SharedModule, ReactiveFormsModule, RouterModule, LanguageSwitcherComponent],
   templateUrl: './nav-right.component.html',
   styleUrls: ['./nav-right.component.scss'],
 })
@@ -40,6 +42,7 @@ export class NavRightComponent {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
   readonly profileDropdown = viewChild<NgbDropdown>('profileDropdown');
 
   // public props
@@ -88,7 +91,7 @@ export class NavRightComponent {
     if (this.nameForm.invalid || this.isSavingName()) return;
     const trimmed = this.nameForm.controls.fullName.value.trim();
     if (trimmed.length < 2) {
-      this.nameError.set('Name must be at least 2 characters long.');
+      this.nameError.set(this.i18n.dict().header.nameMinError);
       return;
     }
 
@@ -104,6 +107,7 @@ export class NavRightComponent {
 
     this.profileService.updateProfile({ fullName: trimmed }).subscribe({
       next: (updated) => {
+        const t = this.i18n.dict().header;
         this.isSavingName.set(false);
         this.session.syncProfileIdentity({
           fullName: updated.fullName,
@@ -112,19 +116,20 @@ export class NavRightComponent {
         });
         this.nameForm.patchValue({ fullName: updated.fullName });
         this.nameForm.markAsPristine();
-        this.nameSuccess.set('Display name updated.');
-        this.toast?.success('Profile Updated', {
-          description: 'Your display name has been updated.',
+        this.nameSuccess.set(t.displayNameUpdated);
+        this.toast?.success(t.profileUpdatedTitle, {
+          description: t.profileUpdatedBody,
         });
       },
       error: (error) => {
+        const t = this.i18n.dict().header;
         this.isSavingName.set(false);
         const msg = this.profileService.extractErrorMessage(
           error,
-          'Could not update your display name.',
+          t.nameUpdateFailedBody,
         );
         this.nameError.set(msg);
-        this.toast?.error('Update Failed', { description: msg });
+        this.toast?.error(t.nameUpdateFailedTitle, { description: msg });
       },
     });
   }
@@ -140,9 +145,10 @@ export class NavRightComponent {
     this.avatarError.set('');
     const validation = validateAvatarFile(file);
     if (!validation.valid) {
-      const msg = validation.error ?? 'Invalid profile picture.';
+      const t = this.i18n.dict().header;
+      const msg = validation.error ?? t.invalidImageBody;
       this.avatarError.set(msg);
-      this.toast?.error('Invalid Image', { description: msg });
+      this.toast?.error(t.invalidImageTitle, { description: msg });
       return;
     }
 
@@ -158,25 +164,27 @@ export class NavRightComponent {
     this.isUploadingAvatar.set(true);
     this.profileService.uploadAvatar(file).subscribe({
       next: (res) => {
+        const t = this.i18n.dict().header;
         this.isUploadingAvatar.set(false);
         this.clearLocalPreview();
         this.session.syncProfileIdentity({
           avatarUrl: res.avatarUrl,
           updatedAt: res.updatedAt,
         });
-        this.toast?.success('Profile Picture Saved', {
-          description: 'Your profile picture has been saved.',
+        this.toast?.success(t.avatarSavedTitle, {
+          description: t.avatarSavedBody,
         });
       },
       error: (error) => {
+        const t = this.i18n.dict().header;
         this.isUploadingAvatar.set(false);
         this.clearLocalPreview();
         const msg = this.profileService.extractErrorMessage(
           error,
-          'Could not upload profile picture.',
+          t.uploadFailedBody,
         );
         this.avatarError.set(msg);
-        this.toast?.error('Upload Failed', { description: msg });
+        this.toast?.error(t.uploadFailedTitle, { description: msg });
       },
     });
   }
@@ -188,24 +196,26 @@ export class NavRightComponent {
     this.isUploadingAvatar.set(true);
     this.profileService.removeAvatar().subscribe({
       next: (res) => {
+        const t = this.i18n.dict().header;
         this.isUploadingAvatar.set(false);
         this.clearLocalPreview();
         this.session.syncProfileIdentity({
           avatarUrl: null,
           updatedAt: res.updatedAt,
         });
-        this.toast?.success('Profile Picture Removed', {
-          description: 'Your profile picture has been removed.',
+        this.toast?.success(t.avatarRemovedTitle, {
+          description: t.avatarRemovedBody,
         });
       },
       error: (error) => {
+        const t = this.i18n.dict().header;
         this.isUploadingAvatar.set(false);
         const msg = this.profileService.extractErrorMessage(
           error,
-          'Could not remove profile picture.',
+          t.removalFailedBody,
         );
         this.avatarError.set(msg);
-        this.toast?.error('Removal Failed', { description: msg });
+        this.toast?.error(t.removalFailedTitle, { description: msg });
       },
     });
   }

@@ -10,17 +10,18 @@ import { UserEntity } from 'src/app/admin/identity/users/models/user.model';
 import { ConfirmationModalComponent } from 'src/app/admin/identity/users/components/confirmation-modal/confirmation-modal.component';
 import { UserManagementService } from 'src/app/admin/identity/users/services/user-management.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { DocumentSummary } from '../../document-versions/models/document-version.model';
 import { DocumentVersionService } from '../../document-versions/services/document-version.service';
 import { apiErrorStatus } from '../../shared/api-error.util';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
+import { localizedAccessTargetType, localizedRuleLabel } from '../../shared/doc-i18n.util';
 import {
   AccessOption,
   AccessOptions,
   AccessRule,
-  AccessTargetType,
-  TARGET_TYPE_LABELS,
-  ruleLabel
+  AccessTargetType
 } from '../models/document-access.model';
 import { accessSentence } from '../models/access-sentence.util';
 import { DocumentAccessService } from '../services/document-access.service';
@@ -29,7 +30,7 @@ import { DocumentAccessService } from '../services/document-access.service';
 @Component({
   selector: 'app-document-access',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, CardComponent, DatePipe, ConfirmationModalComponent],
+  imports: [CommonModule, FormsModule, RouterModule, CardComponent, DatePipe, ConfirmationModalComponent, TranslatePipe],
   templateUrl: './document-access.component.html'
 })
 export class DocumentAccessComponent implements OnInit {
@@ -41,9 +42,15 @@ export class DocumentAccessComponent implements OnInit {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
-  readonly typeLabels = TARGET_TYPE_LABELS;
-  readonly ruleLabel = ruleLabel;
+  typeLabel(type: AccessTargetType): string {
+    return localizedAccessTargetType(this.i18n, type);
+  }
+
+  ruleDisplay(rule: AccessRule): string {
+    return localizedRuleLabel(this.i18n, rule.targetName, rule.type);
+  }
 
   readonly documentId = signal('');
   readonly document = signal<DocumentSummary | null>(null);
@@ -76,7 +83,8 @@ export class DocumentAccessComponent implements OnInit {
   readonly canPickUsers = computed(() => this.hasScopedPermission('users:read'));
   readonly heading = computed(() => {
     const doc = this.document();
-    return doc ? `Access - ${doc.title}` : 'Access';
+    const base = this.i18n.locale() === 'fr' ? 'Accès' : 'Access';
+    return doc ? `${base} - ${doc.title}` : base;
   });
   /** Types offered by the type selector. */
   readonly types = computed<AccessTargetType[]>(() => {
@@ -96,14 +104,18 @@ export class DocumentAccessComponent implements OnInit {
   readonly summary = computed(() =>
     this.rules().length === 0
       ? ''
-      : accessSentence({
-          readable:
-            this.document()?.accessSummary?.readable ??
-            (this.document()?.currentVersion
-              ? this.document()!.currentVersion!.status === 'available'
-              : true),
-          targets: this.rules().map((r) => ({ type: r.type, name: ruleLabel(r) }))
-        })
+      : accessSentence(
+          {
+            readable:
+              this.document()?.accessSummary?.readable ??
+              (this.document()?.currentVersion
+                ? this.document()!.currentVersion!.status === 'available'
+                : true),
+            targets: this.rules().map((r) => ({ type: r.type, name: this.ruleDisplay(r) }))
+          },
+          undefined,
+          this.i18n.locale()
+        )
   );
   readonly isDraft = computed(() => !this.loading() && !this.error() && this.rules().length === 0);
 
@@ -308,7 +320,7 @@ export class DocumentAccessComponent implements OnInit {
           this.newTargetId.set('');
           this.userSearch.set('');
           this.adding.set(false);
-          this.toast?.success('Rule added');
+          this.toast?.success(this.i18n.locale() === 'fr' ? 'Règle ajoutée' : 'Rule added');
         },
         error: (error: unknown) => {
           this.addError.set(this.accessService.errorMessage(error, 'add'));
@@ -337,7 +349,7 @@ export class DocumentAccessComponent implements OnInit {
           this.rules.update((list) => list.filter((r) => r.id !== rule.id));
           this.removing.set(false);
           this.ruleToRemove.set(null);
-          this.toast?.success('Rule removed');
+          this.toast?.success(this.i18n.locale() === 'fr' ? 'Règle retirée' : 'Rule removed');
         },
         error: (error: unknown) => {
           this.removing.set(false);
@@ -349,6 +361,6 @@ export class DocumentAccessComponent implements OnInit {
 
   removeDetail(): string {
     const rule = this.ruleToRemove();
-    return rule ? `${TARGET_TYPE_LABELS[rule.type]}: ${ruleLabel(rule)}` : '';
+    return rule ? `${this.typeLabel(rule.type)}: ${this.ruleDisplay(rule)}` : '';
   }
 }

@@ -1,13 +1,13 @@
-﻿<h5 class="mb-3">Documents uploaded vs processed</h5>
+<h5 class="mb-3">{{ i18n.dict().charts.docsUploadedVsProcessed }}</h5>
 <div class="card">
   <div class="card-body">
-    <h6 class="mb-2 f-w-400 text-muted">Last 6 months</h6>
+    <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().charts.last6Months }}</h6>
     <h3 class="mb-0">1,842</h3>
     <div id="chart">
-      <apx-chart [series]="chartOptions.series!" [chart]="chartOptions.chart!" [dataLabels]="chartOptions.dataLabels!"
-        [legend]="chartOptions.legend!" [xaxis]="chartOptions.xaxis!" [colors]="chartOptions.colors!"
-        [stroke]="chartOptions.stroke!" [grid]="chartOptions.grid!" [plotOptions]="chartOptions.plotOptions!"
-        [tooltip]="chartOptions.tooltip!" />
+      <apx-chart [series]="chartOptions().series!" [chart]="chartOptions().chart!" [dataLabels]="chartOptions().dataLabels!"
+        [legend]="chartOptions().legend!" [xaxis]="chartOptions().xaxis!" [colors]="chartOptions().colors!"
+        [stroke]="chartOptions().stroke!" [grid]="chartOptions().grid!" [plotOptions]="chartOptions().plotOptions!"
+        [tooltip]="chartOptions().tooltip!" />
     </div>
   </div>
 </div>

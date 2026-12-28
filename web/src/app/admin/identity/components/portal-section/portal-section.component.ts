@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 
@@ -17,20 +18,20 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
               <span class="text-muted text-sm d-block">{{ sectionDescription }}</span>
               @if (session.activeSchoolName()) {
                 <span class="badge bg-light-primary border border-primary mt-1">
-                  Scope: {{ session.activeSchoolName() }}
+                  {{ i18n.dict().common.scope }}: {{ session.activeSchoolName() }}
                 </span>
               }
             </div>
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
               @if (sectionId === 'schools' && session.hasPermission('schools:create')) {
                 <button type="button" id="btn-create-school" class="btn btn-sm btn-primary">
-                  <i class="ti ti-plus me-1"></i>Create School
+                  <i class="ti ti-plus me-1"></i>{{ i18n.dict().notAllowed.createSchool }}
                 </button>
               }
               @if (sectionId === 'schools' && session.hasPermission('schools:delete')) {
                 <button type="button" id="btn-delete-school" class="btn btn-sm btn-light-danger">
-                  <i class="ti ti-trash me-1"></i>Delete School
+                  <i class="ti ti-trash me-1"></i>{{ i18n.dict().notAllowed.deleteSchool }}
                 </button>
               }
             </div>
@@ -40,18 +41,22 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
             <table class="table table-hover mb-0">
               <thead>
                 <tr>
-                  <th>NAME</th>
+                  <th>{{ i18n.dict().notAllowed.colName }}</th>
                   @if (session.showSchoolColumn()) {
-                    <th class="school-column">SCHOOL</th>
+                    <th class="school-column">{{ i18n.dict().notAllowed.colSchool }}</th>
                   }
-                  <th>STATUS</th>
+                  <th>{{ i18n.dict().notAllowed.colStatus }}</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <td [attr.colspan]="session.showSchoolColumn() ? 3 : 2" class="text-center py-4 text-muted">
-                    Showing {{ sectionTitle | lowercase }} for
-                    <strong>{{ session.activeSchoolName() || 'your scope' }}</strong>.
+                    {{
+                      i18n.format(i18n.dict().notAllowed.showingForScope, {
+                        title: sectionTitle.toLowerCase(),
+                        scope: session.activeSchoolName() || i18n.dict().common.yourSchool
+                      })
+                    }}
                   </td>
                 </tr>
               </tbody>
@@ -64,6 +69,7 @@ import { PortalSessionService } from 'src/app/admin/identity/services/portal-ses
 })
 export class PortalSectionComponent {
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
   private readonly route = inject(ActivatedRoute, { optional: true });
 
   get sectionId(): string {
@@ -71,13 +77,13 @@ export class PortalSectionComponent {
   }
 
   get sectionTitle(): string {
-    return (this.route?.snapshot?.data?.['title'] as string) || 'Spaces';
+    return (this.route?.snapshot?.data?.['title'] as string) || this.i18n.dict().nav.items.spaces;
   }
 
   get sectionDescription(): string {
     return (
       (this.route?.snapshot?.data?.['description'] as string) ||
-      'Manage spaces and documents within your authorized school scope.'
+      this.i18n.dict().notAllowed.portalSectionFallbackDesc
     );
   }
 }

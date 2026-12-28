@@ -1,24 +1,30 @@
 <!-- Header: what the page is, when it was read, and the refresh controls -->
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h5 class="mb-1">Servers &amp; Database</h5>
+    <h5 class="mb-1">{{ i18n.dict().system.title }}</h5>
     <p class="mb-0 text-muted text-sm">
-      Live state of the API and the MySQL server, and how much data the platform holds.
+      {{ i18n.dict().system.subtitle }}
       @if (lastUpdated()) {
-        <span class="ms-1">Read at {{ lastUpdated() | date: 'mediumTime' }}.</span>
+        <span class="ms-1">
+          {{ i18n.format(i18n.dict().system.readAt, { time: (lastUpdated() | date: 'mediumTime':'':i18n.dateLocale()) || '' }) }}
+        </span>
       }
     </p>
   </div>
-  <div class="d-flex align-items-center gap-2">
+  <div class="d-flex align-items-center flex-wrap gap-2">
     <button
       type="button"
       class="btn btn-sm"
       [ngClass]="autoRefresh() ? 'btn-outline-primary' : 'btn-outline-secondary'"
       (click)="toggleAutoRefresh()"
-      [title]="autoRefresh() ? 'Auto refresh every 30 s is on' : 'Auto refresh is off'"
+      [title]="autoRefresh() ? i18n.dict().system.autoRefreshOnTitle : i18n.dict().system.autoRefreshOffTitle"
     >
       <i class="ti ti-refresh me-1"></i>
-      Auto refresh: {{ autoRefresh() ? 'on' : 'off' }}
+      {{
+        i18n.format(i18n.dict().system.autoRefreshLabel, {
+          state: autoRefresh() ? i18n.dict().system.stateOn : i18n.dict().system.stateOff
+        })
+      }}
     </button>
     <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="isRefreshing() || isLoading()" (click)="refresh()">
       @if (isRefreshing()) {
@@ -26,15 +32,15 @@
       } @else {
         <i class="ti ti-refresh me-1"></i>
       }
-      Refresh
+      {{ i18n.dict().common.refresh }}
     </button>
   </div>
 </div>
 
 @if (errorMessage()) {
-  <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+  <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
     <span>{{ errorMessage() }}</span>
-    <button type="button" class="btn btn-sm btn-outline-danger" (click)="refresh()">Try again</button>
+    <button type="button" class="btn btn-sm btn-outline-danger" (click)="refresh()">{{ i18n.dict().common.tryAgain }}</button>
   </div>
 }
 
@@ -42,7 +48,7 @@
   <div class="card tbl-card">
     <div class="card-body text-center py-5 text-muted">
       <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-      Reading the server and database state...
+      {{ i18n.dict().system.loadingState }}
     </div>
   </div>
 } @else if (status(); as snapshot) {
@@ -50,10 +56,10 @@
   <div class="row">
     <div class="col-md-6 col-xl-4">
       <app-card [showHeader]="false" blockClass="dashboard-card">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <h6 class="mb-0 f-w-400 text-muted">API server</h6>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <h6 class="mb-0 f-w-400 text-muted">{{ i18n.dict().system.apiServer }}</h6>
           <span class="badge" [ngClass]="serverLive() ? 'bg-light-success border border-success text-success' : 'bg-light-danger border border-danger text-danger'">
-            {{ serverLive() ? 'Live' : 'Degraded' }}
+            {{ serverLive() ? i18n.dict().system.statusLive : i18n.dict().system.statusDegraded }}
           </span>
         </div>
         <h4 class="mb-2">{{ serverUptime() }}</h4>
@@ -65,30 +71,41 @@
 
     <div class="col-md-6 col-xl-4">
       <app-card [showHeader]="false" blockClass="dashboard-card">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <h6 class="mb-0 f-w-400 text-muted">Database</h6>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <h6 class="mb-0 f-w-400 text-muted">{{ i18n.dict().system.database }}</h6>
           <span class="badge" [ngClass]="databaseLive() ? 'bg-light-success border border-success text-success' : 'bg-light-danger border border-danger text-danger'">
-            {{ snapshot.database.status === 'ok' ? 'Live' : (snapshot.database.status === 'degraded' ? 'Degraded' : 'Down') }}
+            {{
+              snapshot.database.status === 'ok'
+                ? i18n.dict().system.statusLive
+                : (snapshot.database.status === 'degraded'
+                    ? i18n.dict().system.statusDegraded
+                    : i18n.dict().system.statusDown)
+            }}
           </span>
         </div>
         <h4 class="mb-2">{{ databaseUptime() }}</h4>
         <p class="mb-0 text-muted text-sm">
           MySQL {{ snapshot.database.version ?? '—' }}
           <span class="dot-sep">·</span>
-          {{ snapshot.database.latencyMs }} ms probe
+          {{ i18n.format(i18n.dict().system.probeLatency, { ms: snapshot.database.latencyMs ?? 0 }) }}
         </p>
       </app-card>
     </div>
 
     <div class="col-md-6 col-xl-4">
       <app-card [showHeader]="false" blockClass="dashboard-card">
-        <div class="d-flex align-items-center justify-content-between mb-2">
-          <h6 class="mb-0 f-w-400 text-muted">Data</h6>
-          <span class="badge bg-light-primary border border-primary text-primary">Stored</span>
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+          <h6 class="mb-0 f-w-400 text-muted">{{ i18n.dict().system.data }}</h6>
+          <span class="badge bg-light-primary border border-primary text-primary">{{ i18n.dict().system.statusStored }}</span>
         </div>
-        <h4 class="mb-2">{{ formatNumber(snapshot.statistics.usersTotal) }} users</h4>
+        <h4 class="mb-2">{{ i18n.format(i18n.dict().system.usersCount, { count: formatNumber(snapshot.statistics.usersTotal) }) }}</h4>
         <p class="mb-0 text-muted text-sm">
-          {{ formatMb(snapshot.database.sizeMb) }} in {{ formatNumber(snapshot.database.tables) }} tables
+          {{
+            i18n.format(i18n.dict().system.sizeInTables, {
+              size: formatMb(snapshot.database.sizeMb),
+              tables: formatNumber(snapshot.database.tables)
+            })
+          }}
         </p>
       </app-card>
     </div>
@@ -99,58 +116,70 @@
     <div class="col-12 col-xl-7">
       <div class="card tbl-card h-100">
         <div class="card-header">
-          <h5 class="mb-0">Platform statistics</h5>
+          <h5 class="mb-0">{{ i18n.dict().system.platformStatsTitle }}</h5>
         </div>
         <div class="card-body">
           <div class="stat-grid">
             <div class="stat">
-              <span class="stat-label">Users</span>
+              <span class="stat-label">{{ i18n.dict().system.statUsers }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.usersTotal) }}</span>
               <span class="stat-sub">
-                {{ formatNumber(snapshot.statistics.usersActive) }} active ·
-                {{ formatNumber(snapshot.statistics.usersSuspended) }} suspended ·
-                {{ formatNumber(snapshot.statistics.usersInvited) }} invited
+                {{
+                  i18n.format(i18n.dict().system.statUsersSub, {
+                    active: formatNumber(snapshot.statistics.usersActive),
+                    suspended: formatNumber(snapshot.statistics.usersSuspended),
+                    invited: formatNumber(snapshot.statistics.usersInvited)
+                  })
+                }}
               </span>
             </div>
             <div class="stat">
-              <span class="stat-label">Schools</span>
+              <span class="stat-label">{{ i18n.dict().system.statSchools }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.schoolsTotal) }}</span>
               <span class="stat-sub">
-                {{ formatNumber(snapshot.statistics.schoolsActive) }} active ·
-                {{ formatNumber(snapshot.statistics.schoolsDeactivated) }} deactivated
+                {{
+                  i18n.format(i18n.dict().system.statSchoolsSub, {
+                    active: formatNumber(snapshot.statistics.schoolsActive),
+                    deactivated: formatNumber(snapshot.statistics.schoolsDeactivated)
+                  })
+                }}
               </span>
             </div>
             <div class="stat">
-              <span class="stat-label">Roles</span>
+              <span class="stat-label">{{ i18n.dict().system.statRoles }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.roles) }}</span>
-              <span class="stat-sub">custom and base roles</span>
+              <span class="stat-sub">{{ i18n.dict().system.statRolesSub }}</span>
             </div>
             <div class="stat">
-              <span class="stat-label">Groups</span>
+              <span class="stat-label">{{ i18n.dict().system.statGroups }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.groups) }}</span>
-              <span class="stat-sub">{{ formatNumber(snapshot.statistics.assignmentsActive) }} active assignments</span>
+              <span class="stat-sub">{{ i18n.format(i18n.dict().system.statGroupsSub, { count: formatNumber(snapshot.statistics.assignmentsActive) }) }}</span>
             </div>
             <div class="stat">
-              <span class="stat-label">Documents</span>
+              <span class="stat-label">{{ i18n.dict().system.statDocuments }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.documents) }}</span>
-              <span class="stat-sub">{{ formatNumber(snapshot.statistics.spaces) }} spaces</span>
+              <span class="stat-sub">{{ i18n.format(i18n.dict().system.statDocumentsSub, { count: formatNumber(snapshot.statistics.spaces) }) }}</span>
             </div>
             <div class="stat">
-              <span class="stat-label">Audit events</span>
+              <span class="stat-label">{{ i18n.dict().system.statAuditEvents }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.auditEvents) }}</span>
               <span class="stat-sub">
-                newest seq {{ snapshot.statistics.auditLastSeq === null ? '—' : formatNumber(snapshot.statistics.auditLastSeq) }}
+                {{
+                  i18n.format(i18n.dict().system.statAuditSeq, {
+                    seq: snapshot.statistics.auditLastSeq === null ? '—' : formatNumber(snapshot.statistics.auditLastSeq)
+                  })
+                }}
               </span>
             </div>
             <div class="stat">
-              <span class="stat-label">Active sessions</span>
+              <span class="stat-label">{{ i18n.dict().system.statSessions }}</span>
               <span class="stat-value">{{ formatNumber(snapshot.statistics.sessionsActive) }}</span>
-              <span class="stat-sub">not revoked, not expired</span>
+              <span class="stat-sub">{{ i18n.dict().system.statSessionsSub }}</span>
             </div>
             <div class="stat">
-              <span class="stat-label">Database size</span>
+              <span class="stat-label">{{ i18n.dict().system.statDbSize }}</span>
               <span class="stat-value">{{ formatMb(snapshot.database.sizeMb) }}</span>
-              <span class="stat-sub">≈ {{ formatNumber(snapshot.database.estimatedRows) }} rows</span>
+              <span class="stat-sub">{{ i18n.format(i18n.dict().system.statDbRows, { rows: formatNumber(snapshot.database.estimatedRows) }) }}</span>
             </div>
           </div>
         </div>
@@ -161,31 +190,33 @@
     <div class="col-12 col-xl-5">
       <div class="card h-100">
         <div class="card-header">
-          <h5 class="mb-0">Resource usage</h5>
+          <h5 class="mb-0">{{ i18n.dict().system.resourceUsageTitle }}</h5>
         </div>
         <div class="card-body">
           <div class="mb-3">
-            <div class="d-flex justify-content-between mb-1">
-              <span class="text-muted text-sm">Heap memory</span>
+            <div class="d-flex justify-content-between flex-wrap gap-1 mb-1">
+              <span class="text-muted text-sm">{{ i18n.dict().system.heapMemory }}</span>
               <span class="text-sm">{{ snapshot.server.memory.heapUsedMb }} / {{ snapshot.server.memory.heapTotalMb }} MB</span>
             </div>
             <div class="progress" style="height: 6px;">
               <div
                 class="progress-bar"
                 role="progressbar"
-                aria-label="API heap memory utilization"
+                [attr.aria-label]="i18n.dict().system.heapAria"
                 aria-valuemin="0"
                 aria-valuemax="100"
                 [attr.aria-valuenow]="heapShare()"
                 [style.width.%]="heapShare()"
               ></div>
             </div>
-            <div class="text-muted text-sm mt-1">RSS {{ formatMb(snapshot.server.memory.rssMb) }} · external {{ formatMb(snapshot.server.memory.externalMb) }}</div>
+            <div class="text-muted text-sm mt-1">
+              {{ i18n.format(i18n.dict().system.heapSub, { rss: formatMb(snapshot.server.memory.rssMb), ext: formatMb(snapshot.server.memory.externalMb) }) }}
+            </div>
           </div>
 
           <div class="mb-3">
-            <div class="d-flex justify-content-between mb-1">
-              <span class="text-muted text-sm">Database connections</span>
+            <div class="d-flex justify-content-between flex-wrap gap-1 mb-1">
+              <span class="text-muted text-sm">{{ i18n.dict().system.dbConnections }}</span>
               <span class="text-sm">
                 {{ formatNumber(snapshot.database.connections) }} / {{ formatNumber(snapshot.database.maxConnections) }}
               </span>
@@ -194,7 +225,7 @@
               <div
                 class="progress-bar bg-info"
                 role="progressbar"
-                aria-label="Database connections utilization"
+                [attr.aria-label]="i18n.dict().system.dbConnectionsAria"
                 aria-valuemin="0"
                 aria-valuemax="100"
                 [attr.aria-valuenow]="connectionShare()"
@@ -202,7 +233,7 @@
               ></div>
             </div>
             <div class="text-muted text-sm mt-1">
-              {{ formatNumber(snapshot.database.threadsRunning) }} running
+              {{ i18n.format(i18n.dict().system.dbConnectionsSub, { threads: formatNumber(snapshot.database.threadsRunning) }) }}
               @if (snapshot.database.hostname) {
                 · {{ snapshot.database.hostname }}:{{ snapshot.database.port }}
               }
@@ -210,30 +241,32 @@
           </div>
 
           <dl class="row mb-0 detail-list">
-            <dt class="col-5">API process</dt>
+            <dt class="col-5">{{ i18n.dict().system.apiProcess }}</dt>
             <dd class="col-7">PID {{ snapshot.server.pid }} · {{ snapshot.server.environment }}</dd>
 
-            <dt class="col-5">CPU cores</dt>
+            <dt class="col-5">{{ i18n.dict().system.cpuCores }}</dt>
             <dd class="col-7">
               {{ snapshot.server.cpu.cores }}
               @if (snapshot.server.cpu.loadAverage1m !== null) {
-                <span class="text-muted">· load {{ snapshot.server.cpu.loadAverage1m | number: '1.2-2' }}</span>
+                <span class="text-muted">
+                  {{ i18n.format(i18n.dict().system.cpuLoad, { load: (snapshot.server.cpu.loadAverage1m | number: '1.2-2':i18n.dateLocale()) || '' }) }}
+                </span>
               }
             </dd>
 
-            <dt class="col-5">Process CPU time</dt>
+            <dt class="col-5">{{ i18n.dict().system.processCpuTime }}</dt>
             <dd class="col-7">
-              {{ snapshot.server.cpu.processUserSeconds }} s user · {{ snapshot.server.cpu.processSystemSeconds }} s system
+              {{ i18n.format(i18n.dict().system.cpuTimeSub, { user: snapshot.server.cpu.processUserSeconds, system: snapshot.server.cpu.processSystemSeconds }) }}
             </dd>
 
-            <dt class="col-5">Started at</dt>
-            <dd class="col-7">{{ snapshot.server.startedAt | date: 'medium' }}</dd>
+            <dt class="col-5">{{ i18n.dict().system.startedAt }}</dt>
+            <dd class="col-7">{{ snapshot.server.startedAt | date: 'medium':'':i18n.dateLocale() }}</dd>
 
-            <dt class="col-5">Schema</dt>
+            <dt class="col-5">{{ i18n.dict().system.schema }}</dt>
             <dd class="col-7">{{ snapshot.database.name ?? '—' }}</dd>
 
-            <dt class="col-5">Checked at</dt>
-            <dd class="col-7">{{ snapshot.database.checkedAt | date: 'medium' }}</dd>
+            <dt class="col-5">{{ i18n.dict().system.checkedAt }}</dt>
+            <dd class="col-7">{{ snapshot.database.checkedAt | date: 'medium':'':i18n.dateLocale() }}</dd>
           </dl>
         </div>
       </div>

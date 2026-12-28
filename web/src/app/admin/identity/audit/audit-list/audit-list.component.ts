@@ -4,6 +4,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { GoeyToastService } from 'goey-toast-angular';
 import { Subject, catchError, debounceTime, of, switchMap, tap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
 import { PortalSessionService } from '../../services/portal-session.service';
 import { SchoolSummaryOption, UserEntity } from '../../users/models/user.model';
@@ -28,7 +30,7 @@ export interface AuditDetailRow {
 @Component({
   selector: 'app-audit-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, TranslatePipe],
   templateUrl: './audit-list.component.html',
   styleUrls: ['./audit-list.component.scss'],
   host: {
@@ -41,6 +43,7 @@ export class AuditListComponent implements OnInit {
   private readonly userService = inject(UserManagementService);
   private readonly toast = inject(GoeyToastService);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly events = signal<AuditEvent[]>([]);
   readonly totalEvents = signal<number>(0);
@@ -173,9 +176,16 @@ export class AuditListComponent implements OnInit {
               catchError((error) => {
                 this.isInitialLoading.set(false);
                 this.isUpdating.set(false);
-                const msg = this.userService.extractErrorMessage(error, 'Failed to retrieve audit events.');
+                const isFr = this.i18n.locale() === 'fr';
+                const msg = this.userService.extractErrorMessage(
+                  error,
+                  isFr ? 'Impossible de récupérer les événements d’audit.' : 'Failed to retrieve audit events.'
+                );
                 this.errorMessage.set(msg);
-                this.toast.error('Failed to load audit events', { description: msg });
+                this.toast.error(
+                  isFr ? 'Impossible de charger les événements d’audit' : 'Failed to load audit events',
+                  { description: msg }
+                );
                 return of(null);
               })
             )
@@ -371,11 +381,11 @@ export class AuditListComponent implements OnInit {
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  /** Actor name, or role + short id when the user no longer exists, or "Anonymous". */
+  /** Actor name, or role + short id when the user no longer exists, or localized "Anonymous". */
   actorLabel(e: AuditEvent): string {
     if (e.actorName) return e.actorName;
-    if (!e.actorId) return 'Anonymous';
-    return `${e.actorRole ?? 'Unknown'} · ${this.shortId(e.actorId)}`;
+    if (!e.actorId) return this.i18n.t('audit.anonymous');
+    return `${e.actorRole ?? this.i18n.t('audit.unknownRole')} · ${this.shortId(e.actorId)}`;
   }
 
   targetLabel(e: AuditEvent): string {

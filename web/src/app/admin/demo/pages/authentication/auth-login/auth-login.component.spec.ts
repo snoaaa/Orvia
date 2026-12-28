@@ -58,10 +58,15 @@ describe('AuthLoginComponent (Issue #91 — Google Sign-In for Staff with Docume
     localStorage.clear();
   });
 
-  it('renders the "Se connecter avec Google" button on the login page', async () => {
+  it('renders the Google sign-in button in English and French when switched', async () => {
     await setup();
     const btn = fixture.nativeElement.querySelector('#google-signin-btn') as HTMLButtonElement | null;
     expect(btn).not.toBeNull();
+    expect(btn?.textContent).toContain('Sign in with Google');
+
+    const frBtn = fixture.nativeElement.querySelector('#lang-switch-fr') as HTMLButtonElement | null;
+    frBtn?.click();
+    fixture.detectChanges();
     expect(btn?.textContent).toContain('Se connecter avec Google');
   });
 

@@ -3,6 +3,7 @@ import { Component, OnInit, input, output, inject } from '@angular/core';
 import { CommonModule, Location } from '@angular/common';
 
 // project import
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { NavigationItem } from '../../navigation';
 import { SharedModule } from 'src/app/admin/theme/shared/shared.module';
 import { NavCollapseComponent } from '../nav-collapse/nav-collapse.component';
@@ -16,6 +17,7 @@ import { NavItemComponent } from '../nav-item/nav-item.component';
 })
 export class NavGroupComponent implements OnInit {
   private location = inject(Location);
+  readonly i18n = inject(I18nService);
 
   // public props
 

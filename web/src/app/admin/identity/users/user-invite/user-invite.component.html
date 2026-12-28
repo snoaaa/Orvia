@@ -1,21 +1,19 @@
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h5 class="mb-1">{{ invitation() ? 'Invitation created' : 'Invite Users' }}</h5>
+    <h5 class="mb-1">{{ invitation() ? ('invite.createdHeading' | t) : ('invite.heading' | t) }}</h5>
     <p class="mb-0 text-muted text-sm">
       @if (invitation()) {
-        This is what the invitation email will say. Mail delivery is being wired up; everything below is
-        ready to be sent.
+        {{ 'invite.createdDesc' | t }}
       } @else if (mode() === 'bulk') {
-        Invite a whole class at once: paste a CSV or a JSON list, check the preview, then send. Each row is
-        invited on its own, so one bad line does not stop the others.
+        {{ 'invite.bulkDesc' | t }}
       } @else {
-        The person joins with their school email (Google sign-in) — no password is set here.
+        {{ 'invite.singleDesc' | t }}
       }
     </p>
   </div>
-  <div class="d-flex align-items-center gap-2">
+  <div class="d-flex align-items-center flex-wrap gap-2">
     @if (!invitation()) {
-      <div class="btn-group btn-group-sm" role="group" aria-label="Invitation mode">
+      <div class="btn-group btn-group-sm" role="group" [attr.aria-label]="'invite.modeAria' | t">
         <button
           type="button"
           class="btn"
@@ -24,7 +22,7 @@
           (click)="setMode('single')"
         >
           <i class="ti ti-user-plus me-1"></i>
-          One person
+          {{ 'invite.onePerson' | t }}
         </button>
         <button
           type="button"
@@ -34,13 +32,13 @@
           (click)="setMode('bulk')"
         >
           <i class="ti ti-users me-1"></i>
-          Bulk (CSV / JSON)
+          {{ 'invite.bulkMode' | t }}
         </button>
       </div>
     }
     <a routerLink="/admin/users" class="btn btn-sm btn-outline-secondary">
       <i class="ti ti-arrow-left me-1"></i>
-      Back to users
+      {{ 'users.backToUsers' | t }}
     </a>
   </div>
 </div>
@@ -54,25 +52,24 @@
           <div class="d-flex align-items-start gap-3 mb-3">
             <span class="confirmation-mark"><i class="ti ti-mail"></i></span>
             <div>
-              <h5 class="mb-1">Invitation ready for {{ sent.email }}</h5>
+              <h5 class="mb-1">{{ 'invite.readyHeading' | t: { email: sent.email } }}</h5>
               <p class="mb-0 text-muted text-sm">
-                The account exists now with the <strong>Invited</strong> status; it turns active on their
-                first sign-in.
+                {{ 'invite.readySubtitle' | t }}
               </p>
             </div>
           </div>
 
           <dl class="row mb-3 detail-list">
-            <dt class="col-sm-4">Name</dt>
+            <dt class="col-sm-4">{{ 'invite.labelName' | t }}</dt>
             <dd class="col-sm-8">{{ sent.fullName }}</dd>
-            <dt class="col-sm-4">Email</dt>
+            <dt class="col-sm-4">{{ 'invite.labelEmail' | t }}</dt>
             <dd class="col-sm-8">{{ sent.email }}</dd>
-            <dt class="col-sm-4">School</dt>
+            <dt class="col-sm-4">{{ 'invite.labelSchool' | t }}</dt>
             <dd class="col-sm-8">{{ sent.schoolName }}</dd>
-            <dt class="col-sm-4">Role</dt>
+            <dt class="col-sm-4">{{ 'invite.labelRole' | t }}</dt>
             <dd class="col-sm-8">{{ sent.role }}</dd>
-            <dt class="col-sm-4">Group</dt>
-            <dd class="col-sm-8">{{ sent.groupName || 'None' }}</dd>
+            <dt class="col-sm-4">{{ 'invite.labelGroup' | t }}</dt>
+            <dd class="col-sm-8">{{ sent.groupName || ('invite.none' | t) }}</dd>
           </dl>
 
           @if (sent.setupLink) {
@@ -80,39 +77,38 @@
               <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
                 <strong>
                   <i class="ti ti-key me-1"></i>
-                  This is an administrator invite: they need this one-time setup link
+                  {{ 'invite.adminInviteWarning' | t }}
                 </strong>
                 @if (sent.expiresAt) {
-                  <span class="text-sm">Valid until {{ sent.expiresAt | date: 'medium' }}</span>
+                  <span class="text-sm">{{ 'invite.validUntil' | t: { date: (sent.expiresAt | date: 'medium':'':i18n.dateLocale()) || '' } }}</span>
                 }
               </div>
               <div class="input-group input-group-sm">
-                <input type="text" class="form-control font-monospace" readonly [value]="sent.setupLink" aria-label="Setup link" />
+                <input type="text" class="form-control font-monospace" readonly [value]="sent.setupLink" [attr.aria-label]="'invite.setupLinkAria' | t" />
                 <button type="button" class="btn btn-outline-secondary" (click)="copySetupLink()">
                   <i class="ti" [ngClass]="copied() ? 'ti-check' : 'ti-copy'"></i>
-                  {{ copied() ? 'Copied' : 'Copy' }}
+                  {{ copied() ? ('common.copied' | t) : ('common.copy' | t) }}
                 </button>
               </div>
               <div class="form-text mt-2">
-                Google sign-in is refused for administrators, so they set their password through this link.
-                Until the invitation email is sent automatically, share it with them.
+                {{ 'invite.adminInviteHelp' | t }}
               </div>
             </div>
           } @else {
             <div class="alert alert-light border">
               <i class="ti ti-info-circle me-1"></i>
-              They sign in on the login page with <strong>Sign in with Google</strong> using
-              <strong>{{ sent.email }}</strong>. No setup link is needed for this role.
+              {{ 'invite.googleInviteHelpPrefix' | t }} <strong>{{ 'auth.googleButton' | t }}</strong> {{ 'invite.googleInviteHelpMid' | t }}
+              <strong>{{ sent.email }}</strong>. {{ 'invite.googleInviteHelpSuffix' | t }}
             </div>
           }
 
           <div class="d-flex align-items-center gap-2 flex-wrap">
             <button type="button" class="btn btn-primary" (click)="inviteAnother()">
               <i class="ti ti-user-plus me-1"></i>
-              Invite another
+              {{ 'invite.inviteAnother' | t }}
             </button>
             <button type="button" class="btn btn-outline-secondary" (click)="goToUsers()">
-              Go to the user list
+              {{ 'invite.goToUserList' | t }}
             </button>
           </div>
         </div>
@@ -122,19 +118,19 @@
     <div class="col-12 col-xl-4">
       <div class="card">
         <div class="card-header">
-          <h5 class="mb-0">Why they are not active yet</h5>
+          <h5 class="mb-0">{{ 'invite.whyNotActiveTitle' | t }}</h5>
         </div>
         <div class="card-body">
           <ol class="invite-steps">
-            <li>The invitation creates the account with the <span class="badge bg-light-warning border border-warning text-warning">Invited</span> status — no password.</li>
+            <li>{{ 'invite.whyStep1' | t }}</li>
             <li>
               @if (sent.setupLink) {
-                An administrator sets their password with the setup link above, which activates the account.
+                {{ 'invite.whyStep2Admin' | t }}
               } @else {
-                They sign in with Google using an allowed email domain of the school, which activates the account.
+                {{ 'invite.whyStep2Google' | t }}
               }
             </li>
-            <li>Until then they are visible in the user table with the <em>Invited</em> filter.</li>
+            <li>{{ 'invite.whyStep3' | t }}</li>
           </ol>
         </div>
       </div>
@@ -146,8 +142,8 @@
   <div class="col-12 col-xl-8">
     <div class="card">
       <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <h5 class="mb-0">Bulk invitation</h5>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Bulk format">
+        <h5 class="mb-0">{{ 'invite.bulkCardTitle' | t }}</h5>
+        <div class="btn-group btn-group-sm" role="group" [attr.aria-label]="'invite.bulkFormatAria' | t">
           <button
             type="button"
             class="btn"
@@ -174,7 +170,7 @@
         <!-- The school every invitation of the batch goes into -->
         @if (canPickSchool()) {
           <div class="mb-3">
-            <label class="form-label" for="bulk-school">School <span class="text-danger">*</span></label>
+            <label class="form-label" for="bulk-school">{{ 'groups.schoolLabel' | t }} <span class="text-danger">*</span></label>
             <select
               id="bulk-school"
               class="form-select"
@@ -183,7 +179,7 @@
               (change)="onSchoolChange($any($event.target).value)"
             >
               @if (selectableSchools().length === 0) {
-                <option value="">No active schools available</option>
+                <option value="">{{ 'groups.noActiveSchools' | t }}</option>
               }
               @for (school of selectableSchools(); track school.id) {
                 <option [value]="school.id">{{ school.name }}</option>
@@ -192,31 +188,31 @@
             @if (fieldError('schoolId')) {
               <div class="invalid-feedback d-block">{{ fieldError('schoolId') }}</div>
             } @else {
-              <div class="form-text">Every row of the batch is invited into this school; its domains decide which emails are accepted.</div>
+              <div class="form-text">{{ 'invite.bulkSchoolHint' | t }}</div>
             }
           </div>
         } @else {
           <div class="mb-3">
-            <span class="form-label d-block">School</span>
-            <span class="badge bg-light-primary border border-primary">{{ fixedSchoolName() || 'Your school' }}</span>
-            <div class="form-text">Every row of the batch is invited into your own school.</div>
+            <span class="form-label d-block">{{ 'groups.schoolLabel' | t }}</span>
+            <span class="badge bg-light-primary border border-primary">{{ fixedSchoolName() || ('common.yourSchool' | t) }}</span>
+            <div class="form-text">{{ 'invite.bulkFixedSchoolHint' | t }}</div>
           </div>
         }
 
         <!-- File, then paste -->
         <div class="mb-3">
           <label class="form-label" [for]="bulkFormat() === 'csv' ? 'bulk-csv' : 'bulk-json'">
-            {{ bulkFormat() === 'csv' ? 'CSV content' : 'JSON content' }}
+            {{ bulkFormat() === 'csv' ? ('invite.csvContent' | t) : ('invite.jsonContent' | t) }}
           </label>
           <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
             <input
               type="file"
               class="form-control form-control-sm"
               [accept]="bulkFormat() === 'csv' ? '.csv,text/csv' : '.json,application/json'"
-              aria-label="Upload a file"
+              [attr.aria-label]="'invite.uploadFileAria' | t"
               (change)="onBulkFileChange($event)"
             />
-            <span class="text-muted text-sm">or paste below</span>
+            <span class="text-muted text-sm">{{ 'invite.orPasteBelow' | t }}</span>
           </div>
           <textarea
             [id]="bulkFormat() === 'csv' ? 'bulk-csv' : 'bulk-json'"
@@ -242,17 +238,17 @@
         <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
           <button type="button" class="btn btn-sm btn-outline-primary" (click)="parseBulk()">
             <i class="ti ti-list-check me-1"></i>
-            Read the rows
+            {{ 'invite.readRowsBtn' | t }}
           </button>
           @if (bulkRows().length > 0) {
             <span class="text-sm">
-              {{ bulkReadyCount() }} ready
+              {{ 'invite.readyCount' | t: { count: bulkReadyCount() } }}
               @if (bulkProblemCount() > 0) {
-                · <span class="text-danger">{{ bulkProblemCount() }} with a problem</span>
+                · <span class="text-danger">{{ 'invite.problemCount' | t: { count: bulkProblemCount() } }}</span>
               }
             </span>
             <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="isBulkRunning()" (click)="resetBulk()">
-              Clear
+              {{ 'invite.clearBtn' | t }}
             </button>
             <button
               type="button"
@@ -263,10 +259,10 @@
             >
               @if (isBulkRunning()) {
                 <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                Sending {{ bulkProgress() }} / {{ bulkRows().length }}...
+                {{ 'invite.sendingProgress' | t: { current: bulkProgress(), total: bulkRows().length } }}
               } @else {
                 <i class="ti ti-send me-1"></i>
-                Invite {{ bulkReadyCount() }} {{ bulkReadyCount() === 1 ? 'person' : 'people' }}
+                {{ bulkReadyCount() === 1 ? ('invite.inviteOne' | t) : ('invite.inviteMany' | t: { count: bulkReadyCount() }) }}
               }
             </button>
           }
@@ -278,11 +274,11 @@
               <thead>
                 <tr>
                   <th style="width: 44px;">#</th>
-                  <th>EMAIL</th>
-                  <th>FULL NAME</th>
-                  <th style="width: 130px;">ROLE</th>
-                  <th>GROUP</th>
-                  <th>OUTCOME</th>
+                  <th>{{ 'invite.colEmail' | t }}</th>
+                  <th>{{ 'invite.colFullName' | t }}</th>
+                  <th style="width: 130px;">{{ 'invite.colRole' | t }}</th>
+                  <th>{{ 'invite.colGroup' | t }}</th>
+                  <th>{{ 'invite.colOutcome' | t }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -303,7 +299,7 @@
                       } @else if (row.problem) {
                         <span class="text-danger"><i class="ti ti-alert-triangle me-1"></i>{{ row.problem }}</span>
                       } @else {
-                        <span class="text-muted">Ready</span>
+                        <span class="text-muted">{{ 'invite.rowReady' | t }}</span>
                       }
                     </td>
                   </tr>
@@ -319,19 +315,18 @@
   <div class="col-12 col-xl-4">
     <div class="card">
       <div class="card-header">
-        <h5 class="mb-0">{{ bulkFormat() === 'csv' ? 'CSV columns' : 'JSON schema' }}</h5>
+        <h5 class="mb-0">{{ bulkFormat() === 'csv' ? ('invite.csvColumnsCard' | t) : ('invite.jsonSchemaCard' | t) }}</h5>
       </div>
       <div class="card-body">
         @if (bulkFormat() === 'csv') {
           <p class="text-muted text-sm">
-            The first line is the header and must name at least <code>email</code> and <code>fullName</code>.
-            Quoted fields are allowed (a quote inside is written <code>""</code>).
+            {{ 'invite.csvSpecDesc' | t }}
           </p>
           <table class="table table-sm column-spec mb-0">
             <thead>
               <tr>
-                <th>Column</th>
-                <th style="width: 70px;">Required</th>
+                <th>{{ 'invite.colSpecCol' | t }}</th>
+                <th style="width: 70px;">{{ 'invite.colSpecReq' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -339,13 +334,13 @@
                 <tr>
                   <td>
                     <code>{{ column.name }}</code>
-                    <span class="d-block text-muted text-sm">{{ column.description }}</span>
+                    <span class="d-block text-muted text-sm">{{ csvColumnDescription(column.name, column.description) }}</span>
                   </td>
                   <td>
                     @if (column.required) {
-                      <span class="badge bg-light-danger border border-danger text-danger">Yes</span>
+                      <span class="badge bg-light-danger border border-danger text-danger">{{ 'common.yes' | t }}</span>
                     } @else {
-                      <span class="badge bg-light-secondary border border-secondary">No</span>
+                      <span class="badge bg-light-secondary border border-secondary">{{ 'common.no' | t }}</span>
                     }
                   </td>
                 </tr>
@@ -354,19 +349,17 @@
           </table>
         } @else {
           <p class="text-muted text-sm mb-2">
-            An array of objects, or <code>{{ '{' }} "users": [ ... ] {{ '}' }}</code>. The placeholder in the
-            box shows the same shape.
+            {{ 'invite.jsonSpecDesc' | t }}
           </p>
           <pre class="json-schema">{{ jsonSample }}</pre>
           <ul class="invite-steps mb-0">
-            <li><code>email</code> (required) and <code>fullName</code> (required, alias <code>name</code>).</li>
-            <li><code>role</code> (optional) — a role of the school, STUDENT by default.</li>
-            <li><code>groupId</code> (optional) — a group id of the school.</li>
+            <li>{{ 'invite.jsonBullet1' | t }}</li>
+            <li>{{ 'invite.jsonBullet2' | t }}</li>
+            <li>{{ 'invite.jsonBullet3' | t }}</li>
           </ul>
         }
         <p class="text-muted text-sm mb-0 mt-3">
-          The API still checks every row: an email outside the school's allowed domains is refused for that
-          row only, and the message appears next to it.
+          {{ 'invite.bulkDomainNote' | t }}
         </p>
       </div>
     </div>
@@ -377,7 +370,7 @@
   <div class="col-12 col-xl-8">
     <div class="card">
       <div class="card-header">
-        <h5 class="mb-0">Invitation</h5>
+        <h5 class="mb-0">{{ 'invite.invitationCardTitle' | t }}</h5>
       </div>
       <div class="card-body">
         @if (submitError()) {
@@ -389,7 +382,7 @@
 
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <div class="mb-3">
-            <label class="form-label" for="invite-email">Email address <span class="text-danger">*</span></label>
+            <label class="form-label" for="invite-email">{{ 'profile.emailLabel' | t }} <span class="text-danger">*</span></label>
             <input
               type="email"
               id="invite-email"
@@ -404,13 +397,13 @@
               <div class="invalid-feedback d-block">{{ fieldError('email') }}</div>
             } @else {
               <div class="form-text">
-                Must be an email domain the school allows. The address is unique across the platform.
+                {{ 'invite.emailHint' | t }}
               </div>
             }
           </div>
 
           <div class="mb-3">
-            <label class="form-label" for="invite-name">Full name <span class="text-danger">*</span></label>
+            <label class="form-label" for="invite-name">{{ 'profile.fullNameLabel' | t }} <span class="text-danger">*</span></label>
             <input
               type="text"
               id="invite-name"
@@ -427,7 +420,7 @@
 
           @if (canPickSchool()) {
             <div class="mb-3">
-              <label class="form-label" for="invite-school">School <span class="text-danger">*</span></label>
+              <label class="form-label" for="invite-school">{{ 'groups.schoolLabel' | t }} <span class="text-danger">*</span></label>
               <select
                 id="invite-school"
                 class="form-select"
@@ -436,7 +429,7 @@
                 (change)="onSchoolChange($any($event.target).value)"
               >
                 @if (selectableSchools().length === 0) {
-                  <option value="">No active schools available</option>
+                  <option value="">{{ 'groups.noActiveSchools' | t }}</option>
                 }
                 @for (school of selectableSchools(); track school.id) {
                   <option [value]="school.id">{{ school.name }}</option>
@@ -445,46 +438,46 @@
               @if (fieldError('schoolId')) {
                 <div class="invalid-feedback d-block">{{ fieldError('schoolId') }}</div>
               } @else {
-                <div class="form-text">The school whose domains the email must match.</div>
+                <div class="form-text">{{ 'invite.schoolHint' | t }}</div>
               }
             </div>
           } @else {
             <div class="mb-3">
-              <span class="form-label d-block">School</span>
-              <span class="badge bg-light-primary border border-primary">{{ fixedSchoolName() || 'Your school' }}</span>
-              <div class="form-text">You invite into your own school; its allowed domains decide which emails are accepted.</div>
+              <span class="form-label d-block">{{ 'groups.schoolLabel' | t }}</span>
+              <span class="badge bg-light-primary border border-primary">{{ fixedSchoolName() || ('common.yourSchool' | t) }}</span>
+              <div class="form-text">{{ 'invite.ownSchoolInviteHint' | t }}</div>
             </div>
           }
 
           <div class="mb-3">
-            <label class="form-label" for="invite-role">Role <span class="text-danger">*</span></label>
+            <label class="form-label" for="invite-role">{{ 'invite.labelRole' | t }} <span class="text-danger">*</span></label>
             <select id="invite-role" class="form-select" formControlName="role">
               @if (isLoading()) {
-                <option>Loading roles...</option>
+                <option>{{ 'users.loadingRoles' | t }}</option>
               } @else {
                 @for (option of assignableRoles(); track option.name) {
                   <option [value]="option.name">{{ option.name }}</option>
                 }
               }
             </select>
-            <div class="form-text">What the person may do once they join. Platform roles are only offered to a platform admin.</div>
+            <div class="form-text">{{ 'invite.roleHint' | t }}</div>
           </div>
 
           <div class="mb-3">
-            <label class="form-label" for="invite-group">Group (optional)</label>
+            <label class="form-label" for="invite-group">{{ 'users.groupOptionalLabel' | t }}</label>
             <select id="invite-group" class="form-select" formControlName="groupId">
-              <option value="">No group</option>
+              <option value="">{{ 'users.noGroup' | t }}</option>
               @for (group of groups(); track group.id) {
                 <option [value]="group.id">{{ group.name }} ({{ group.type }})</option>
               }
             </select>
             <div class="form-text">
               @if (isPlatformRoleSelected()) {
-                <span>Platform roles cannot be limited to a school group.</span>
+                <span>{{ 'invite.platformRoleNoGroup' | t }}</span>
               } @else {
-                Puts the person in a class, department or team of the school straight away.
+                {{ 'invite.groupHint' | t }}
                 @if (isGroupsLoading()) {
-                  <span> Loading groups...</span>
+                  <span> {{ 'invite.loadingGroups' | t }}</span>
                 }
               }
             </div>
@@ -493,19 +486,19 @@
           @if (!canInvite()) {
             <div class="alert alert-warning py-2" role="alert">
               <i class="ti ti-lock me-1"></i>
-              You do not have `users:invite` permission for this school.
+              {{ 'invite.noInvitePerm' | t }}
             </div>
           }
 
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center flex-wrap gap-2">
             <button type="submit" class="btn btn-primary" [disabled]="isSaving() || !canInvite()">
               @if (isSaving()) {
                 <span class="spinner-border spinner-border-sm me-1" role="status"></span>
               }
-              Send invitation
+              {{ 'invite.sendInvitationBtn' | t }}
             </button>
             <button type="button" class="btn btn-outline-secondary" [disabled]="isSaving()" (click)="cancel()">
-              Cancel
+              {{ 'common.cancel' | t }}
             </button>
           </div>
         </form>
@@ -516,17 +509,17 @@
   <div class="col-12 col-xl-4">
     <div class="card">
       <div class="card-header">
-        <h5 class="mb-0">What happens next</h5>
+        <h5 class="mb-0">{{ 'invite.whatHappensNextTitle' | t }}</h5>
       </div>
       <div class="card-body">
         <ol class="invite-steps">
-          <li>The user is created with the <span class="badge bg-light-warning border border-warning text-warning">Invited</span> status and no password.</li>
-          <li>They sign in with Google using an email from an allowed domain of the school.</li>
-          <li>Their first successful sign-in turns the account <span class="badge bg-light-success border border-success text-success">Active</span>.</li>
-          <li>Until then they are visible in the user table with the <em>Invited</em> filter.</li>
+          <li>{{ 'invite.singleStep1' | t }}</li>
+          <li>{{ 'invite.singleStep2' | t }}</li>
+          <li>{{ 'invite.singleStep3' | t }}</li>
+          <li>{{ 'invite.singleStep4' | t }}</li>
         </ol>
         <p class="text-muted text-sm mb-0">
-          An address outside the allowed domains is refused here with the domain named, so nothing is created.
+          {{ 'invite.domainRefusalNote' | t }}
         </p>
       </div>
     </div>

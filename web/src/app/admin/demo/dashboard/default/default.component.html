@@ -5,13 +5,19 @@
         <h5 class="mb-0" id="dashboard-scope-heading">
           {{
             showSchoolBreakdown()
-              ? 'Platform Overview — All Schools'
-              : 'School Overview — ' + (session.activeSchoolName() || 'Your School')
+              ? i18n.dict().dashboard.platformOverviewHeading
+              : i18n.format(i18n.dict().dashboard.schoolOverviewHeading, {
+                  school: session.activeSchoolName() || i18n.dict().common.yourSchool
+                })
           }}
         </h5>
       </div>
       <span class="badge bg-light-primary border border-primary" id="dashboard-scope-badge">
-        {{ showSchoolBreakdown() ? 'Global Scope' : session.activeSchoolName() || 'School Scope' }}
+        {{
+          showSchoolBreakdown()
+            ? i18n.dict().dashboard.globalScope
+            : session.activeSchoolName() || i18n.dict().dashboard.schoolScopeFallback
+        }}
       </span>
     </div>
   </div>
@@ -50,18 +56,18 @@
   </div>
 
   <div class="col-md-12 col-xl-8">
-    <h5 class="mb-3">Recent activity</h5>
+    <h5 class="mb-3">{{ i18n.dict().dashboard.recentActivityTitle }}</h5>
     <div class="card tbl-card">
       <div class="table-responsive">
         <table class="table table-hover mb-0" id="dashboard-recent-activity-table">
           <thead>
             <tr>
-              <th>TIME</th>
-              <th>EVENT</th>
-              <th>OUTCOME</th>
-              <th class="text-end">ACTOR ROLE</th>
+              <th>{{ i18n.dict().dashboard.colTime }}</th>
+              <th>{{ i18n.dict().dashboard.colEvent }}</th>
+              <th>{{ i18n.dict().dashboard.colOutcome }}</th>
+              <th class="text-end">{{ i18n.dict().dashboard.colActorRole }}</th>
               @if (showSchoolBreakdown()) {
-                <th class="text-end school-breakdown-col">SCHOOL</th>
+                <th class="text-end school-breakdown-col">{{ i18n.dict().dashboard.colSchool }}</th>
               }
             </tr>
           </thead>
@@ -72,7 +78,7 @@
                   [attr.colspan]="showSchoolBreakdown() ? 5 : 4"
                   class="text-center py-4 text-muted"
                 >
-                  No recent activity recorded in this scope.
+                  {{ i18n.dict().dashboard.noRecentActivity }}
                 </td>
               </tr>
             } @else {
@@ -108,7 +114,7 @@
     <app-sales-report-chart />
   </div>
   <div class="col-md-12 col-xl-4">
-    <h5 class="mb-3">Alerts &amp; security events</h5>
+    <h5 class="mb-3">{{ i18n.dict().dashboard.alertsTitle }}</h5>
     <div class="card" id="dashboard-alerts-card">
       <div class="list-group list-group-flush">
         @for (event of securityEvents(); track event.title) {

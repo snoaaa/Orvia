@@ -5,10 +5,12 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, ParamMap, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, expand, finalize, merge, of, switchMap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
+import { localizedDocType, localizedDocTypeByValue, localizedSpaceLanguage } from '../../shared/doc-i18n.util';
 import {
   DOCUMENT_TYPE_OPTIONS,
   DocumentType,
-  documentTypeLabel,
   documentTypeOf
 } from '../../space-documents/models/document.model';
 import {
@@ -41,7 +43,7 @@ const NO_FILTERS = { spaceId: '', type: '', language: '', from: '', to: '' } as 
 @Component({
   selector: 'app-document-search',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, TranslatePipe],
   templateUrl: './document-search.component.html',
   styleUrls: ['./document-search.component.scss']
 })
@@ -53,12 +55,24 @@ export class DocumentSearchComponent {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly browserDocument = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
+  readonly i18n = inject(I18nService);
 
   readonly maxLength = SEARCH_MAX_LENGTH;
   readonly typeOptions = DOCUMENT_TYPE_OPTIONS;
   readonly languageOptions = SPACE_LANGUAGE_OPTIONS;
-  readonly typeLabel = documentTypeLabel;
   readonly highlight = highlight;
+
+  typeOptionLabel(type: string, fallback: string): string {
+    return localizedDocTypeByValue(this.i18n, type, fallback);
+  }
+
+  languageOptionLabel(language: string): string {
+    return localizedSpaceLanguage(this.i18n, language);
+  }
+
+  typeLabel(mimeType: string | null | undefined): string {
+    return localizedDocType(this.i18n, mimeType);
+  }
 
   readonly spaces = signal<SpaceEntity[]>([]);
   /** What the form shows. */
@@ -124,12 +138,21 @@ export class DocumentSearchComponent {
 
   submit(): void {
     const form = { ...this.form(), q: this.form().q.trim() };
+    const isFr = this.i18n.locale() === 'fr';
     if (form.q.length < SEARCH_MIN_LENGTH) {
-      this.formError.set(`Type at least ${SEARCH_MIN_LENGTH} characters.`);
+      this.formError.set(
+        isFr
+          ? `Saisissez au moins ${SEARCH_MIN_LENGTH} caractères.`
+          : `Type at least ${SEARCH_MIN_LENGTH} characters.`
+      );
       return;
     }
     if (form.from && form.to && form.from > form.to) {
-      this.formError.set('The first day must not be after the last day.');
+      this.formError.set(
+        isFr
+          ? 'La date de début ne doit pas être postérieure à la date de fin.'
+          : 'The first day must not be after the last day.'
+      );
       return;
     }
     this.show({ ...form, page: 1 });
@@ -170,8 +193,11 @@ export class DocumentSearchComponent {
     if (this.openingKeys().has(key)) return;
     const tab = this.browserDocument.defaultView?.open('', '_blank');
     if (!tab) {
-      this.toast?.error('Could not open the document', {
-        description: 'Your browser blocked the new tab. Please allow pop-ups for this site.'
+      const isFr = this.i18n.locale() === 'fr';
+      this.toast?.error(isFr ? 'Impossible d’ouvrir le document' : 'Could not open the document', {
+        description: isFr
+          ? 'Votre navigateur a bloqué le nouvel onglet. Veuillez autoriser les fenêtres contextuelles pour ce site.'
+          : 'Your browser blocked the new tab. Please allow pop-ups for this site.'
       });
       return;
     }
@@ -195,10 +221,12 @@ export class DocumentSearchComponent {
           shown = true;
           setTimeout(() => URL.revokeObjectURL(url), OPENED_FILE_URL_LIFETIME_MS);
         },
-        error: (error: unknown) =>
-          this.toast?.error('Could not open the document', {
+        error: (error: unknown) => {
+          const isFr = this.i18n.locale() === 'fr';
+          this.toast?.error(isFr ? 'Impossible d’ouvrir le document' : 'Could not open the document', {
             description: this.searchService.openError(error)
-          })
+          });
+        }
       });
   }
 

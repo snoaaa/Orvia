@@ -2,44 +2,44 @@
 <div class="row">
   <div class="col-md-6 col-xl-4">
     <app-card [showHeader]="false" blockClass="dashboard-card" class="cursor-pointer" (click)="setStatusFilter(SCHOOL_STATUS_ALL)">
-      <h6 class="mb-2 f-w-400 text-muted">Total Schools</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().schools.totalSchools }}</h6>
       <h4 class="mb-3">
         {{ overallTotal() }}
-        <span class="badge bg-light-primary border border-primary">All</span>
+        <span class="badge bg-light-primary border border-primary">{{ i18n.dict().schools.allBadge }}</span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Institutions
-        <span class="text-primary">registered</span>
-        on the platform
+        {{ i18n.dict().schools.registeredPrefix }}
+        <span class="text-primary">{{ i18n.dict().schools.registeredHighlight }}</span>
+        {{ i18n.dict().schools.registeredSuffix }}
       </p>
     </app-card>
   </div>
 
   <div class="col-md-6 col-xl-4">
     <app-card [showHeader]="false" blockClass="dashboard-card" class="cursor-pointer" (click)="setStatusFilter(SCHOOL_STATUS_ACTIVE)">
-      <h6 class="mb-2 f-w-400 text-muted">Active</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().schools.activeTitle }}</h6>
       <h4 class="mb-3">
         {{ activeCount() }}
-        <span class="badge bg-light-success border border-success">Active</span>
+        <span class="badge bg-light-success border border-success">{{ i18n.dict().common.active }}</span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Users can
-        <span class="text-success">sign in</span>
-        and refresh sessions
+        {{ i18n.dict().schools.activePrefix }}
+        <span class="text-success">{{ i18n.dict().schools.activeHighlight }}</span>
+        {{ i18n.dict().schools.activeSuffix }}
       </p>
     </app-card>
   </div>
 
   <div class="col-md-6 col-xl-4">
     <app-card [showHeader]="false" blockClass="dashboard-card" class="cursor-pointer" (click)="setStatusFilter(SCHOOL_STATUS_DEACTIVATED)">
-      <h6 class="mb-2 f-w-400 text-muted">Deactivated</h6>
+      <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().schools.deactivatedTitle }}</h6>
       <h4 class="mb-3">
         {{ deactivatedCount() }}
-        <span class="badge bg-light-danger border border-danger">Blocked</span>
+        <span class="badge bg-light-danger border border-danger">{{ i18n.dict().schools.blockedBadge }}</span>
       </h4>
       <p class="mb-0 text-muted text-sm">
-        Data kept, but
-        <span class="text-danger">access blocked</span>
+        {{ i18n.dict().schools.deactivatedPrefix }}
+        <span class="text-danger">{{ i18n.dict().schools.deactivatedHighlight }}</span>
       </p>
     </app-card>
   </div>
@@ -49,32 +49,31 @@
 <div class="row">
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2">
-        <h5 class="mb-0">Schools</h5>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h5 class="mb-0">{{ i18n.dict().schools.heading }}</h5>
         @if (scopedSchoolName()) {
           <span class="badge bg-light-primary border border-primary">{{ scopedSchoolName() }}</span>
         }
       </div>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <div class="form-group mb-0">
+        <div class="form-group mb-0 search-input">
           <input
             type="text"
             class="form-control form-control-sm"
-            placeholder="Search by name..."
-            aria-label="Search schools by name"
-            style="min-width: 220px;"
+            [placeholder]="i18n.dict().schools.searchPlaceholder"
+            [attr.aria-label]="i18n.dict().schools.searchAria"
             [ngModel]="searchTerm()"
             (ngModelChange)="onSearchChange($event)"
           />
         </div>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Filter by status">
+        <div class="btn-group btn-group-sm" role="group" [attr.aria-label]="i18n.dict().schools.filterStatusAria">
           <button
             type="button"
             class="btn"
             [ngClass]="selectedStatus() === SCHOOL_STATUS_ALL ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter(SCHOOL_STATUS_ALL)"
           >
-            All
+            {{ i18n.dict().common.all }}
           </button>
           <button
             type="button"
@@ -82,7 +81,7 @@
             [ngClass]="selectedStatus() === SCHOOL_STATUS_ACTIVE ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter(SCHOOL_STATUS_ACTIVE)"
           >
-            Active
+            {{ i18n.dict().common.active }}
           </button>
           <button
             type="button"
@@ -90,22 +89,22 @@
             [ngClass]="selectedStatus() === SCHOOL_STATUS_DEACTIVATED ? 'btn-primary' : 'btn-outline-secondary'"
             (click)="setStatusFilter(SCHOOL_STATUS_DEACTIVATED)"
           >
-            Deactivated
+            {{ i18n.dict().common.deactivated }}
           </button>
         </div>
         @if (canCreate()) {
           <a routerLink="/admin/schools/new" class="btn btn-sm btn-primary">
             <i class="ti ti-plus me-1"></i>
-            New school
+            {{ i18n.dict().schools.newSchool }}
           </a>
         }
       </div>
     </div>
 
     @if (errorMessage()) {
-      <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+      <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
         <span>{{ errorMessage() }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadSchools()">Retry</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadSchools()">{{ i18n.dict().common.retry }}</button>
       </div>
     }
 
@@ -119,10 +118,10 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th class="text-nowrap">NAME</th>
-              <th class="text-nowrap" style="width: 140px;">STATUS</th>
-              <th>ALLOWED DOMAINS</th>
-              <th class="text-end text-nowrap pe-4" style="width: 70px;">ACTIONS</th>
+              <th class="text-nowrap">{{ i18n.dict().schools.colName }}</th>
+              <th class="text-nowrap" style="width: 140px;">{{ i18n.dict().schools.colStatus }}</th>
+              <th>{{ i18n.dict().schools.colAllowedDomains }}</th>
+              <th class="text-end text-nowrap pe-4" style="width: 70px;">{{ i18n.dict().schools.colActions }}</th>
             </tr>
           </thead>
           <tbody>
@@ -130,19 +129,19 @@
               <tr>
                 <td colspan="4" class="text-center py-5 text-muted">
                   <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                  Loading schools...
+                  {{ i18n.dict().schools.loading }}
                 </td>
               </tr>
             } @else if (schools().length === 0) {
               <tr>
                 <td colspan="4" class="text-center py-5 text-muted">
                   @if (searchTerm() || selectedStatus() !== SCHOOL_STATUS_ALL) {
-                    No schools match the current filters.
+                    {{ i18n.dict().schools.noMatch }}
                     <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="resetFilters()">
-                      Clear filters
+                      {{ i18n.dict().common.clearFilters }}
                     </button>
                   } @else {
-                    No schools registered yet.
+                    {{ i18n.dict().schools.empty }}
                   }
                 </td>
               </tr>
@@ -151,24 +150,24 @@
                 <tr>
                   <td>
                     <span class="f-w-500 d-block text-truncate" [title]="school.name">{{ school.name }}</span>
-                    <small class="text-muted">Created {{ school.createdAt | date: 'mediumDate' }}</small>
+                    <small class="text-muted">{{ i18n.dict().schools.createdPrefix }} {{ school.createdAt | date: 'mediumDate':'':i18n.dateLocale() }}</small>
                   </td>
                   <td class="text-nowrap">
                     <span class="status-indicator">
                       <i class="badge-circle {{ getStatusBadgeClass(school.status) }} me-2"></i>
-                      <span>{{ school.status | titlecase }}</span>
+                      <span>{{ statusLabel(school.status) }}</span>
                     </span>
                   </td>
                   <td>
                     @if ((school.domains ?? []).length === 0) {
-                      <span class="text-muted">No restriction (any email domain)</span>
+                      <span class="text-muted">{{ i18n.dict().schools.noRestriction }}</span>
                     } @else {
                       <span class="d-inline-flex flex-wrap gap-1">
                         @for (domain of visibleDomains(school); track domain) {
                           <span class="badge bg-light-secondary border border-secondary">{{ domain }}</span>
                         }
                         @if (hiddenDomainCount(school) > 0) {
-                          <span class="badge bg-light-secondary border border-secondary">+{{ hiddenDomainCount(school) }} more</span>
+                          <span class="badge bg-light-secondary border border-secondary">{{ i18n.format(i18n.dict().schools.moreCount, { count: hiddenDomainCount(school) }) }}</span>
                         }
                       </span>
                     }
@@ -180,8 +179,8 @@
                           type="button"
                           class="btn btn-icon btn-link-secondary dropdown-toggle arrow-none"
                           ngbDropdownToggle
-                          title="Actions"
-                          aria-label="School actions"
+                          [title]="i18n.dict().schools.actionsTitle"
+                          [attr.aria-label]="i18n.dict().schools.actionsAria"
                         >
                           <i class="ti ti-dots-vertical f-18"></i>
                         </button>
@@ -189,7 +188,7 @@
                           @if (canEditSchool(school.id)) {
                             <a class="dropdown-item" [routerLink]="['/admin/schools', school.id, 'edit']" ngbDropdownItem>
                               <i class="ti ti-edit text-primary me-2 f-15"></i>
-                              <span>Edit School</span>
+                              <span>{{ i18n.dict().schools.editSchool }}</span>
                             </a>
                           }
                           @if (canChangeStatus()) {
@@ -199,19 +198,19 @@
                             @if (isDeactivated(school)) {
                               <button type="button" class="dropdown-item text-success" (click)="openReactivateModal(school, $event)" ngbDropdownItem>
                                 <i class="ti ti-check text-success me-2 f-15"></i>
-                                <span>Reactivate School</span>
+                                <span>{{ i18n.dict().schools.reactivateSchool }}</span>
                               </button>
                             } @else {
                               <button type="button" class="dropdown-item text-danger" (click)="openDeactivateModal(school, $event)" ngbDropdownItem>
                                 <i class="ti ti-ban text-danger me-2 f-15"></i>
-                                <span>Deactivate School</span>
+                                <span>{{ i18n.dict().schools.deactivateSchool }}</span>
                               </button>
                             }
                           }
                         </div>
                       </div>
                     } @else {
-                      <span class="text-muted text-sm">Read only</span>
+                      <span class="text-muted text-sm">{{ i18n.dict().common.readOnly }}</span>
                     }
                   </td>
                 </tr>
@@ -223,13 +222,12 @@
 
       <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2">
         <span class="text-muted text-sm">
-          Showing page {{ currentPage() }} of {{ totalPages() }} ({{ totalSchools() }} total schools)
+          {{ i18n.format(i18n.dict().schools.paginationSummary, { page: currentPage(), pages: totalPages(), total: totalSchools() }) }}
         </span>
         <div class="d-flex align-items-center gap-2">
           <select
-            class="form-select form-select-sm"
-            style="width: 75px;"
-            aria-label="Schools per page"
+            class="form-select form-select-sm page-size-select"
+            [attr.aria-label]="i18n.dict().schools.perPageAria"
             [ngModel]="pageSize()"
             (ngModelChange)="changePageSize($event)"
           >
@@ -240,10 +238,10 @@
 
           <div class="btn-group btn-group-sm">
             <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage() <= 1" (click)="goToPage(currentPage() - 1)">
-              Previous
+              {{ i18n.dict().common.previous }}
             </button>
             <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage() >= totalPages()" (click)="goToPage(currentPage() + 1)">
-              Next
+              {{ i18n.dict().common.next }}
             </button>
           </div>
         </div>
@@ -255,10 +253,10 @@
 <!-- Confirmation modal: one component, the title/message follow the pending action -->
 <app-confirmation-modal
   [isOpen]="modalAction() === 'deactivate'"
-  title="Deactivate School"
-  message="Are you sure you want to deactivate this school? Its users can no longer sign in or refresh their sessions. All data (domains, users, groups, documents) is kept, and you can reactivate it later."
-  [detailText]="'School: ' + (targetSchool()?.name || '')"
-  confirmText="Deactivate School"
+  [title]="i18n.dict().schools.deactivateSchool"
+  [message]="i18n.dict().schools.deactivateModalMessage"
+  [detailText]="i18n.dict().schools.detailPrefix + (targetSchool()?.name || '')"
+  [confirmText]="i18n.dict().schools.deactivateSchool"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="confirmModalAction()"
@@ -267,10 +265,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalAction() === 'reactivate'"
-  title="Reactivate School"
-  message="Are you sure you want to reactivate this school? Its users will be able to sign in again."
-  [detailText]="'School: ' + (targetSchool()?.name || '')"
-  confirmText="Reactivate School"
+  [title]="i18n.dict().schools.reactivateSchool"
+  [message]="i18n.dict().schools.reactivateModalMessage"
+  [detailText]="i18n.dict().schools.detailPrefix + (targetSchool()?.name || '')"
+  [confirmText]="i18n.dict().schools.reactivateSchool"
   confirmButtonClass="btn-success"
   [isLoading]="modalLoading()"
   (confirmed)="confirmModalAction()"

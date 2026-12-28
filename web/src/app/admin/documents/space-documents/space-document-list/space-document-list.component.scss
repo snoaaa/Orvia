@@ -49,3 +49,15 @@
   background-color: transparent;
   opacity: 0.4;
 }
+
+@media (max-width: 575.98px) {
+  .doc-filters {
+    width: 100%;
+
+    .filter-input,
+    .filter-tag-wrap,
+    .filter-select {
+      width: 100%;
+    }
+  }
+}

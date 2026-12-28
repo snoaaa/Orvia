@@ -14,15 +14,16 @@ import {
 } from '@angular/core';
 import { GoeyToastService } from 'goey-toast-angular';
 import { Subscription } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { apiErrorStatus } from '../../shared/api-error.util';
+import { localizedJobStatus, localizedProcessingStep } from '../../shared/doc-i18n.util';
 import { PROCESSING_STATUSES } from '../../space-documents/models/document.model';
 import { DocumentStatusBadgeComponent } from '../document-status-badge/document-status-badge.component';
 import {
   DocumentProcessingStatus,
   formatDuration,
-  jobStatusOption,
-  lastIndexingOf,
-  processingStepLabel
+  lastIndexingOf
 } from '../models/processing.model';
 import { DocumentProcessingService } from '../services/document-processing.service';
 
@@ -44,7 +45,7 @@ export interface ProcessingDetailsTarget {
 @Component({
   selector: 'app-processing-details-modal',
   standalone: true,
-  imports: [CommonModule, DocumentStatusBadgeComponent],
+  imports: [CommonModule, DocumentStatusBadgeComponent, TranslatePipe],
   templateUrl: './processing-details-modal.component.html',
   styleUrls: ['./processing-details-modal.component.scss']
 })
@@ -52,6 +53,7 @@ export class ProcessingDetailsModalComponent implements OnChanges {
   private readonly processingService = inject(DocumentProcessingService);
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly browserDocument = inject(DOCUMENT);
+  readonly i18n = inject(I18nService);
 
   @Input() document: ProcessingDetailsTarget | null = null;
   /** Whether the user may retry (document managers, like `POST /documents/{id}/retry`). */
@@ -59,9 +61,15 @@ export class ProcessingDetailsModalComponent implements OnChanges {
   @Output() closed = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
 
-  readonly stepLabel = processingStepLabel;
-  readonly jobStatus = jobStatusOption;
   readonly duration = formatDuration;
+
+  stepLabel(step: string): string {
+    return localizedProcessingStep(this.i18n, step);
+  }
+
+  jobStatus(status: string): { label: string; badgeClass: string } {
+    return localizedJobStatus(this.i18n, status);
+  }
 
   readonly details = signal<DocumentProcessingStatus | null>(null);
   readonly isLoading = signal(false);
@@ -127,7 +135,12 @@ export class ProcessingDetailsModalComponent implements OnChanges {
           return;
         }
         this.loadError.set(
-          this.processingService.errorMessage(error, 'The processing details could not be loaded.')
+          this.processingService.errorMessage(
+            error,
+            this.i18n.locale() === 'fr'
+              ? 'Les détails du traitement n’ont pas pu être chargés.'
+              : 'The processing details could not be loaded.'
+          )
         );
       }
     });
@@ -136,13 +149,16 @@ export class ProcessingDetailsModalComponent implements OnChanges {
   retry(): void {
     const doc = this.document;
     if (!doc || !this.canRetry || this.isRetrying()) return;
+    const isFr = this.i18n.locale() === 'fr';
     this.isRetrying.set(true);
     this.retryError.set(null);
     this.processingService.retry(doc.id).subscribe({
       next: () => {
         this.isRetrying.set(false);
-        this.toast?.success('Processing restarted', {
-          description: `"${doc.title}" is queued for processing again.`
+        this.toast?.success(isFr ? 'Traitement relancé' : 'Processing restarted', {
+          description: isFr
+            ? `« ${doc.title} » est de nouveau en file de traitement.`
+            : `"${doc.title}" is queued for processing again.`
         });
         // The reload sees the status leave 'error' and tells the page behind (`changed`).
         this.load(true);
@@ -151,11 +167,11 @@ export class ProcessingDetailsModalComponent implements OnChanges {
         this.isRetrying.set(false);
         const message = this.processingService.errorMessage(
           error,
-          'Processing could not be restarted.'
+          isFr ? 'Le traitement n’a pas pu être relancé.' : 'Processing could not be restarted.'
         );
         if (apiErrorStatus(error) === 409) {
           // Retried meanwhile (by someone else, or in another tab): show where it is now.
-          this.toast?.info('Already restarted', { description: message });
+          this.toast?.info(isFr ? 'Déjà relancé' : 'Already restarted', { description: message });
           this.load(true);
           return;
         }

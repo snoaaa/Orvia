@@ -27,3 +27,14 @@
 .action-column {
   width: 110px;
 }
+
+@media (max-width: 575.98px) {
+  .space-toolbar {
+    width: 100%;
+
+    .search-input,
+    .school-filter {
+      width: 100%;
+    }
+  }
+}

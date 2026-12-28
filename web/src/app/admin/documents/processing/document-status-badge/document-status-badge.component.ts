@@ -1,5 +1,7 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { localizedDocStatus } from '../../shared/doc-i18n.util';
 import {
   PROCESSING_STATUSES,
   documentStatusOption
@@ -22,9 +24,7 @@ import {
           class="badge status-badge status-badge-button"
           [ngClass]="badgeClass"
           [attr.title]="title"
-          [attr.aria-label]="
-            'Status: ' + label + (reason ? ' (' + reason + ')' : '') + '. Show processing details'
-          "
+          [attr.aria-label]="ariaLabel"
           (click)="pressed.emit()"
         >
           <ng-container [ngTemplateOutlet]="content" />
@@ -38,7 +38,7 @@ import {
         }
       }
     } @else {
-      <span class="text-muted">No file</span>
+      <span class="text-muted">{{ i18n.t('docs.noFileBadge') }}</span>
     }
 
     <ng-template #content>
@@ -80,6 +80,8 @@ import {
   ]
 })
 export class DocumentStatusBadgeComponent {
+  readonly i18n = inject(I18nService);
+
   /** Status of the current version; null or undefined for a document without a file. */
   @Input() status: string | null | undefined;
   /** Why processing failed (document managers only). */
@@ -88,7 +90,7 @@ export class DocumentStatusBadgeComponent {
   @Output() pressed = new EventEmitter<void>();
 
   get label(): string {
-    return documentStatusOption(this.status)?.label ?? this.status ?? '';
+    return localizedDocStatus(this.i18n, this.status);
   }
 
   get badgeClass(): string {
@@ -106,6 +108,16 @@ export class DocumentStatusBadgeComponent {
 
   get title(): string | null {
     if (this.reason) return this.reason;
-    return this.interactive ? 'Show processing details' : null;
+    if (!this.interactive) return null;
+    return this.i18n.locale() === 'fr'
+      ? 'Afficher les détails du traitement'
+      : 'Show processing details';
+  }
+
+  get ariaLabel(): string {
+    const statusWord = this.i18n.locale() === 'fr' ? 'Statut' : 'Status';
+    const showDetails =
+      this.i18n.locale() === 'fr' ? 'Afficher les détails du traitement' : 'Show processing details';
+    return `${statusWord}: ${this.label}${this.reason ? ` (${this.reason})` : ''}. ${showDetails}`;
   }
 }

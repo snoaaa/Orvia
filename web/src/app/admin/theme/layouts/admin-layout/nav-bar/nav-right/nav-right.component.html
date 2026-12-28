@@ -1,10 +1,10 @@
-<ul class="list-unstyled d-flex align-items-center mb-0">
+<ul class="list-unstyled d-flex align-items-center mb-0 gap-1">
   @if (session.showSchoolSelector()) {
-    <li class="pc-h-item d-flex align-items-center me-2">
+    <li class="pc-h-item d-flex align-items-center me-1 me-sm-2">
       <select
         id="portal-school-selector"
         class="form-select form-select-sm"
-        aria-label="Active school"
+        [attr.aria-label]="i18n.dict().header.activeSchoolAria"
         [value]="session.activeSchoolId() || ''"
         (change)="onSchoolChange($any($event.target).value)"
       >
@@ -14,12 +14,16 @@
       </select>
     </li>
   } @else if (!session.isPlatformAdmin() && session.schools().length === 1) {
-    <li class="pc-h-item d-flex align-items-center me-2">
+    <li class="pc-h-item d-flex align-items-center me-1 me-sm-2">
       <span id="portal-fixed-school" class="badge bg-light-secondary text-dark border px-2 py-1">
         {{ session.activeSchoolName() }}
       </span>
     </li>
   }
+
+  <li class="pc-h-item d-flex align-items-center me-1 me-sm-2">
+    <app-language-switcher [compact]="true" />
+  </li>
 
   <li
     class="pc-h-item header-user-profile"
@@ -36,7 +40,7 @@
       @if (session.avatarObjectUrl(); as avatarSrc) {
         <img
           [src]="avatarSrc"
-          [alt]="session.user()?.fullName || 'User profile picture'"
+          [alt]="session.user()?.fullName || i18n.dict().header.profilePictureAlt"
           class="user-avatar"
         />
       } @else {
@@ -46,7 +50,7 @@
       }
       <span class="d-none d-sm-flex flex-column text-start lh-sm">
         <span class="f-w-600 text-body nav-trigger-name">
-          {{ session.user()?.fullName || session.user()?.email || 'Portal User' }}
+          {{ session.user()?.fullName || session.user()?.email || i18n.dict().header.portalUser }}
         </span>
         <span class="text-muted nav-trigger-role">{{ session.portalRoleLabel() }}</span>
       </span>
@@ -64,7 +68,7 @@
             @if (displayDropdownAvatarUrl(); as avatarSrc) {
               <img
                 [src]="avatarSrc"
-                [alt]="session.user()?.fullName || 'User profile picture'"
+                [alt]="session.user()?.fullName || i18n.dict().header.profilePictureAlt"
                 class="user-avatar wid-45"
                 id="nav-dropdown-avatar-img"
               />
@@ -80,7 +84,7 @@
           </div>
           <div class="flex-grow-1 overflow-hidden text-start">
             <h6 class="mb-0 text-truncate" id="nav-dropdown-user-name">
-              {{ session.user()?.fullName || 'Portal User' }}
+              {{ session.user()?.fullName || i18n.dict().header.portalUser }}
             </h6>
             <span class="text-muted text-sm d-block text-truncate">
               {{ session.user()?.email || session.activeSchoolName() || '' }}
@@ -115,10 +119,10 @@
             <span>
               {{
                 isUploadingAvatar()
-                  ? 'Saving...'
+                  ? i18n.dict().common.saving
                   : session.user()?.avatarUrl
-                    ? 'Change Photo'
-                    : 'Add Photo'
+                    ? i18n.dict().header.changePhoto
+                    : i18n.dict().header.addPhoto
               }}
             </span>
           </button>
@@ -131,11 +135,11 @@
               (click)="removeAvatar()"
             >
               <i class="ti ti-trash f-14"></i>
-              <span>Remove</span>
+              <span>{{ i18n.dict().common.remove }}</span>
             </button>
           }
         </div>
-        <small class="text-muted d-block mt-1">JPEG, PNG, WebP or HEIC · Max 5 MB</small>
+        <small class="text-muted d-block mt-1">{{ i18n.dict().header.avatarHint }}</small>
 
         @if (avatarError()) {
           <div
@@ -155,7 +159,7 @@
             class="form-label text-xs text-muted text-uppercase f-w-600 mb-1"
             for="nav-profile-fullname"
           >
-            Your Name
+            {{ i18n.dict().header.yourName }}
           </label>
           <div class="input-group input-group-sm">
             <input
@@ -163,7 +167,7 @@
               id="nav-profile-fullname"
               class="form-control"
               formControlName="fullName"
-              placeholder="Enter your name"
+              [placeholder]="i18n.dict().header.enterYourName"
               [class.is-invalid]="
                 nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched
               "
@@ -174,11 +178,11 @@
               class="btn btn-primary"
               [disabled]="nameForm.invalid || nameForm.pristine || isSavingName()"
             >
-              {{ isSavingName() ? 'Saving...' : 'Save' }}
+              {{ isSavingName() ? i18n.dict().common.saving : i18n.dict().common.save }}
             </button>
           </div>
           @if (nameForm.controls.fullName.invalid && nameForm.controls.fullName.touched) {
-            <small class="text-danger d-block mt-1">Name must be 2–191 characters.</small>
+            <small class="text-danger d-block mt-1">{{ i18n.dict().header.nameLengthError }}</small>
           }
           @if (nameError()) {
             <small class="text-danger d-block mt-1" id="nav-name-error">{{ nameError() }}</small>
@@ -201,7 +205,7 @@
         >
           <span class="d-inline-flex align-items-center gap-2">
             <i antIcon theme="outline" type="user"></i>
-            <span>View Profile</span>
+            <span>{{ i18n.dict().header.viewProfile }}</span>
           </span>
           <i antIcon theme="outline" type="arrow-right"></i>
         </button>

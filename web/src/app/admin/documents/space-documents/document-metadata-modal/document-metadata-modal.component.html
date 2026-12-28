@@ -12,11 +12,11 @@
       <div class="modal-content shadow-lg border-0 rounded-3">
         <form [formGroup]="form" (ngSubmit)="save()" novalidate>
           <div class="modal-header">
-            <h5 class="modal-title" id="document-metadata-title">Edit document details</h5>
+            <h5 class="modal-title" id="document-metadata-title">{{ 'docs.editDetailsModalTitle' | t }}</h5>
             <button
               type="button"
               class="btn-close"
-              aria-label="Close"
+              [attr.aria-label]="'common.close' | t"
               [disabled]="isSaving()"
               (click)="cancel()"
             ></button>
@@ -31,7 +31,7 @@
 
             <div class="form-group mb-3">
               <label class="form-label" for="document-title">
-                Title <span class="text-danger">*</span>
+                {{ 'docs.titleLabel' | t }} <span class="text-danger">*</span>
               </label>
               <input
                 id="document-title"
@@ -47,7 +47,7 @@
             </div>
 
             <div class="form-group mb-3">
-              <label class="form-label" for="document-author">Author</label>
+              <label class="form-label" for="document-author">{{ 'docs.authorLabel' | t }}</label>
               <input
                 id="document-author"
                 type="text"
@@ -62,13 +62,13 @@
             </div>
 
             <div class="form-group mb-0">
-              <label class="form-label" for="document-tags">Tags</label>
+              <label class="form-label" for="document-tags">{{ 'docs.tagsLabel' | t }}</label>
               <input
                 id="document-tags"
                 type="text"
                 class="form-control"
                 formControlName="tags"
-                placeholder="e.g. math, exam"
+                [placeholder]="'docs.tagsPlaceholderExample' | t"
                 autocomplete="off"
                 [class.is-invalid]="fieldError('tags')"
               />
@@ -76,7 +76,7 @@
                 <div class="invalid-feedback d-block">{{ message }}</div>
               } @else {
                 <small class="text-muted d-block mt-1">
-                  Separated by commas, up to {{ maxTags }} tags.
+                  {{ 'docs.tagsLimitHint' | t: { max: maxTags } }}
                 </small>
               }
             </div>
@@ -89,7 +89,7 @@
               [disabled]="isSaving()"
               (click)="cancel()"
             >
-              Cancel
+              {{ 'common.cancel' | t }}
             </button>
             <button
               id="document-metadata-save"
@@ -99,9 +99,9 @@
             >
               @if (isSaving()) {
                 <span class="spinner-border spinner-border-sm" role="status"></span>
-                <span>Saving...</span>
+                <span>{{ 'common.saving' | t }}</span>
               } @else {
-                <span>Save Changes</span>
+                <span>{{ 'docs.saveChanges' | t }}</span>
               }
             </button>
           </div>

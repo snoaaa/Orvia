@@ -1,6 +1,6 @@
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h5 class="mb-1">{{ group()?.name || 'Group' }}</h5>
+    <h5 class="mb-1">{{ group()?.name || i18n.dict().groups.typeClass }}</h5>
     <p class="mb-0 text-muted text-sm">
       @if (group(); as current) {
         <span class="badge bg-light-primary border border-primary me-2">{{ typeLabel(current.type) }}</span>
@@ -8,24 +8,24 @@
       }
     </p>
   </div>
-  <div class="d-flex align-items-center gap-2">
+  <div class="d-flex align-items-center flex-wrap gap-2">
     @if (canEdit() && group()) {
       <a [routerLink]="['/admin/groups', groupId(), 'edit']" class="btn btn-sm btn-outline-secondary">
         <i class="ti ti-edit me-1"></i>
-        Edit group
+        {{ i18n.dict().groups.editGroup }}
       </a>
     }
     <a routerLink="/admin/groups" class="btn btn-sm btn-outline-secondary">
       <i class="ti ti-arrow-left me-1"></i>
-      Back to groups
+      {{ i18n.dict().groups.backToList }}
     </a>
   </div>
 </div>
 
 @if (loadError()) {
-  <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+  <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
     <span>{{ loadError() }}</span>
-    <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadGroup()">Try again</button>
+    <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadGroup()">{{ i18n.dict().common.tryAgain }}</button>
   </div>
 }
 
@@ -34,37 +34,37 @@
     <div class="col-md-6 col-xl-3">
       <div class="card">
         <div class="card-body">
-          <h6 class="mb-2 f-w-400 text-muted">Members</h6>
+          <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().groups.membersLabel }}</h6>
           <h4 class="mb-1">{{ totalMembers() }}</h4>
-          <p class="mb-0 text-muted text-sm">{{ addedLast30Days() }} added in the last 30 days</p>
+          <p class="mb-0 text-muted text-sm">{{ i18n.format(i18n.dict().groups.rosterAdded30d, { count: addedLast30Days() }) }}</p>
         </div>
       </div>
     </div>
     <div class="col-md-6 col-xl-3">
       <div class="card">
         <div class="card-body">
-          <h6 class="mb-2 f-w-400 text-muted">Created by</h6>
-          <h6 class="mb-1 text-truncate">{{ current.createdBy?.fullName || '— not recorded' }}</h6>
-          <p class="mb-0 text-muted text-sm text-truncate">{{ current.createdBy?.email || 'Created before the creator was recorded' }}</p>
+          <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().groups.createdByLabel }}</h6>
+          <h6 class="mb-1 text-truncate">{{ current.createdBy?.fullName || i18n.dict().groups.notRecorded }}</h6>
+          <p class="mb-0 text-muted text-sm text-truncate">{{ current.createdBy?.email || i18n.dict().groups.createdBeforeRecorded }}</p>
         </div>
       </div>
     </div>
     <div class="col-md-6 col-xl-3">
       <div class="card">
         <div class="card-body">
-          <h6 class="mb-2 f-w-400 text-muted">Created</h6>
-          <h6 class="mb-1">{{ current.createdAt | date: 'mediumDate' }}</h6>
-          <p class="mb-0 text-muted text-sm">Last update {{ current.updatedAt | date: 'mediumDate' }}</p>
+          <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().schools.createdLabel }}</h6>
+          <h6 class="mb-1">{{ current.createdAt | date: 'mediumDate':'':i18n.dateLocale() }}</h6>
+          <p class="mb-0 text-muted text-sm">{{ i18n.dict().groups.lastUpdatePrefix }} {{ current.updatedAt | date: 'mediumDate':'':i18n.dateLocale() }}</p>
         </div>
       </div>
     </div>
     <div class="col-md-6 col-xl-3">
       <div class="card">
         <div class="card-body">
-          <h6 class="mb-2 f-w-400 text-muted">Your access</h6>
-          <h6 class="mb-1">{{ canManageMembers() ? 'Manage members' : 'Read only' }}</h6>
+          <h6 class="mb-2 f-w-400 text-muted">{{ i18n.dict().groups.yourAccess }}</h6>
+          <h6 class="mb-1">{{ canManageMembers() ? i18n.dict().groups.manageMembers : i18n.dict().common.readOnly }}</h6>
           <p class="mb-0 text-muted text-sm">
-            {{ canManageMembers() ? 'You can add and remove members.' : 'A role with groups:manage_members can change the roster.' }}
+            {{ canManageMembers() ? i18n.dict().groups.canManageMembersHint : i18n.dict().groups.readOnlyMembersHint }}
           </p>
         </div>
       </div>
@@ -76,15 +76,14 @@
 <div class="row">
   <div class="col-12">
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
-      <h5 class="mb-0">Roster</h5>
+      <h5 class="mb-0">{{ i18n.dict().groups.rosterHeading }}</h5>
       <div class="d-flex align-items-center gap-2 flex-wrap">
-        <div class="form-group mb-0">
+        <div class="form-group mb-0 search-input">
           <input
             type="text"
             class="form-control form-control-sm"
-            placeholder="Search name or email..."
-            aria-label="Search members"
-            style="min-width: 220px;"
+            [placeholder]="i18n.dict().groups.searchMembersPlaceholder"
+            [attr.aria-label]="i18n.dict().groups.searchMembersAria"
             [ngModel]="searchTerm()"
             (ngModelChange)="onSearchChange($event)"
           />
@@ -92,16 +91,16 @@
         @if (canPickUsers()) {
           <button type="button" class="btn btn-sm btn-primary" (click)="openPicker()">
             <i class="ti ti-user-plus me-1"></i>
-            Add members
+            {{ i18n.dict().groups.addMembersBtn }}
           </button>
         }
       </div>
     </div>
 
     @if (rosterError()) {
-      <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+      <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
         <span>{{ rosterError() }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadMembers()">Retry</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadMembers()">{{ i18n.dict().common.retry }}</button>
       </div>
     }
 
@@ -115,12 +114,12 @@
         <table class="table table-hover mb-0">
           <thead>
             <tr>
-              <th>MEMBER</th>
-              <th>EMAIL</th>
-              <th class="text-nowrap" style="width: 130px;">STATUS</th>
-              <th class="text-nowrap" style="width: 140px;">MEMBER SINCE</th>
+              <th>{{ i18n.dict().groups.colMember }}</th>
+              <th>{{ i18n.dict().groups.colEmail }}</th>
+              <th class="text-nowrap" style="width: 130px;">{{ i18n.dict().schools.colStatus }}</th>
+              <th class="text-nowrap" style="width: 140px;">{{ i18n.dict().groups.colMemberSince }}</th>
               @if (canManageMembers()) {
-                <th class="text-end text-nowrap pe-4" style="width: 90px;">ACTIONS</th>
+                <th class="text-end text-nowrap pe-4" style="width: 90px;">{{ i18n.dict().schools.colActions }}</th>
               }
             </tr>
           </thead>
@@ -129,19 +128,19 @@
               <tr>
                 <td [attr.colspan]="canManageMembers() ? 5 : 4" class="text-center py-5 text-muted">
                   <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                  Loading the roster...
+                  {{ i18n.dict().groups.loadingRoster }}
                 </td>
               </tr>
             } @else if (members().length === 0) {
               <tr>
                 <td [attr.colspan]="canManageMembers() ? 5 : 4" class="text-center py-5 text-muted">
                   @if (searchTerm()) {
-                    No member matches “{{ searchTerm() }}”.
-                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="clearSearch()">Clear search</button>
+                    {{ i18n.format(i18n.dict().groups.noMemberMatch, { term: searchTerm() }) }}
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="clearSearch()">{{ i18n.dict().groups.clearSearch }}</button>
                   } @else {
-                    This group has no members yet.
+                    {{ i18n.dict().groups.emptyRoster }}
                     @if (canPickUsers()) {
-                      <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="openPicker()">Add the first one</button>
+                      <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="openPicker()">{{ i18n.dict().groups.addFirstMember }}</button>
                     }
                   }
                 </td>
@@ -153,14 +152,14 @@
                   <td class="text-truncate text-muted" [title]="member.email">{{ member.email }}</td>
                   <td class="text-nowrap">
                     <span class="badge" [ngClass]="member.status === 'ACTIVE' ? 'bg-light-success border border-success text-success' : (member.status === 'SUSPENDED' ? 'bg-light-danger border border-danger text-danger' : 'bg-light-warning border border-warning text-warning')">
-                      {{ member.status | titlecase }}
+                      {{ statusLabel(member.status) }}
                     </span>
                   </td>
-                  <td class="text-nowrap">{{ member.addedAt | date: 'mediumDate' }}</td>
+                  <td class="text-nowrap">{{ member.addedAt | date: 'mediumDate':'':i18n.dateLocale() }}</td>
                   @if (canManageMembers()) {
                     <td class="text-end text-nowrap pe-4">
                       <button type="button" class="btn btn-sm btn-outline-danger" (click)="openRemoveModal(member)">
-                        Remove
+                        {{ i18n.dict().common.remove }}
                       </button>
                     </td>
                   }
@@ -173,20 +172,20 @@
 
       <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2 py-2">
         <span class="text-muted text-sm">
-          Showing page {{ currentPage() }} of {{ totalPages() }} ({{ totalMembers() }} members)
+          {{ i18n.format(i18n.dict().groups.membersPaginationSummary, { page: currentPage(), pages: totalPages(), total: totalMembers() }) }}
         </span>
         <div class="d-flex align-items-center gap-2">
-          <select class="form-select form-select-sm" style="width: 75px;" aria-label="Members per page" [ngModel]="pageSize()" (ngModelChange)="changePageSize($event)">
+          <select class="form-select form-select-sm page-size-select" [attr.aria-label]="i18n.dict().groups.membersPerPageAria" [ngModel]="pageSize()" (ngModelChange)="changePageSize($event)">
             <option [ngValue]="10">10</option>
             <option [ngValue]="25">25</option>
             <option [ngValue]="50">50</option>
           </select>
           <div class="btn-group btn-group-sm">
             <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage() <= 1" (click)="goToPage(currentPage() - 1)">
-              Previous
+              {{ i18n.dict().common.previous }}
             </button>
             <button type="button" class="btn btn-outline-secondary" [disabled]="currentPage() >= totalPages()" (click)="goToPage(currentPage() + 1)">
-              Next
+              {{ i18n.dict().common.next }}
             </button>
           </div>
         </div>
@@ -199,10 +198,10 @@
 <!-- Add-members picker: the users of the group's school who are not in it yet -->
 @if (isPickerOpen()) {
   <div class="picker-backdrop" (click)="closePicker()"></div>
-  <div class="picker-panel card shadow" role="dialog" aria-label="Add members">
-    <div class="card-header d-flex align-items-center justify-content-between">
-      <h5 class="mb-0">Add members</h5>
-      <button type="button" class="btn btn-sm btn-link p-0" aria-label="Close" (click)="closePicker()">
+  <div class="picker-panel card shadow" role="dialog" [attr.aria-label]="i18n.dict().groups.addMembersTitle">
+    <div class="card-header d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <h5 class="mb-0">{{ i18n.dict().groups.addMembersTitle }}</h5>
+      <button type="button" class="btn btn-sm btn-link p-0" [attr.aria-label]="i18n.dict().common.close" (click)="closePicker()">
         <i class="ti ti-x f-18"></i>
       </button>
     </div>
@@ -214,8 +213,8 @@
         <input
           type="text"
           class="form-control form-control-sm"
-          placeholder="Search the users of this school..."
-          aria-label="Search users"
+          [placeholder]="i18n.dict().groups.searchUsersSchoolPlaceholder"
+          [attr.aria-label]="i18n.dict().groups.searchUsersAria"
           [ngModel]="candidateSearch()"
           (ngModelChange)="onCandidateSearchChange($event)"
         />
@@ -225,14 +224,14 @@
         @if (isCandidatesLoading()) {
           <div class="text-center py-4 text-muted">
             <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-            Loading users...
+            {{ i18n.dict().groups.loadingUsers }}
           </div>
         } @else if (candidates().length === 0) {
           <div class="text-center py-4 text-muted text-sm">
             @if (candidateSearch().trim()) {
-              No matching users found for “{{ candidateSearch().trim() }}”.
+              {{ i18n.format(i18n.dict().groups.noMatchingUsers, { term: candidateSearch().trim() }) }}
             } @else {
-              No user of this school is left to add. Everyone is already a member.
+              {{ i18n.dict().groups.noUsersLeft }}
             }
           </div>
         } @else {
@@ -253,15 +252,15 @@
         }
       </div>
     </div>
-    <div class="card-footer d-flex align-items-center justify-content-between">
-      <span class="text-muted text-sm">{{ selectedCount() }} selected</span>
+    <div class="card-footer d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <span class="text-muted text-sm">{{ i18n.format(i18n.dict().groups.selectedCount, { count: selectedCount() }) }}</span>
       <div class="d-flex gap-2">
-        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="isAdding()" (click)="closePicker()">Cancel</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="isAdding()" (click)="closePicker()">{{ i18n.dict().common.cancel }}</button>
         <button type="button" class="btn btn-sm btn-primary" [disabled]="selectedCount() === 0 || isAdding()" (click)="addSelected()">
           @if (isAdding()) {
             <span class="spinner-border spinner-border-sm me-1" role="status"></span>
           }
-          Add {{ selectedCount() || '' }}
+          {{ i18n.format(i18n.dict().groups.addSelectedBtn, { count: selectedCount() || '' }) }}
         </button>
       </div>
     </div>
@@ -270,10 +269,10 @@
 
 <app-confirmation-modal
   [isOpen]="memberToRemove() !== null"
-  title="Remove Member"
-  message="Remove this member from the group? They lose the access that came from the group (membership and the group on their assignments) but keep their school role."
-  [detailText]="'Member: ' + (memberToRemove()?.fullName || '')"
-  confirmText="Remove Member"
+  [title]="i18n.dict().groups.removeMemberTitle"
+  [message]="i18n.dict().groups.removeMemberMessage"
+  [detailText]="i18n.dict().groups.removeMemberDetailPrefix + (memberToRemove()?.fullName || '')"
+  [confirmText]="i18n.dict().groups.removeMemberConfirm"
   confirmButtonClass="btn-danger"
   [isLoading]="isRemoving()"
   (confirmed)="confirmRemove()"

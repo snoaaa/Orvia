@@ -3,6 +3,8 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
+import { I18nService } from '../../core/i18n/i18n.service';
+import { LanguageSwitcherComponent } from '../../core/i18n/language-switcher.component';
 import { CardComponent } from '../../theme/shared/components/card/card.component';
 import { PortalSessionService } from '../services/portal-session.service';
 import { ConfirmationModalComponent } from '../users/components/confirmation-modal/confirmation-modal.component';
@@ -20,6 +22,7 @@ import { computeUserInitials, validateAvatarFile } from './utils/avatar-file.uti
     RouterModule,
     CardComponent,
     ConfirmationModalComponent,
+    LanguageSwitcherComponent,
   ],
   templateUrl: './user-profile.component.html',
   styleUrls: ['./user-profile.component.scss'],
@@ -30,6 +33,7 @@ export class UserProfileComponent implements OnInit {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly profile = signal<UserProfile | null>(null);
   readonly isLoading = signal<boolean>(true);
@@ -130,7 +134,7 @@ export class UserProfileComponent implements OnInit {
       error: (error) => {
         this.isLoading.set(false);
         this.loadError.set(
-          this.profileService.extractErrorMessage(error, 'Failed to load your profile.'),
+          this.profileService.extractErrorMessage(error, this.i18n.dict().profile.loadError),
         );
       },
     });
@@ -142,7 +146,7 @@ export class UserProfileComponent implements OnInit {
 
     const trimmedName = this.nameForm.controls.fullName.value.trim();
     if (trimmedName.length < 2) {
-      this.nameError.set('Full name must be at least 2 characters long.');
+      this.nameError.set(this.i18n.dict().profile.fullNameMinError);
       return;
     }
     if (trimmedName === current.fullName) {
@@ -156,21 +160,23 @@ export class UserProfileComponent implements OnInit {
 
     this.profileService.updateProfile({ fullName: trimmedName }).subscribe({
       next: (updated) => {
+        const h = this.i18n.dict().header;
         this.applyProfile(updated);
         this.isSavingName.set(false);
-        this.nameSuccess.set('Display name updated.');
-        this.toast?.success('Profile Updated', {
-          description: 'Your display name has been updated.',
+        this.nameSuccess.set(h.displayNameUpdated);
+        this.toast?.success(h.profileUpdatedTitle, {
+          description: h.profileUpdatedBody,
         });
       },
       error: (error) => {
+        const h = this.i18n.dict().header;
         this.isSavingName.set(false);
         const msg = this.profileService.extractErrorMessage(
           error,
-          'Could not update your display name.',
+          h.nameUpdateFailedBody,
         );
         this.nameError.set(msg);
-        this.toast?.error('Update Failed', { description: msg });
+        this.toast?.error(h.nameUpdateFailedTitle, { description: msg });
       },
     });
   }
@@ -196,9 +202,10 @@ export class UserProfileComponent implements OnInit {
 
     const validation = validateAvatarFile(file);
     if (!validation.valid) {
-      const msg = validation.error ?? 'Invalid image file.';
+      const h = this.i18n.dict().header;
+      const msg = validation.error ?? h.invalidImageBody;
       this.avatarError.set(msg);
-      this.toast?.error('Invalid Image', { description: msg });
+      this.toast?.error(h.invalidImageTitle, { description: msg });
       return;
     }
 
@@ -223,19 +230,20 @@ export class UserProfileComponent implements OnInit {
           avatarUrl: res.avatarUrl,
           updatedAt: res.updatedAt,
         });
-        this.toast?.success('Profile Picture Saved', {
-          description: 'Your new profile picture has been stored.',
+        this.toast?.success(this.i18n.dict().header.avatarSavedTitle, {
+          description: this.i18n.dict().profile.avatarSavedBody,
         });
       },
       error: (error) => {
+        const h = this.i18n.dict().header;
         this.isUploadingAvatar.set(false);
         this.clearLocalPreview();
         const msg = this.profileService.extractErrorMessage(
           error,
-          'Could not upload profile picture.',
+          h.uploadFailedBody,
         );
         this.avatarError.set(msg);
-        this.toast?.error('Upload Failed', { description: msg });
+        this.toast?.error(h.uploadFailedTitle, { description: msg });
       },
     });
   }
@@ -276,7 +284,9 @@ export class UserProfileComponent implements OnInit {
     if (!id || typeof navigator === 'undefined' || !navigator.clipboard) return;
     void navigator.clipboard.writeText(id);
     this.copiedId.set(true);
-    this.toast?.info('Copied', { description: 'User ID copied to clipboard.' });
+    this.toast?.info(this.i18n.dict().common.copied, {
+      description: this.i18n.dict().profile.copiedUserIdBody,
+    });
     setTimeout(() => this.copiedId.set(false), 2000);
   }
 
@@ -321,19 +331,20 @@ export class UserProfileComponent implements OnInit {
           avatarUrl: null,
           updatedAt: res.updatedAt,
         });
-        this.toast?.success('Profile Picture Removed', {
-          description: 'Your profile picture has been deleted.',
+        this.toast?.success(this.i18n.dict().header.avatarRemovedTitle, {
+          description: this.i18n.dict().profile.avatarRemovedBody,
         });
       },
       error: (error) => {
+        const h = this.i18n.dict().header;
         this.modalLoading.set(false);
         this.closeModal();
         const msg = this.profileService.extractErrorMessage(
           error,
-          'Could not remove profile picture.',
+          h.removalFailedBody,
         );
         this.avatarError.set(msg);
-        this.toast?.error('Removal Failed', { description: msg });
+        this.toast?.error(h.removalFailedTitle, { description: msg });
       },
     });
   }
@@ -348,20 +359,22 @@ export class UserProfileComponent implements OnInit {
 
     this.profileService.revokeOtherSession(target.id).subscribe({
       next: () => {
+        const p = this.i18n.dict().profile;
         this.modalLoading.set(false);
         this.closeModal();
         this.profile.update((prev) =>
           prev ? { ...prev, sessions: prev.sessions.filter((s) => s.id !== target.id) } : prev,
         );
-        this.toast?.success('Session Revoked', {
-          description: 'The selected device has been disconnected.',
+        this.toast?.success(p.sessionRevokedTitle, {
+          description: p.sessionRevokedBody,
         });
       },
       error: (error) => {
+        const p = this.i18n.dict().profile;
         this.modalLoading.set(false);
         this.closeModal();
-        const msg = this.profileService.extractErrorMessage(error, 'Failed to revoke session.');
-        this.toast?.error('Revocation Failed', { description: msg });
+        const msg = this.profileService.extractErrorMessage(error, p.revocationFailedBody);
+        this.toast?.error(p.revocationFailedTitle, { description: msg });
       },
     });
   }

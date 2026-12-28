@@ -1,18 +1,18 @@
 <div class="row">
   <!-- Left Column: User Profile & Edit Form -->
   <div class="col-md-12 col-xl-5">
-    <app-card cardTitle="User Details">
+    <app-card [cardTitle]="'users.editDetailsCard' | t">
       @if (isLoading()) {
         <div class="py-5 text-center text-muted">
           <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-          <span>Loading user details...</span>
+          <span>{{ 'users.loadingUser' | t }}</span>
         </div>
       } @else if (!user()) {
         <div class="py-5 text-center text-muted">
-          <h6 class="mb-1">User Not Found</h6>
-          <p class="text-sm text-muted mb-3">The requested user account does not exist or has been removed.</p>
+          <h6 class="mb-1">{{ 'users.userNotFound' | t }}</h6>
+          <p class="text-sm text-muted mb-3">{{ 'users.userNotFoundDesc' | t }}</p>
           <a [routerLink]="['/admin/users']" class="btn btn-sm btn-outline-primary">
-            Return to Users
+            {{ 'users.returnToUsers' | t }}
           </a>
         </div>
       } @else {
@@ -21,13 +21,13 @@
           <div>
             <h5 class="mb-1">{{ user()?.fullName }}</h5>
             <small class="text-muted d-block">
-              Provider: {{ user()?.authProvider | uppercase }}
+              {{ 'users.providerPrefix' | t }} {{ user()?.authProvider | uppercase }}
             </small>
           </div>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex align-items-center flex-wrap gap-2">
             <span class="status-indicator me-2">
               <i class="badge-circle {{ getStatusBadgeClass(user()?.status) }} me-2"></i>
-              <span class="f-w-600 f-14">{{ user()?.status | titlecase }}</span>
+              <span class="f-w-600 f-14">{{ getStatusLabel(user()?.status) }}</span>
             </span>
             @if (canChangeCurrentUserStatus()) {
               @if (user()?.status === 'ACTIVE' || user()?.status === 'INVITED') {
@@ -38,7 +38,7 @@
                   (click)="openSuspendModal()"
                 >
                   <i class="ti ti-ban f-14"></i>
-                  <span>Suspend</span>
+                  <span>{{ 'users.suspendBtn' | t }}</span>
                 </button>
               } @else if (user()?.status === 'SUSPENDED') {
                 <button
@@ -48,7 +48,7 @@
                   (click)="openReactivateModal()"
                 >
                   <i class="ti ti-check f-14"></i>
-                  <span>Reactivate</span>
+                  <span>{{ 'users.reactivateBtn' | t }}</span>
                 </button>
               }
             }
@@ -58,37 +58,37 @@
         <!-- Edit Form -->
         <form [formGroup]="editForm" (ngSubmit)="saveProfile()">
           <div class="form-group mb-3">
-            <label class="form-label" for="fullName">Full Name</label>
+            <label class="form-label" for="fullName">{{ 'profile.fullNameLabel' | t }}</label>
             <input
               type="text"
               class="form-control"
               id="fullName"
               formControlName="fullName"
-              placeholder="Full Name"
+              [placeholder]="'profile.fullNameLabel' | t"
               [readonly]="!canTouchCurrentUser()"
             />
             @if (editForm.get('fullName')?.invalid && editForm.get('fullName')?.touched) {
-              <small class="text-danger d-block mt-1">Full name is required (min 2 characters).</small>
+              <small class="text-danger d-block mt-1">{{ 'users.fullNameInvalid' | t }}</small>
             }
           </div>
 
           <div class="form-group mb-3">
-            <label class="form-label" for="email">Email Address</label>
+            <label class="form-label" for="email">{{ 'profile.emailLabel' | t }}</label>
             <input
               type="email"
               class="form-control"
               id="email"
               formControlName="email"
-              placeholder="Email Address"
+              [placeholder]="'profile.emailLabel' | t"
               [readonly]="!canTouchCurrentUser()"
             />
             @if (editForm.get('email')?.invalid && editForm.get('email')?.touched) {
-              <small class="text-danger d-block mt-1">Please enter a valid email address.</small>
+              <small class="text-danger d-block mt-1">{{ 'users.emailInvalid' | t }}</small>
             }
           </div>
 
           <div class="form-group mb-3">
-            <label class="form-label">User Identifier</label>
+            <label class="form-label">{{ 'profile.userIdentifierLabel' | t }}</label>
             <div class="input-group">
               <input
                 type="text"
@@ -100,27 +100,27 @@
                 type="button"
                 class="btn btn-outline-secondary"
                 (click)="copyUserId()"
-                [title]="copiedId() ? 'Copied!' : 'Copy User ID'"
+                [title]="copiedId() ? ('common.copied' | t) : ('users.copyUserIdTitle' | t)"
               >
-                {{ copiedId() ? 'Copied' : 'Copy' }}
+                {{ copiedId() ? ('common.copied' | t) : ('common.copy' | t) }}
               </button>
             </div>
           </div>
 
           <div class="row mb-3">
             <div class="col-6">
-              <small class="text-muted d-block">Created At</small>
-              <span class="text-sm f-w-500">{{ user()?.createdAt | date:'mediumDate' }}</span>
+              <small class="text-muted d-block">{{ 'users.createdAtLabel' | t }}</small>
+              <span class="text-sm f-w-500">{{ user()?.createdAt | date:'mediumDate':'':i18n.dateLocale() }}</span>
             </div>
             <div class="col-6">
-              <small class="text-muted d-block">Last Updated</small>
-              <span class="text-sm f-w-500">{{ user()?.updatedAt | date:'mediumDate' }}</span>
+              <small class="text-muted d-block">{{ 'users.lastUpdatedLabel' | t }}</small>
+              <span class="text-sm f-w-500">{{ user()?.updatedAt | date:'mediumDate':'':i18n.dateLocale() }}</span>
             </div>
           </div>
 
           <div class="d-flex align-items-center justify-content-between pt-3 border-top flex-wrap gap-2">
             <a [routerLink]="['/admin/users']" class="btn btn-outline-secondary">
-              Back to Users
+              {{ 'users.backToUsers' | t }}
             </a>
             @if (canTouchCurrentUser() && session.hasPermission('users:update')) {
               <div class="d-flex align-items-center gap-2">
@@ -130,14 +130,14 @@
                   (click)="resetForm()"
                   [disabled]="editForm.pristine || isSaving()"
                 >
-                  Reset
+                  {{ 'common.reset' | t }}
                 </button>
                 <button
                   type="submit"
                   class="btn btn-primary"
                   [disabled]="editForm.invalid || editForm.pristine || isSaving()"
                 >
-                  {{ isSaving() ? 'Saving...' : 'Save Changes' }}
+                  {{ isSaving() ? ('common.saving' | t) : ('users.saveChanges' | t) }}
                 </button>
               </div>
             }
@@ -150,7 +150,7 @@
   <!-- Right Column: School Assignments, Document Management & Active Sessions -->
   <div class="col-md-12 col-xl-7">
     @if (user()) {
-      <app-card cardTitle="School Assignments &amp; Permissions">
+      <app-card [cardTitle]="'users.assignmentsCard' | t">
         <ng-template #headerOptionsTemplate>
           @if (!assignmentMode() && canManageAssignments() && availableSchools().length > 0) {
             <button
@@ -160,7 +160,7 @@
               (click)="openCreateAssignmentForm()"
             >
               <i class="ti ti-plus f-14"></i>
-              <span>Add Assignment</span>
+              <span>{{ 'users.addAssignment' | t }}</span>
             </button>
           }
         </ng-template>
@@ -172,8 +172,8 @@
             class="border rounded p-3 mb-4 bg-light"
             id="role-assignment-box"
           >
-            <div class="d-flex align-items-center justify-content-between mb-2">
-              <h6 class="mb-0">{{ assignmentMode() === 'edit' ? 'Edit Assignment' : 'New Assignment' }}</h6>
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+              <h6 class="mb-0">{{ assignmentMode() === 'edit' ? ('users.editAssignment' | t) : ('users.newAssignment' | t) }}</h6>
               @if (!session.isPlatformAdmin() && formSchoolName()) {
                 <span class="badge bg-light-primary border border-primary" id="fixed-assign-school">
                   {{ formSchoolName() }}
@@ -183,9 +183,9 @@
             <div class="row g-2 align-items-end">
               @if (session.isPlatformAdmin()) {
                 <div class="col-sm-4">
-                  <label class="form-label text-sm mb-1" for="assign-school-select">School</label>
+                  <label class="form-label text-sm mb-1" for="assign-school-select">{{ 'groups.schoolLabel' | t }}</label>
                   <select id="assign-school-select" class="form-select form-select-sm" formControlName="schoolId">
-                    <option value="" disabled>Select a school</option>
+                    <option value="" disabled>{{ 'users.selectSchoolPlaceholder' | t }}</option>
                     @for (s of schoolOptions(); track s.id) {
                       <option [value]="s.id">{{ s.name }}</option>
                     }
@@ -193,27 +193,27 @@
                 </div>
               }
               <div [ngClass]="session.isPlatformAdmin() ? 'col-sm-4' : 'col-sm-6'">
-                <label class="form-label text-sm mb-1" for="assign-group-select">Group (optional)</label>
+                <label class="form-label text-sm mb-1" for="assign-group-select">{{ 'users.groupOptionalLabel' | t }}</label>
                 <select
                   id="assign-group-select"
                   class="form-select form-select-sm"
                   formControlName="groupId"
                 >
-                  <option value="">No group</option>
+                  <option value="">{{ 'users.noGroup' | t }}</option>
                   @for (g of groups(); track g.id) {
                     <option [value]="g.id">{{ g.name }}</option>
                   }
                 </select>
               </div>
               <div [ngClass]="session.isPlatformAdmin() ? 'col-sm-4' : 'col-sm-6'">
-                <label class="form-label text-sm mb-1" for="assign-role-select">Role</label>
+                <label class="form-label text-sm mb-1" for="assign-role-select">{{ 'invite.labelRole' | t }}</label>
                 <select
                   id="assign-role-select"
                   class="form-select form-select-sm"
                   formControlName="role"
                   (change)="onAssignmentRoleChange()"
                 >
-                  <option value="" disabled>{{ isLookupLoading() ? 'Loading roles...' : 'Select a role' }}</option>
+                  <option value="" disabled>{{ isLookupLoading() ? ('users.loadingRoles' | t) : ('users.selectRolePlaceholder' | t) }}</option>
                   @for (r of assignableRoles(); track r.name) {
                     <option [value]="r.name">{{ r.name }}</option>
                   }
@@ -221,14 +221,14 @@
               </div>
             </div>
             @if (groupDisabled) {
-              <small class="text-muted d-block mt-1">Platform roles cannot belong to a group.</small>
+              <small class="text-muted d-block mt-1">{{ 'users.platformRolesNoGroup' | t }}</small>
             }
             @if (assignmentForm.controls.schoolId.value && !isLookupLoading() && assignableRoles().length === 0) {
-              <small class="text-danger d-block mt-1">You cannot assign any role in this school.</small>
+              <small class="text-danger d-block mt-1">{{ 'users.cannotAssignInSchool' | t }}</small>
             }
             <div class="d-flex align-items-center justify-content-end gap-2 mt-3">
               <button type="button" class="btn btn-sm btn-light" (click)="closeAssignmentForm()" [disabled]="isAssigningRole()">
-                Cancel
+                {{ 'common.cancel' | t }}
               </button>
               <button
                 type="submit"
@@ -236,7 +236,7 @@
                 class="btn btn-sm btn-primary"
                 [disabled]="assignmentForm.invalid || isAssigningRole() || isLookupLoading() || !hasAssignmentChanges()"
               >
-                {{ isAssigningRole() ? 'Saving...' : assignmentMode() === 'edit' ? 'Save Changes' : 'Assign' }}
+                {{ isAssigningRole() ? ('common.saving' | t) : assignmentMode() === 'edit' ? ('users.saveChanges' | t) : ('users.assignBtn' | t) }}
               </button>
             </div>
           </form>
@@ -244,7 +244,7 @@
 
         @if (visibleAssignments().length === 0) {
           <div class="py-4 text-center text-muted">
-            <p class="mb-0">No school assignments found for this user in your scope.</p>
+            <p class="mb-0">{{ 'users.noAssignmentsInScope' | t }}</p>
           </div>
         } @else {
           <div class="table-responsive">
@@ -252,13 +252,13 @@
               <thead>
                 <tr>
                   @if (session.showSchoolColumn()) {
-                    <th class="school-column">SCHOOL</th>
+                    <th class="school-column">{{ 'users.colSchool' | t }}</th>
                   }
-                  <th>ROLE</th>
-                  <th>GROUP</th>
-                  <th class="text-end">DOCUMENT MANAGEMENT</th>
+                  <th>{{ 'users.colRole' | t }}</th>
+                  <th>{{ 'users.colGroup' | t }}</th>
+                  <th class="text-end">{{ 'users.colDocMgmt' | t }}</th>
                   @if (canManageAssignments()) {
-                    <th class="text-end">ACTION</th>
+                    <th class="text-end">{{ 'users.colAction' | t }}</th>
                   }
                 </tr>
               </thead>
@@ -287,7 +287,7 @@
                             (change)="toggleDocumentManagement(assignment, $any($event.target).checked)"
                           />
                           <label class="form-check-label text-sm" [for]="'doc-mgmt-' + assignment.schoolId">
-                            Document management
+                            {{ 'users.docMgmtToggleLabel' | t }}
                           </label>
                         </div>
                       } @else {
@@ -295,27 +295,27 @@
                       }
                     </td>
                     @if (canManageAssignments()) {
-                      <td class="text-end">
+                      <td class="text-end text-nowrap">
                         @if (assignment.id) {
                           <button
                             type="button"
                             class="btn btn-sm btn-light-primary d-inline-flex align-items-center gap-1 me-1 btn-edit-assignment"
                             [disabled]="assignmentMode() !== null"
                             (click)="openEditAssignmentForm(assignment)"
-                            title="Edit assignment"
+                            [title]="'users.editAssignmentTitle' | t"
                           >
                             <i class="ti ti-edit f-14"></i>
-                            <span>Edit</span>
+                            <span>{{ 'common.edit' | t }}</span>
                           </button>
                           <button
                             type="button"
                             class="btn btn-sm btn-light-danger d-inline-flex align-items-center gap-1 btn-remove-assignment"
                             [disabled]="assignmentMode() !== null"
                             (click)="openRemoveAssignmentModal(assignment)"
-                            title="Remove assignment"
+                            [title]="'users.removeAssignmentTitle' | t"
                           >
                             <i class="ti ti-trash f-14"></i>
-                            <span>Remove</span>
+                            <span>{{ 'common.remove' | t }}</span>
                           </button>
                         }
                       </td>
@@ -329,7 +329,7 @@
       </app-card>
     }
 
-    <app-card cardTitle="Active Sessions &amp; Devices">
+    <app-card [cardTitle]="'profile.activeSessionsTitle' | t">
       <ng-template #headerOptionsTemplate>
         @if (sessions().length > 0 && canTouchCurrentUser()) {
           <button
@@ -338,7 +338,7 @@
             (click)="openRevokeAllModal()"
           >
             <i class="ti ti-trash f-14"></i>
-            <span>Revoke All</span>
+            <span>{{ 'users.revokeAllBtn' | t }}</span>
           </button>
         }
       </ng-template>
@@ -346,22 +346,22 @@
       @if (isSessionsLoading()) {
         <div class="py-5 text-center text-muted">
           <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-          <span>Loading sessions...</span>
+          <span>{{ 'users.loadingSessions' | t }}</span>
         </div>
       } @else if (sessions().length === 0) {
         <div class="py-5 text-center text-muted">
-          <p class="mb-0">No active login sessions found for this user.</p>
+          <p class="mb-0">{{ 'users.noActiveSessionsForUser' | t }}</p>
         </div>
       } @else {
         <div class="table-responsive">
           <table class="table table-hover mb-0">
             <thead>
               <tr>
-                <th>PLATFORM / DEVICE</th>
-                <th>IP ADDRESS</th>
-                <th>LOGIN TIME</th>
-                <th>LAST ACTIVE</th>
-                <th class="text-end">ACTION</th>
+                <th>{{ 'users.colPlatformDevice' | t }}</th>
+                <th>{{ 'profile.colIpAddress' | t }}</th>
+                <th>{{ 'users.colLoginTime' | t }}</th>
+                <th>{{ 'profile.colLastActive' | t }}</th>
+                <th class="text-end">{{ 'profile.colAction' | t }}</th>
               </tr>
             </thead>
             <tbody>
@@ -369,10 +369,10 @@
                 <tr>
                   <td>
                     <span class="f-w-500">
-                      {{ sessionItem.device?.platform ? (sessionItem.device?.platform | titlecase) : 'Web Browser' }}
+                      {{ sessionItem.device?.platform ? (sessionItem.device?.platform | titlecase) : ('profile.webBrowser' | t) }}
                     </span>
                     @if (sessionItem.current) {
-                      <span class="badge bg-light-primary border border-primary ms-1">Current</span>
+                      <span class="badge bg-light-primary border border-primary ms-1">{{ 'profile.currentBadge' | t }}</span>
                     }
                     <small
                       class="text-muted d-block text-truncate"
@@ -383,18 +383,18 @@
                     </small>
                   </td>
                   <td><code>{{ sessionItem.ip || '—' }}</code></td>
-                  <td>{{ sessionItem.createdAt | date:'short' }}</td>
-                  <td>{{ sessionItem.lastUsedAt ? (sessionItem.lastUsedAt | date:'short') : 'Active' }}</td>
+                  <td class="text-nowrap">{{ sessionItem.createdAt | date:'short':'':i18n.dateLocale() }}</td>
+                  <td class="text-nowrap">{{ sessionItem.lastUsedAt ? (sessionItem.lastUsedAt | date:'short':'':i18n.dateLocale()) : ('common.active' | t) }}</td>
                   <td class="text-end">
                     @if (canTouchCurrentUser()) {
                       <button
                         type="button"
                         class="btn btn-sm btn-light-danger d-inline-flex align-items-center gap-1"
                         (click)="openRevokeSessionModal(sessionItem)"
-                        title="Revoke Session"
+                        [title]="'users.revokeSessionModalTitle' | t"
                       >
                         <i class="ti ti-trash f-14"></i>
-                        <span>Revoke</span>
+                        <span>{{ 'profile.revoke' | t }}</span>
                       </button>
                     }
                   </td>
@@ -411,10 +411,10 @@
 <!-- Confirmation Modals -->
 <app-confirmation-modal
   [isOpen]="modalType() === 'suspend'"
-  title="Suspend User Account"
-  message="Are you sure you want to suspend this user? This will immediately revoke all their active sessions and prevent them from signing in."
-  [detailText]="'User: ' + (user()?.fullName || '') + ' (' + (user()?.email || '') + ')'"
-  confirmText="Suspend Account"
+  [title]="'users.suspendModalTitle' | t"
+  [message]="'users.suspendModalMessageEdit' | t"
+  [detailText]="('users.userDetailPrefix' | t) + (user()?.fullName || '') + ' (' + (user()?.email || '') + ')'"
+  [confirmText]="'users.suspendConfirm' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"
@@ -423,10 +423,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalType() === 'reactivate'"
-  title="Reactivate User Account"
-  message="Are you sure you want to reactivate this user? Account access will be restored."
-  [detailText]="'User: ' + (user()?.fullName || '') + ' (' + (user()?.email || '') + ')'"
-  confirmText="Reactivate Account"
+  [title]="'users.reactivateModalTitle' | t"
+  [message]="'users.reactivateModalMessage' | t"
+  [detailText]="('users.userDetailPrefix' | t) + (user()?.fullName || '') + ' (' + (user()?.email || '') + ')'"
+  [confirmText]="'users.reactivateConfirm' | t"
   confirmButtonClass="btn-success"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"
@@ -435,10 +435,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalType() === 'revoke-session'"
-  title="Revoke Session"
-  message="Are you sure you want to revoke this session? The user will be immediately logged out from this device."
-  [detailText]="'Session IP: ' + (selectedSessionToRevoke()?.ip || 'Unknown')"
-  confirmText="Revoke Session"
+  [title]="'users.revokeSessionModalTitle' | t"
+  [message]="'users.revokeSessionModalMessage' | t"
+  [detailText]="('profile.revokeSessionDetailPrefix' | t) + (selectedSessionToRevoke()?.ip || ('profile.unknownIp' | t))"
+  [confirmText]="'users.revokeSessionModalTitle' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"
@@ -447,10 +447,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalType() === 'remove-assignment'"
-  title="Remove Assignment"
-  message="Are you sure you want to remove this assignment? The user loses this role in the school right away."
+  [title]="'users.removeAssignmentModalTitle' | t"
+  [message]="'users.removeAssignmentModalMessage' | t"
   [detailText]="removeAssignmentDetail()"
-  confirmText="Remove Assignment"
+  [confirmText]="'users.removeAssignmentModalTitle' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"
@@ -459,10 +459,10 @@
 
 <app-confirmation-modal
   [isOpen]="modalType() === 'revoke-all'"
-  title="Revoke All Sessions"
-  message="Are you sure you want to revoke ALL active sessions for this user? They will be signed out from every connected device."
-  [detailText]="'Total Sessions: ' + sessions().length"
-  confirmText="Revoke All Sessions"
+  [title]="'users.revokeAllModalTitle' | t"
+  [message]="'users.revokeAllModalMessage' | t"
+  [detailText]="'users.totalSessionsDetail' | t: { count: sessions().length }"
+  [confirmText]="'users.revokeAllModalTitle' | t"
   confirmButtonClass="btn-danger"
   [isLoading]="modalLoading()"
   (confirmed)="handleModalConfirm()"

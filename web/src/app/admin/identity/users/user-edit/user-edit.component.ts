@@ -5,6 +5,8 @@ import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } 
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
 import { catchError, forkJoin, of, switchMap, tap } from 'rxjs';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { CardComponent } from '../../../theme/shared/components/card/card.component';
 import { GroupOption, UpdateAssignmentPayload } from '../../assignments/models/assignment.model';
 import { AssignmentService } from '../../assignments/services/assignment.service';
@@ -28,7 +30,8 @@ import { UserManagementService } from '../services/user-management.service';
     ReactiveFormsModule,
     RouterModule,
     CardComponent,
-    ConfirmationModalComponent
+    ConfirmationModalComponent,
+    TranslatePipe
   ],
   templateUrl: './user-edit.component.html',
   styleUrls: ['./user-edit.component.scss']
@@ -41,6 +44,7 @@ export class UserEditComponent implements OnInit {
   private readonly assignmentService = inject(AssignmentService);
   private readonly toast = inject(GoeyToastService);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly userId = signal<string>('');
   readonly user = signal<UserEntity | null>(null);
@@ -192,13 +196,23 @@ export class UserEditComponent implements OnInit {
           return forkJoin({
             groups: this.assignmentService.getGroups(schoolId).pipe(
               catchError((error) => {
-                this.notifyAssignmentError('Could Not Load Groups', error, 'Failed to load the groups of this school.');
+                const isFr = this.i18n.locale() === 'fr';
+                this.notifyAssignmentError(
+                  isFr ? 'Impossible de charger les groupes' : 'Could Not Load Groups',
+                  error,
+                  isFr ? 'Impossible de charger les groupes de cette école.' : 'Failed to load the groups of this school.'
+                );
                 return of([] as GroupOption[]);
               })
             ),
             roles: this.userService.getAssignableRoles(schoolId).pipe(
               catchError((error) => {
-                this.notifyAssignmentError('Could Not Load Roles', error, 'Failed to load the assignable roles.');
+                const isFr = this.i18n.locale() === 'fr';
+                this.notifyAssignmentError(
+                  isFr ? 'Impossible de charger les rôles' : 'Could Not Load Roles',
+                  error,
+                  isFr ? 'Impossible de charger les rôles attribuables.' : 'Failed to load the assignable roles.'
+                );
                 return of([] as AssignableRoleOption[]);
               })
             )
@@ -270,7 +284,14 @@ export class UserEditComponent implements OnInit {
       },
       error: (error) => {
         this.isLoading.set(false);
-        this.errorMessage.set(this.userService.extractErrorMessage(error, 'Failed to load user details.'));
+        this.errorMessage.set(
+          this.userService.extractErrorMessage(
+            error,
+            this.i18n.locale() === 'fr'
+              ? 'Impossible de charger les détails de l’utilisateur.'
+              : 'Failed to load user details.'
+          )
+        );
       }
     });
   }
@@ -287,7 +308,12 @@ export class UserEditComponent implements OnInit {
       error: (error) => {
         this.isSessionsLoading.set(false);
         this.sessionErrorMessage.set(
-          this.userService.extractErrorMessage(error, 'Could not retrieve user sessions.')
+          this.userService.extractErrorMessage(
+            error,
+            this.i18n.locale() === 'fr'
+              ? 'Impossible de récupérer les sessions de l’utilisateur.'
+              : 'Could not retrieve user sessions.'
+          )
         );
       }
     });
@@ -378,22 +404,36 @@ export class UserEditComponent implements OnInit {
           return { ...current, assignments: updatedAssignments };
         });
         this.isTogglingDocMgmt.set(false);
+        const isFr = this.i18n.locale() === 'fr';
         this.toast.success(
-          granted ? 'Document Management Granted' : 'Document Management Revoked',
+          granted
+            ? isFr
+              ? 'Gestion documentaire accordée'
+              : 'Document Management Granted'
+            : isFr
+              ? 'Gestion documentaire retirée'
+              : 'Document Management Revoked',
           {
             description: granted
-              ? 'Staff member can now access the web portal to manage spaces and documents.'
-              : 'Document-management portal rights have been removed.'
+              ? isFr
+                ? 'Le membre du personnel peut désormais accéder au portail web pour gérer les espaces et les documents.'
+                : 'Staff member can now access the web portal to manage spaces and documents.'
+              : isFr
+                ? 'Les droits de gestion documentaire sur le portail ont été retirés.'
+                : 'Document-management portal rights have been removed.'
           }
         );
       },
       error: (error) => {
         this.isTogglingDocMgmt.set(false);
+        const isFr = this.i18n.locale() === 'fr';
         const msg = this.userService.extractErrorMessage(
           error,
-          'Could not update document-management permission.'
+          isFr
+            ? 'Impossible de mettre à jour la permission de gestion documentaire.'
+            : 'Could not update document-management permission.'
         );
-        this.toast.error('Permission Update Failed', { description: msg });
+        this.toast.error(isFr ? 'Échec de la mise à jour' : 'Permission Update Failed', { description: msg });
       }
     });
   }
@@ -496,20 +536,40 @@ export class UserEditComponent implements OnInit {
       if (role !== this.getAssignmentRoleName(current)) payload.role = role;
       if ((groupId || null) !== (current.groupId ?? null)) payload.groupId = groupId || null;
 
+      const isFr = this.i18n.locale() === 'fr';
       this.isAssigningRole.set(true);
       this.assignmentService.updateAssignment(current.id, payload).subscribe({
-        next: () => this.onAssignmentSaved('Assignment Updated', 'The assignment has been updated.'),
-        error: (error) => this.onAssignmentSaveFailed('Update Failed', error, 'Failed to update the assignment.')
+        next: () =>
+          this.onAssignmentSaved(
+            isFr ? 'Affectation mise à jour' : 'Assignment Updated',
+            isFr ? 'L’affectation a été mise à jour.' : 'The assignment has been updated.'
+          ),
+        error: (error) =>
+          this.onAssignmentSaveFailed(
+            isFr ? 'Échec de la mise à jour' : 'Update Failed',
+            error,
+            isFr ? 'Impossible de mettre à jour l’affectation.' : 'Failed to update the assignment.'
+          )
       });
       return;
     }
 
+    const isFr = this.i18n.locale() === 'fr';
     this.isAssigningRole.set(true);
     this.assignmentService
       .createAssignment({ userId: this.userId(), schoolId, role, ...(groupId ? { groupId } : {}) })
       .subscribe({
-        next: () => this.onAssignmentSaved('Assignment Created', 'The user has been assigned.'),
-        error: (error) => this.onAssignmentSaveFailed('Assignment Failed', error, 'Failed to create the assignment.')
+        next: () =>
+          this.onAssignmentSaved(
+            isFr ? 'Affectation créée' : 'Assignment Created',
+            isFr ? 'L’utilisateur a bien été affecté.' : 'The user has been assigned.'
+          ),
+        error: (error) =>
+          this.onAssignmentSaveFailed(
+            isFr ? 'Échec de l’affectation' : 'Assignment Failed',
+            error,
+            isFr ? 'Impossible de créer l’affectation.' : 'Failed to create the assignment.'
+          )
       });
   }
 
@@ -541,8 +601,12 @@ export class UserEditComponent implements OnInit {
     this.userService.getUserById(this.userId()).subscribe({
       next: (userData) => this.user.update((current) => (current ? { ...current, assignments: userData.assignments } : userData)),
       error: (error) => {
-        const msg = this.userService.extractErrorMessage(error, 'Failed to refresh the assignments.');
-        this.toast.error('Refresh Failed', { description: msg });
+        const isFr = this.i18n.locale() === 'fr';
+        const msg = this.userService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible d’actualiser les affectations.' : 'Failed to refresh the assignments.'
+        );
+        this.toast.error(isFr ? 'Échec de l’actualisation' : 'Refresh Failed', { description: msg });
       }
     });
   }
@@ -560,6 +624,7 @@ export class UserEditComponent implements OnInit {
       email: formValues.email.trim().toLowerCase()
     };
 
+    const isFr = this.i18n.locale() === 'fr';
     this.userService.updateUser(this.userId(), payload).subscribe({
       next: (updatedUser) => {
         this.user.update((prev) => ({ ...prev, ...updatedUser, assignments: updatedUser.assignments ?? prev?.assignments }));
@@ -569,17 +634,24 @@ export class UserEditComponent implements OnInit {
         });
         this.editForm.markAsPristine();
         this.isSaving.set(false);
-        this.successMessage.set('User profile updated successfully.');
-        this.toast.success('Profile Saved', {
-          description: 'User details have been successfully updated.'
+        this.successMessage.set(
+          isFr ? 'Profil utilisateur mis à jour avec succès.' : 'User profile updated successfully.'
+        );
+        this.toast.success(isFr ? 'Profil enregistré' : 'Profile Saved', {
+          description: isFr
+            ? 'Les informations de l’utilisateur ont bien été mises à jour.'
+            : 'User details have been successfully updated.'
         });
         setTimeout(() => this.successMessage.set(''), 4000);
       },
       error: (error) => {
         this.isSaving.set(false);
-        const msg = this.userService.extractErrorMessage(error, 'Failed to update user profile.');
+        const msg = this.userService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible de mettre à jour le profil utilisateur.' : 'Failed to update user profile.'
+        );
         this.errorMessage.set(msg);
-        this.toast.error('Update Failed', { description: msg });
+        this.toast.error(isFr ? 'Échec de la mise à jour' : 'Update Failed', { description: msg });
       }
     });
   }
@@ -601,7 +673,12 @@ export class UserEditComponent implements OnInit {
     if (id && navigator.clipboard) {
       navigator.clipboard.writeText(id);
       this.copiedId.set(true);
-      this.toast.info('Copied', { description: 'User identifier copied to clipboard.' });
+      const isFr = this.i18n.locale() === 'fr';
+      this.toast.info(this.i18n.t('common.copied'), {
+        description: isFr
+          ? 'Identifiant utilisateur copié dans le presse-papiers.'
+          : 'User identifier copied to clipboard.'
+      });
       setTimeout(() => this.copiedId.set(false), 2000);
     }
   }
@@ -613,6 +690,19 @@ export class UserEditComponent implements OnInit {
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
     return name.slice(0, 2).toUpperCase();
+  }
+
+  getStatusLabel(status?: string): string {
+    switch (status?.toUpperCase()) {
+      case 'ACTIVE':
+        return this.i18n.t('common.active');
+      case 'SUSPENDED':
+        return this.i18n.t('common.suspended');
+      case 'INVITED':
+        return this.i18n.t('common.invited');
+      default:
+        return status ?? '';
+    }
   }
 
   getStatusBadgeClass(status?: string): string {
@@ -726,46 +816,64 @@ export class UserEditComponent implements OnInit {
       return;
     }
 
+    const isFr = this.i18n.locale() === 'fr';
     this.assignmentService.removeAssignment(target.id).subscribe({
       next: () => {
         this.modalLoading.set(false);
         this.closeModal();
-        this.toast.success('Assignment Removed', {
-          description: `${this.getAssignmentRoleName(target)} in ${this.getAssignmentSchoolName(target)} has been removed.`
+        this.toast.success(isFr ? 'Affectation retirée' : 'Assignment Removed', {
+          description: isFr
+            ? `${this.getAssignmentRoleName(target)} dans ${this.getAssignmentSchoolName(target)} a été retiré.`
+            : `${this.getAssignmentRoleName(target)} in ${this.getAssignmentSchoolName(target)} has been removed.`
         });
         this.refreshAssignments();
       },
       error: (error) => {
         this.modalLoading.set(false);
         this.closeModal();
-        this.notifyAssignmentError('Removal Failed', error, 'Failed to remove the assignment.');
+        this.notifyAssignmentError(
+          isFr ? 'Échec de la suppression' : 'Removal Failed',
+          error,
+          isFr ? 'Impossible de supprimer l’affectation.' : 'Failed to remove the assignment.'
+        );
       }
     });
   }
 
   private executeSuspend(): void {
+    const isFr = this.i18n.locale() === 'fr';
     this.userService.suspendUser(this.userId()).subscribe({
       next: (updatedUser) => {
         this.user.update((prev) => ({ ...prev, ...updatedUser, assignments: updatedUser.assignments ?? prev?.assignments }));
         this.modalLoading.set(false);
         this.closeModal();
-        this.successMessage.set('User suspended. All active sessions have been revoked.');
-        this.toast.success('User Suspended', {
-          description: 'All active sessions have been revoked and sign-in is blocked.'
+        this.successMessage.set(
+          isFr
+            ? 'Utilisateur suspendu. Toutes les sessions actives ont été révoquées.'
+            : 'User suspended. All active sessions have been revoked.'
+        );
+        this.toast.success(isFr ? 'Utilisateur suspendu' : 'User Suspended', {
+          description: isFr
+            ? 'Toutes les sessions actives ont été révoquées et la connexion est bloquée.'
+            : 'All active sessions have been revoked and sign-in is blocked.'
         });
         this.loadUserSessions(this.userId());
       },
       error: (error) => {
         this.modalLoading.set(false);
         this.closeModal();
-        const msg = this.userService.extractErrorMessage(error, 'Failed to suspend user.');
+        const msg = this.userService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible de suspendre l’utilisateur.' : 'Failed to suspend user.'
+        );
         this.errorMessage.set(msg);
-        this.toast.error('Suspend Failed', { description: msg });
+        this.toast.error(isFr ? 'Échec de la suspension' : 'Suspend Failed', { description: msg });
       }
     });
   }
 
   private executeReactivate(): void {
+    const isFr = this.i18n.locale() === 'fr';
     this.userService.reactivateUser(this.userId()).subscribe({
       next: (updatedUser) => {
         this.user.update((prev) => ({ ...prev, ...updatedUser, assignments: updatedUser.assignments ?? prev?.assignments }));
@@ -774,21 +882,32 @@ export class UserEditComponent implements OnInit {
         const isInvited = updatedUser.status === 'INVITED';
         this.successMessage.set(
           isInvited
-            ? 'User reactivated (status restored to Invited).'
-            : 'User reactivated successfully.'
+            ? isFr
+              ? 'Utilisateur réactivé (statut rétabli à Invité).'
+              : 'User reactivated (status restored to Invited).'
+            : isFr
+              ? 'Utilisateur réactivé avec succès.'
+              : 'User reactivated successfully.'
         );
-        this.toast.success('User Reactivated', {
+        this.toast.success(isFr ? 'Utilisateur réactivé' : 'User Reactivated', {
           description: isInvited
-            ? 'Invitation flow resumed (status restored to Invited).'
-            : 'Account access has been restored.'
+            ? isFr
+              ? 'Parcours d’invitation repris (statut rétabli à Invité).'
+              : 'Invitation flow resumed (status restored to Invited).'
+            : isFr
+              ? 'L’accès au compte a été rétabli.'
+              : 'Account access has been restored.'
         });
       },
       error: (error) => {
         this.modalLoading.set(false);
         this.closeModal();
-        const msg = this.userService.extractErrorMessage(error, 'Failed to reactivate user.');
+        const msg = this.userService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible de réactiver l’utilisateur.' : 'Failed to reactivate user.'
+        );
         this.errorMessage.set(msg);
-        this.toast.error('Reactivation Failed', { description: msg });
+        this.toast.error(isFr ? 'Échec de la réactivation' : 'Reactivation Failed', { description: msg });
       }
     });
   }
@@ -801,13 +920,16 @@ export class UserEditComponent implements OnInit {
       return;
     }
 
+    const isFr = this.i18n.locale() === 'fr';
     this.userService.revokeSession(this.userId(), session.id).subscribe({
       next: () => {
         this.modalLoading.set(false);
         this.closeModal();
-        this.sessionSuccessMessage.set('Session successfully revoked.');
-        this.toast.success('Session Revoked', {
-          description: 'The selected device session has been terminated.'
+        this.sessionSuccessMessage.set(isFr ? 'Session révoquée avec succès.' : 'Session successfully revoked.');
+        this.toast.success(this.i18n.t('profile.sessionRevokedTitle'), {
+          description: isFr
+            ? 'La session de l’appareil sélectionné a été fermée.'
+            : 'The selected device session has been terminated.'
         });
         this.loadUserSessions(this.userId());
         setTimeout(() => this.sessionSuccessMessage.set(''), 4000);
@@ -815,21 +937,30 @@ export class UserEditComponent implements OnInit {
       error: (error) => {
         this.modalLoading.set(false);
         this.closeModal();
-        const msg = this.userService.extractErrorMessage(error, 'Failed to revoke session.');
+        const msg = this.userService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible de révoquer la session.' : 'Failed to revoke session.'
+        );
         this.sessionErrorMessage.set(msg);
-        this.toast.error('Revocation Failed', { description: msg });
+        this.toast.error(this.i18n.t('profile.revocationFailedTitle'), { description: msg });
       }
     });
   }
 
   private executeRevokeAllSessions(): void {
+    const isFr = this.i18n.locale() === 'fr';
     this.userService.revokeAllSessions(this.userId()).subscribe({
       next: (res) => {
         this.modalLoading.set(false);
         this.closeModal();
-        this.sessionSuccessMessage.set(`All active sessions revoked (${res.revoked || 0} session(s) closed).`);
-        this.toast.success('All Sessions Revoked', {
-          description: `${res.revoked || 0} active session(s) terminated.`
+        const count = res.revoked || 0;
+        this.sessionSuccessMessage.set(
+          isFr
+            ? `Toutes les sessions actives ont été révoquées (${count} session(s) fermée(s)).`
+            : `All active sessions revoked (${count} session(s) closed).`
+        );
+        this.toast.success(isFr ? 'Toutes les sessions révoquées' : 'All Sessions Revoked', {
+          description: isFr ? `${count} session(s) active(s) fermée(s).` : `${count} active session(s) terminated.`
         });
         this.loadUserSessions(this.userId());
         setTimeout(() => this.sessionSuccessMessage.set(''), 4000);
@@ -837,9 +968,12 @@ export class UserEditComponent implements OnInit {
       error: (error) => {
         this.modalLoading.set(false);
         this.closeModal();
-        const msg = this.userService.extractErrorMessage(error, 'Failed to revoke all sessions.');
+        const msg = this.userService.extractErrorMessage(
+          error,
+          isFr ? 'Impossible de révoquer toutes les sessions.' : 'Failed to revoke all sessions.'
+        );
         this.sessionErrorMessage.set(msg);
-        this.toast.error('Revocation Failed', { description: msg });
+        this.toast.error(this.i18n.t('profile.revocationFailedTitle'), { description: msg });
       }
     });
   }

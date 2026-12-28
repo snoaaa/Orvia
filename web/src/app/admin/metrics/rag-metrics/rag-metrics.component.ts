@@ -8,8 +8,8 @@ import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
 import { SchoolOption } from '../../documents/spaces/models/space.model';
 import { SpaceManagementService } from '../../documents/spaces/services/space-management.service';
 import { PortalSessionService } from '../../identity/services/portal-session.service';
+import { I18nService } from '../../core/i18n/i18n.service';
 import {
-  RAG_RANGE_OPTIONS,
   RagMetricsService,
   RagRange,
   RagSummary,
@@ -39,8 +39,16 @@ export class RagMetricsComponent {
   private readonly metricsService = inject(RagMetricsService);
   private readonly spaceService = inject(SpaceManagementService);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
-  readonly rangeOptions = RAG_RANGE_OPTIONS;
+  readonly rangeOptions = computed(() => {
+    const m = this.i18n.dict().metrics;
+    return [
+      { value: '7d' as RagRange, label: m.range7d },
+      { value: '30d' as RagRange, label: m.range30d },
+      { value: '12m' as RagRange, label: m.range12m }
+    ];
+  });
   readonly latency = formatLatency;
   readonly rate = formatRate;
 
@@ -60,14 +68,15 @@ export class RagMetricsComponent {
 
   readonly requestsChart = computed<Partial<ApexOptions>>(() => {
     const series = this.summary()?.series ?? [];
+    const m = this.i18n.dict().metrics;
     return {
-      ...baseChart('bar'),
+      ...baseChart('bar', m.noDataChart),
       colors: [PRIMARY, DANGER],
       series: [
-        { name: 'Requests', data: series.map((p) => p.requests) },
-        { name: 'Errors', data: series.map((p) => p.errors) }
+        { name: m.seriesRequests, data: series.map((p) => p.requests) },
+        { name: m.seriesErrors, data: series.map((p) => p.errors) }
       ],
-      xaxis: xAxis(series),
+      xaxis: xAxis(series, this.i18n.dateLocale()),
       yaxis: {
         min: 0,
         forceNiceScale: true,
@@ -79,15 +88,16 @@ export class RagMetricsComponent {
 
   readonly latencyChart = computed<Partial<ApexOptions>>(() => {
     const series = this.summary()?.series ?? [];
+    const m = this.i18n.dict().metrics;
     return {
-      ...baseChart('line'),
+      ...baseChart('line', m.noDataChart),
       colors: [PRIMARY],
       stroke: { curve: 'smooth', width: 2 },
       // Visible markers: a day between two empty days is a single point, not a line.
       markers: { size: 5, strokeWidth: 0, hover: { size: 7 } },
       // Days without requests have no latency: a gap, not a zero.
-      series: [{ name: 'Average latency', data: series.map((p) => p.avgLatencyMs) }],
-      xaxis: xAxis(series),
+      series: [{ name: m.seriesLatency, data: series.map((p) => p.avgLatencyMs) }],
+      xaxis: xAxis(series, this.i18n.dateLocale()),
       yaxis: { min: 0, labels: { formatter: (v: number) => formatLatency(v) } },
       tooltip: { y: { formatter: (v: number) => formatLatency(v) } }
     };
@@ -103,7 +113,7 @@ export class RagMetricsComponent {
           this.metricsService.getSummary(this.range(), this.schoolId() || undefined).pipe(
             catchError((error: unknown) => {
               this.isLoading.set(false);
-              this.errorMessage.set(this.metricsService.errorMessage(error));
+              this.errorMessage.set(this.metricsService.errorMessage(error, this.i18n));
               return EMPTY;
             })
           )
@@ -152,7 +162,7 @@ export class RagMetricsComponent {
   }
 }
 
-function baseChart(type: 'bar' | 'line'): Partial<ApexOptions> {
+function baseChart(type: 'bar' | 'line', noDataText: string): Partial<ApexOptions> {
   return {
     chart: {
       type,
@@ -165,14 +175,14 @@ function baseChart(type: 'bar' | 'line'): Partial<ApexOptions> {
     dataLabels: { enabled: false },
     legend: { position: 'top', horizontalAlign: 'right' },
     grid: { strokeDashArray: 4 },
-    noData: { text: 'No data for this period' }
+    noData: { text: noDataText }
   };
 }
 
 /** One label per bucket, thinned out on 30 days so the dates stay readable. */
-function xAxis(series: RagSummaryPoint[]): ApexXAxis {
+function xAxis(series: RagSummaryPoint[], locale = 'en-US'): ApexXAxis {
   return {
-    categories: series.map((p) => bucketLabel(p.bucket)),
+    categories: series.map((p) => bucketLabel(p.bucket, locale)),
     tickAmount: series.length > 14 ? 10 : undefined,
     labels: { rotate: 0, hideOverlappingLabels: true }
   };

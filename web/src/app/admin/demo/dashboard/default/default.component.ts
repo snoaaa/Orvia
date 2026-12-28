@@ -10,6 +10,7 @@ import {
   RiseOutline,
   SettingOutline
 } from '@ant-design/icons-angular/icons';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { sessionGrants } from 'src/app/admin/documents/shared/api-permissions.util';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { RagMetricsComponent } from 'src/app/admin/metrics/rag-metrics/rag-metrics.component';
@@ -127,6 +128,7 @@ export class DefaultComponent implements OnInit {
   private readonly iconService = inject(IconService);
   private readonly http = inject(HttpClient);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly overview = signal<OverviewResponse | null>(null);
   /** The chat assistant section (#130) needs `metrics:view`, like its API. */
@@ -147,6 +149,9 @@ export class DefaultComponent implements OnInit {
   readonly dashboardStats = computed<DashboardStatCard[]>(() => {
     const data = this.overview();
     const isPlatform = this.showSchoolBreakdown();
+    const d = this.i18n.dict().dashboard;
+    const c = this.i18n.dict().common;
+    const loc = this.i18n.dateLocale();
 
     const totalUsers = data?.users?.total ?? 0;
     const activeUsers = data?.users?.active ?? 0;
@@ -167,72 +172,72 @@ export class DefaultComponent implements OnInit {
 
     const usersCard: DashboardStatCard = {
       id: 'users',
-      title: 'Users',
-      amount: totalUsers.toLocaleString(),
+      title: d.usersTitle,
+      amount: totalUsers.toLocaleString(loc),
       background: 'bg-light-primary ',
       border: 'border-primary',
       icon: 'rise',
-      percentage: `${userActivePct}% active`,
+      percentage: this.i18n.format(d.usersPct, { pct: userActivePct }),
       color: 'text-primary',
-      notePrefix: `${activeUsers} active,`,
-      noteHighlight: `${invitedUsers} invited`,
-      noteSuffix: 'awaiting setup'
+      notePrefix: this.i18n.format(d.usersPrefix, { count: activeUsers }),
+      noteHighlight: this.i18n.format(d.usersHighlight, { count: invitedUsers }),
+      noteSuffix: d.usersSuffix
     };
 
     const schoolsCard: DashboardStatCard = {
       id: 'schools',
-      title: 'Schools',
-      amount: totalSchools.toLocaleString(),
+      title: d.schoolsTitle,
+      amount: totalSchools.toLocaleString(loc),
       background: 'bg-light-primary ',
       border: 'border-primary',
       icon: 'rise',
-      percentage: `${activeSchools} active`,
+      percentage: this.i18n.format(d.schoolsPct, { count: activeSchools }),
       color: 'text-primary',
-      notePrefix: `${activeSchools} active ·`,
-      noteHighlight: `${deactivatedSchools} deactivated`,
+      notePrefix: this.i18n.format(d.schoolsPrefix, { count: activeSchools }),
+      noteHighlight: this.i18n.format(d.schoolsHighlight, { count: deactivatedSchools }),
       noteSuffix: ''
     };
 
     const spacesCard: DashboardStatCard = {
       id: 'spaces',
-      title: 'Spaces',
-      amount: totalSpaces.toLocaleString(),
+      title: d.spacesTitle,
+      amount: totalSpaces.toLocaleString(loc),
       background: 'bg-light-primary ',
       border: 'border-primary',
       icon: 'rise',
-      percentage: isPlatform ? 'All schools' : (this.session.activeSchoolName() ?? 'Your school'),
+      percentage: isPlatform ? c.allSchools : (this.session.activeSchoolName() ?? c.yourSchool),
       color: 'text-primary',
-      notePrefix: `${totalDocs.toLocaleString()} documents across`,
-      noteHighlight: `${totalSpaces} spaces`,
+      notePrefix: this.i18n.format(d.spacesPrefix, { count: totalDocs.toLocaleString(loc) }),
+      noteHighlight: this.i18n.format(d.spacesHighlight, { count: totalSpaces }),
       noteSuffix: ''
     };
 
     const documentsCard: DashboardStatCard = {
       id: 'documents',
-      title: 'Documents',
-      amount: totalDocs.toLocaleString(),
+      title: d.documentsTitle,
+      amount: totalDocs.toLocaleString(loc),
       background: processingErrors > 0 ? 'bg-light-danger ' : 'bg-light-warning ',
       border: processingErrors > 0 ? 'border-danger' : 'border-warning',
       icon: processingErrors > 0 ? 'fall' : 'rise',
-      percentage: `${totalSpaces} spaces`,
+      percentage: this.i18n.format(d.documentsPct, { count: totalSpaces }),
       color: processingErrors > 0 ? 'text-danger' : 'text-warning',
-      notePrefix: `${pendingJobs} processing ·`,
-      noteHighlight: `${processingErrors} errors`,
+      notePrefix: this.i18n.format(d.documentsPrefix, { count: pendingJobs }),
+      noteHighlight: this.i18n.format(d.documentsHighlight, { count: processingErrors }),
       noteSuffix: ''
     };
 
     const errorsAndSessionsCard: DashboardStatCard = {
       id: 'processing-errors',
-      title: 'Processing errors',
-      amount: processingErrors.toLocaleString(),
+      title: d.processingErrorsTitle,
+      amount: processingErrors.toLocaleString(loc),
       background: processingErrors > 0 ? 'bg-light-danger ' : 'bg-light-warning ',
       border: processingErrors > 0 ? 'border-danger' : 'border-warning',
       icon: processingErrors > 0 ? 'fall' : 'rise',
-      percentage: `${activeSessions} active sessions`,
+      percentage: this.i18n.format(d.activeSessionsPct, { count: activeSessions }),
       color: processingErrors > 0 ? 'text-danger' : 'text-warning',
-      notePrefix: `${pendingJobs} pending jobs ·`,
-      noteHighlight: `${activeSessions} sessions`,
-      noteSuffix: 'online'
+      notePrefix: this.i18n.format(d.pendingJobsPrefix, { count: pendingJobs }),
+      noteHighlight: this.i18n.format(d.sessionsHighlight, { count: activeSessions }),
+      noteSuffix: d.sessionsSuffix
     };
 
     if (isPlatform) {
@@ -250,24 +255,26 @@ export class DefaultComponent implements OnInit {
     }
 
     return recent.map((item) => {
-      const { label, outcome, outcomeType } = formatAuditAction(item.action);
+      const { label, outcome, outcomeType } = formatAuditAction(item.action, this.i18n);
       const date = new Date(item.at);
       const time = Number.isNaN(date.getTime())
         ? ''
-        : date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+        : date.toLocaleTimeString(this.i18n.dateLocale(), { hour: '2-digit', minute: '2-digit', hour12: false });
 
       return {
         time,
         event: label,
         outcome,
         outcomeType,
-        actorRole: item.actorRole || '—',
-        school: item.schoolName || item.schoolId || 'Platform'
+        actorRole: item.actorRole || this.i18n.dict().common.none,
+        school: item.schoolName || item.schoolId || this.i18n.dict().dashboard.platformLabel
       };
     });
   });
 
   readonly securityEvents = computed<DashboardAlertItem[]>(() => {
+    const d = this.i18n.dict().dashboard;
+    const c = this.i18n.dict().common;
     const alerts = this.overview()?.alerts;
     if (alerts && alerts.length > 0) {
       return alerts.map((a) => ({
@@ -281,38 +288,38 @@ export class DefaultComponent implements OnInit {
         title: a.title,
         time: a.subtitle,
         amount: a.count.toString(),
-        percentage: a.count === 1 ? '1 alert' : `${a.count} alerts`
+        percentage: a.count === 1 ? d.oneAlert : this.i18n.format(d.manyAlerts, { count: a.count })
       }));
     }
 
     const isPlatform = this.showSchoolBreakdown();
     const scopeLabel = isPlatform
-      ? 'All schools'
-      : (this.session.activeSchoolName() ?? 'Your school');
+      ? c.allSchools
+      : (this.session.activeSchoolName() ?? c.yourSchool);
     return [
       {
         background: 'text-danger bg-light-danger',
         icon: 'fall',
-        title: 'Failed logins',
-        time: `${scopeLabel} · last 24h`,
+        title: d.failedLoginsTitle,
+        time: this.i18n.format(d.failedLoginsSub, { scope: scopeLabel }),
         amount: '0',
-        percentage: '0 alerts'
+        percentage: this.i18n.format(d.manyAlerts, { count: 0 })
       },
       {
         background: 'text-warning bg-light-warning',
         icon: 'setting',
-        title: 'Accounts locked',
-        time: `15 min lockout · ${scopeLabel}`,
+        title: d.accountsLockedTitle,
+        time: this.i18n.format(d.accountsLockedSub, { scope: scopeLabel }),
         amount: '0',
-        percentage: '0 alerts'
+        percentage: this.i18n.format(d.manyAlerts, { count: 0 })
       },
       {
         background: 'text-primary bg-light-primary',
         icon: 'message',
-        title: 'Access denied',
-        time: `Blocked requests · ${scopeLabel}`,
+        title: d.accessDeniedTitle,
+        time: this.i18n.format(d.accessDeniedSub, { scope: scopeLabel }),
         amount: '0',
-        percentage: '0 alerts'
+        percentage: this.i18n.format(d.manyAlerts, { count: 0 })
       }
     ];
   });
@@ -341,36 +348,40 @@ export class DefaultComponent implements OnInit {
   }
 }
 
-function formatAuditAction(action: string): {
+function formatAuditAction(
+  action: string,
+  i18n: I18nService
+): {
   label: string;
   outcome: string;
   outcomeType: string;
 } {
+  const d = i18n.dict().dashboard;
   switch (action) {
     case 'login_success':
-      return { label: 'Login succeeded', outcome: 'Success', outcomeType: 'bg-success' };
+      return { label: d.actionLoginSuccess, outcome: d.outcomeSuccess, outcomeType: 'bg-success' };
     case 'login_failure':
-      return { label: 'Login failed', outcome: 'Failed', outcomeType: 'bg-danger' };
+      return { label: d.actionLoginFailure, outcome: d.outcomeFailed, outcomeType: 'bg-danger' };
     case 'account_locked':
-      return { label: 'Account locked', outcome: 'Failed', outcomeType: 'bg-danger' };
+      return { label: d.actionAccountLocked, outcome: d.outcomeFailed, outcomeType: 'bg-danger' };
     case 'access_denied':
-      return { label: 'Access denied', outcome: 'Failed', outcomeType: 'bg-danger' };
+      return { label: d.actionAccessDenied, outcome: d.outcomeFailed, outcomeType: 'bg-danger' };
     case 'session_revoked':
-      return { label: 'Session revoked', outcome: 'Warning', outcomeType: 'bg-warning' };
+      return { label: d.actionSessionRevoked, outcome: d.outcomeWarning, outcomeType: 'bg-warning' };
     case 'user_suspended':
-      return { label: 'User suspended', outcome: 'Warning', outcomeType: 'bg-warning' };
+      return { label: d.actionUserSuspended, outcome: d.outcomeWarning, outcomeType: 'bg-warning' };
     case 'user_reactivated':
-      return { label: 'User reactivated', outcome: 'Success', outcomeType: 'bg-success' };
+      return { label: d.actionUserReactivated, outcome: d.outcomeSuccess, outcomeType: 'bg-success' };
     case 'user_invited':
-      return { label: 'User invited', outcome: 'Success', outcomeType: 'bg-success' };
+      return { label: d.actionUserInvited, outcome: d.outcomeSuccess, outcomeType: 'bg-success' };
     case 'role_assigned':
-      return { label: 'Role assigned', outcome: 'Success', outcomeType: 'bg-success' };
+      return { label: d.actionRoleAssigned, outcome: d.outcomeSuccess, outcomeType: 'bg-success' };
     case 'password_setup':
-      return { label: 'First password set', outcome: 'Success', outcomeType: 'bg-success' };
+      return { label: d.actionPasswordSetup, outcome: d.outcomeSuccess, outcomeType: 'bg-success' };
     default:
       return {
         label: action.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase()),
-        outcome: 'Success',
+        outcome: d.outcomeSuccess,
         outcomeType: 'bg-success'
       };
   }

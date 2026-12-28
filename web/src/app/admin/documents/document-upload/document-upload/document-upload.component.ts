@@ -16,6 +16,8 @@ import { GoeyToastService } from 'goey-toast-angular';
 import { Subject, Subscription, catchError, of, switchMap, tap } from 'rxjs';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LiveDocumentStatusComponent } from '../../processing/live-document-status/live-document-status.component';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
 import {
@@ -46,7 +48,7 @@ import { DocumentUploadService } from '../services/document-upload.service';
 @Component({
   selector: 'app-document-upload',
   standalone: true,
-  imports: [CommonModule, RouterModule, CardComponent, LiveDocumentStatusComponent],
+  imports: [CommonModule, RouterModule, CardComponent, LiveDocumentStatusComponent, TranslatePipe],
   templateUrl: './document-upload.component.html',
   styleUrls: ['./document-upload.component.scss']
 })
@@ -56,6 +58,7 @@ export class DocumentUploadComponent implements OnInit {
   private readonly toast = inject(GoeyToastService, { optional: true });
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   /** Fixed target space; when set, the space picker is hidden. */
   readonly spaceId = input<string | null>(null);
@@ -70,7 +73,9 @@ export class DocumentUploadComponent implements OnInit {
   readonly spaceLimit = UPLOAD_SPACE_LIMIT;
   readonly formatFileSize = formatFileSize;
   readonly defaultTitle = defaultTitle;
-  readonly rowValidationError = metadataValidationError;
+  rowValidationError(item: UploadMetadata): string | null {
+    return metadataValidationError(item, this.i18n.locale());
+  }
 
   readonly spaces = signal<UploadSpace[]>([]);
   readonly spacesTotal = signal(0);
@@ -333,12 +338,29 @@ export class DocumentUploadComponent implements OnInit {
     const failed = this.batchFailed;
     this.batchDone = 0;
     this.batchFailed = 0;
+    const isFr = this.i18n.locale() === 'fr';
     if (failed === 0) {
-      this.toast?.success(done === 1 ? 'Document uploaded' : `${done} documents uploaded`);
+      this.toast?.success(
+        done === 1
+          ? isFr
+            ? 'Document importé'
+            : 'Document uploaded'
+          : isFr
+            ? `${done} documents importés`
+            : `${done} documents uploaded`
+      );
     } else {
-      this.toast?.error(`${failed} file(s) could not be uploaded`, {
-        description: done > 0 ? `${done} uploaded successfully.` : undefined
-      });
+      this.toast?.error(
+        isFr ? `${failed} fichier(s) n’ont pas pu être importés` : `${failed} file(s) could not be uploaded`,
+        {
+          description:
+            done > 0
+              ? isFr
+                ? `${done} importé(s) avec succès.`
+                : `${done} uploaded successfully.`
+              : undefined
+        }
+      );
     }
   }
 

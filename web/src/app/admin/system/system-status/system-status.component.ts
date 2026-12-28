@@ -3,6 +3,7 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { GoeyToastService } from 'goey-toast-angular';
 import { EMPTY, Subject, catchError, switchMap } from 'rxjs';
+import { I18nService } from '../../core/i18n/i18n.service';
 import { CardComponent } from '../../theme/shared/components/card/card.component';
 import { PortalSessionService } from '../../identity/services/portal-session.service';
 import { SystemStatus } from '../models/system-status.model';
@@ -27,6 +28,7 @@ export class SystemStatusComponent implements OnInit {
   private readonly toast = inject(GoeyToastService);
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly status = signal<SystemStatus | null>(null);
   readonly isLoading = signal<boolean>(true);
@@ -77,7 +79,7 @@ export class SystemStatusComponent implements OnInit {
               this.isLoading.set(false);
               this.isRefreshing.set(false);
               if (first) {
-                this.toast.error('System status unavailable', { description: message });
+                this.toast.error(this.i18n.dict().system.unavailableToast, { description: message });
               }
               return EMPTY;
             })

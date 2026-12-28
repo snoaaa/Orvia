@@ -1,5 +1,6 @@
 import { CommonModule } from '@angular/common';
-import { Component, EventEmitter, HostListener, Input, Output } from '@angular/core';
+import { Component, EventEmitter, HostListener, Input, Output, inject } from '@angular/core';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 
 @Component({
   selector: 'app-confirmation-modal',
@@ -25,24 +26,24 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
                 <i class="ti f-24" [ngClass]="getIconClass()"></i>
               </div>
 
-              <h5 class="modal-title mb-2 f-w-600">{{ title }}</h5>
-              <p class="text-muted mb-3">{{ message }}</p>
+              <h5 class="modal-title mb-2 f-w-600">{{ title || i18n.dict().modal.defaultTitle }}</h5>
+              <p class="text-muted mb-3">{{ message || i18n.dict().modal.defaultMessage }}</p>
 
               @if (detailText) {
                 <div class="callout-box bg-light border rounded p-2 mb-3 text-start">
-                  <div class="text-muted text-xs text-uppercase f-w-600 mb-1">Target</div>
+                  <div class="text-muted text-xs text-uppercase f-w-600 mb-1">{{ i18n.dict().modal.targetLabel }}</div>
                   <div class="text-dark text-sm font-monospace text-truncate">{{ detailText }}</div>
                 </div>
               }
 
-              <div class="d-flex align-items-center justify-content-end gap-2 pt-2 border-top mt-3">
+              <div class="d-flex align-items-center justify-content-end gap-2 flex-wrap pt-2 border-top mt-3">
                 <button
                   type="button"
                   class="btn btn-light-secondary px-3"
                   [disabled]="isLoading"
                   (click)="onCancel()"
                 >
-                  Cancel
+                  {{ i18n.dict().common.cancel }}
                 </button>
                 <button
                   type="button"
@@ -53,9 +54,9 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
                 >
                   @if (isLoading) {
                     <span class="spinner-border spinner-border-sm me-1" role="status"></span>
-                    <span>Processing...</span>
+                    <span>{{ i18n.dict().common.processing }}</span>
                   } @else {
-                    <span>{{ confirmText }}</span>
+                    <span>{{ confirmText || i18n.dict().modal.defaultConfirm }}</span>
                   }
                 </button>
               </div>
@@ -106,11 +107,12 @@ import { Component, EventEmitter, HostListener, Input, Output } from '@angular/c
   `]
 })
 export class ConfirmationModalComponent {
+  readonly i18n = inject(I18nService);
   @Input() isOpen = false;
-  @Input() title = 'Confirm Action';
-  @Input() message = 'Are you sure you want to proceed?';
+  @Input() title = '';
+  @Input() message = '';
   @Input() detailText?: string;
-  @Input() confirmText = 'Confirm';
+  @Input() confirmText = '';
   @Input() confirmButtonClass = 'btn-danger';
   @Input() isLoading = false;
   @Input() icon?: string;

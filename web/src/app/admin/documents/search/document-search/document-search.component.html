@@ -2,14 +2,14 @@
   <div class="col-12">
     <form class="card" role="search" (ngSubmit)="submit()">
       <div class="card-body">
-        <label class="form-label" for="corpus-search">Search in the documents</label>
+        <label class="form-label" for="corpus-search">{{ 'docs.searchHeading' | t }}</label>
         <div class="input-group search-box">
           <input
             id="corpus-search"
             name="q"
             type="search"
             class="form-control"
-            placeholder="Keywords or a sentence"
+            [placeholder]="'docs.searchPlaceholder' | t"
             autocomplete="off"
             aria-describedby="corpus-search-error"
             [class.is-invalid]="formError()"
@@ -19,7 +19,7 @@
           />
           <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
             <i class="ti ti-search" aria-hidden="true"></i>
-            <span>Search</span>
+            <span>{{ 'common.search' | t }}</span>
           </button>
         </div>
         <div id="corpus-search-error" class="text-danger text-sm mt-1" role="alert">
@@ -28,7 +28,7 @@
 
         <div class="d-flex align-items-end gap-2 flex-wrap mt-3">
           <div class="filter-field">
-            <label class="form-label text-sm mb-1" for="search-space">Space</label>
+            <label class="form-label text-sm mb-1" for="search-space">{{ 'docs.spaceLabel' | t }}</label>
             <select
               id="search-space"
               name="spaceId"
@@ -36,14 +36,14 @@
               [ngModel]="form().spaceId"
               (ngModelChange)="setField('spaceId', $event)"
             >
-              <option value="">All spaces</option>
+              <option value="">{{ 'docs.allSpaces' | t }}</option>
               @for (space of spaces(); track space.id) {
                 <option [value]="space.id">{{ space.name }}</option>
               }
             </select>
           </div>
           <div class="filter-field">
-            <label class="form-label text-sm mb-1" for="search-type">Type</label>
+            <label class="form-label text-sm mb-1" for="search-type">{{ 'docs.accessTypeLabel' | t }}</label>
             <select
               id="search-type"
               name="type"
@@ -51,14 +51,14 @@
               [ngModel]="form().type"
               (ngModelChange)="setField('type', $event)"
             >
-              <option value="">All types</option>
+              <option value="">{{ 'docs.allTypes' | t }}</option>
               @for (option of typeOptions; track option.value) {
-                <option [value]="option.value">{{ option.label }}</option>
+                <option [value]="option.value">{{ typeOptionLabel(option.value, option.label) }}</option>
               }
             </select>
           </div>
           <div class="filter-field">
-            <label class="form-label text-sm mb-1" for="search-language">Language</label>
+            <label class="form-label text-sm mb-1" for="search-language">{{ 'language.label' | t }}</label>
             <select
               id="search-language"
               name="language"
@@ -66,14 +66,14 @@
               [ngModel]="form().language"
               (ngModelChange)="setField('language', $event)"
             >
-              <option value="">All languages</option>
+              <option value="">{{ 'docs.allLanguages' | t }}</option>
               @for (option of languageOptions; track option.value) {
-                <option [value]="option.value">{{ option.label }}</option>
+                <option [value]="option.value">{{ languageOptionLabel(option.value) }}</option>
               }
             </select>
           </div>
           <div class="filter-field">
-            <label class="form-label text-sm mb-1" for="search-from">Added from</label>
+            <label class="form-label text-sm mb-1" for="search-from">{{ 'docs.addedFrom' | t }}</label>
             <input
               id="search-from"
               name="from"
@@ -84,7 +84,7 @@
             />
           </div>
           <div class="filter-field">
-            <label class="form-label text-sm mb-1" for="search-to">Added until</label>
+            <label class="form-label text-sm mb-1" for="search-to">{{ 'docs.addedUntil' | t }}</label>
             <input
               id="search-to"
               name="to"
@@ -101,7 +101,7 @@
               class="btn btn-sm btn-link"
               (click)="clearFilters()"
             >
-              Clear filters
+              {{ 'common.clearFilters' | t }}
             </button>
           }
         </div>
@@ -111,31 +111,33 @@
     <div class="mb-2 text-muted text-sm" id="search-summary" role="status">
       @if (isLoading()) {
         <span class="spinner-border spinner-border-sm text-primary me-2" aria-hidden="true"></span>
-        Searching...
+        {{ 'docs.searchingStatus' | t }}
       } @else if (results(); as found) {
         @if (found.total > 0) {
-          {{ found.total }} {{ found.total === 1 ? 'document' : 'documents' }} for “{{
-            searched()?.q
-          }}”
+          {{
+            found.total === 1
+              ? ('docs.resultsSummaryOne' | t: { count: found.total, q: searched()?.q ?? '' })
+              : ('docs.resultsSummaryMany' | t: { count: found.total, q: searched()?.q ?? '' })
+          }}
         }
       }
     </div>
 
     @if (errorMessage()) {
       <div
-        class="alert alert-danger d-flex align-items-center justify-content-between gap-2"
+        class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2"
         role="alert"
         id="search-error"
       >
         <span>{{ errorMessage() }}</span>
-        <button type="button" class="btn btn-sm btn-outline-danger" (click)="retry()">Retry</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="retry()">{{ 'common.retry' | t }}</button>
       </div>
     } @else if (!searched()) {
       <div class="card">
         <div class="card-body text-center text-muted py-5" id="search-start">
-          <p class="mb-1">Find a document, or the page where something is written.</p>
+          <p class="mb-1">{{ 'docs.searchStartTitle' | t }}</p>
           <p class="mb-0 text-sm">
-            The text of a document can be searched once it is processed and shared with someone.
+            {{ 'docs.searchStartHint' | t }}
           </p>
         </div>
       </div>
@@ -145,26 +147,26 @@
           <div class="card">
             <div class="card-body text-center text-muted py-5" id="search-empty">
               @if (found.total > 0) {
-                <p class="mb-2">This page of results no longer exists.</p>
+                <p class="mb-2">{{ 'docs.pageNoLongerExists' | t }}</p>
                 <button
                   type="button"
                   class="btn btn-sm btn-outline-secondary"
                   (click)="goToPage(1)"
                 >
-                  First page
+                  {{ 'docs.firstPage' | t }}
                 </button>
               } @else {
-                <p class="mb-2">Nothing found for “{{ searched()?.q }}”.</p>
+                <p class="mb-2">{{ 'docs.nothingFound' | t: { q: searched()?.q ?? '' } }}</p>
                 @if (hasFilters()) {
                   <button
                     type="button"
                     class="btn btn-sm btn-outline-secondary"
                     (click)="clearFilters()"
                   >
-                    Clear filters
+                    {{ 'common.clearFilters' | t }}
                   </button>
                 } @else {
-                  <p class="mb-0 text-sm">Try other words, or fewer of them.</p>
+                  <p class="mb-0 text-sm">{{ 'docs.tryOtherWords' | t }}</p>
                 }
               }
             </div>
@@ -177,7 +179,7 @@
             [attr.aria-labelledby]="'result-' + result.documentId"
           >
             <div class="card-body">
-              <div class="d-flex align-items-start justify-content-between gap-2">
+              <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
                 <div class="min-w-0">
                   <h5 class="mb-1 passage-text" [id]="'result-' + result.documentId">
                     @for (part of highlight(result.title, searched()?.q ?? ''); track $index) {
@@ -192,25 +194,25 @@
                     <a [routerLink]="['/admin/spaces', result.spaceId, 'documents']">{{
                       result.spaceName
                     }}</a>
-                    · {{ result.schoolName }} · {{ typeLabel(result.mimeType) }} · Added
-                    {{ result.createdAt | date: 'mediumDate' }}
+                    · {{ result.schoolName }} · {{ typeLabel(result.mimeType) }} · {{ 'docs.addedDatePrefix' | t }}
+                    {{ result.createdAt | date: 'mediumDate':'':i18n.dateLocale() }}
                   </small>
                 </div>
                 @if (result.passages.length === 0) {
                   <button
                     type="button"
                     class="btn btn-sm btn-outline-primary text-nowrap search-open"
-                    [attr.aria-label]="'Open ' + result.title"
+                    [attr.aria-label]="('docs.openBtn' | t) + ' ' + result.title"
                     [disabled]="openingKeys().has(openKey(result))"
                     (click)="open(result)"
                   >
-                    Open
+                    {{ 'docs.openBtn' | t }}
                   </button>
                 }
               </div>
 
               @if (result.passages.length === 0) {
-                <p class="text-muted text-sm mb-0 mt-2">Found by its title or its tags.</p>
+                <p class="text-muted text-sm mb-0 mt-2">{{ 'docs.foundByTitleTags' | t }}</p>
               } @else {
                 <ul class="list-group list-group-flush mt-2">
                   @for (passage of result.passages; track $index) {
@@ -239,20 +241,24 @@
                         class="btn btn-sm btn-outline-primary text-nowrap flex-shrink-0 search-open"
                         [attr.aria-label]="
                           opensAtPage(result)
-                            ? 'Open ' + result.title + ' at page ' + passage.pageNumber
-                            : 'Open ' + result.title
+                            ? ('docs.openPageBtn' | t: { page: passage.pageNumber }) + ' - ' + result.title
+                            : ('docs.openBtn' | t) + ' ' + result.title
                         "
                         [disabled]="openingKeys().has(openKey(result, passage))"
                         (click)="open(result, passage)"
                       >
-                        {{ opensAtPage(result) ? 'Open page ' + passage.pageNumber : 'Open' }}
+                        {{
+                          opensAtPage(result)
+                            ? ('docs.openPageBtn' | t: { page: passage.pageNumber })
+                            : ('docs.openBtn' | t)
+                        }}
                       </button>
                     </li>
                   }
                 </ul>
                 @if (result.passageCount > result.passages.length) {
                   <small class="text-muted">
-                    {{ result.passageCount - result.passages.length }} more in this document
+                    {{ 'docs.moreInDocument' | t: { count: result.passageCount - result.passages.length } }}
                   </small>
                 }
               }
@@ -263,9 +269,11 @@
         @if (found.totalPages > 1) {
           <nav
             class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3"
-            aria-label="Pages of results"
+            [attr.aria-label]="'docs.resultsPagesAria' | t"
           >
-            <span class="text-muted text-sm">Page {{ found.page }} of {{ found.totalPages }}</span>
+            <span class="text-muted text-sm">
+              {{ 'docs.pageOfPages' | t: { page: found.page, pages: found.totalPages } }}
+            </span>
             <div class="btn-group btn-group-sm">
               <button
                 id="search-previous"
@@ -274,7 +282,7 @@
                 [disabled]="found.page <= 1 || isLoading()"
                 (click)="goToPage(found.page - 1)"
               >
-                Previous
+                {{ 'common.previous' | t }}
               </button>
               <button
                 id="search-next"
@@ -283,7 +291,7 @@
                 [disabled]="found.page >= found.totalPages || isLoading()"
                 (click)="goToPage(found.page + 1)"
               >
-                Next
+                {{ 'common.next' | t }}
               </button>
             </div>
           </nav>

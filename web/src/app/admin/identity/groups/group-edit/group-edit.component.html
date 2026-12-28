@@ -1,25 +1,25 @@
 <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
   <div>
-    <h5 class="mb-1">{{ isEditMode() ? 'Edit Group' : 'New Group' }}</h5>
+    <h5 class="mb-1">{{ isEditMode() ? i18n.dict().groups.editTitle : i18n.dict().groups.newTitle }}</h5>
     <p class="mb-0 text-muted text-sm">
       @if (isEditMode()) {
-        Rename the group or change its type. Its members are managed on its own page.
+        {{ i18n.dict().groups.editSubtitle }}
       } @else {
-        A class, a department or a team. You add its members once it exists.
+        {{ i18n.dict().groups.newSubtitle }}
       }
     </p>
   </div>
   <a routerLink="/admin/groups" class="btn btn-sm btn-outline-secondary">
     <i class="ti ti-arrow-left me-1"></i>
-    Back to groups
+    {{ i18n.dict().groups.backToList }}
   </a>
 </div>
 
 @if (loadError()) {
-  <div class="alert alert-danger d-flex align-items-center justify-content-between" role="alert">
+  <div class="alert alert-danger d-flex align-items-center justify-content-between flex-wrap gap-2" role="alert">
     <span>{{ loadError() }}</span>
     @if (groupId(); as id) {
-      <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadGroup(id)">Try again</button>
+      <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadGroup(id)">{{ i18n.dict().common.tryAgain }}</button>
     }
   </div>
 }
@@ -28,21 +28,21 @@
   <div class="card">
     <div class="card-body text-center py-5 text-muted">
       <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-      Loading the group...
+      {{ i18n.dict().groups.loadingOne }}
     </div>
   </div>
 } @else if (!loadError()) {
   @if (isEditMode() && !canSave()) {
     <div class="alert alert-warning" role="alert">
       <i class="ti ti-lock me-1"></i>
-      You do not have permission to edit this group (`groups:update` is required in this school).
+      {{ i18n.dict().groups.noEditPermission }}
     </div>
   }
   <div class="row">
     <div class="col-12 col-xl-7">
       <div class="card">
         <div class="card-header">
-          <h5 class="mb-0">Group details</h5>
+          <h5 class="mb-0">{{ i18n.dict().groups.detailsCard }}</h5>
         </div>
         <div class="card-body">
           @if (submitError()) {
@@ -54,7 +54,7 @@
 
           <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
             <div class="mb-3">
-              <label class="form-label" for="group-name">Group name <span class="text-danger">*</span></label>
+              <label class="form-label" for="group-name">{{ i18n.dict().groups.nameLabel }} <span class="text-danger">*</span></label>
               <input
                 type="text"
                 id="group-name"
@@ -66,25 +66,25 @@
               @if (fieldError('name')) {
                 <div class="invalid-feedback d-block">{{ fieldError('name') }}</div>
               } @else {
-                <div class="form-text">Unique within the school, ignoring case.</div>
+                <div class="form-text">{{ i18n.dict().groups.nameHint }}</div>
               }
             </div>
 
             <div class="mb-3">
-              <label class="form-label" for="group-type">Type</label>
+              <label class="form-label" for="group-type">{{ i18n.dict().groups.typeLabel }}</label>
               <select id="group-type" class="form-select" formControlName="type">
                 @for (option of typeOptions; track option.key) {
-                  <option [value]="option.key">{{ option.label }}</option>
+                  <option [value]="option.key">{{ groupTypeLabel(option.key) }}</option>
                 }
               </select>
             </div>
 
             @if (!isEditMode() && canPickSchool()) {
               <div class="mb-3">
-                <label class="form-label" for="group-school">School <span class="text-danger">*</span></label>
+                <label class="form-label" for="group-school">{{ i18n.dict().groups.schoolLabel }} <span class="text-danger">*</span></label>
                 <select id="group-school" class="form-select" [class.is-invalid]="fieldError('schoolId')" formControlName="schoolId">
                   @if (selectableSchools().length === 0) {
-                    <option value="">No active schools available</option>
+                    <option value="">{{ i18n.dict().groups.noActiveSchools }}</option>
                   }
                   @for (school of selectableSchools(); track school.id) {
                     <option [value]="school.id">{{ school.name }}</option>
@@ -96,27 +96,27 @@
               </div>
             } @else if (!isEditMode()) {
               <div class="mb-3">
-                <span class="form-label d-block">School</span>
-                <span class="badge bg-light-primary border border-primary">{{ fixedSchoolName() || 'Your school' }}</span>
-                <div class="form-text">A group is created inside your own school.</div>
+                <span class="form-label d-block">{{ i18n.dict().groups.schoolLabel }}</span>
+                <span class="badge bg-light-primary border border-primary">{{ fixedSchoolName() || i18n.dict().common.yourSchool }}</span>
+                <div class="form-text">{{ i18n.dict().groups.createdInOwnSchool }}</div>
               </div>
             } @else {
               <div class="mb-3">
-                <span class="form-label d-block">School</span>
+                <span class="form-label d-block">{{ i18n.dict().groups.schoolLabel }}</span>
                 <span class="badge bg-light-primary border border-primary">{{ group()?.schoolName }}</span>
-                <div class="form-text">The school of a group cannot be changed.</div>
+                <div class="form-text">{{ i18n.dict().groups.schoolImmutable }}</div>
               </div>
             }
 
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center flex-wrap gap-2">
               <button type="submit" class="btn btn-primary" [disabled]="isSaving() || !canSave()">
                 @if (isSaving()) {
                   <span class="spinner-border spinner-border-sm me-1" role="status"></span>
                 }
-                {{ isEditMode() ? 'Save changes' : 'Create group' }}
+                {{ isEditMode() ? i18n.dict().schools.saveChanges : i18n.dict().groups.createGroupBtn }}
               </button>
               <button type="button" class="btn btn-outline-secondary" [disabled]="isSaving()" (click)="cancel()">
-                Cancel
+                {{ i18n.dict().common.cancel }}
               </button>
             </div>
           </form>
@@ -128,29 +128,29 @@
       <div class="col-12 col-xl-5">
         <div class="card h-100">
           <div class="card-header">
-            <h5 class="mb-0">This group</h5>
+            <h5 class="mb-0">{{ i18n.dict().groups.thisGroupCard }}</h5>
           </div>
           <div class="card-body">
             <dl class="row mb-3 detail-list">
-              <dt class="col-5">School</dt>
+              <dt class="col-5">{{ i18n.dict().groups.schoolLabel }}</dt>
               <dd class="col-7">{{ existing.schoolName }}</dd>
-              <dt class="col-5">Members</dt>
+              <dt class="col-5">{{ i18n.dict().groups.membersLabel }}</dt>
               <dd class="col-7">{{ existing.memberCount }}</dd>
-              <dt class="col-5">Created by</dt>
+              <dt class="col-5">{{ i18n.dict().groups.createdByLabel }}</dt>
               <dd class="col-7">
                 @if (existing.createdBy) {
                   {{ existing.createdBy.fullName }}
                   <span class="d-block text-muted text-sm">{{ existing.createdBy.email }}</span>
                 } @else {
-                  <span class="text-muted">— not recorded</span>
+                  <span class="text-muted">{{ i18n.dict().groups.notRecorded }}</span>
                 }
               </dd>
-              <dt class="col-5">Created</dt>
-              <dd class="col-7">{{ existing.createdAt | date: 'medium' }}</dd>
+              <dt class="col-5">{{ i18n.dict().schools.createdLabel }}</dt>
+              <dd class="col-7">{{ existing.createdAt | date: 'medium':'':i18n.dateLocale() }}</dd>
             </dl>
             <a [routerLink]="['/admin/groups', existing.id, 'members']" class="btn btn-sm btn-outline-primary">
               <i class="ti ti-users me-1"></i>
-              Manage members
+              {{ i18n.dict().groups.manageMembers }}
             </a>
           </div>
         </div>

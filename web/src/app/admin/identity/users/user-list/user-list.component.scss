@@ -90,6 +90,24 @@
   }
 }
 
+@media (min-width: 576px) {
+  .search-input {
+    min-width: 220px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .user-filters {
+    width: 100%;
+
+    .form-group,
+    .btn-group,
+    #reset-filters {
+      width: 100%;
+    }
+  }
+}
+
 .btn-sm {
   font-size: 12px;
   font-weight: 500;

@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, Subscription, catchError, map, of, tap } from 'rxjs';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import {
   ADMIN_TYPE_STORAGE_KEY,
   DOCUMENT_MANAGEMENT_PERMISSIONS,
@@ -61,6 +62,7 @@ export const ACTIVE_SCHOOL_STORAGE_KEY = 'orvia.activeSchoolId';
 export class PortalSessionService {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
 
   private avatarSub?: Subscription;
@@ -82,14 +84,15 @@ export class PortalSessionService {
 
   /** Human-readable portal user type badge shown in the header and profile summary. */
   readonly portalRoleLabel = computed<string>(() => {
-    if (this.isPlatformAdmin()) return 'Platform Admin';
+    const t = this.i18n.dict().header;
+    if (this.isPlatformAdmin()) return t.platformAdmin;
     const perms = this.activePermissions();
     const isAdmin = ['users:read', 'users:invite', 'users:assign_role', 'schools:update', 'metrics:view', 'audit:read'].some(
       (p) => perms.includes(p)
     );
-    if (isAdmin) return 'School Admin';
-    if (perms.some((p) => DOCUMENT_MANAGEMENT_PERMISSIONS.has(p))) return 'Document Manager';
-    return 'Portal User';
+    if (isAdmin) return t.schoolAdmin;
+    if (perms.some((p) => DOCUMENT_MANAGEMENT_PERMISSIONS.has(p))) return t.documentManager;
+    return t.portalUser;
   });
 
   constructor() {
@@ -164,7 +167,7 @@ export class PortalSessionService {
   /** Human-readable name of the active school, if any. */
   readonly activeSchoolName = computed<string | null>(() => {
     const activeId = this.activeSchoolId();
-    if (!activeId) return this.isPlatformAdmin() ? 'All Schools' : null;
+    if (!activeId) return this.isPlatformAdmin() ? this.i18n.dict().common.allSchools : null;
     const found = this.schools().find((s) => s.id === activeId);
     return found?.name ?? activeId;
   });

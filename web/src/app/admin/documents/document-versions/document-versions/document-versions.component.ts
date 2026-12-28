@@ -6,11 +6,14 @@ import { GoeyToastService } from 'goey-toast-angular';
 import { Subject, Subscription, catchError, forkJoin, of, switchMap, tap } from 'rxjs';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { formatFileSize } from '../../document-upload/models/upload.model';
 import { apiErrorStatus } from '../../shared/api-error.util';
 import { RetryProcessingButtonComponent } from '../../processing/retry-processing-button/retry-processing-button.component';
 import { PROCESSING_STATUSES } from '../../space-documents/models/document.model';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
+import { localizedDocStatus } from '../../shared/doc-i18n.util';
 import {
   DocumentSummary,
   DocumentVersionItem,
@@ -29,7 +32,7 @@ export const VERSIONS_REFRESH_MS = 5000;
 @Component({
   selector: 'app-document-versions',
   standalone: true,
-  imports: [CommonModule, RouterModule, CardComponent, DatePipe, RetryProcessingButtonComponent],
+  imports: [CommonModule, RouterModule, CardComponent, DatePipe, RetryProcessingButtonComponent, TranslatePipe],
   templateUrl: './document-versions.component.html'
 })
 export class DocumentVersionsComponent implements OnInit {
@@ -40,9 +43,14 @@ export class DocumentVersionsComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly browserDocument = inject(DOCUMENT);
   readonly session = inject(PortalSessionService);
+  readonly i18n = inject(I18nService);
 
   readonly formatFileSize = formatFileSize;
   readonly statusDisplay = statusDisplay;
+
+  statusLabel(status: string): string {
+    return localizedDocStatus(this.i18n, status);
+  }
 
   readonly documentId = signal('');
   readonly document = signal<DocumentSummary | null>(null);
@@ -68,7 +76,8 @@ export class DocumentVersionsComponent implements OnInit {
   });
   readonly heading = computed(() => {
     const doc = this.document();
-    return doc ? `Version history - ${doc.title}` : 'Version history';
+    const base = this.i18n.locale() === 'fr' ? 'Historique des versions' : 'Version history';
+    return doc ? `${base} - ${doc.title}` : base;
   });
 
   private readonly loadTrigger$ = new Subject<boolean>();
@@ -190,7 +199,9 @@ export class DocumentVersionsComponent implements OnInit {
           this.replaceProgress.set(e.percent);
         } else {
           this.replacing.set(false);
-          this.toast?.success('New version uploaded');
+          this.toast?.success(
+            this.i18n.locale() === 'fr' ? 'Nouvelle version importée' : 'New version uploaded'
+          );
           this.load();
         }
       },

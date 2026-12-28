@@ -82,11 +82,13 @@ export const NavigationItems: NavigationItem[] = [
   {
     id: 'overview',
     title: 'Overview',
+    translate: 'nav.groups.overview',
     type: 'group',
     children: [
       {
         id: 'dashboard',
         title: 'Dashboard',
+        translate: 'nav.items.dashboard',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/dashboard/default',
@@ -99,11 +101,13 @@ export const NavigationItems: NavigationItem[] = [
   {
     id: 'identity',
     title: 'Identity & Access',
+    translate: 'nav.groups.identity',
     type: 'group',
     children: [
       {
         id: 'schools',
         title: 'Schools',
+        translate: 'nav.items.schools',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/schools',
@@ -115,6 +119,7 @@ export const NavigationItems: NavigationItem[] = [
       {
         id: 'users',
         title: 'Users',
+        translate: 'nav.items.users',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/users',
@@ -125,6 +130,7 @@ export const NavigationItems: NavigationItem[] = [
       {
         id: 'roles',
         title: 'Roles',
+        translate: 'nav.items.roles',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/roles',
@@ -136,6 +142,7 @@ export const NavigationItems: NavigationItem[] = [
       {
         id: 'assignments',
         title: 'Assignments',
+        translate: 'nav.items.assignments',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/assignments',
@@ -147,6 +154,7 @@ export const NavigationItems: NavigationItem[] = [
         // #56: classes, departments and teams, with their rosters and creator.
         id: 'groups',
         title: 'Groups',
+        translate: 'nav.items.groups',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/groups',
@@ -158,6 +166,7 @@ export const NavigationItems: NavigationItem[] = [
         // #58: inviting a person (single, or in bulk from CSV/JSON) — the way a new user joins.
         id: 'invite',
         title: 'Invite Users',
+        translate: 'nav.items.invite',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/users/invite',
@@ -170,11 +179,13 @@ export const NavigationItems: NavigationItem[] = [
   {
     id: 'content',
     title: 'Content & Knowledge',
+    translate: 'nav.groups.content',
     type: 'group',
     children: [
       {
         id: 'spaces',
         title: 'Spaces',
+        translate: 'nav.items.spaces',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/spaces',
@@ -185,6 +196,7 @@ export const NavigationItems: NavigationItem[] = [
       {
         id: 'documents',
         title: 'Documents',
+        translate: 'nav.items.documents',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/documents',
@@ -195,6 +207,7 @@ export const NavigationItems: NavigationItem[] = [
       {
         id: 'search',
         title: 'Search',
+        translate: 'nav.items.search',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/search',
@@ -207,11 +220,13 @@ export const NavigationItems: NavigationItem[] = [
   {
     id: 'assistant',
     title: 'Assistant & Quality',
+    translate: 'nav.groups.assistant',
     type: 'group',
     children: [
       {
         id: 'conversations',
         title: 'Conversations',
+        translate: 'nav.items.conversations',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/conversations',
@@ -222,6 +237,7 @@ export const NavigationItems: NavigationItem[] = [
       {
         id: 'metrics',
         title: 'Metrics',
+        translate: 'nav.items.metrics',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/metrics',
@@ -234,11 +250,13 @@ export const NavigationItems: NavigationItem[] = [
   {
     id: 'security',
     title: 'Security & Sessions',
+    translate: 'nav.groups.security',
     type: 'group',
     children: [
       {
         id: 'audit',
         title: 'Audit',
+        translate: 'nav.items.audit',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/audit',
@@ -250,6 +268,7 @@ export const NavigationItems: NavigationItem[] = [
         // #54: platform administrators only, under Security & Sessions.
         id: 'system',
         title: 'Servers & Database',
+        translate: 'nav.items.system',
         type: 'item',
         classes: 'nav-item',
         url: '/admin/system',
