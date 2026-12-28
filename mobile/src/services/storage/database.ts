@@ -21,6 +21,7 @@ import {
   type SavedAnswerRow,
   type SpaceRow,
 } from "@/utils/offline-mappers";
+import { createWriteQueue } from "@/utils/write-queue";
 import * as SQLite from "expo-sqlite";
 import { MIGRATION_2_STATEMENTS } from "./migrations";
 import type { LocalStorageAdapter, StorageStats } from "./types";
@@ -29,6 +30,16 @@ const DB_NAME = "orvia.db";
 const LATEST_SCHEMA_VERSION = 2;
 
 let readyPromise: Promise<SQLite.SQLiteDatabase> | null = null;
+const enqueueWrite = createWriteQueue();
+
+function runInTransaction(
+  db: SQLite.SQLiteDatabase,
+  task: () => Promise<void>,
+): Promise<void> {
+  // SQLite shares one connection handle across concurrent cacheInBackground calls;
+  // queueing transactions avoids "cannot start a transaction within a transaction".
+  return enqueueWrite(() => db.withTransactionAsync(task));
+}
 
 async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
   await db.execAsync(`
@@ -191,16 +202,18 @@ export const localStorage: LocalStorageAdapter = {
   },
 
   async setPreference(key: string, value: string | null): Promise<void> {
-    const db = await ensureReady();
-    if (value === null) {
-      await db.runAsync("DELETE FROM app_preferences WHERE key = ?", key);
-    } else {
-      await db.runAsync(
-        "INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)",
-        key,
-        value,
-      );
-    }
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      if (value === null) {
+        await db.runAsync("DELETE FROM app_preferences WHERE key = ?", key);
+      } else {
+        await db.runAsync(
+          "INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)",
+          key,
+          value,
+        );
+      }
+    });
   },
 
   async getCachedSpaces(userId: string): Promise<Space[]> {
@@ -215,7 +228,7 @@ export const localStorage: LocalStorageAdapter = {
   async saveCachedSpaces(userId: string, spaces: Space[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       await db.runAsync("DELETE FROM spaces WHERE user_id = ?", userId);
       for (const space of spaces) {
         const r = spaceToRow(space, userId, now);
@@ -261,7 +274,7 @@ export const localStorage: LocalStorageAdapter = {
   async saveCachedConversations(conversations: ChatSummary[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       await db.runAsync("DELETE FROM conversations WHERE user_id IS NULL");
       for (const c of conversations) {
         await db.runAsync(
@@ -302,7 +315,7 @@ export const localStorage: LocalStorageAdapter = {
   async saveCachedMessages(conversationId: string, messages: ChatMessageItem[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       await db.runAsync("DELETE FROM messages WHERE conversation_id = ? AND user_id IS NULL", conversationId);
       for (const m of messages) {
         await db.runAsync(
@@ -320,7 +333,7 @@ export const localStorage: LocalStorageAdapter = {
   async saveConversationList(userId: string, conversations: Conversation[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       for (const conversation of conversations) {
         const r = conversationToRow(conversation, userId, now);
         // Upsert keeps legacy-only columns and never touches the messages already stored.
@@ -358,7 +371,7 @@ export const localStorage: LocalStorageAdapter = {
   async saveConversationDetail(userId: string, detail: ConversationDetail): Promise<void> {
     const db = await ensureReady();
     const flat = flattenConversationDetail(detail, userId, new Date().toISOString());
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       await deleteConversationRows(db, userId, detail.id, false);
       const c = flat.conversation;
       await db.runAsync(
@@ -441,7 +454,7 @@ export const localStorage: LocalStorageAdapter = {
 
   async deleteOfflineConversation(userId: string, conversationId: string): Promise<void> {
     const db = await ensureReady();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       await deleteConversationRows(db, userId, conversationId, true);
     });
   },
@@ -449,7 +462,7 @@ export const localStorage: LocalStorageAdapter = {
   async saveSavedAnswers(userId: string, answers: SavedAnswer[]): Promise<void> {
     const db = await ensureReady();
     const now = new Date().toISOString();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       await db.runAsync("DELETE FROM saved_answers WHERE user_id = ?", userId);
       for (const answer of answers) {
         const r = savedAnswerToRow(answer, userId, now);
@@ -470,6 +483,37 @@ export const localStorage: LocalStorageAdapter = {
     });
   },
 
+  async upsertSavedAnswer(userId: string, answer: SavedAnswer): Promise<void> {
+    const db = await ensureReady();
+    const r = savedAnswerToRow(answer, userId, new Date().toISOString());
+    await runInTransaction(db, async () => {
+      await db.runAsync(
+        `INSERT OR REPLACE INTO saved_answers (id, user_id, message_id, conversation_id, conversation_title, message_json, sync_status, server_updated_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        r.id,
+        r.user_id,
+        r.message_id,
+        r.conversation_id,
+        r.conversation_title,
+        r.message_json,
+        r.sync_status,
+        r.server_updated_at,
+        r.created_at,
+      );
+    });
+  },
+
+  async deleteOfflineSavedAnswer(userId: string, savedAnswerId: string): Promise<void> {
+    const db = await ensureReady();
+    await runInTransaction(db, async () => {
+      await db.runAsync(
+        "DELETE FROM saved_answers WHERE id = ? AND user_id = ?",
+        savedAnswerId,
+        userId,
+      );
+    });
+  },
+
   async getOfflineSavedAnswers(userId: string): Promise<SavedAnswer[]> {
     const db = await ensureReady();
     const rows = await db.getAllAsync<SavedAnswerRow>(
@@ -481,7 +525,7 @@ export const localStorage: LocalStorageAdapter = {
 
   async clearOfflineData(): Promise<void> {
     const db = await ensureReady();
-    await db.withTransactionAsync(async () => {
+    await runInTransaction(db, async () => {
       for (const table of OFFLINE_TABLES) {
         await db.runAsync(`DELETE FROM ${table}`);
       }

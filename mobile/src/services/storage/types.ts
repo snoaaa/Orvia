@@ -40,6 +40,8 @@ export interface LocalStorageAdapter {
   /** Remove a conversation with its messages and references (access lost or deleted on the server). */
   deleteOfflineConversation(userId: string, conversationId: string): Promise<void>;
   saveSavedAnswers(userId: string, answers: SavedAnswer[]): Promise<void>;
+  upsertSavedAnswer(userId: string, answer: SavedAnswer): Promise<void>;
+  deleteOfflineSavedAnswer(userId: string, savedAnswerId: string): Promise<void>;
   getOfflineSavedAnswers(userId: string): Promise<SavedAnswer[]>;
   clearOfflineData(): Promise<void>;
   getStats(): Promise<StorageStats>;

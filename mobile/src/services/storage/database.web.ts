@@ -213,6 +213,24 @@ export const localStorage: LocalStorageAdapter = {
     ]);
   },
 
+  async upsertSavedAnswer(userId: string, answer: SavedAnswer): Promise<void> {
+    const row = savedAnswerToRow(answer, userId, new Date().toISOString());
+    const rows = readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, []);
+    const index = rows.findIndex((r) => r.id === row.id && r.user_id === userId);
+    if (index >= 0) rows[index] = row;
+    else rows.push(row);
+    writeJson(KEYS.OFFLINE_SAVED_ANSWERS, rows);
+  },
+
+  async deleteOfflineSavedAnswer(userId: string, savedAnswerId: string): Promise<void> {
+    writeJson(
+      KEYS.OFFLINE_SAVED_ANSWERS,
+      readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, []).filter(
+        (r) => !(r.user_id === userId && r.id === savedAnswerId),
+      ),
+    );
+  },
+
   async getOfflineSavedAnswers(userId: string): Promise<SavedAnswer[]> {
     return readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, [])
       .filter((r) => r.user_id === userId)

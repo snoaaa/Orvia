@@ -148,7 +148,7 @@ export const conversationService = {
   }): Promise<Conversation> {
     const cleanTitle = normalizeConversationTitle(input.title) || "New conversation";
     try {
-      return await apiClient.post<Conversation>(
+      const created = await apiClient.post<Conversation>(
         "/conversations",
         {
           userId: input.userId,
@@ -157,6 +157,8 @@ export const conversationService = {
         },
         { signal: input.signal },
       );
+      cacheInBackground((userId) => localStorage.saveConversationList(userId, [created]));
+      return created;
     } catch (err) {
       throw mapChatApiError(err);
     }
@@ -204,11 +206,13 @@ export const conversationService = {
       throw new ChatServiceError("validation", "Invalid conversation title", { status: 400 });
     }
     try {
-      return await apiClient.patch<Conversation>(
+      const updated = await apiClient.patch<Conversation>(
         `/conversations/${encodeURIComponent(cleanId)}`,
         { title: cleanTitle },
         { signal },
       );
+      cacheInBackground((userId) => localStorage.saveConversationList(userId, [updated]));
+      return updated;
     } catch (err) {
       throw mapChatApiError(err);
     }
@@ -227,6 +231,7 @@ export const conversationService = {
         `/conversations/${encodeURIComponent(cleanId)}`,
         { signal },
       );
+      cacheInBackground((userId) => localStorage.deleteOfflineConversation(userId, cleanId));
     } catch (err) {
       throw mapChatApiError(err);
     }
@@ -366,11 +371,13 @@ export const conversationService = {
       throw new ChatServiceError("validation", "Missing message ID", { status: 400 });
     }
     try {
-      return await apiClient.post<SavedAnswer>(
+      const saved = await apiClient.post<SavedAnswer>(
         "/conversations/saved-answers",
         { messageId: cleanId },
         { signal },
       );
+      cacheInBackground((userId) => localStorage.upsertSavedAnswer(userId, saved));
+      return saved;
     } catch (err) {
       throw mapChatApiError(err);
     }
@@ -386,6 +393,7 @@ export const conversationService = {
         `/conversations/saved-answers/${encodeURIComponent(cleanId)}`,
         { signal },
       );
+      cacheInBackground((userId) => localStorage.deleteOfflineSavedAnswer(userId, cleanId));
     } catch (err) {
       throw mapChatApiError(err);
     }
