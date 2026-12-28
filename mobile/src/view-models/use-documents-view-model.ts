@@ -4,6 +4,7 @@ import type {
   DocumentTypeFilter,
 } from "@/models/document";
 import { DocumentViewerError, documentService } from "@/services";
+import { PERMISSIONS } from "@/utils/permissions";
 import { useCallback, useEffect, useState } from "react";
 import { useAppSession } from "./app-session-context";
 
@@ -20,8 +21,16 @@ interface DocumentsLoadResult {
 }
 
 export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
-  const { isAuthenticated, isReady: isSessionReady, canReadDocuments, refreshSession } =
-    useAppSession();
+  const {
+    isAuthenticated,
+    isReady: isSessionReady,
+    canReadDocuments,
+    hasPermission,
+    refreshSession,
+  } = useAppSession();
+  // Processing statuses are for document managers only; the API sends readers
+  // only `available` versions, so there is nothing to show (or refresh) for them.
+  const canSeeStatus = isAuthenticated && hasPermission(PERMISSIONS.DOCUMENTS_MANAGE);
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -198,6 +207,7 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
 
   return {
     status,
+    canSeeStatus,
     documents,
     total,
     hasMore: page < totalPages,
