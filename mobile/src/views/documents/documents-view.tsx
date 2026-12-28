@@ -378,6 +378,26 @@ export function DocumentsView({
         </View>
       )}
 
+      {vm.isAutoRefreshPaused && (
+        <View
+          accessibilityLiveRegion="polite"
+          className="flex-row items-center gap-3 px-4 py-2.5 bg-muted border-b border-border/50"
+        >
+          <Text className="flex-1 text-[13px] text-muted-foreground">
+            {translations.documents.autoUpdatesPaused}
+          </Text>
+          <Pressable
+            onPress={vm.refresh}
+            accessibilityRole="button"
+            className="rounded-lg border border-border bg-card px-3 py-1.5 active:bg-muted"
+          >
+            <Text className="text-[13px] font-medium text-foreground">
+              {translations.documents.autoUpdatesPausedAction}
+            </Text>
+          </Pressable>
+        </View>
+      )}
+
       {renderStateBody()}
     </View>
   );
