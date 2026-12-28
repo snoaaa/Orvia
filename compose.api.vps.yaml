@@ -1,0 +1,31 @@
+name: orvia-api-vps
+
+services:
+  orvia-api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    image: orvia-api:vps
+    container_name: orvia-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:8084:8084"
+    volumes:
+      - orvia_api_storage:/app/storage
+    networks:
+      - rag_internal
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+
+volumes:
+  orvia_api_storage:
+
+networks:
+  rag_internal:
+    external: true
+    name: orvia-rag-local_rag_internal

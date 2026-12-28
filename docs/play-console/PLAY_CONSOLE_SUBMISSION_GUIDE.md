@@ -1,250 +1,304 @@
-# Orvia — Google Play Console Submission & Closed Testing Pack
+# Orvia (`com.orvia.mobileapp`) — Complete Play Console Draft-to-Production Guide
 
-This guide contains everything generated and verified for submitting **Orvia** (`com.wamdp.orvia`) from **Draft** to **Closed Testing** (and later **Production**) on your personal Google Play Console account.
-
----
-
-## 1. Before You Upload to Closed Testing — 3 Critical External Actions
-
-Everything in the app, legal pages, signing keystore, icons, feature graphic, and screenshots is ready. Because `api/` is not yet deployed to a public HTTPS domain, complete these 3 external steps before inviting your 12 closed testers:
-
-1. **Expose the Orvia Backend (`api/`) at a Public HTTPS URL**
-   - Production builds strictly enforce `android:usesCleartextTraffic="false"` (`mobile/plugins/with-cleartext-http.js`). Local HTTP URLs (`http://localhost:8084` / LAN IPs) will not connect from external tester phones.
-   - Once your API is reachable at `https://api.your-domain.tld`, rebuild the `.aab` in one command:
-     ```powershell
-     powershell -NoProfile -ExecutionPolicy Bypass -File d:\Projects\Orvia\mobile\scripts\build-play-aab.ps1 -ApiUrl "https://api.your-domain.tld"
-     ```
-2. **Add Play App Signing's SHA-1 to Google Cloud OAuth (Project `797083439604`)**
-   - Orvia uses `react-native-nitro-google-signin` with Web Client ID:
-     `797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com`
-   - As soon as you upload your first `.aab` to Play Console and enroll in **Play App Signing**, copy your **App signing key certificate SHA-1** from:
-     **Play Console -> Test and release -> Setup -> App signing**
-   - In Google Cloud Console (same project `797083439604`), add an **Android OAuth 2.0 Client ID** with:
-     - Package name: `com.wamdp.orvia`
-     - SHA-1 #1: **Play App Signing key SHA-1** (for Play Store downloads)
-     - SHA-1 #2: `DE:E9:0A:81:97:CC:AC:BC:34:06:6E:D7:04:6D:A6:51:8F:BD:A5:F2` (for local `.aab`/APK sideload testing with the upload key)
-3. **Pre-Invite Test Accounts & Google Reviewer Account in Orvia Admin**
-   - Mobile login is invite-only via Google Sign-In (`Admin` accounts are web-only; mobile accepts invited student, staff, or guest accounts).
-   - Invite every closed tester's Gmail address **and** a dedicated Google reviewer account in Orvia Admin Console, assigned to a sample school and at least one readable document space with sample PDFs/documents so reviewers can test chat, citations, corpus search, and the document viewer.
+This guide walks you click-by-click from your **Draft** in Google Play Console (`com.orvia.mobileapp`) through **Closed Testing Review**, **12-Tester / 14-Day Rollout**, and **Production Access**, with every backend URL, OAuth step, Sign-In question, Data Safety answer, and Store Listing field ready to paste.
 
 ---
 
-## 2. Live Hosted Legal & Support URLs (GitHub Pages)
+## 0. Live Backend, Web Admin & Hosted URLs (Already Deployed & Verified)
 
-Already deployed on branch `gh-pages` and served over HTTPS via GitHub Pages (`https://snoaaa.github.io/Orvia/`):
+Everything on the backend and legal hosting side is already live over HTTPS and tested end-to-end:
 
-| Purpose in Play Console | Live URL | Source File |
+| Component | Live URL / Value | Notes |
 |---|---|---|
-| Privacy Policy URL | `https://snoaaa.github.io/Orvia/privacy-policy.html` | `docs/play-console/site/privacy-policy.html` |
-| Account / Data Deletion URL (Data Safety) | `https://snoaaa.github.io/Orvia/account-deletion.html` | `docs/play-console/site/account-deletion.html` |
-| App Support / Developer Website | `https://snoaaa.github.io/Orvia/support.html` | `docs/play-console/site/support.html` |
-| Landing / Portal Index | `https://snoaaa.github.io/Orvia/` | `docs/play-console/site/index.html` |
+| **Mobile Production API** | `https://orvia-api.141.95.162.141.sslip.io` | Already baked into the rebuilt `.aab` (`NODE_ENV=production`, Let's Encrypt TLS, MinIO S3, MySQL 8 hardened, real BGE-M3 + DeepSeek RAG) |
+| **Admin Web Portal** | `https://orvia.141.95.162.141.sslip.io` | Use this in your browser to invite closed testers, create spaces, and upload school PDFs |
+| **Admin Email** | `admin@wamdp.platform` | Retrieve generated password anytime via: `ssh ubuntu@141.95.162.141 "grep PLATFORM_ADMIN /opt/orvia-api/.env"` |
+| **Pre-Seeded Demo School** | `Orvia Academy` (`bf0c574c-a5fa-4aec-99fe-a12b18c2c38e`) | Unrestricted domains — accepts **any** Gmail or Google Workspace account without extra domain setup |
+| **Pre-Seeded Space & PDF** | `Orvia Campus Guide` → `Orvia Institutional Handbook` | Uploaded to MinIO S3, published to all users in `Orvia Academy`, and verified `available` in RAG/Qdrant |
+| **Pre-Invited User** | `ab.noumsi@gmail.com` (`STAFF`) | Ready to sign in via Google on mobile & Web Portal |
+| **Privacy Policy URL** | `https://snoaaa.github.io/Orvia/privacy-policy.html` | Wired into in-app **Settings → Privacy Policy** (`HTTP 200`, updated for `com.orvia.mobileapp`) |
+| **Account Deletion URL** | `https://snoaaa.github.io/Orvia/account-deletion.html` | Wired into in-app **Profile → Delete Account** |
+| **Website / Support URL** | `https://snoaaa.github.io/Orvia/` | Landing + [support.html](https://snoaaa.github.io/Orvia/support.html) |
 
-Inside the mobile app (`mobile/src/config/legal.ts`), **Settings -> Privacy Policy** and **Profile -> Delete Account** already open these live URLs via `expo-web-browser`.
-
----
-
-## 3. Release Build & Signing Details
-
-- **Application ID / Package**: `com.wamdp.orvia`
-- **Version**: `1.0.0` (`versionCode: 1`)
-- **URL Scheme**: `orvia`
-- **SDK Targets (Expo SDK 55)**: `minSdkVersion 24`, `compileSdkVersion 37` (`android-37.0`), `targetSdkVersion 36` (verified in merged release manifest; meets Google Play Android 15 / API 35 requirement)
-- **Permissions Blocked**: `android.permission.RECORD_AUDIO` and `android.permission.READ_MEDIA_VIDEO` stripped (`tools:node="remove"`, `expo-image-picker` `microphonePermission: false`); `READ_MEDIA_IMAGES` absent (uses Android Photo Picker); storage permissions bounded to `maxSdkVersion="32"`
-- **Cleartext HTTP**: Disabled in production (`android:usesCleartextTraffic="false"` verified in merged release manifest)
-- **Signed Release AAB Path (local, gitignored)**: `docs/play-console/build/orvia-release.aab`
-  - **Built & Verified Size**: `76.27 MB` (`79,975,673` bytes, includes `#133` Keystore session persistence & silent refresh)
-  - **AAB File SHA-256**: `08ABEBB4D781AE34AB17D7AF5C0CDC5FC86625DA1B30AB6B1AB0B27CB257115A`
-  - **Signature Verified**: `jarsigner -verify` -> `jar verified.` (`SHA384withRSA`, `CN=Orvia, OU=Mobile, O=Orvia, L=Paris, ST=Ile-de-France, C=FR`)
-- **Upload Keystore (local only, gitignored)**: `mobile/orvia-upload.jks`
-  - **Alias**: `orvia-upload`
-  - **Credentials File (gitignored)**: `mobile/keystore.properties` (back up `orvia-upload.jks` and `keystore.properties` securely off-machine!)
+### Release Package & Keystore Identity
+- **Android Application ID / Package**: `com.orvia.mobileapp`
+- **Version**: `1.0.0` (`versionCode: 1`), URL scheme `orvia`
+- **SDK Levels**: `minSdkVersion 24`, `compileSdkVersion 37` (`android-37.0`), `targetSdkVersion 36`
+- **Permissions**: `usesCleartextTraffic="false"` (HTTPS-only in production); `RECORD_AUDIO` and `READ_MEDIA_VIDEO` stripped; `READ_MEDIA_IMAGES` omitted (uses privacy-preserving Android Photo Picker)
+- **Signed `.aab` File (local, gitignored)**: `docs/play-console/build/orvia-release.aab` (`76.27 MB` / `79,975,807` bytes, SHA-256 `8A9AD12EAD8C0F1F3FC372C7E8DE0020A02A7A788421717D45F03C4D9F2D03FD`, `jarsigner -verify` -> `jar verified.`, baked with `https://orvia-api.141.95.162.141.sslip.io` and `com.orvia.mobileapp`)
+- **Play Upload Keystore (local, gitignored)**: `mobile/orvia-upload.jks` (alias `orvia-upload`, credentials in `mobile/keystore.properties` — **back both files up off your PC!**)
   - **Upload Key SHA-1**: `DE:E9:0A:81:97:CC:AC:BC:34:06:6E:D7:04:6D:A6:51:8F:BD:A5:F2`
   - **Upload Key SHA-256**: `F6:52:C8:4A:A0:F6:D1:FB:BD:E5:FA:B0:10:50:78:74:39:94:54:B5:6E:58:B5:2D:92:FE:22:CE:9E:71:90:B7`
 
 ---
 
-## 4. Play Console -> Monitor and improve -> Policy and programs -> App content
+## 1. Two Quick Prerequisites Before Submitting Review in Play Console
 
-Complete every declaration card in **App content** using these exact answers:
+Do these right around uploading your first `.aab` so Google reviewers and closed testers can sign in on the very first tap:
 
-### A. Privacy policy
+### Step 1A — Register Google Play's App Signing SHA-1 & Admin URL in Google Cloud Console (`797083439604`)
+Your mobile `.aab` uses Web Client ID `797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com` (Android apps using `react-native-nitro-google-signin` require a matching **Android OAuth client** inside **that same Google Cloud project `797083439604`**):
+
+1. First upload `docs/play-console/build/orvia-release.aab` into **Closed testing → Releases → Create new release** (save the release as draft without submitting yet).
+2. In Play Console sidebar, go to **Test and release → Setup → App signing** and copy the **App signing key certificate → SHA-1 certificate fingerprint**.
+3. Open **Google Cloud Console** (`project 797083439604` — if teammate `N2K-keli` owns it, add it together with them):
+   - **APIs & Services → Credentials → Android OAuth Client ID**:
+     - Package name: **`com.orvia.mobileapp`**
+     - SHA-1 #1: **Play Console's App signing key SHA-1** *(required for Google Play downloads!)*
+     - *(Optional second entry for local APK/bundle testing with your upload key)*: package `com.orvia.mobileapp`, SHA-1 `DE:E9:0A:81:97:CC:AC:BC:34:06:6E:D7:04:6D:A6:51:8F:BD:A5:F2`.
+   - **Web OAuth Client ID** (`797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com`):
+     - **Authorized JavaScript origins**: add `https://orvia.141.95.162.141.sslip.io`
+     - **Authorized redirect URIs**: add `https://orvia.141.95.162.141.sslip.io/admin/login`
+   - **Google Auth Platform → Audience**:
+     - Either publish the OAuth consent screen to **In production** *(basic `openid email profile` scopes do not trigger restricted-scope review)*, **OR** keep it in Testing and add the **Play reviewer Gmail + all 12+ closed tester Gmails under Test Users**.
+
+> **Note if you later want to switch to a different Google Cloud project:** update `GOOGLE_CLIENT_IDS` in `/opt/orvia-api/.env` on the VPS (first entry = Web Client ID) and rebuild in one command:
+> `powershell -NoProfile -ExecutionPolicy Bypass -File d:\Projects\Orvia\mobile\scripts\build-play-aab.ps1 -ApiUrl "https://orvia-api.141.95.162.141.sslip.io" -GoogleWebClientId "<new-web-client-id>"`
+
+### Step 1B — Create a Dedicated Play Reviewer Google Account & Pre-Invite Testers in Orvia Admin
+Because Orvia mobile sign-in is **invite-only Google Sign-In** (unknown Google emails are refused, and admin accounts are web-only):
+1. Create a dedicated **non-personal** Gmail account just for Google Play Review (e.g. `orvia.play.review@gmail.com`) — **never** hand Play reviewers your personal Gmail password.
+   - Inside that reviewer Gmail's Google Account Security settings, turn on **2-Step Verification** only if required by Google, and generate **10 one-time 8-digit Backup Codes** (otherwise keep verification friction minimal so automated/human reviewers in US/India/EU can log in without a phone SMS prompt).
+2. Retrieve your VPS admin login:
+   ```powershell
+   ssh ubuntu@141.95.162.141 "grep PLATFORM_ADMIN /opt/orvia-api/.env"
+   ```
+3. Open **https://orvia.141.95.162.141.sslip.io** in your browser → sign in with `admin@wamdp.platform` and that password.
+4. Go to **Users → Invite user**, select school **`Orvia Academy`**, role **`STUDENT`** (or `STAFF`), and invite:
+   - Your dedicated reviewer Gmail (`orvia.play.review@gmail.com`)
+   - All **15–20+ closed testers' Gmail addresses** (having 15–20 avoids dropping below Google's 12-tester minimum).
+
+---
+
+## 2. Click-by-Click Play Console Walkthrough (Until App Leaves `Draft`)
+
+Open your `com.orvia.mobileapp` Draft in **Google Play Console** and complete **every section in this order**:
+
+### Step 1 — Upload the Signed `.aab` in Closed Testing (Gets Your App Signing SHA-1)
+Do **NOT** use *Internal testing* alone — on personal developer accounts created after Nov 13, 2023, only **Closed testing** counts toward the 12-tester / 14-day Production gate.
+
+1. Left sidebar → **Test and release → Testing → Closed testing**.
+2. Click **Manage track** on the **Alpha** (or custom closed) track → **Countries/regions** tab → **Add countries/regions** → select countries where you and your testers live (e.g., *Rest of the world* / France / your country / US so Google Play reviewers can download the app).
+3. Switch to **Releases** tab → **Create new release**.
+4. Under **App integrity / Play App Signing**: click **Choose signing key** → select **Use Google-generated key** (recommended default).
+5. Under **App bundles** → click **Upload** → upload:
+   `d:\Projects\Orvia\docs\play-console\build\orvia-release.aab`
+6. Confirm Play Console shows:
+   - Package name: `com.orvia.mobileapp`
+   - Version code: `1` (`1.0.0`)
+   - Target SDK: `36`
+7. **Release name**: `1.0.0 (1)`
+8. **Release notes** (`en-US`):
+   ```
+   Initial closed testing release of Orvia: institutional Google Sign-In, authorized document spaces, grounded AI Q&A with clickable source citations, full-text corpus search, PDF/image viewer, and profile settings.
+   ```
+9. Click **Save** *(you can resolve the App Signing SHA-1 in Step 1A now that the draft release exists)*.
+
+---
+
+### Step 2 — Answer ALL `App content` & Sign-In Questions (`Monitor and improve → Policy and programs → App content`)
+
+Go to **App content** and complete **all 10+ cards** (Play will not let a Draft move to Closed Testing Review until every card under *Actioned* is completed):
+
+#### Card 1: Privacy policy
 - **Privacy policy URL**: `https://snoaaa.github.io/Orvia/privacy-policy.html`
+- Click **Save**.
 
-### B. App access
-- Select: **All or some functionality in my app is restricted**
-- Add instructions (e.g. `Institutional Google Sign-In`):
-  - **Instruction Name**: `Google Sign-In Reviewer Account`
-  - **Username / Email**: `<your dedicated reviewer Gmail address pre-invited in Orvia>`
-  - **Password**: `<password for that reviewer Google account>` (note: provide a dedicated non-personal Google test account created solely for Play review, pre-invited as a Student/Staff user in Orvia with access to at least one Space containing sample PDFs, and disable strict 2FA prompts or provide 8-digit backup codes if needed)
-  - **Any other information**:
-    > Orvia is an invite-only academic assistant for participating institutions. Sign in on the opening screen by tapping "Continue with Google" using the pre-invited Google account above. Once signed in, you can ask questions with document citations in Chat, search documents in Search, switch document spaces in Spaces, browse/open documents in the PDF/image viewer, and manage profile/language/theme in Settings.
+#### Card 2: App access *(ALL Sign-In / Login Questions!)*
+Because Orvia opens directly onto **Continue with Google** and refuses uninvited users, Google **will reject** the submission if you choose "All functionality is available without special access".
 
-### C. Ads
-- Select: **No, my app does not contain ads**
+1. Select: **All or some functionality in my app is restricted**.
+2. Click **Add new instructions** and fill every field cleanly:
+   - **Instruction name**: `Institutional Google Sign-In (Reviewer Account)`
+   - **Username / phone number / email address**: `<your dedicated reviewer Gmail, e.g. orvia.play.review@gmail.com>`
+   - **Password**: `<password for that dedicated reviewer Google account>`
+   - **Do users need anything else to sign in?** → Fill **Any other information** cleanly so human & automated Play reviewers know *exactly* what to expect:
+     ```
+     Orvia is an institutional academic AI assistant restricted to pre-invited school accounts via Google Sign-In (end users cannot self-register inside the app; admin accounts use the web portal only).
 
-### D. Content rating (IARC Questionnaire)
-- **Category**: **Reference, News, or Educational** (or Utility / Productivity / Educational)
-- **Primary answers**:
-  - Violence / Gore / Sexual Content / Profanity / Controlled Substances / Gambling: **No**
-  - Does the app allow users to interact or exchange content with other users? **No** (private assistant chat scoped to authorized school documents; no public user-to-user messaging or social feed)
-  - Does the app share the user's current physical location with other users? **No**
-  - Does the app allow purchasing digital goods? **No**
-  - Is the app primarily a web browser or search engine? **No**
-  - Does the app generate responses using AI? **Yes** — AI answers are strictly grounded in institutional documents and include source citations + a user **Report** action (`Report answer` modal for inaccurate/hallucinated/inappropriate outputs).
+     Reviewer access is already pre-provisioned in "Orvia Academy":
+     1. Open Orvia and tap "Continue with Google" on the login screen.
+     2. Select or sign in with the dedicated Google test account provided above (if Google prompts a security check from an unfamiliar review location, use one of these backup verification codes: <paste 2-3 unused 8-digit Google Backup Codes if 2FA is active, otherwise write "2FA is disabled for this review test account">).
+     3. After sign-in, the reviewer lands directly in the main chat workspace with access to space "Orvia Campus Guide" and indexed sample document "Orvia Institutional Handbook".
+     4. Test asking e.g. "What are the library hours?" to verify cited answers, tap inline citations to open the built-in PDF viewer, search in Search, switch spaces in Spaces, and inspect Profile/Privacy/Sign out in Settings.
+     ```
+3. Click **Add** → **Save**.
 
-### E. Target audience and content
-- **Target age groups**: Select **18 and over** (and optionally **13–15**, **16–17** for secondary/university institutional students; **do NOT select Under 13 / Children**, otherwise the Families Policy and Teacher Approved questionnaires apply).
-- **Could your store listing unintentionally appeal to children?** -> **No**.
+#### Card 3: Ads
+- Select: **No, my app does not contain ads**.
+- Click **Save**.
 
-### F. News apps
-- **Is your app a news app?** -> **No**
+#### Card 4: Content rating (IARC Questionnaire)
+1. Click **Start questionnaire**.
+2. **Email address**: `ab.noumsi@gmail.com`
+3. **Category**: Select **Utility, Productivity, Communication, or Other** *(or Educational / Reference if listed separately in your region)*.
+4. Answer **No** to all violence, fear, sexuality, profanity, controlled substances, gambling, alcohol/tobacco, user-to-user chat/content sharing, physical location sharing, digital in-app purchases, web browser, and external news aggregator questions.
+5. Note on **Generative AI** / **Chatbot**: if the IARC form asks whether the app includes AI/chatbot-generated content, select **Yes** (answers come strictly from authorized institutional documents, cite exact pages, state *"Not enough evidence"* when unsupported, and include a **Report answer** modal on every AI response).
+6. Click **Save** → **Next** → **Submit**.
 
-### G. COVID-19 contact tracing and status apps
-- **Answer**: **My app is not a publicly available COVID-19 contact tracing or status app**
+#### Card 5: Target audience and content
+1. **Target age groups**: Select **18 and over** *(and optionally **16–17** / **13–15** for secondary/higher-ed students)*. **NEVER** select any box under 13 (selecting Under 13 triggers Families Policy restrictions and rejects invite-only B2B/university onboarding).
+2. **Store presence / Appeal to children**: **"Could your store listing unintentionally appeal to children?"** → **No**.
+3. Click **Save**.
 
-### H. Data safety
-- **Does your app collect or share any of the required user data types?** -> **Yes**
-- **Is all of the user data collected by your app encrypted in transit?** -> **Yes** (`usesCleartextTraffic="false"`, HTTPS/TLS in production)
-- **Which of the following methods of account creation does your app support?**
-  - Select **OAuth** (Google Sign-In; note: accounts are pre-provisioned/invited by school administrators, no open public password registration in-app).
-- **Add a link that users can use to request that their account and associated data is deleted**:
-  - URL: `https://snoaaa.github.io/Orvia/account-deletion.html`
-- **Data types collected** (check these items in Play Console; **Collected: Yes**, **Shared: No**, **Processed ephemerally: No** [unless noted], **Required** for account/core features, **Users can't choose** when required by institutional login, OR **Optional** for camera/document uploads):
+#### Card 6: News apps
+- **Is your app a news app?** → **No** → **Save**.
 
-| Category | Data Type | Collected / Shared | Required or Optional | Purpose |
-|---|---|---|---|---|
-| **Personal info** | **Name** | Collected: Yes / Shared: No | Required | App functionality (display name & nickname synced via `PATCH /profile`), Account management |
-| **Personal info** | **Email address** | Collected: Yes / Shared: No | Required | App functionality, Account management (Google OpenID link & school authorization) |
-| **Personal info** | **User IDs** | Collected: Yes / Shared: No | Required | App functionality, Account management, Security/Fraud prevention (`google_sub`, account UUID) |
-| **Messages** | **Other in-app messages** *(or Photos/Files below)* — chat prompts & conversation history | Collected: Yes / Shared: No | Required (for chat) | App functionality (answering questions with cited institutional sources & history sync) |
-| **Photos and videos** | **Photos** | Collected: Yes / Shared: No | Optional (permission only when manager uploads/captures a document image or avatar) | App functionality |
-| **Files and docs** | **Files and docs** | Collected: Yes / Shared: No | Optional | App functionality |
-| **App info and performance** | **Other app performance data** / server request diagnostics (IP, timestamps) | Collected: Yes / Shared: No | Required | App functionality, Fraud prevention, security, and compliance (rate limiting & institutional audit logs) |
-| **Device or other IDs** | **Device or other IDs** | Collected: Yes / Shared: No | Required | App functionality, Account management, Fraud prevention, security, and compliance (per-install `deviceId` stored in Android Keystore for refresh-token rotation) |
+#### Card 7: COVID-19 contact tracing and status apps
+- Select: **My app is not a publicly available COVID-19 contact tracing or status app** → **Save**.
 
-> **Do NOT declare**: Location (Orvia does not collect GPS location), Audio/Voice recordings (`RECORD_AUDIO` removed), Contacts, Calendar, Health & fitness, Financial info, Web browsing history, Advertising ID (Orvia uses no ads SDK).
+#### Card 8: Data safety *(Every Sign-In & Data Collection Question!)*
+Click **Start** / **Next** through the Data Safety wizard using these exact answers:
 
-### I. Government apps
-- **Is your app developed by or on behalf of a government?** -> **No**
+1. **Overview questions**:
+   - **Does your app collect or share any of the required user data types?** → **Yes**
+   - **Is all of the user data collected by your app encrypted in transit?** → **Yes** *(enforced via HTTPS TLS + `usesCleartextTraffic="false"`)*
+   - **Which of the following methods of account creation does your app support?**
+     *(Play Console asks this specifically for Sign-In / Account Deletion compliance!)*
+     - Check **OAuth** *(Google Sign-In / OpenID Connect)*.
+     - **Leave unchecked**: Username and password *(not used on mobile)*, Phone number, Other.
+     - Wait: if Play Console shows **"Does your app allow users to create an account in the app?"** or **"My app does not allow users to create an account"**?
+       - Pick **"Yes, my app supports account creation / sign-in via OAuth"** whenever Google Sign-In activates/links an account (`INVITED -> ACTIVE`), **OR** if Play asks *"How do users get an account?"*, you still MUST provide the **Account deletion URL**! Because Play Console's rule checks: *"If your app supports account creation (including Google OAuth first-login linking), you MUST provide a Web Account Deletion link"*. So check **OAuth** + **Yes** for deletion URL!
+   - **Delete account URL**: `https://snoaaa.github.io/Orvia/account-deletion.html`
+   - *(If asked "Does your app also provide a way for users to delete specific data without deleting their whole account?")*: **No** *(users can request full account deletion or update display profile fields; chat history ties to account lifecycle — keeps review clean and accurate)*.
 
-### J. Financial features
-- Select: **My app doesn't provide any financial features**
+2. **Data types** (select ONLY these boxes; leave Location, Audio/Microphone, Contacts, Calendar, Health, Financial, Web Browsing, and Advertising ID **UNCHECKED**):
 
-### K. Health apps
-- Select: **My app does not have any health features**
+| Play Console Section | Exact Item to Check | Collected / Shared | Ephemeral? | Required or Optional? | Purpose(s) |
+|---|---|---|---|---|---|
+| **Personal info** | **Name** | **Collected** (No to Shared) | No | **Users can't choose** (Required) | App functionality, Account management |
+| **Personal info** | **Email address** | **Collected** (No to Shared) | No | **Users can't choose** (Required) | App functionality, Account management |
+| **Personal info** | **User IDs** | **Collected** (No to Shared) | No | **Users can't choose** (Required) | App functionality, Account management, Fraud prevention, security, and compliance |
+| **Messages** | **Other in-app messages** *(AI Q&A prompts & conversation history)* | **Collected** (No to Shared) | No | **Users can choose** (only when user submits queries) | App functionality |
+| **Photos and videos** | **Photos** *(profile avatar / manager document photo attach)* | **Collected** (No to Shared) | No | **Users can choose** (Optional) | App functionality |
+| **Files and docs** | **Files and docs** | **Collected** (No to Shared) | No | **Users can choose** (Optional) | App functionality |
+| **App info and performance** | **Other app performance data** *(or Diagnostics — server request timestamps/audit logs)* | **Collected** (No to Shared) | No | **Users can't choose** (Required) | App functionality, Fraud prevention, security, and compliance |
+| **Device or other IDs** | **Device or other IDs** *(per-install `deviceId` in Android Keystore)* | **Collected** (No to Shared) | No | **Users can't choose** (Required) | App functionality, Account management, Fraud prevention, security, and compliance |
 
-### L. Generative AI / AI-generated content (if prompted)
-- Select: **Yes** (uses RAG + LLM inference to answer questions grounded in institutional documents).
-- Point out in-app safeguards implemented in Orvia:
-  - Strict refusal state ("Not enough evidence") when authorized documents lack verifiable support.
-  - Inline source citations linked directly to document page & excerpt.
-  - In-app **Report** action on every generated response (`ReportModal`: `hallucination`, `incorrect_citation`, `incomplete`, `irrelevant`, `toxic`, `other`) routed to school administrators.
+> Note about **Data Sharing**: Under Google Play's Data Safety definition, sending data to your own cloud infrastructure / service providers acting solely on your behalf for core app functionality (`Orvia API`, `DeepSeek LLM` RAG inference, Google Sign-In verification) is **not** classified as third-party "Sharing" as long as there are no ads SDKs, analytics brokers, or model training — so mark **Collected: Yes, Shared: No**.
 
----
+3. Click **Save** → **Submit**.
 
-## 5. Main Store Listing — Ready-to-Paste Copy (EN & FR)
+#### Card 9: Government apps
+- **Is your app developed by or on behalf of a government?** → **No** → **Save**.
 
-### Basic App Details
-- **Default language**: `English (United States) – en-US` (also add translation `French – fr-FR`)
-- **App category**: **Education** (or **Productivity**)
-- **Tags**: Education, AI assistant, Document search, Study tools
-- **Developer contact email**: `ab.noumsi@gmail.com`
-- **Website**: `https://snoaaa.github.io/Orvia/`
+#### Card 10: Financial features
+- **My app doesn't provide any financial features** → **Next** → **Save**.
 
-### English (`en-US`) Store Listing
-- **App name** (<= 30 chars):
-  `Orvia` *(5 chars)* — or `Orvia: School AI Assistant` *(26 chars)*
-- **Short description** (<= 80 chars — **72 chars**):
-  `Cited AI answers from your school's official documents and study spaces.`
-- **Full description** (<= 4,000 chars):
-  > **Orvia** is your institution's document-grounded AI assistant — built for students, faculty, and academic teams who need trustworthy answers with verifiable proof.
-  >
-  > Instead of guessing from unverified web sources, Orvia retrieves information exclusively from the spaces and official documents your school has shared with you, citing the exact source file and page for every claim.
-  >
-  > **Key Features**
-  > - **Verifiable Cited Answers**: Ask questions naturally in English or French and inspect inline citations backed by exact excerpts, page numbers, and highlighted document regions.
-  > - **Zero-Fabrication Refusal**: When your authorized documents do not contain enough evidence, Orvia clearly tells you rather than inventing sources.
-  > - **Full-Text Corpus Search**: Search across titles, courses, and matching document passages, then jump straight to the referenced page.
-  > - **Built-In Document Viewer**: Open PDFs and document images cleanly inside the app with page navigation and zoom.
-  > - **Organized Document Spaces**: Browse spaces provisioned for your courses, departments, or research groups.
-  > - **Conversation History & Actions**: Save important answers, revisit past threads, copy or share formatted responses with citations, and report inaccurate outputs to institution administrators.
-  > - **Light, Dark & Bilingual Experience**: Full support for English and French alongside adaptive light and dark themes.
-  >
-  > **Institutional Access Note**
-  > Orvia uses Google Sign-In linked to pre-invited school and institutional accounts. Please contact your school administrator to ensure your Google email is invited before signing in.
+#### Card 11: Health apps
+- **My app does not have any health features** → **Save**.
 
-### French (`fr-FR`) Store Listing (Optional Recommended Localization)
-- **App name**: `Orvia`
-- **Short description** (**77 chars** <= 80):
-  `Réponses IA sourcées à partir des documents officiels de votre établissement.`
-- **Full description**:
-  > **Orvia** est l'assistant documentaire de votre établissement, conçu pour les étudiants, enseignants et équipes académiques qui ont besoin de réponses fiables et vérifiables.
-  >
-  > Orvia interroge uniquement les espaces et documents officiels auxquels vous êtes autorisé(e) à accéder, et associe chaque affirmation à sa source exacte.
-  >
-  > **Fonctionnalités clés**
-  > - **Réponses sourcées et vérifiables** : Posez vos questions en français ou en anglais et consultez les extraits exacts, numéros de page et zones surlignées.
-  > - **Zéro invention** : Si vos documents ne contiennent pas assez de preuves, Orvia vous l'indique clairement sans jamais inventer de source.
-  > - **Recherche documentaire complète** : Retrouvez des documents par titre ou passage et ouvrez directement la page concernée.
-  > - **Visionneuse intégrée** : Consultez vos PDF et images directement dans l'application.
-  > - **Espaces et historique** : Naviguez entre vos espaces de cours, retrouvez vos conversations, enregistrez vos réponses utiles et signalez toute anomalie aux administrateurs.
-  >
-  > **Accès institutionnel**
-  > L'accès se fait via Google Sign-In pour les comptes préalablement invités par votre établissement scolaire ou universitaire.
+#### Card 12: Generative AI / AI-generated content *(if shown in your Play Console)*
+- Select **Yes**, and describe in-app safeguards:
+  - Retrieval strictly scoped to authorized school spaces/documents.
+  - Refuses cleanly (*"Not enough evidence"*) rather than fabricating sources.
+  - Displays clickable page-level source citations & excerpt previews.
+  - Every generated answer includes an in-app **Report** button (`hallucination`, `incorrect_citation`, `incomplete`, `irrelevant`, `toxic`, `other`) routed to school administrators.
 
 ---
 
-## 6. Generated Logo Suite, SVGs, Icons, Feature Graphic & Screenshots
+### Step 3 — Store Settings & Main Store Listing (`Grow users → Store presence`)
 
-All assets live in `docs/play-console/assets/`:
+1. Go to **Store settings**:
+   - **App category**: **Education** *(or Productivity)*
+   - **Tags**: Manage tags → add `Education`, `AI Assistant`, `Document Search`, `Study`
+   - **Store listing contact details**:
+     - **Email address**: `ab.noumsi@gmail.com`
+     - **Website**: `https://snoaaa.github.io/Orvia/`
+     - **Phone number**: optional
+   - Click **Save**.
 
-### A. Vector SVGs (`docs/play-console/assets/svg/`)
-- `orvia-mark.svg` (`512x512` viewBox) — Traced Orvia geometric symbol (dark ink `#111827`)
-- `orvia-mark-white.svg` (`512x512` viewBox) — White mark for dark backgrounds
-- `orvia-wordmark.svg` (`182x74` viewBox) — Traced "Orvia" wordmark
-- `orvia-wordmark-white.svg` (`182x74` viewBox) — White wordmark for dark backgrounds
-- `orvia-logo.svg` (`515x275` viewBox) — Full stacked logo (mark + wordmark)
-- `orvia-logo-white.svg` (`515x275` viewBox) — White full stacked logo
-- `orvia-app-icon.svg` (`512x512` viewBox) — Light app icon artwork
-- `orvia-app-icon-dark.svg` (`512x512` viewBox) — Dark app icon artwork
+2. Go to **Main store listing** (`English (United States) – en-US` default):
+   - **App name** *(<= 30 chars)*:
+     `Orvia`
+   - **Short description** *(72 chars <= 80)*:
+     ```
+     Cited AI answers from your school's official documents and study spaces.
+     ```
+   - **Full description** *(<= 4000 chars)*:
+     ```
+     Orvia is your institution's document-grounded AI assistant — built for students, faculty, and academic teams who need trustworthy answers with verifiable proof.
 
-### B. Raster Icons & Android Densities (`docs/play-console/assets/icons/`)
-- `play-store-icon-512x512.png` (`512x512`, RGBA PNG) — **Upload this in Play Console App Icon slot**
-- `play-store-icon-dark-512x512.png` (`512x512`, RGBA PNG) — Dark marketing variant
-- `icon-1024x1024.png` (`1024x1024`), `icon-512x512.png` (`512x512`), `favicon-32x32.png` (`32x32`)
-- Android Adaptive Icon layers (`432x432`): `adaptive-foreground-432x432.png`, `adaptive-background-432x432.png`, `adaptive-monochrome-432x432.png`
-- Legacy launcher `mipmap` PNGs: `mipmap-xxxhdpi-192x192.png`, `mipmap-xxhdpi-144x144.png`, `mipmap-xhdpi-96x96.png`, `mipmap-hdpi-72x72.png`, `mipmap-mdpi-48x48.png`
+     Instead of guessing from unverified web sources, Orvia retrieves information exclusively from the spaces and official documents your school has shared with you, citing the exact source file and page for every claim.
 
-### C. Play Store Feature Graphic (`docs/play-console/assets/feature-graphic/`)
-- `feature-graphic-1024x500.png` (`1024x500` PNG) — **Upload this in Play Console Feature graphic slot**
-- `feature-graphic-1024x500.jpg` (`1024x500` JPG alternate)
+     Key Features:
+     • Verifiable Cited Answers: Ask questions naturally in English or French and inspect inline citations backed by exact excerpts, page numbers, and highlighted document regions.
+     • Zero-Fabrication Refusal: When your authorized documents do not contain enough evidence, Orvia clearly tells you rather than inventing sources.
+     • Full-Text Corpus Search: Search across titles, courses, and matching document passages, then jump straight to the referenced page.
+     • Built-In Document Viewer: Open PDFs and document images cleanly inside the app with page navigation and zoom.
+     • Organized Document Spaces: Browse spaces provisioned for your courses, departments, or research groups.
+     • Conversation History & Actions: Save important answers, revisit past threads, copy or share formatted responses with citations, and report inaccurate outputs to institution administrators.
+     • Light, Dark & Bilingual Experience: Full support for English and French alongside adaptive light and dark themes.
 
-### D. Phone Screenshots (`docs/play-console/assets/screenshots/`, `1080x1920`, 9:16)
-Upload at least 2 (recommended all 5) in **Phone screenshots**:
-1. `01-sign-in.png` — Institutional Google Sign-In screen
-2. `02-chat-citations.png` — Grounded AI answer with inline clickable source citations
-3. `03-corpus-search.png` — Full-text corpus & passage search
-4. `04-document-viewer.png` — Built-in PDF/document viewer with page navigation
-5. `05-spaces.png` — Authorized institutional document spaces
-
-> Note: Google Play also asks whether you have Tablet / Chromebook screenshots; Phone screenshots alone are sufficient for Closed Testing, or you may add 7-inch / 10-inch screenshots later if targeting tablets specifically.
+     Institutional Access Note:
+     Orvia uses Google Sign-In linked to pre-invited school and institutional accounts. Contact your school administrator to ensure your Google email is invited before signing in.
+     ```
+   - **Graphics & Screenshots** (upload from `d:\Projects\Orvia\docs\play-console\assets\`):
+     - **App icon** (`512 × 512`): `icons\play-store-icon-512x512.png`
+     - **Feature graphic** (`1024 × 500`): `feature-graphic\feature-graphic-1024x500.png`
+     - **Phone screenshots** (`1080 × 1920` — upload all 5):
+       1. `screenshots\01-sign-in.png`
+       2. `screenshots\02-chat-citations.png`
+       3. `screenshots\03-corpus-search.png`
+       4. `screenshots\04-document-viewer.png`
+       5. `screenshots\05-spaces.png`
+   - *(Optional French `fr-FR` translation — click Manage translations → Add French)*:
+     - **App name**: `Orvia`
+     - **Short description** *(77 chars)*: `Réponses IA sourcées à partir des documents officiels de votre établissement.`
+     - **Full description**: use French copy from `mobile/src/i18n/fr.ts` / Section 4 below.
+   - Click **Save**.
 
 ---
 
-## 7. Closed Testing Rollout (Personal Developer Account Rules)
+### Step 4 — Finalize Closed Testing & Send for Google Review (Exits `Draft`!)
 
-Because your Play Console account is a **personal** developer account:
-1. Go to **Test and release -> Testing -> Closed testing** (do **not** use Internal testing alone, as Internal testing does not count toward Production eligibility).
-2. Create or use the closed testing track -> **Countries/regions**: select the countries where your testers live.
-3. Under **Testers**, create an email list of **15–20+ Gmail accounts** (minimum requirement is **12**, having a buffer prevents dropping below 12 if someone uninstalls).
-4. Under **Releases -> Create new release**:
-   - Accept **Google Play App Signing**.
-   - Upload `docs/play-console/build/orvia-release.aab` (rebuilt first with `-ApiUrl "https://..."`).
-   - Add **Release name**: `1.0.0 (1)` and **Release notes** (`en-US`):
-     `Initial closed testing release of Orvia: Google Sign-In, document spaces, cited Q&A chat, corpus search, document viewer, and profile settings.`
-   - Save -> **Next** -> **Review release** -> **Send changes to review**.
-5. Copy the **Join on Android / Join on the web** opt-in link from the **Testers** tab **once Google approves the Closed Testing release**.
-6. Send the opt-in link to your testers and verify **all >= 12 testers** tap "Become a tester", install Orvia from Google Play, actually open & sign into it, and keep it installed for **at least 14 consecutive days continuously**.
-7. Also verify all testers' Gmail addresses are pre-invited inside your Orvia Admin portal and mapped to your **App Signing SHA-1** in Google Cloud Console.
-8. After 14 continuous days with >= 12 opted-in testers, click **Apply for Production** in Dashboard and submit your closed-testing feedback summary.
+1. Go back to **Test and release → Testing → Closed testing → Manage track → Testers** tab.
+2. Under **Testers**: click **Create email list** (name it `Orvia Closed Testers`), add **15–20+ Gmail addresses** (must match the accounts you invited in `Orvia Academy` on `https://orvia.141.95.162.141.sslip.io`!), check the box next to the list, and click **Save**.
+3. Scroll down to **Feedback URL or email address** *(if prompted)*: enter `ab.noumsi@gmail.com` or `https://snoaaa.github.io/Orvia/support.html` → **Save**.
+4. Switch to **Releases** tab → click **Edit release** on your saved `1.0.0 (1)` draft → click **Next** → check **Review release** for any warnings/errors (there should be **0 errors**, only maybe an informational note about deobfuscation/Play App Signing).
+5. Click **Save** → go to **Publishing overview** (top of left menu under *Release*) → click **Send changes for review**!
+   - Wait for Google review (typically **1–7 days** on new personal developer accounts).
+   - Once approved, your app leaves **Draft** permanently and enters **Closed testing (Available to testers)**!
+
+---
+
+### Step 5 — Complete the 14-Day Personal Account Closed Test & Apply for Production
+
+1. Once Play Console approves your Closed testing track, return to **Closed testing → Manage track → Testers** and copy the **Join on Android** (or **Join on the web**) opt-in URL.
+2. Send that link to your testers:
+   - Each tester MUST tap **Accept invite / Become a tester**, install Orvia **directly from Google Play**, open the app, sign in with their invited Gmail, ask a question / read `Orvia Institutional Handbook`, and **keep it installed for at least 14 consecutive days** while opted in.
+   - You need **>= 12 opted-in testers continuously for 14 full days** (15–20 invited protects you if 2–3 uninstall or fail to opt in).
+3. On **Day 14+**, **Dashboard** unlocks the **"Apply for production"** button. When clicked, Play Console asks 3 short essay blocks — you can adapt these honest answers based on your actual 14-day test:
+   - **Part 1 (About your closed test — recruitment, engagement, feedback)**:
+     - Explain how you recruited 12+ testers (students/peers/colleagues) via direct invitation, pre-provisioned their emails in `Orvia Academy`, verified daily engagement across cited chat Q&A, corpus search, PDF viewing, and collected UI/bug feedback in `Settings → Feedback` / direct tester notes.
+   - **Part 2 (About your app — value, target users, monetization)**:
+     - Explain Orvia provides verifiable, document-grounded Q&A for schools/students with strict zero-fabrication citations (`com.orvia.mobileapp`), free institutional access with no ads.
+   - **Part 3 (About production readiness)**:
+     - Summarize issues fixed during closed testing (e.g. token persistence `#133`, HTTPS enforcement, permission tightening, offline/citation edge cases) and confirm server monitoring via `https://orvia-api.141.95.162.141.sslip.io/health`.
+
+---
+
+## 3. All Generated Brand Assets & Vector SVGs Inventory (`docs/play-console/assets/`)
+
+- **Vector SVGs (`svg/`)**: `orvia-mark.svg`, `orvia-mark-white.svg`, `orvia-wordmark.svg`, `orvia-wordmark-white.svg`, `orvia-logo.svg`, `orvia-logo-white.svg`, `orvia-app-icon.svg`, `orvia-app-icon-dark.svg`
+- **Icons (`icons/`)**: `play-store-icon-512x512.png`, `play-store-icon-dark-512x512.png`, `icon-1024x1024.png`, `icon-512x512.png`, `favicon-32x32.png`, `adaptive-foreground-432x432.png`, `adaptive-background-432x432.png`, `adaptive-monochrome-432x432.png`, `mipmap-xxxhdpi-192x192.png`, `mipmap-xxhdpi-144x144.png`, `mipmap-xhdpi-96x96.png`, `mipmap-hdpi-72x72.png`, `mipmap-mdpi-48x48.png`
+- **Feature Graphic (`feature-graphic/`)**: `feature-graphic-1024x500.png` and `.jpg`
+- **Phone Screenshots (`screenshots/`, 1080×1920)**: `01-sign-in.png` .. `05-spaces.png`
+
+---
+
+## 4. French (`fr-FR`) Store Description Copy (Optional Translation)
+
+> **Orvia** est l'assistant documentaire de votre établissement, conçu pour les étudiants, enseignants et équipes académiques qui ont besoin de réponses fiables et vérifiables.
+>
+> Orvia interroge uniquement les espaces et documents officiels auxquels vous êtes autorisé(e) à accéder, et associe chaque affirmation à sa source exacte.
+>
+> Fonctionnalités clés :
+> • Réponses sourcées et vérifiables : Posez vos questions en français ou en anglais et consultez les extraits exacts, numéros de page et zones surlignées.
+> • Zéro invention : Si vos documents ne contiennent pas assez de preuves, Orvia vous l'indique clairement sans jamais inventer de source.
+> • Recherche documentaire complète : Retrouvez des documents par titre ou passage et ouvrez directement la page concernée.
+> • Visionneuse intégrée : Consultez vos PDF et images directement dans l'application.
+> • Espaces et historique : Naviguez entre vos espaces de cours, retrouvez vos conversations, enregistrez vos réponses utiles et signalez toute anomalie aux administrateurs.
+>
+> Accès institutionnel :
+> L'accès se fait via Google Sign-In pour les comptes préalablement invités par votre établissement scolaire ou universitaire.

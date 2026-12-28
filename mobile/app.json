@@ -16,7 +16,7 @@
       "icon": "./assets/images/icon.png"
     },
     "android": {
-      "package": "com.wamdp.orvia",
+      "package": "com.orvia.mobileapp",
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
