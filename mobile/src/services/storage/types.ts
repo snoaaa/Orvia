@@ -1,5 +1,10 @@
-import type { ChatMessageItem, ChatSummary } from "@/models/chat";
-import type { Conversation, ConversationDetail, SavedAnswer } from "@/models/chat";
+import type {
+  ChatMessageItem,
+  ChatSummary,
+  Conversation,
+  ConversationDetail,
+  SavedAnswer,
+} from "@/models/chat";
 import type { Space } from "@/models/space";
 
 export interface StorageStats {
