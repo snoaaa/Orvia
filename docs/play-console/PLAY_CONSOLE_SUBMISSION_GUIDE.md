@@ -25,7 +25,7 @@ Everything on the backend and legal hosting side is already live over HTTPS and 
 - **Version**: `1.0.0` (`versionCode: 1`), URL scheme `orvia`
 - **SDK Levels**: `minSdkVersion 24`, `compileSdkVersion 37` (`android-37.0`), `targetSdkVersion 36`
 - **Permissions**: `usesCleartextTraffic="false"` (HTTPS-only in production); `RECORD_AUDIO` and `READ_MEDIA_VIDEO` stripped; `READ_MEDIA_IMAGES` omitted (uses privacy-preserving Android Photo Picker)
-- **Signed `.aab` File (local, gitignored)**: `docs/play-console/build/orvia-release.aab` (`76.27 MB` / `79,975,807` bytes, SHA-256 `8A9AD12EAD8C0F1F3FC372C7E8DE0020A02A7A788421717D45F03C4D9F2D03FD`, `jarsigner -verify` -> `jar verified.`, baked with `https://orvia-api.141.95.162.141.sslip.io` and `com.orvia.mobileapp`)
+- **Signed `.aab` File (local, gitignored)**: `docs/play-console/build/orvia-release.aab` (`76.27 MB` / `79,976,606` bytes, SHA-256 `42132D7CB5F119D105245F573A1BB4D84497B04570539E0A6AD3125C0C0F6051`, `jarsigner -verify` -> `jar verified.`, baked with `https://orvia-api.141.95.162.141.sslip.io`, `com.orvia.mobileapp`, `#133`, and `#134`)
 - **Play Upload Keystore (local, gitignored)**: `mobile/orvia-upload.jks` (alias `orvia-upload`, credentials in `mobile/keystore.properties` — **back both files up off your PC!**)
   - **Upload Key SHA-1**: `DE:E9:0A:81:97:CC:AC:BC:34:06:6E:D7:04:6D:A6:51:8F:BD:A5:F2`
   - **Upload Key SHA-256**: `F6:52:C8:4A:A0:F6:D1:FB:BD:E5:FA:B0:10:50:78:74:39:94:54:B5:6E:58:B5:2D:92:FE:22:CE:9E:71:90:B7`
