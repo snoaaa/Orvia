@@ -1,9 +1,13 @@
+import { ImportSpacePickerModal } from "@/components/documents/import-space-picker-modal";
+import { ImportStatusBar } from "@/components/documents/import-status-bar";
 import { Icon } from "@/components/icon";
+import { PermissionGate } from "@/components/permission-gate";
 import { useI18n } from "@/i18n";
 import type { DocumentItem, DocumentTypeFilter } from "@/models/document";
 import { detectDocumentSourceKind } from "@/utils/document-citation";
+import { PERMISSIONS } from "@/utils/permissions";
 import { cn } from "@/utils/tailwind";
-import { useDocumentsViewModel } from "@/view-models";
+import { useDocumentImportViewModel, useDocumentsViewModel } from "@/view-models";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -13,10 +17,13 @@ import {
   File,
   FileText,
   FolderOpen,
+  Camera,
   Image as ImageIcon,
+  ImagePlus,
   KeyRound,
   Lock,
   Search,
+  Upload,
   X,
 } from "lucide-react-native";
 import {
@@ -117,8 +124,26 @@ export function DocumentsView({
   spaceName?: string;
 }) {
   const vm = useDocumentsViewModel({ spaceId });
+  // After a successful import the list reloads from page 1 so the new document appears.
+  const importVm = useDocumentImportViewModel({
+    spaceId,
+    spaceName,
+    onImported: vm.refresh,
+  });
   const { translations, format } = useI18n();
   const router = useRouter();
+
+  const importLabels = translations.documents.import;
+  const importActions = [
+    { id: "pdf", label: importLabels.importPdf, icon: Upload, onPress: importVm.importPdf },
+    { id: "camera", label: importLabels.takePhoto, icon: Camera, onPress: importVm.takePhoto },
+    {
+      id: "gallery",
+      label: importLabels.chooseFromGallery,
+      icon: ImagePlus,
+      onPress: importVm.pickFromGallery,
+    },
+  ] as const;
 
   const filters: { id: DocumentTypeFilter; label: string }[] = [
     { id: "all", label: translations.documents.filterAll },
@@ -291,6 +316,42 @@ export function DocumentsView({
             </Pressable>
           </View>
         </View>
+      )}
+
+      {/* Import actions (documents:manage only) and the status of the current import */}
+      {vm.status !== "unauthorized" && vm.status !== "forbidden" && (
+        <PermissionGate permission={PERMISSIONS.DOCUMENTS_MANAGE}>
+          <View className="flex-row flex-wrap items-center gap-2 px-4 pt-3 bg-background">
+            {importActions.map((action) => (
+              <Pressable
+                key={action.id}
+                onPress={action.onPress}
+                disabled={importVm.isBusy}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                className={cn(
+                  "flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 active:bg-muted",
+                  importVm.isBusy && "opacity-50",
+                )}
+              >
+                <Icon icon={action.icon} className="w-3.5 h-3.5 text-foreground" />
+                <Text className="text-[13px] font-medium text-foreground">{action.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <ImportStatusBar
+            state={importVm.state}
+            canRetry={importVm.canRetry}
+            onCancel={importVm.cancel}
+            onRetry={() => void importVm.retry()}
+            onDismiss={importVm.dismiss}
+          />
+          <ImportSpacePickerModal
+            visible={importVm.isChoosingSpace}
+            onSelect={importVm.chooseSpace}
+            onClose={importVm.cancelSpaceChoice}
+          />
+        </PermissionGate>
       )}
 
       {/* Search & type filters */}
