@@ -1,5 +1,26 @@
-import type { ChatMessageItem, ChatSummary } from "@/models/chat";
+import type {
+  ChatMessageItem,
+  ChatSummary,
+  Conversation,
+  ConversationDetail,
+  SavedAnswer,
+} from "@/models/chat";
 import type { Space } from "@/models/space";
+import {
+  buildConversationDetail,
+  conversationToRow,
+  flattenConversationDetail,
+  rowToConversation,
+  rowToSavedAnswer,
+  rowToSpace,
+  savedAnswerToRow,
+  spaceToRow,
+  type ConversationRow,
+  type MessageRow,
+  type ReferenceRow,
+  type SavedAnswerRow,
+  type SpaceRow,
+} from "@/utils/offline-mappers";
 import type { LocalStorageAdapter, StorageStats } from "./types";
 
 const MEMORY_STORE = new Map<string, string>();
@@ -34,7 +55,30 @@ const KEYS = {
   SPACES: "orvia_spaces",
   CONVERSATIONS: "orvia_conversations",
   MESSAGES_PREFIX: "orvia_messages_",
+  // Offline cache (#286): same row shapes as the SQLite tables, filtered by user_id on every read.
+  OFFLINE_SPACES: "orvia_offline_spaces",
+  OFFLINE_CONVERSATIONS: "orvia_offline_conversations",
+  OFFLINE_MESSAGES: "orvia_offline_messages",
+  OFFLINE_REFERENCES: "orvia_offline_references",
+  OFFLINE_SAVED_ANSWERS: "orvia_offline_saved_answers",
 };
+
+const OFFLINE_KEYS = [
+  KEYS.OFFLINE_SPACES,
+  KEYS.OFFLINE_CONVERSATIONS,
+  KEYS.OFFLINE_MESSAGES,
+  KEYS.OFFLINE_REFERENCES,
+  KEYS.OFFLINE_SAVED_ANSWERS,
+];
+
+function removeKey(key: string): void {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) window.localStorage.removeItem(key);
+  } catch {
+    // ignore: the in-memory copy is cleared below
+  }
+  MEMORY_STORE.delete(key);
+}
 
 export const localStorage: LocalStorageAdapter = {
   async init(): Promise<void> {
@@ -56,12 +100,17 @@ export const localStorage: LocalStorageAdapter = {
     writeJson(KEYS.PREFS, prefs);
   },
 
-  async getCachedSpaces(): Promise<Space[]> {
-    return readJson<Space[]>(KEYS.SPACES, []);
+  async getCachedSpaces(userId: string): Promise<Space[]> {
+    return readJson<SpaceRow[]>(KEYS.OFFLINE_SPACES, [])
+      .filter((r) => r.user_id === userId)
+      .sort((x, y) => x.name.localeCompare(y.name))
+      .map(rowToSpace);
   },
 
-  async saveCachedSpaces(spaces: Space[]): Promise<void> {
-    writeJson(KEYS.SPACES, spaces);
+  async saveCachedSpaces(userId: string, spaces: Space[]): Promise<void> {
+    const now = new Date().toISOString();
+    const others = readJson<SpaceRow[]>(KEYS.OFFLINE_SPACES, []).filter((r) => r.user_id !== userId);
+    writeJson(KEYS.OFFLINE_SPACES, [...others, ...spaces.map((sp) => spaceToRow(sp, userId, now))]);
   },
 
   async getCachedConversations(): Promise<ChatSummary[]> {
@@ -80,29 +129,116 @@ export const localStorage: LocalStorageAdapter = {
     writeJson(`${KEYS.MESSAGES_PREFIX}${conversationId}`, messages);
   },
 
+  async saveConversationList(userId: string, conversations: Conversation[]): Promise<void> {
+    const now = new Date().toISOString();
+    const rows = readJson<ConversationRow[]>(KEYS.OFFLINE_CONVERSATIONS, []);
+    for (const conversation of conversations) {
+      const row = conversationToRow(conversation, userId, now);
+      const index = rows.findIndex((r) => r.id === row.id && r.user_id === userId);
+      if (index >= 0) rows[index] = row;
+      else rows.push(row);
+    }
+    writeJson(KEYS.OFFLINE_CONVERSATIONS, rows);
+  },
+
+  async getOfflineConversations(userId: string): Promise<Conversation[]> {
+    return readJson<ConversationRow[]>(KEYS.OFFLINE_CONVERSATIONS, [])
+      .filter((r) => r.user_id === userId)
+      .sort((x, y) => y.updated_at.localeCompare(x.updated_at))
+      .map(rowToConversation);
+  },
+
+  async saveConversationDetail(userId: string, detail: ConversationDetail): Promise<void> {
+    const flat = flattenConversationDetail(detail, userId, new Date().toISOString());
+    const keep = <T extends { user_id: string; conversation_id: string }>(rows: T[]) =>
+      rows.filter((r) => !(r.user_id === userId && r.conversation_id === detail.id));
+    const conversations = readJson<ConversationRow[]>(KEYS.OFFLINE_CONVERSATIONS, []).filter(
+      (r) => !(r.user_id === userId && r.id === detail.id),
+    );
+    writeJson(KEYS.OFFLINE_CONVERSATIONS, [...conversations, flat.conversation]);
+    writeJson(KEYS.OFFLINE_MESSAGES, [
+      ...keep(readJson<MessageRow[]>(KEYS.OFFLINE_MESSAGES, [])),
+      ...flat.messages,
+    ]);
+    writeJson(KEYS.OFFLINE_REFERENCES, [
+      ...keep(readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, [])),
+      ...flat.references,
+    ]);
+  },
+
+  async getOfflineConversationDetail(
+    userId: string,
+    conversationId: string,
+  ): Promise<ConversationDetail | null> {
+    const conversation = readJson<ConversationRow[]>(KEYS.OFFLINE_CONVERSATIONS, []).find(
+      (r) => r.id === conversationId && r.user_id === userId,
+    );
+    if (!conversation) return null;
+    const mine = <T extends { user_id: string; conversation_id: string }>(rows: T[]) =>
+      rows.filter((r) => r.user_id === userId && r.conversation_id === conversationId);
+    return buildConversationDetail(
+      conversation,
+      mine(readJson<MessageRow[]>(KEYS.OFFLINE_MESSAGES, [])),
+      mine(readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, [])),
+    );
+  },
+
+  async deleteOfflineConversation(userId: string, conversationId: string): Promise<void> {
+    const drop = <T extends { user_id: string; conversation_id: string }>(rows: T[]) =>
+      rows.filter((r) => !(r.user_id === userId && r.conversation_id === conversationId));
+    writeJson(
+      KEYS.OFFLINE_CONVERSATIONS,
+      readJson<ConversationRow[]>(KEYS.OFFLINE_CONVERSATIONS, []).filter(
+        (r) => !(r.user_id === userId && r.id === conversationId),
+      ),
+    );
+    writeJson(KEYS.OFFLINE_MESSAGES, drop(readJson<MessageRow[]>(KEYS.OFFLINE_MESSAGES, [])));
+    writeJson(KEYS.OFFLINE_REFERENCES, drop(readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, [])));
+    writeJson(
+      KEYS.OFFLINE_SAVED_ANSWERS,
+      readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, []).filter(
+        (r) => !(r.user_id === userId && r.conversation_id === conversationId),
+      ),
+    );
+  },
+
+  async saveSavedAnswers(userId: string, answers: SavedAnswer[]): Promise<void> {
+    const now = new Date().toISOString();
+    const others = readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, []).filter(
+      (r) => r.user_id !== userId,
+    );
+    writeJson(KEYS.OFFLINE_SAVED_ANSWERS, [
+      ...others,
+      ...answers.map((a) => savedAnswerToRow(a, userId, now)),
+    ]);
+  },
+
+  async getOfflineSavedAnswers(userId: string): Promise<SavedAnswer[]> {
+    return readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, [])
+      .filter((r) => r.user_id === userId)
+      .sort((x, y) => y.created_at.localeCompare(x.created_at))
+      .map(rowToSavedAnswer);
+  },
+
   async clearOfflineData(): Promise<void> {
     const convs = await localStorage.getCachedConversations();
-    writeJson(KEYS.SPACES, []);
     writeJson(KEYS.CONVERSATIONS, []);
     for (const c of convs) {
       writeJson(`${KEYS.MESSAGES_PREFIX}${c.id}`, []);
     }
+    for (const key of OFFLINE_KEYS) removeKey(key);
   },
 
   async getStats(): Promise<StorageStats> {
-    const spaces = await localStorage.getCachedSpaces();
-    const convs = await localStorage.getCachedConversations();
-    let messagesCount = 0;
-    for (const c of convs) {
-      const msgs = await localStorage.getCachedMessages(c.id);
-      messagesCount += msgs.length;
-    }
+    const count = (key: string) => readJson<unknown[]>(key, []).length;
     return {
       engine: "web-storage",
-      spacesCount: spaces.length,
-      conversationsCount: convs.length,
-      messagesCount,
-      schemaVersion: 1,
+      spacesCount: count(KEYS.OFFLINE_SPACES),
+      conversationsCount: count(KEYS.OFFLINE_CONVERSATIONS),
+      messagesCount: count(KEYS.OFFLINE_MESSAGES),
+      referencesCount: count(KEYS.OFFLINE_REFERENCES),
+      savedAnswersCount: count(KEYS.OFFLINE_SAVED_ANSWERS),
+      schemaVersion: 2,
     };
   },
 };
