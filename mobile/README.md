@@ -86,3 +86,24 @@ mobile/src/
 - **Internationalization (`src/i18n/`)**: French (`fr`) is configured as the primary language (§6) with English (`en`) supported. Tapping the language row in Settings toggles `FR` / `EN` and persists the choice in SQLite.
 - **Theming (`src/theme/`, `src/global.css`)**: Supports `system`, `light`, and `dark` appearances synced with Uniwind and React Navigation themes, persisted in SQLite, while keeping the original template design tokens.
 - **Permissions (`src/utils/permissions.ts`, `src/components/permission-gate.tsx`)**: Evaluates Orvia backend permission codes (`documents:create`, `documents:manage`, `documents:read`, `messages:send`, `answers:save`, `sync:execute`, etc.) so ViewModels and `<PermissionGate>` can show or hide features such as file/document import once authenticated.
+
+---
+
+## Import documents (#136, #137, §4.1, §9)
+
+On **Documents** (`/documents`), users who hold `documents:manage` see three actions under the header: **Import PDF**, **Take a photo** and **Choose from gallery**. Everyone else (students, guests, parents, staff without the right) never sees them: the actions sit behind `<PermissionGate permission="documents:manage">` and the controller refuses to start without the permission. The API still enforces permission and school scope; its message is shown on 400/403/404/409/413.
+
+**Which space.** Open Documents from a space on `/spaces` (the "Filtered by …" chip is shown) and the file is imported into that space. From the unfiltered list, a space picker opens first; it lists the spaces the user can see, with no "All spaces" row because a document belongs to exactly one space. It is a small dedicated component (`components/documents/import-space-picker-modal.tsx`) built on `useSpacesViewModel`; the chat space filter is tied to the chat context and always offers "All spaces".
+
+**One import at a time.** A status bar shows picking, upload progress, success or an error, with Cancel (during upload), Retry (when sending the same file again can help: network, 401, 5xx) and Dismiss. After a successful import the documents list reloads from page 1. The new document is created with a `pending` version (OCR/processing is queued by the API), so it may show as "Processing" or stay hidden until the API lists it.
+
+- **PDF:** `expo-document-picker`, `application/pdf` only, one file, at most 50 MB (checked before sending). → `POST /documents/spaces/:spaceId/upload`.
+- **Photo:** `expo-image-picker` (`launchCameraAsync` / `launchImageLibraryAsync`), JPEG, PNG or HEIC/HEIF, at most 50 MB, `quality: 1` for OCR. → `POST /documents/spaces/:spaceId/upload-image`.
+- **Camera permission:** requested before the camera opens. If refused, an explanatory error is shown and nothing is sent. The gallery uses the system picker. iOS permission texts are in `app.json` (`expo-image-picker` plugin, microphone off) with a French version in `assets/locales/fr.json`; they only apply in a native build.
+- **HEIC and file names:** `resolveUploadImage` (`src/utils/image-file.ts`) sends a consistent name and MIME type: `.jpg` + `image/jpeg`, `.png` + `image/png`, `.heic` + `image/heic`. The reported MIME wins; the extension is the fallback, because a browser `File` for HEIC can have an empty type. On iOS the picker asks for the compatible (JPEG) representation.
+- **Upload transport:** `documentService.uploadPdf` / `uploadImage` → `apiClient.upload` (`XMLHttpRequest`, because `fetch` has no upload progress; same on native and web). Own 10-minute timeout, cancellable. Like `apiRequest`, it refreshes the access token once and replays on 401, and signs out on a suspended account.
+- **Errors:** `classifyImportError` (`src/utils/import-errors.ts`): invalid type, too large (local), 401, 403, 404, 409 duplicate, 413, other 4xx, network/timeout; a cancel returns to idle.
+- **Web:** both photo actions open the browser file dialog; on a phone browser "Take a photo" opens the camera, on desktop it is a plain file picker.
+- **MVVM:** `use-import-controller.ts` (permission, upload state) is shared by `use-pdf-import-view-model.ts` and `use-photo-import-view-model.ts`; `use-document-import-view-model.ts` combines them with the space choice for `documents-view.tsx`.
+- **Tests:** `npm test` covers `resolveUploadImage` and `classifyImportError` (`scripts/image-file.test.cjs`, `scripts/import-errors.test.cjs`). Camera, HEIC and native permission prompts need a device.
+- **Not done yet:** receiving a PDF from another app's share menu (Android share target). It needs `expo-sharing` configuration and a development build.
