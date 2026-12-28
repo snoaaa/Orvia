@@ -7,6 +7,7 @@ import {
   registerSuspendedAccountHandler,
   registerUnauthorizedHandler,
   setAccessToken,
+  setOfflineOwner,
 } from "@/services";
 import {
   canImportDocuments,
@@ -22,7 +23,15 @@ import {
   hasPermission,
   type PermissionCode,
 } from "@/utils/permissions";
-import React, { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 
 /**
  * - `booting`: the stored session is being restored (show the splash, no route yet).
@@ -98,6 +107,13 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     setUser(me);
     return me;
   }, []);
+
+  // Offline cache rows belong to the signed-in user (#286). A layout effect runs before the screens' own
+  // effects, so their first fetch already knows the owner.
+  const userId = user?.id ?? null;
+  useLayoutEffect(() => {
+    setOfflineOwner(userId);
+  }, [userId]);
 
   const signOut = useCallback(async () => {
     await authService.logout();

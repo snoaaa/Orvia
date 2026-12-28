@@ -27,7 +27,8 @@ import {
 } from "@/utils/chat-helpers";
 import { apiClient } from "./api";
 import { spaceService } from "./space-service";
-import { localStorage } from "./storage";
+import { shouldEvictFromCache, shouldFallbackToCache } from "@/utils/offline-mappers";
+import { getOfflineOwner, localStorage } from "./storage";
 
 export {
   ChatServiceError,
@@ -38,6 +39,18 @@ export {
   normalizeSpaceIds,
   type ChatServiceErrorCode,
 };
+
+/** Cache writes are best effort and never block or fail the online call. */
+function cacheInBackground(task: (userId: string) => Promise<void>): void {
+  const userId = getOfflineOwner();
+  if (!userId) return;
+  void task(userId).catch(() => {});
+}
+
+/** One page holding everything cached, shaped like a server page. */
+function singlePage<T>(data: T[], limit: number | undefined) {
+  return { data, total: data.length, page: 1, limit: limit ?? Math.max(data.length, 1), totalPages: 1 };
+}
 
 const DEFAULT_POLL_INTERVAL_MS = 900;
 const DEFAULT_MAX_POLL_WAIT_MS = 60_000;
@@ -73,11 +86,17 @@ export const conversationService = {
     try {
       const res = await spaceService.listSpaces(query, signal);
       if (!trimmedSearch && (!query.page || query.page === 1)) {
-        void localStorage.saveCachedSpaces(res.data).catch(() => {});
+        cacheInBackground((userId) => localStorage.saveCachedSpaces(userId, res.data));
       }
       return res;
     } catch (err) {
-      throw mapChatApiError(err);
+      const mapped = mapChatApiError(err);
+      const userId = getOfflineOwner();
+      if (userId && shouldFallbackToCache(mapped) && !trimmedSearch && (!query.page || query.page === 1)) {
+        const cached = await localStorage.getCachedSpaces(userId).catch(() => []);
+        if (cached.length > 0) return singlePage(cached, query.limit);
+      }
+      throw mapped;
     }
   },
 
@@ -87,10 +106,21 @@ export const conversationService = {
   ): Promise<PaginatedConversations> {
     const qs = buildListConversationsSearchParams(query);
     const path = qs ? `/conversations?${qs}` : "/conversations";
+    const cacheable = !query.q?.trim() && !query.spaceId && (!query.page || query.page === 1);
     try {
-      return await apiClient.get<PaginatedConversations>(path, { signal });
+      const res = await apiClient.get<PaginatedConversations>(path, { signal });
+      if (cacheable) {
+        cacheInBackground((userId) => localStorage.saveConversationList(userId, res.data));
+      }
+      return res;
     } catch (err) {
-      throw mapChatApiError(err);
+      const mapped = mapChatApiError(err);
+      const userId = getOfflineOwner();
+      if (userId && cacheable && shouldFallbackToCache(mapped)) {
+        const cached = await localStorage.getOfflineConversations(userId).catch(() => []);
+        if (cached.length > 0) return singlePage(cached, query.limit);
+      }
+      throw mapped;
     }
   },
 
@@ -125,12 +155,25 @@ export const conversationService = {
       throw new ChatServiceError("validation", "Missing conversation ID", { status: 400 });
     }
     try {
-      return await apiClient.get<ConversationDetail>(
+      const detail = await apiClient.get<ConversationDetail>(
         `/conversations/${encodeURIComponent(cleanId)}`,
         { signal },
       );
+      cacheInBackground((userId) => localStorage.saveConversationDetail(userId, detail));
+      return detail;
     } catch (err) {
-      throw mapChatApiError(err);
+      const mapped = mapChatApiError(err);
+      const userId = getOfflineOwner();
+      if (userId) {
+        if (shouldEvictFromCache(mapped)) {
+          // Access lost or conversation deleted: it must not stay readable on this device.
+          await localStorage.deleteOfflineConversation(userId, cleanId).catch(() => {});
+        } else if (shouldFallbackToCache(mapped)) {
+          const cached = await localStorage.getOfflineConversationDetail(userId, cleanId).catch(() => null);
+          if (cached) return cached;
+        }
+      }
+      throw mapped;
     }
   },
 
@@ -280,10 +323,21 @@ export const conversationService = {
     if (query.limit && query.limit >= 1) params.set("limit", String(Math.min(100, query.limit)));
     const qs = params.toString();
     const path = qs ? `/conversations/saved-answers?${qs}` : "/conversations/saved-answers";
+    const cacheable = !query.page || query.page === 1;
     try {
-      return await apiClient.get<PaginatedSavedAnswers>(path, { signal });
+      const res = await apiClient.get<PaginatedSavedAnswers>(path, { signal });
+      if (cacheable) {
+        cacheInBackground((userId) => localStorage.saveSavedAnswers(userId, res.data));
+      }
+      return res;
     } catch (err) {
-      throw mapChatApiError(err);
+      const mapped = mapChatApiError(err);
+      const userId = getOfflineOwner();
+      if (userId && cacheable && shouldFallbackToCache(mapped)) {
+        const cached = await localStorage.getOfflineSavedAnswers(userId).catch(() => []);
+        if (cached.length > 0) return singlePage(cached, query.limit);
+      }
+      throw mapped;
     }
   },
 
