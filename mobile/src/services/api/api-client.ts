@@ -291,6 +291,15 @@ function sendUpload(
 
     xhr.onload = () => {
       cleanup();
+      if (xhr.status === 0) {
+        reject(
+          new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+            isNetworkError: true,
+            code: "NETWORK_ERROR",
+          }),
+        );
+        return;
+      }
       let parsed: unknown = null;
       const text = xhr.responseText;
       if (text) {
@@ -370,13 +379,44 @@ export async function apiUpload<T>(
   options: ApiUploadOptions = {},
 ): Promise<T> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const baseUrl = getCurrentBaseUrl();
+  const candidates = candidateBaseUrls();
+  let lastError: ApiError | null = null;
+  let respondedBaseUrl: string | null = null;
+  let result: { status: number; parsed: unknown } | null = null;
 
-  let result = await sendUpload(baseUrl, normalizedPath, body, options);
+  for (let index = 0; index < candidates.length; index++) {
+    const baseUrl = candidates[index];
+    try {
+      result = await sendUpload(baseUrl, normalizedPath, body, options);
+      preferredBaseUrl = baseUrl;
+      respondedBaseUrl = baseUrl;
+      break;
+    } catch (err) {
+      if (
+        !(err instanceof ApiError) ||
+        !err.isNetworkError ||
+        options.signal?.aborted ||
+        index === candidates.length - 1
+      ) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+
+  if (!result || !respondedBaseUrl) {
+    throw (
+      lastError ??
+      new ApiError("Could not reach the Orvia server.", {
+        isNetworkError: true,
+        code: "NETWORK_ERROR",
+      })
+    );
+  }
 
   if (result.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
     if (await refreshAccessTokenOnce()) {
-      result = await sendUpload(baseUrl, normalizedPath, body, options);
+      result = await sendUpload(respondedBaseUrl, normalizedPath, body, options);
     }
   }
 

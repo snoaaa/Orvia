@@ -56,10 +56,20 @@ export function useImportController(options: { onImported?: () => void } = {}) {
   const abortRef = useRef<AbortController | null>(null);
   const busyRef = useRef(false);
   const lastRef = useRef<{ space: Space; file: PickedFile; send: SendFile } | null>(null);
+  const canImportRef = useRef(canImport);
   const onImportedRef = useRef(options.onImported);
   useEffect(() => {
     onImportedRef.current = options.onImported;
   });
+
+  useEffect(() => {
+    canImportRef.current = canImport;
+    if (!canImport) {
+      abortRef.current?.abort();
+      lastRef.current = null;
+      busyRef.current = false;
+    }
+  }, [canImport]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -89,12 +99,22 @@ export function useImportController(options: { onImported?: () => void } = {}) {
       extra: { fileName?: string; expected?: ImportFileKind } = {},
     ) => {
       busyRef.current = false;
+      if (!canImportRef.current) {
+        setState(IDLE);
+        return;
+      }
       setState({ status: "error", spaceId: space.id, kind, ...extra });
     },
     [],
   );
 
   const upload = useCallback(async (space: Space, file: PickedFile, send: SendFile) => {
+    if (!canImportRef.current) {
+      busyRef.current = false;
+      lastRef.current = null;
+      setState(IDLE);
+      return;
+    }
     const controller = new AbortController();
     abortRef.current = controller;
     lastRef.current = { space, file, send };
@@ -132,7 +152,7 @@ export function useImportController(options: { onImported?: () => void } = {}) {
 
   const retry = useCallback(async () => {
     const last = lastRef.current;
-    if (!last || busyRef.current) return;
+    if (!canImportRef.current || !last || busyRef.current) return;
     busyRef.current = true;
     await upload(last.space, last.file, last.send);
   }, [upload]);
@@ -142,14 +162,16 @@ export function useImportController(options: { onImported?: () => void } = {}) {
     if (!busyRef.current) setState(IDLE);
   }, []);
 
+  const effectiveState = canImport ? state : IDLE;
+
   return {
     canImport,
-    state,
-    isBusy: state.status === "picking" || state.status === "uploading",
+    state: effectiveState,
+    isBusy: effectiveState.status === "picking" || effectiveState.status === "uploading",
     canRetry:
-      state.status === "error" &&
-      state.fileName !== undefined &&
-      isRetryableImportError(state.kind),
+      effectiveState.status === "error" &&
+      effectiveState.fileName !== undefined &&
+      isRetryableImportError(effectiveState.kind),
     begin,
     release,
     fail,

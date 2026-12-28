@@ -319,38 +319,40 @@ export function DocumentsView({
       )}
 
       {/* Import actions (documents:manage only) and the status of the current import */}
-      <PermissionGate permission={PERMISSIONS.DOCUMENTS_MANAGE}>
-        <View className="flex-row flex-wrap items-center gap-2 px-4 pt-3 bg-background">
-          {importActions.map((action) => (
-            <Pressable
-              key={action.id}
-              onPress={action.onPress}
-              disabled={importVm.isBusy}
-              accessibilityRole="button"
-              accessibilityLabel={action.label}
-              className={cn(
-                "flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 active:bg-muted",
-                importVm.isBusy && "opacity-50",
-              )}
-            >
-              <Icon icon={action.icon} className="w-3.5 h-3.5 text-foreground" />
-              <Text className="text-[13px] font-medium text-foreground">{action.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <ImportStatusBar
-          state={importVm.state}
-          canRetry={importVm.canRetry}
-          onCancel={importVm.cancel}
-          onRetry={() => void importVm.retry()}
-          onDismiss={importVm.dismiss}
-        />
-        <ImportSpacePickerModal
-          visible={importVm.isChoosingSpace}
-          onSelect={importVm.chooseSpace}
-          onClose={importVm.cancelSpaceChoice}
-        />
-      </PermissionGate>
+      {vm.status !== "unauthorized" && vm.status !== "forbidden" && (
+        <PermissionGate permission={PERMISSIONS.DOCUMENTS_MANAGE}>
+          <View className="flex-row flex-wrap items-center gap-2 px-4 pt-3 bg-background">
+            {importActions.map((action) => (
+              <Pressable
+                key={action.id}
+                onPress={action.onPress}
+                disabled={importVm.isBusy}
+                accessibilityRole="button"
+                accessibilityLabel={action.label}
+                className={cn(
+                  "flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 active:bg-muted",
+                  importVm.isBusy && "opacity-50",
+                )}
+              >
+                <Icon icon={action.icon} className="w-3.5 h-3.5 text-foreground" />
+                <Text className="text-[13px] font-medium text-foreground">{action.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <ImportStatusBar
+            state={importVm.state}
+            canRetry={importVm.canRetry}
+            onCancel={importVm.cancel}
+            onRetry={() => void importVm.retry()}
+            onDismiss={importVm.dismiss}
+          />
+          <ImportSpacePickerModal
+            visible={importVm.isChoosingSpace}
+            onSelect={importVm.chooseSpace}
+            onClose={importVm.cancelSpaceChoice}
+          />
+        </PermissionGate>
+      )}
 
       {/* Search & type filters */}
       {vm.status !== "unauthorized" && vm.status !== "forbidden" && (

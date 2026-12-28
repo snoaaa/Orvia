@@ -45,6 +45,24 @@ describe("resolveUploadImage (#137)", () => {
     assert.match(r.name, /^photo-\d+\.png$/);
   });
 
+  it("normalizes MIME parameters and dot-prefixed file names cleanly", () => {
+    assert.deepEqual(
+      resolveUploadImage({
+        uri: "file:///a",
+        fileName: "scan.JPG",
+        mimeType: "image/jpeg; charset=binary",
+      }),
+      { name: "scan.jpg", mimeType: "image/jpeg" },
+    );
+    const dotOnly = resolveUploadImage({
+      uri: "file:///a",
+      fileName: ".jpg",
+      mimeType: "image/jpeg",
+    });
+    assert.equal(dotOnly.mimeType, "image/jpeg");
+    assert.match(dotOnly.name, /^photo-\d+\.jpg$/);
+  });
+
   it("rejects anything that is not JPEG, PNG or HEIC", () => {
     assert.equal(
       resolveUploadImage({ uri: "file:///a", fileName: "a.gif", mimeType: "image/gif" }),

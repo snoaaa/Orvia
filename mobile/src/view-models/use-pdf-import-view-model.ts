@@ -6,13 +6,19 @@ import { useCallback } from "react";
 import type { ImportController } from "./use-import-controller";
 
 function isPdf(asset: DocumentPicker.DocumentPickerAsset): boolean {
-  return asset.mimeType === "application/pdf" || /\.pdf$/i.test(asset.name);
+  const mime = asset.mimeType?.split(";")[0]?.trim().toLowerCase();
+  return (
+    mime === "application/pdf" ||
+    mime === "application/x-pdf" ||
+    /\.pdf$/i.test(asset.name ?? "")
+  );
 }
 
 function toPickedFile(asset: DocumentPicker.DocumentPickerAsset): PickedFile {
+  const name = asset.name?.trim() || `document-${Date.now()}.pdf`;
   return {
     uri: asset.uri,
-    name: asset.name,
+    name,
     mimeType: "application/pdf",
     size: asset.size,
     file: asset.file,

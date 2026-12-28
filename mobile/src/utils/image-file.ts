@@ -41,14 +41,14 @@ export function resolveUploadImage(asset: {
   uri: string;
   mimeType?: string | null;
 }): { name: string; mimeType: UploadImageMime } | null {
-  const fromMime = asset.mimeType ? MIME_ALIASES[asset.mimeType.toLowerCase()] : undefined;
+  const rawMime = asset.mimeType?.split(";")[0]?.trim().toLowerCase();
+  const fromMime = rawMime ? MIME_ALIASES[rawMime] : undefined;
   const ext = extensionOf(asset.fileName) ?? extensionOf(asset.uri);
   const mimeType = fromMime ?? (ext ? MIME_BY_EXTENSION[ext] : undefined);
   if (!mimeType) return null;
 
   const original = asset.fileName?.trim();
-  const base = original
-    ? original.replace(/\.[A-Za-z0-9]+$/, "") || original
-    : `photo-${Date.now()}`;
+  const stem = original?.replace(/\.[^.]+$/, "");
+  const base = stem && stem.length > 0 ? stem : `photo-${Date.now()}`;
   return { name: `${base}.${EXTENSION_BY_MIME[mimeType]}`, mimeType };
 }

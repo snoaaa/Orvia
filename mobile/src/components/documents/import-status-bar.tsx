@@ -122,13 +122,15 @@ export function ImportStatusBar({
     );
   } else {
     body = (
-      <View className="flex-row items-center gap-2.5">
-        <Icon icon={AlertCircle} className="w-4.5 h-4.5 text-foreground" />
-        <Text className="flex-1 text-[14px] text-foreground">
+      <View className="flex-row flex-wrap items-center gap-2.5">
+        <Icon icon={AlertCircle} className="w-4.5 h-4.5 text-foreground shrink-0" />
+        <Text className="flex-1 min-w-[160px] text-[14px] text-foreground">
           {state.message ?? errorText(state.kind, state.expected)}
         </Text>
-        {canRetry && <ActionButton primary label={t.retry} onPress={onRetry} />}
-        <ActionButton label={t.dismiss} onPress={onDismiss} />
+        <View className="flex-row items-center gap-2 shrink-0">
+          {canRetry && <ActionButton primary label={t.retry} onPress={onRetry} />}
+          <ActionButton label={t.dismiss} onPress={onDismiss} />
+        </View>
       </View>
     );
   }
