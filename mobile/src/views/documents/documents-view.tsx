@@ -10,7 +10,12 @@ import type { DocumentItem, DocumentTypeFilter } from "@/models/document";
 import { detectDocumentSourceKind } from "@/utils/document-citation";
 import { PERMISSIONS } from "@/utils/permissions";
 import { cn } from "@/utils/tailwind";
-import { type ProcessingRetryState, useDocumentImportViewModel, useDocumentsViewModel } from "@/view-models";
+import {
+  type ProcessingRetryState,
+  useDocumentImportViewModel,
+  useDocumentsViewModel,
+  useSharedPdf,
+} from "@/view-models";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -29,6 +34,7 @@ import {
   Upload,
   X,
 } from "lucide-react-native";
+import { useEffect } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -165,11 +171,22 @@ export function DocumentsView({
 }) {
   const vm = useDocumentsViewModel({ spaceId });
   // After a successful import the list reloads from page 1 so the new document appears.
+  const sharedPdf = useSharedPdf();
   const importVm = useDocumentImportViewModel({
     spaceId,
     spaceName,
     onImported: vm.refresh,
+    onSharedFinished: sharedPdf.finish,
   });
+
+  // A PDF shared from another app (#136) is imported here, with the same space picker, upload and errors.
+  const { pendingFile, take, finish } = sharedPdf;
+  const { canImport, isBusy, importShared } = importVm;
+  useEffect(() => {
+    if (!pendingFile || !canImport || isBusy) return;
+    const file = take();
+    if (file && !importShared(file)) finish({ status: "cancelled" }, file.uri);
+  }, [pendingFile, canImport, isBusy, take, finish, importShared]);
   const { translations, format } = useI18n();
   const router = useRouter();
 

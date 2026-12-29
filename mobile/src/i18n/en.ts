@@ -427,6 +427,9 @@ export const en: AppTranslations = {
       errorBadRequest: "The server refused this file.",
       errorNetwork: "Could not reach the server. Check your connection and try again.",
       errorGeneric: "The import failed. Please try again.",
+      sharedNoPermissionTitle: "Import not available",
+      sharedNoPermission: "You don't have permission to import documents.",
+      sharedErrorTitle: "This file cannot be imported",
     },
   },
   spaces: {

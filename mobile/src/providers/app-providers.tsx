@@ -5,6 +5,7 @@ import { DrawerProvider } from "@/view-models/drawer-context";
 import { ModelProvider } from "@/view-models/model-context";
 import { NetworkProvider } from "@/view-models/network-context";
 import { PendingQuestionsProvider } from "@/view-models/pending-questions-context";
+import { SharedPdfProvider } from "@/view-models/shared-pdf-context";
 import type { ReactNode } from "react";
 
 export function AppProviders({ children }: { children: ReactNode }) {
@@ -14,9 +15,11 @@ export function AppProviders({ children }: { children: ReactNode }) {
         <NetworkProvider>
           <AppSessionProvider>
             <PendingQuestionsProvider>
-              <ModelProvider>
-                <DrawerProvider>{children}</DrawerProvider>
-              </ModelProvider>
+              <SharedPdfProvider>
+                <ModelProvider>
+                  <DrawerProvider>{children}</DrawerProvider>
+                </ModelProvider>
+              </SharedPdfProvider>
             </PendingQuestionsProvider>
           </AppSessionProvider>
         </NetworkProvider>
