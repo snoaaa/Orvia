@@ -18,9 +18,9 @@ import { useAppSession } from "./app-session-context";
 export function useLoginViewModel() {
   const { translations } = useI18n();
   const { signInWithGoogle, refreshSession, sessionEndNotice } = useAppSession();
-  // Development builds only (`__DEV__` is false in release bundles): sign in with EXPO_PUBLIC_DEV_EMAIL
-  // through /auth/dev/token, for Expo web where native Google sign-in does not exist.
-  const devEmail = __DEV__ ? getEnvDevEmail() : null;
+  // Development builds only (getEnvDevEmail is null when `__DEV__` is false): sign in with
+  // EXPO_PUBLIC_DEV_EMAIL through /auth/dev/token, for Expo web where Google sign-in does not work.
+  const devEmail = getEnvDevEmail();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Explanation kept after a session ended by itself (#134) — e.g. the account was suspended.

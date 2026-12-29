@@ -304,8 +304,8 @@ let devSessionInFlight: Promise<boolean> | null = null;
 
 // Dev sign-in only: the API can be slow right after a restart or a long bundle, and a single failed
 // call used to leave the web app stuck on the login screen.
-const DEV_TOKEN_ATTEMPTS = 3;
-const DEV_TOKEN_BACKOFF_MS = 600;
+// Retries after the first call, waiting 1 s, 2 s then 4 s.
+const DEV_TOKEN_BACKOFF_MS = [1000, 2000, 4000];
 
 /**
  * Concurrent callers (e.g. React StrictMode double effects) share one
@@ -319,7 +319,7 @@ export function ensureDevSessionIfConfigured(): Promise<boolean> {
   if (!devEmail) return Promise.resolve(false);
 
   devSessionInFlight = (async () => {
-    for (let attempt = 1; attempt <= DEV_TOKEN_ATTEMPTS; attempt++) {
+    for (let attempt = 0; attempt <= DEV_TOKEN_BACKOFF_MS.length; attempt++) {
       try {
         const res = await apiClient.post<{ accessToken?: string }>("/auth/dev/token", {
           email: devEmail,
@@ -332,8 +332,8 @@ export function ensureDevSessionIfConfigured(): Promise<boolean> {
       } catch (err) {
         // Dev tools disabled / unknown user (4xx): retrying cannot help. A slow or restarting API can.
         const retryable = err instanceof ApiError && (err.isNetworkError || err.status >= 500);
-        if (!retryable || attempt === DEV_TOKEN_ATTEMPTS) return false;
-        await new Promise((resolve) => setTimeout(resolve, DEV_TOKEN_BACKOFF_MS * attempt));
+        if (!retryable || attempt === DEV_TOKEN_BACKOFF_MS.length) return false;
+        await new Promise((resolve) => setTimeout(resolve, DEV_TOKEN_BACKOFF_MS[attempt]));
       }
     }
     return false;
