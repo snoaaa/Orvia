@@ -4,10 +4,21 @@ import type {
   DocumentTypeFilter,
 } from "@/models/document";
 import { DocumentViewerError, documentService } from "@/services";
-import { useCallback, useEffect, useState } from "react";
+import {
+  hasProcessingDocuments,
+  isAutoRefreshPaused,
+  mergePolledDocuments,
+  POLL_INTERVAL_MS,
+  shouldPoll,
+} from "@/utils/document-status";
+import { PERMISSIONS } from "@/utils/permissions";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import { useAppSession } from "./app-session-context";
 
 const PAGE_LIMIT = 20;
+const MAX_POLL_LIMIT = 100;
 
 interface DocumentsLoadResult {
   filterKey: string;
@@ -20,8 +31,16 @@ interface DocumentsLoadResult {
 }
 
 export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
-  const { isAuthenticated, isReady: isSessionReady, canReadDocuments, refreshSession } =
-    useAppSession();
+  const {
+    isAuthenticated,
+    isReady: isSessionReady,
+    canReadDocuments,
+    hasPermission,
+    refreshSession,
+  } = useAppSession();
+  // Processing statuses are for document managers only; the API sends readers
+  // only `available` versions, so there is nothing to show (or refresh) for them.
+  const canSeeStatus = isAuthenticated && hasPermission(PERMISSIONS.DOCUMENTS_MANAGE);
 
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -31,6 +50,17 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
   const [result, setResult] = useState<DocumentsLoadResult | null>(null);
   const [refreshingKey, setRefreshingKey] = useState<string | null>(null);
   const [loadingMoreKey, setLoadingMoreKey] = useState<string | null>(null);
+
+  // Automatic refresh (#138). Counters are tied to the request they belong to, so a
+  // new filter, a manual refresh or a retry (new `requestKey`) restarts the 5-minute budget.
+  const [isFocused, setIsFocused] = useState(false);
+  const [isAppActive, setIsAppActive] = useState(() => AppState.currentState !== "background");
+  const [pollState, setPollState] = useState<{
+    key: string;
+    done: number;
+    stopped: boolean;
+  } | null>(null);
+  const loadedCountRef = useRef(0);
 
   const blockedByPermissions = isAuthenticated && !canReadDocuments;
   const cleanSpaceId = options.spaceId?.trim() || undefined;
@@ -124,6 +154,106 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
   const totalPages = activeResult?.totalPages ?? 1;
   const total = activeResult?.total ?? 0;
 
+  const hasProcessing = canSeeStatus && status === "ready" && hasProcessingDocuments(documents);
+  const pollsDone = pollState?.key === requestKey ? pollState.done : 0;
+  const pollStopped = pollState?.key === requestKey && pollState.stopped;
+  const polling = shouldPoll({
+    canSeeStatus,
+    isFocused,
+    isAppActive,
+    hasProcessing,
+    stopped: pollStopped,
+    pollsDone,
+  });
+
+  useEffect(() => {
+    loadedCountRef.current = documents.length;
+  }, [documents.length]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (next) =>
+      setIsAppActive(next !== "background"),
+    );
+    return () => subscription.remove();
+  }, []);
+
+  // Polling only runs while the documents screen is focused.
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, []),
+  );
+
+  useEffect(() => {
+    if (!polling) return;
+    let active = true;
+    const snapshotRequestKey = requestKey;
+    const controller = new AbortController();
+
+    const timer = setTimeout(() => {
+      // Re-read everything loaded so far from page 1 (the API allows up to 100 per page).
+      const limit = Math.min(MAX_POLL_LIMIT, Math.max(PAGE_LIMIT, loadedCountRef.current));
+      let stop = false;
+      documentService
+        .listDocuments(
+          {
+            page: 1,
+            limit,
+            q: debouncedSearch || undefined,
+            type: typeFilter === "all" ? undefined : typeFilter,
+            spaceId: cleanSpaceId,
+          },
+          { signal: controller.signal },
+        )
+        .then((res) => {
+          if (!active) return;
+          setResult((prev) => {
+            if (!prev || prev.requestKey !== snapshotRequestKey) return prev;
+            const documents = mergePolledDocuments(prev.documents, res.data, limit);
+            return {
+              ...prev,
+              status: "ready",
+              documents,
+              page: Math.max(
+                1,
+                Math.min(prev.page, Math.ceil(documents.length / PAGE_LIMIT) || 1),
+              ),
+              total: res.total,
+              totalPages: Math.ceil(res.total / PAGE_LIMIT) || 1,
+            };
+          });
+        })
+        .catch((err) => {
+          if (!active) return;
+          // A network blip is retried at the next tick; a lost session or permission ends polling.
+          if (
+            err instanceof DocumentViewerError &&
+            (err.code === "unauthorized" || err.code === "forbidden")
+          ) {
+            stop = true;
+          }
+        })
+        .finally(() => {
+          if (!active) return;
+          setPollState((prev) => {
+            const same = prev?.key === snapshotRequestKey ? prev : null;
+            return {
+              key: snapshotRequestKey,
+              done: (same?.done ?? 0) + 1,
+              stopped: (same?.stopped ?? false) || stop,
+            };
+          });
+        });
+    }, POLL_INTERVAL_MS);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [polling, pollsDone, requestKey, debouncedSearch, typeFilter, cleanSpaceId]);
+
   const refresh = useCallback(() => {
     const nextNonce = reloadNonce + 1;
     setRefreshingKey(`${filterKey}:${nextNonce}`);
@@ -198,6 +328,16 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
 
   return {
     status,
+    canSeeStatus,
+    /** Documents are being refreshed automatically because some are still processing. */
+    isAutoRefreshing: polling,
+    /** Documents are still processing but automatic refresh stopped (time limit or session). */
+    isAutoRefreshPaused: isAutoRefreshPaused({
+      canSeeStatus,
+      hasProcessing,
+      stopped: pollStopped,
+      pollsDone,
+    }),
     documents,
     total,
     hasMore: page < totalPages,

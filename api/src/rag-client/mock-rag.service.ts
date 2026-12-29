@@ -50,12 +50,27 @@ const INSUFFICIENT_EVIDENCE_PATTERNS = [
   /unanswerable/i,
 ];
 
-/**
- * Deterministic in-memory mock implementing `RagService` for local development without a live Python RAG process (#120, #217, #218).
- */
 /** Pause between two mock deltas, so a local client sees the answer arrive in pieces. */
 const MOCK_STREAM_DELTA_DELAY_MS = 15;
 
+/**
+ * Conversation memory metadata like the real service returns it (#251): from the second question of a
+ * conversation (at least one earlier turn pair) the summary is refreshed and flagged `rollingSummaryUpdated: true`;
+ * before that, the summary received (if any) is echoed with `rollingSummaryUpdated: false`.
+ */
+function mockMemoryParameters(request: RagQueryRequest): Record<string, unknown> {
+  const sent = request.rollingSummary?.trim() || null;
+  const turns = request.recentTurns?.length ?? 0;
+  if (turns >= 2) {
+    const questions = Math.floor(turns / 2) + 1;
+    return { rollingSummary: `Mock rolling summary after ${questions} questions.`, rollingSummaryUpdated: true };
+  }
+  return { ...(sent ? { rollingSummary: sent } : {}), rollingSummaryUpdated: false };
+}
+
+/**
+ * Deterministic in-memory mock implementing `RagService` for local development without a live Python RAG process (#120, #217, #218).
+ */
 @Injectable()
 export class MockRagService implements RagService {
   readonly providerName = 'mock' as const;
@@ -305,6 +320,7 @@ export class MockRagService implements RagService {
         insufficientEvidence: false,
         status: 'success',
       },
+      parameters: mockMemoryParameters(request),
       createdAt: now,
       updatedAt: now,
     };

@@ -6,6 +6,9 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "orvia",
+    "locales": {
+      "fr": "./assets/locales/fr.json"
+    },
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.wamdp.orvia",
@@ -67,6 +70,7 @@
       ],
       "./plugins/with-jitpack-blurview.js",
       "./plugins/with-cleartext-http.js",
+      "./plugins/with-no-backup.js",
       "./plugins/with-release-signing.js"
     ],
     "experiments": {

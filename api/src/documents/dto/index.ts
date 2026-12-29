@@ -10,3 +10,4 @@ export * from './set-version-status.dto.js';
 export * from './trigger-space-indexing.dto.js';
 export * from './trigger-collection-reindex.dto.js';
 export * from './rag-version-status-callback.dto.js';
+export * from './offline-estimate-query.dto.js';
