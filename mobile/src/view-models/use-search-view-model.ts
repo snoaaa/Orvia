@@ -16,6 +16,7 @@ import {
 } from "@/utils/search-helpers";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppSession } from "./app-session-context";
+import { useNetwork } from "./network-context";
 
 const SPACES_LIMIT = 100;
 
@@ -48,6 +49,7 @@ interface SearchState {
 /** Corpus search outside the chat (#283). The API decides what each user may find. */
 export function useSearchViewModel() {
   const { isReady, isAuthenticated, user, canReadDocuments, refreshSession } = useAppSession();
+  const { isOffline } = useNetwork();
   const userId = user?.id ?? null;
 
   const [text, setText] = useState("");
@@ -77,8 +79,8 @@ export function useSearchViewModel() {
     return () => controller.abort();
   }, [isReady, isAuthenticated, canReadDocuments, userId]);
 
-  const run = useCallback(
-    async (query: SearchQuery) => {
+  const executeSearch = useCallback(
+    async (query: SearchQuery, useDevice: boolean) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
@@ -109,8 +111,12 @@ export function useSearchViewModel() {
         }
       };
 
-      if (onDevice) {
+      if (useDevice) {
         await searchDevice("chosen");
+        return;
+      }
+      if (isOffline && localSearchService.canSearch()) {
+        await searchDevice("offline");
         return;
       }
       try {
@@ -134,7 +140,12 @@ export function useSearchViewModel() {
         setState({ ...base, error });
       }
     },
-    [userId, onDevice],
+    [userId, isOffline],
+  );
+
+  const run = useCallback(
+    (query: SearchQuery) => executeSearch(query, onDevice),
+    [executeSearch, onDevice],
   );
 
   const current = state && state.userId === userId ? state : null;
@@ -154,57 +165,7 @@ export function useSearchViewModel() {
   /** Switches between the API and this device; a search already made is run again at once. */
   const setOnDevice = (next: boolean) => {
     setOnDeviceState(next);
-    if (!current) return;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    const query = current.query;
-    const base: SearchState = { ...current, results: [], total: 0, page: 0, totalPages: 0, error: null, moreFailed: false };
-    setState({ ...base, loading: "search" });
-    if (next) {
-      localSearchService
-        .search(query)
-        .then((device) => {
-          if (!controller.signal.aborted) setState({ ...base, source: "device", deviceReason: "chosen", device });
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) setState({ ...base, error: "generic" });
-        });
-    } else {
-      searchService
-        .search(query, 1, controller.signal)
-        .then((res) => {
-          if (controller.signal.aborted) return;
-          setState({
-            ...base,
-            source: "server",
-            deviceReason: null,
-            device: null,
-            results: res.data,
-            total: res.total,
-            page: res.page,
-            totalPages: res.totalPages,
-          });
-        })
-        .catch((err) => {
-          if (controller.signal.aborted) return;
-          const error = classifySearchError(err);
-          if (error === "offline" && localSearchService.canSearch()) {
-            localSearchService
-              .search(query)
-              .then((device) => {
-                if (!controller.signal.aborted) {
-                  setState({ ...base, source: "device", deviceReason: "offline", device });
-                }
-              })
-              .catch(() => {
-                if (!controller.signal.aborted) setState({ ...base, error: "generic" });
-              });
-            return;
-          }
-          setState({ ...base, error });
-        });
-    }
+    if (current) void executeSearch(current.query, next);
   };
 
   const clearText = () => {
@@ -222,7 +183,7 @@ export function useSearchViewModel() {
   };
 
   const loadMore = async () => {
-    if (!current || current.loading || current.page >= current.totalPages) return;
+    if (!current || current.source === "device" || current.loading || current.page >= current.totalPages) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ ...current, loading: "more", moreFailed: false });

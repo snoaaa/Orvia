@@ -91,7 +91,7 @@ mobile/src/
 
 ## Document processing status (#138, §3.1)
 
-In **Documents**, users who hold `documents:manage` see the processing status of each document's current version as a badge: `pending`, `ocr`, `segmentation`, `indexing`, `available` or `error`. For `error` the failure reason (`statusError`) is shown under the badge. Everyone else sees no status at all: the API (`GET /documents`) only sends readers `available` versions, without the failure reason, and the app does not poll for them.
+In **Documents**, users who hold `documents:manage` see the processing status of each document's current version as a badge: `pending`, `ocr`, `segmentation`, `indexing`, `available` or `error`. For `error` the app says what is wrong and what to do next (see below). Everyone else sees no status at all: the API (`GET /documents`) only sends readers `available` versions, without the failure reason, and the app does not poll for them.
 
 **Automatic refresh.** While a listed document is not `available` or `error`, the list reloads every 4 seconds (page 1, as many rows as are loaded, up to 100) and updates rows in place, so the badge changes without leaving or reopening the screen. Search, type filter and the "Filtered by" space stay applied. It stops when:
 
@@ -100,6 +100,13 @@ In **Documents**, users who hold `documents:manage` see the processing status of
 - the app goes to the background (it resumes in the foreground),
 - the API answers 401/403 (a network error is simply retried at the next tick),
 - 5 minutes have passed: an "Automatic updates paused" banner with a Refresh button appears. A manual refresh, retry or filter change starts a new 5-minute budget.
+
+**When processing fails (#275).** The API gives the reason in `statusError`, with the code of the indexing service (`[RAG_PDF_ENCRYPTED] …`). `src/utils/processing-failure.ts` turns the code into one of a few kinds, each with a sentence in `documents.failure.*` (FR/EN):
+
+- a problem of the **file** (password, damaged, no readable text, format, size, virus, file missing): the sentence says how to fix it before importing again. There is no Retry button, because the same file would fail again;
+- a problem of the **service**, or an unknown reason: a **Retry** button (`POST /documents/{id}/retry`) and the reason in small text. The badge goes back to `pending` and the automatic refresh starts again. If someone else already retried or deleted the document (409/404), the list reloads.
+
+A new code in `rag/` that comes from the file must be added to `KIND_BY_CODE`; until then it is treated as a problem of the service.
 
 **Code.** `use-documents-view-model.ts` runs the loop; the decisions (`shouldPoll`, `hasProcessingDocuments`, `isAutoRefreshPaused`, interval and budget) are pure functions in `src/utils/document-status.ts`, covered by `scripts/document-status.test.cjs` (`npm test`). The badge is `StatusBadge` in `views/documents/documents-view.tsx`; labels are in `documents.status.*` (FR/EN).
 

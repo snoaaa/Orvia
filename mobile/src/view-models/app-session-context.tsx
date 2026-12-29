@@ -92,6 +92,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       // A 401 is retried once with a refreshed token by api-client; if the refresh fails the
       // unauthorized handler clears the session. Network errors keep the current session.
       const me = await authService.fetchCurrentUser();
+      setSessionEndNotice(null);
       setUser(me);
       return me;
     } catch {

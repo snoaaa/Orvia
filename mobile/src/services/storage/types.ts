@@ -8,6 +8,7 @@ import type {
 import type { Space } from "@/models/space";
 import type { OfflineSearchRows } from "@/utils/local-search";
 import type { LocalOfflineDocument, OfflineSpaceState } from "@/utils/offline-download";
+import type { PendingQuestionRow } from "@/utils/pending-questions";
 
 export interface StorageStats {
   engine: "sqlite" | "web-storage";
@@ -73,6 +74,11 @@ export interface LocalStorageAdapter {
   markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void>;
   /** Everything the on-device search reads for this user (#288); rows of other users are never returned. */
   getOfflineSearchRows(userId: string): Promise<OfflineSearchRows>;
+  /** Questions asked offline (#289) of the user, in every state, oldest first. */
+  getPendingQuestions(userId: string): Promise<PendingQuestionRow[]>;
+  /** Inserts or replaces a question of the queue. Resolves once it is stored, so it survives a kill. */
+  savePendingQuestion(userId: string, row: PendingQuestionRow): Promise<void>;
+  deletePendingQuestion(userId: string, id: string): Promise<void>;
   /** Deletes every table of user data and every downloaded file. Called on logout. */
   clearOfflineData(): Promise<void>;
   getStats(): Promise<StorageStats>;

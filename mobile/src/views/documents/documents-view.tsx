@@ -1,13 +1,16 @@
 import { ImportSpacePickerModal } from "@/components/documents/import-space-picker-modal";
 import { ImportStatusBar } from "@/components/documents/import-status-bar";
+import { ProcessingFailure } from "@/components/documents/processing-failure";
 import { Icon } from "@/components/icon";
+import { OfflineReason } from "@/components/offline-reason";
 import { PermissionGate } from "@/components/permission-gate";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useI18n } from "@/i18n";
 import type { DocumentItem, DocumentTypeFilter } from "@/models/document";
 import { detectDocumentSourceKind } from "@/utils/document-citation";
 import { PERMISSIONS } from "@/utils/permissions";
 import { cn } from "@/utils/tailwind";
-import { useDocumentImportViewModel, useDocumentsViewModel } from "@/view-models";
+import { type ProcessingRetryState, useDocumentImportViewModel, useDocumentsViewModel } from "@/view-models";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -65,10 +68,16 @@ function StatusBadge({ status }: { status: string }) {
 function DocumentRow({
   item,
   showStatus,
+  offline,
+  retryState,
+  onRetry,
   onPress,
 }: {
   item: DocumentItem;
   showStatus: boolean;
+  offline: boolean;
+  retryState: ProcessingRetryState | undefined;
+  onRetry: () => void;
   onPress: () => void;
 }) {
   const { translations, format } = useI18n();
@@ -130,9 +139,13 @@ function DocumentRow({
           <View className="gap-1 pt-0.5">
             <StatusBadge status={ver.status} />
             {ver.status === "error" ? (
-              <Text className="text-[13px] text-destructive">
-                {ver.statusError || ver.errorReason || translations.documents.errorReasonMissing}
-              </Text>
+              <ProcessingFailure
+                title={item.title}
+                reason={ver.statusError || ver.errorReason}
+                offline={offline}
+                retryState={retryState}
+                onRetry={onRetry}
+              />
             ) : null}
           </View>
         ) : null}
@@ -161,6 +174,7 @@ export function DocumentsView({
   const router = useRouter();
 
   const importLabels = translations.documents.import;
+  const importGate = useNetworkAction("import");
   const importActions = [
     { id: "pdf", label: importLabels.importPdf, icon: Upload, onPress: importVm.importPdf },
     { id: "camera", label: importLabels.takePhoto, icon: Camera, onPress: importVm.takePhoto },
@@ -259,6 +273,9 @@ export function DocumentsView({
           <DocumentRow
             item={item}
             showStatus={vm.canSeeStatus}
+            offline={importGate.blocked}
+            retryState={vm.retryStates[item.id]}
+            onRetry={() => void vm.retryProcessing(item.id)}
             onPress={() => openDocument(item)}
           />
         )}
@@ -357,12 +374,12 @@ export function DocumentsView({
               <Pressable
                 key={action.id}
                 onPress={action.onPress}
-                disabled={importVm.isBusy}
+                disabled={importVm.isBusy || importGate.blocked}
                 accessibilityRole="button"
                 accessibilityLabel={action.label}
                 className={cn(
                   "flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 active:bg-muted",
-                  importVm.isBusy && "opacity-50",
+                  (importVm.isBusy || importGate.blocked) && "opacity-50",
                 )}
               >
                 <Icon icon={action.icon} className="w-3.5 h-3.5 text-foreground" />
@@ -370,6 +387,7 @@ export function DocumentsView({
               </Pressable>
             ))}
           </View>
+          <OfflineReason reason={importGate.reason} className="px-4" />
           <ImportStatusBar
             state={importVm.state}
             canRetry={importVm.canRetry}

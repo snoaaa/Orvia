@@ -90,3 +90,27 @@ export const MIGRATION_3_STATEMENTS: string[] = [
   )`,
   "CREATE INDEX IF NOT EXISTS idx_documents_user_space ON documents(user_id, space_id)",
 ];
+
+/**
+ * Migration 4 (#289): questions asked offline, waiting to be sent. `id` is the client UUID sent as `clientRequestId`
+ * so the API never stores a question twice. `sync_queue` (migration 1) has no user column and stays unused.
+ */
+export const MIGRATION_4_STATEMENTS: string[] = [
+  `CREATE TABLE IF NOT EXISTS pending_questions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    conversation_id TEXT,
+    space_id TEXT,
+    space_name TEXT,
+    space_ids_json TEXT NOT NULL DEFAULT '[]',
+    question TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'queued',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    server_message_id TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS idx_pending_questions_user ON pending_questions(user_id, state, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_pending_questions_conversation ON pending_questions(user_id, conversation_id)",
+];

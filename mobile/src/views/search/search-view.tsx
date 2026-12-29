@@ -1,10 +1,12 @@
 import { Icon } from "@/components/icon";
 import { SearchFiltersModal } from "@/components/search";
+import { OfflineReason } from "@/components/offline-reason";
 import { useI18n } from "@/i18n";
 import type { SearchErrorKind, SearchPassage, SearchResult } from "@/models/search";
 import { SEARCH_MAX_LENGTH, buildSearchResultRoute, highlightMatches } from "@/utils/search-helpers";
 import type { LocalConversationHit, LocalDocumentHit } from "@/utils/local-search";
 import { useSearchViewModel, type DeviceSearchItem } from "@/view-models";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -231,6 +233,7 @@ export function SearchView() {
   const router = useRouter();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const t = translations.search;
+  const searchGate = useNetworkAction("onlineSearch");
 
   const errors: Record<SearchErrorKind, { title: string; description: string }> = {
     unauthenticated: { title: t.unauthorizedTitle, description: t.unauthorizedDescription },
@@ -417,6 +420,10 @@ export function SearchView() {
         </View>
       )}
 
+      <OfflineReason
+        reason={deviceMode ? null : searchGate.reason}
+        className="bg-muted/40 py-2"
+      />
       {vm.error !== "unauthenticated" && vm.error !== "forbidden" && (
         <View className="flex-row items-center gap-2 px-4 pt-3 pb-2.5 border-b border-border/50 bg-background">
           <View className="flex-1 flex-row items-center gap-2 rounded-xl bg-muted px-3.5 min-h-[44px] border border-border/50">

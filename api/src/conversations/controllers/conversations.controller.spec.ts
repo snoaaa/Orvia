@@ -51,7 +51,7 @@ describe('ConversationsController (#123)', () => {
 
     const res = await controller.createConversation(dto, actor);
 
-    expect(mockService.create).toHaveBeenCalledWith(dto, actor);
+    expect(mockService.create).toHaveBeenCalledWith(dto, actor, { replayed: false });
     expect(res).toBe(expected);
   });
 

@@ -1,5 +1,8 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 import { isSuspendedAccountMessage } from "@/utils/account-status";
+import { isHealthHttpStatusReachable } from "@/utils/network-state";
+import { createSseParser, type SseEvent } from "@/utils/sse-parser";
+import { fetch as expoFetch } from "expo/fetch";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -89,6 +92,59 @@ const NO_REFRESH_PATHS = new Set([
 const REQUEST_TIMEOUT_MS = 12_000;
 
 /**
+ * Reports what every request learns about reachability (#290): any HTTP response means the API is
+ * reachable, a network error or timeout means it may not be. The network provider turns this into the
+ * app-wide online/offline state. Stream requests (answer streaming) must report here too.
+ */
+export interface NetworkObserver {
+  onReachable: () => void;
+  onNetworkError: () => void;
+}
+let networkObserver: NetworkObserver | null = null;
+
+export function registerNetworkObserver(observer: NetworkObserver | null): void {
+  networkObserver = observer;
+}
+
+function reportReachable(): void {
+  networkObserver?.onReachable();
+}
+
+function reportNetworkError(): void {
+  networkObserver?.onNetworkError();
+}
+
+const PROBE_TIMEOUT_MS = 4_000;
+
+/**
+ * One `GET /health` check against every candidate base URL (#290). An HTTP answer from the API
+ * counts as reachable; proxy gateway errors (502/503/504) are treated as unreachable.
+ * It does not report to the network observer: the caller owns the result, so a failed probe never
+ * triggers another probe.
+ */
+export async function probeApiReachable(signal?: AbortSignal): Promise<boolean> {
+  for (const baseUrl of candidateBaseUrls()) {
+    if (signal?.aborted) return false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const res = await fetch(`${baseUrl}/health`, { method: "GET", signal: controller.signal });
+      if (!isHealthHttpStatusReachable(res.status)) continue;
+      preferredBaseUrl = baseUrl;
+      return true;
+    } catch {
+      // Try the next candidate.
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+  return false;
+}
+
+/**
  * Last API base URL that answered (#132). Preferred on the next request so an APK built with
  * several candidate URLs (primary + `EXPO_PUBLIC_API_URL_ALT` for another Wi-Fi) switches
  * networks without a rebuild.
@@ -159,6 +215,7 @@ async function attemptRequest<T>(
         };
       }
       const isTimeout = timedOut || (err instanceof Error && err.name === "AbortError");
+      reportNetworkError();
       return {
         ok: false,
         retryable: true,
@@ -176,6 +233,7 @@ async function attemptRequest<T>(
 
     // A real HTTP response means this host is the Orvia API — remember it for the next requests.
     preferredBaseUrl = baseUrl;
+    reportReachable();
 
     // Access token expired or revoked? Refresh once, then replay the request once (#132).
     if (response.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
@@ -184,6 +242,7 @@ async function attemptRequest<T>(
         try {
           response = await send();
         } catch {
+          reportNetworkError();
           return {
             ok: false,
             retryable: false,
@@ -390,8 +449,10 @@ export async function apiUpload<T>(
       result = await sendUpload(baseUrl, normalizedPath, body, options);
       preferredBaseUrl = baseUrl;
       respondedBaseUrl = baseUrl;
+      reportReachable();
       break;
     } catch (err) {
+      if (err instanceof ApiError && err.isNetworkError) reportNetworkError();
       if (
         !(err instanceof ApiError) ||
         !err.isNetworkError ||
@@ -433,6 +494,240 @@ export async function apiUpload<T>(
   throw new ApiError(message, { status, code: (parsed as { code?: string } | null)?.code });
 }
 
+/** Code of the `ApiError` thrown when this platform cannot read a streamed response (#259). */
+export const STREAM_UNSUPPORTED_CODE = "STREAM_UNSUPPORTED";
+/** Code of the `ApiError` thrown when a stream stayed silent for too long (#259). */
+export const STREAM_IDLE_CODE = "STREAM_IDLE";
+
+/** No event and no keep-alive comment (the API sends one every 15 s) for this long: the stream is dead. */
+const STREAM_IDLE_TIMEOUT_MS = 30_000;
+
+export interface ApiStreamOptions {
+  body?: unknown;
+  signal?: AbortSignal;
+  /** Silence after which the stream is aborted. Defaults to 30 s. */
+  idleTimeoutMs?: number;
+}
+
+/** True when a streamed body can be read here: `expo/fetch` (native) or the browser fetch (web) plus `TextDecoder`. */
+export function isStreamingSupported(): boolean {
+  return typeof TextDecoder !== "undefined" && typeof expoFetch === "function";
+}
+
+function streamUnsupported(reason: string): ApiError {
+  return new ApiError(`Streaming is not available here: ${reason}`, { code: STREAM_UNSUPPORTED_CODE });
+}
+
+/** Same side effects as a failed `apiRequest`: sign-out on 401, suspended-account flow on 403. */
+function reportHttpFailure(status: number, message: string): void {
+  if (status === 401 && onUnauthorizedCallback) {
+    onUnauthorizedCallback(status, message);
+  }
+  if (status === 403 && onSuspendedAccountCallback && isSuspendedAccountMessage(message)) {
+    onSuspendedAccountCallback();
+  }
+}
+
+/** Reads the JSON error body of a non-2xx answer (400/401/403/404/429 come as JSON before the stream starts). */
+async function toStreamHttpError(response: { status: number; text(): Promise<string> }): Promise<ApiError> {
+  let parsed: unknown = null;
+  try {
+    const text = await response.text();
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
+  const message = extractErrorMessage(parsed, response.status);
+  reportHttpFailure(response.status, message);
+  return new ApiError(message, { status: response.status, code: (parsed as { code?: string } | null)?.code });
+}
+
+/**
+ * Opens a Server-Sent Events response (#259) and yields its events as they arrive. Mirrors `apiRequest`: Bearer
+ * header, the alternate base URLs, one silent token refresh + replay on a 401 before the stream starts, and the
+ * unauthorized / suspended-account handlers. The 12 s request timeout only covers the wait for the response head;
+ * after that an idle timer (default 30 s, reset by every chunk, keep-alive comments included) aborts a dead stream.
+ *
+ * Aborting `signal` — or breaking out of the loop — closes the connection on the client only; the server keeps
+ * generating and stores the answer. Failures are `ApiError`s: `ABORTED`, `STREAM_UNSUPPORTED`, `STREAM_IDLE`,
+ * `NETWORK_ERROR`, or the HTTP status of the refusal.
+ */
+export async function* apiStream(
+  path: string,
+  options: ApiStreamOptions = {},
+): AsyncGenerator<SseEvent, void, void> {
+  if (!isStreamingSupported()) throw streamUnsupported("no streaming fetch or TextDecoder");
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const externalSignal = options.signal;
+  if (externalSignal?.aborted) {
+    throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+  }
+
+  const idleMs = options.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+  const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
+  // Rebuilt for each attempt so a refreshed access token is picked up.
+  const send = (baseUrl: string, signal: AbortSignal) => {
+    const headers = new Headers({ Accept: "text/event-stream" });
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    if (inMemoryAccessToken) headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
+    return expoFetch(`${baseUrl}${normalizedPath}`, {
+      method: "POST",
+      headers,
+      body,
+      signal,
+    });
+  };
+
+  let activeController: AbortController | null = null;
+  const onExternalAbort = () => activeController?.abort();
+  externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  let idleFired = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+
+  const clearConnectTimer = () => {
+    if (connectTimer) clearTimeout(connectTimer);
+    connectTimer = null;
+  };
+  const armConnectTimer = (controller: AbortController, onTimeout: () => void) => {
+    clearConnectTimer();
+    connectTimer = setTimeout(() => {
+      onTimeout();
+      controller.abort();
+    }, REQUEST_TIMEOUT_MS);
+  };
+  const armIdleTimer = (controller: AbortController) => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleFired = true;
+      controller.abort();
+    }, idleMs);
+  };
+
+  try {
+    const candidates = candidateBaseUrls();
+    let response: Awaited<ReturnType<typeof expoFetch>> | null = null;
+    let streamController: AbortController | null = null;
+    let lastError: ApiError | null = null;
+
+    for (let index = 0; index < candidates.length && !response; index++) {
+      const baseUrl = candidates[index];
+      const attemptController = new AbortController();
+      activeController = attemptController;
+      if (externalSignal?.aborted) {
+        throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+      }
+      let connectTimedOut = false;
+      armConnectTimer(attemptController, () => {
+        connectTimedOut = true;
+      });
+      try {
+        let attempt = await send(baseUrl, attemptController.signal);
+        clearConnectTimer();
+        // A real HTTP answer means this host is the Orvia API: prefer it for the next requests.
+        preferredBaseUrl = baseUrl;
+        reportReachable();
+        if (attempt.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
+          if (await refreshAccessTokenOnce()) {
+            connectTimedOut = false;
+            armConnectTimer(attemptController, () => {
+              connectTimedOut = true;
+            });
+            attempt = await send(baseUrl, attemptController.signal);
+            clearConnectTimer();
+            reportReachable();
+          }
+        }
+        response = attempt;
+        streamController = attemptController;
+      } catch (err) {
+        if (externalSignal?.aborted) {
+          throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+        }
+        if (err instanceof ApiError) throw err;
+        lastError =
+          connectTimedOut || (err instanceof Error && err.name === "AbortError")
+            ? new ApiError("The request timed out. Check that the Orvia API is running and reachable.", {
+                isNetworkError: true,
+                code: "TIMEOUT",
+              })
+            : new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+                isNetworkError: true,
+                code: "NETWORK_ERROR",
+              });
+        reportNetworkError();
+        if (index === candidates.length - 1) throw lastError;
+      } finally {
+        clearConnectTimer();
+      }
+    }
+    if (!response || !streamController) {
+      reportNetworkError();
+      throw (
+        lastError ??
+        new ApiError("Could not reach the Orvia server.", { isNetworkError: true, code: "NETWORK_ERROR" })
+      );
+    }
+
+    if (!response.ok) throw await toStreamHttpError(response);
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("text/event-stream")) {
+      throw streamUnsupported("the server did not answer with an event stream");
+    }
+    if (!response.body) throw streamUnsupported("the response body is not readable");
+
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const parser = createSseParser();
+    const streamAbortPromise = new Promise<never>((_resolve, reject) => {
+      const fail = () => reject(new DOMException("Aborted", "AbortError"));
+      if (streamController.signal.aborted) fail();
+      else streamController.signal.addEventListener("abort", fail, { once: true });
+    });
+    streamAbortPromise.catch(() => undefined);
+    armIdleTimer(streamController);
+
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await Promise.race([reader.read(), streamAbortPromise]);
+      } catch {
+        if (externalSignal?.aborted) {
+          throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+        }
+        reportNetworkError();
+        throw idleFired
+          ? new ApiError("The answer stream went silent.", { isNetworkError: true, code: STREAM_IDLE_CODE })
+          : new ApiError("The connection to the Orvia server was lost.", {
+              isNetworkError: true,
+              code: "NETWORK_ERROR",
+            });
+      }
+      if (!chunk.done) reportReachable();
+      const text = chunk.done
+        ? decoder.decode(undefined, { stream: false })
+        : decoder.decode(chunk.value, { stream: true });
+      if (text) {
+        const { events } = parser.push(text);
+        for (const event of events) yield event;
+      }
+      if (chunk.done) return;
+      armIdleTimer(streamController);
+    }
+  } finally {
+    clearConnectTimer();
+    if (idleTimer) clearTimeout(idleTimer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
+    // Closes the connection when the consumer stops early (Stop button, leaving the screen).
+    reader?.cancel().catch(() => {});
+    activeController?.abort();
+  }
+}
+
 export interface ApiHealthResponse {
   status: string;
   database?: string;
@@ -463,10 +758,16 @@ export const apiClient = {
   delete: <T>(path: string, init?: RequestInit) =>
     apiRequest<T>(path, { ...init, method: "DELETE" }),
   upload: apiUpload,
+  stream: apiStream,
   getHealth: () => apiRequest<ApiHealthResponse>("/health", { method: "GET" }),
 };
 
 let devSessionInFlight: Promise<boolean> | null = null;
+
+// Dev sign-in only: the API can be slow right after a restart or a long bundle, and a single failed
+// call used to leave the web app stuck on the login screen.
+// Retries after the first call, waiting 1 s, 2 s then 4 s.
+const DEV_TOKEN_BACKOFF_MS = [1000, 2000, 4000];
 
 /**
  * Concurrent callers (e.g. React StrictMode double effects) share one
@@ -480,16 +781,22 @@ export function ensureDevSessionIfConfigured(): Promise<boolean> {
   if (!devEmail) return Promise.resolve(false);
 
   devSessionInFlight = (async () => {
-    try {
-      const res = await apiClient.post<{ accessToken?: string }>("/auth/dev/token", {
-        email: devEmail,
-      });
-      if (res?.accessToken) {
-        setAccessToken(res.accessToken);
-        return true;
+    for (let attempt = 0; attempt <= DEV_TOKEN_BACKOFF_MS.length; attempt++) {
+      try {
+        const res = await apiClient.post<{ accessToken?: string }>("/auth/dev/token", {
+          email: devEmail,
+        });
+        if (res?.accessToken) {
+          setAccessToken(res.accessToken);
+          return true;
+        }
+        return false;
+      } catch (err) {
+        // Dev tools disabled / unknown user (4xx): retrying cannot help. A slow or restarting API can.
+        const retryable = err instanceof ApiError && (err.isNetworkError || err.status >= 500);
+        if (!retryable || attempt === DEV_TOKEN_BACKOFF_MS.length) return false;
+        await new Promise((resolve) => setTimeout(resolve, DEV_TOKEN_BACKOFF_MS[attempt]));
       }
-    } catch {
-      // Dev tools may be disabled on the API; caller stays unauthenticated.
     }
     return false;
   })().finally(() => {

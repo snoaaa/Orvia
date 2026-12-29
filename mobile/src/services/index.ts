@@ -6,6 +6,7 @@ export * from "./local-search-service";
 export * from "./document-service";
 export * from "./google-sign-in-errors";
 export * from "./offline-service";
+export * from "./pending-question-service";
 export * from "./profile-service";
 export * from "./search-service";
 export * from "./space-service";

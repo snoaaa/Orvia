@@ -7,6 +7,10 @@ export interface RagClientTimeoutsConfig {
   ingestMs: number;
   healthMs: number;
   metricsMs: number;
+  /** Streamed answers (#258): until the first event, between two events, and for the whole stream. */
+  streamFirstByteMs?: number;
+  streamIdleMs?: number;
+  streamTotalMs?: number;
 }
 
 export interface RagClientRetryConfig {
@@ -345,6 +349,9 @@ export const ragConfig = (): { rag: RagConfig } => {
           ingestMs: parsePositiveInt(process.env.RAG_INGEST_TIMEOUT_MS, 5000, 50),
           healthMs: parsePositiveInt(process.env.RAG_HEALTH_TIMEOUT_MS, 2000, 50),
           metricsMs: parsePositiveInt(process.env.RAG_METRICS_TIMEOUT_MS, 2000, 50),
+          streamFirstByteMs: parsePositiveInt(process.env.RAG_STREAM_FIRST_BYTE_TIMEOUT_MS, 30_000, 50),
+          streamIdleMs: parsePositiveInt(process.env.RAG_STREAM_IDLE_TIMEOUT_MS, 15_000, 50),
+          streamTotalMs: parsePositiveInt(process.env.RAG_STREAM_TOTAL_TIMEOUT_MS, 120_000, 50),
         },
         retries: {
           maxRetries: parsePositiveInt(process.env.RAG_CLIENT_MAX_RETRIES, 2, 0),

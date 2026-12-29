@@ -385,7 +385,12 @@ function searchDocuments(
     });
   }
   return hits
-    .sort((a, b) => b.score - a.score || a.result.title.localeCompare(b.result.title))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        a.result.title.localeCompare(b.result.title) ||
+        a.result.documentId.localeCompare(b.result.documentId),
+    )
     .slice(0, LOCAL_SEARCH_LIMIT);
 }
 

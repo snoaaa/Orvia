@@ -119,7 +119,7 @@ describe('Ask a question (e2e, #119 contract)', () => {
     expect(Object.keys(route.responses)).toEqual(expect.arrayContaining(['201', '400', '404']));
 
     expect(schema('AskQuestionDto').required).toEqual(['question']);
-    expect(Object.keys(schema('AskQuestionDto').properties)).toEqual(['question', 'spaceIds']);
+    expect(Object.keys(schema('AskQuestionDto').properties)).toEqual(['question', 'spaceIds', 'clientRequestId']);
     expect(schema('MessageEntity').properties.status.enum).toEqual(['pending', 'generating', 'done', 'failed']);
     expect(schema('MessageEntity').required).toEqual(
       expect.arrayContaining(['content', 'status', 'modelUsed', 'notEnoughEvidence', 'citations', 'createdAt']),

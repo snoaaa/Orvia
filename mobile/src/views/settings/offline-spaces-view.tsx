@@ -1,4 +1,6 @@
+import { OfflineReason } from "@/components/offline-reason";
 import { useI18n } from "@/i18n";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useOfflineSpacesViewModel, type OfflineSpaceRow } from "@/view-models";
 import { formatBytes } from "@/utils/offline-download";
 import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
@@ -21,12 +23,21 @@ function ProgressBar({ fraction }: { fraction: number }) {
   );
 }
 
-function ActionButton({ label, onPress }: { label: string; onPress: () => void }) {
+function ActionButton({
+  label,
+  onPress,
+  disabled,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      className="rounded-lg border border-border px-3 py-1.5 active:opacity-70"
+      disabled={disabled}
+      className={`rounded-lg border border-border px-3 py-1.5 active:opacity-70 ${disabled ? "opacity-50" : ""}`}
     >
       <Text className="text-[13px] text-foreground">{label}</Text>
     </Pressable>
@@ -46,7 +57,12 @@ function SpaceRow({
   const fraction = row.totalBytes > 0 ? Math.min(1, row.downloadedBytes / row.totalBytes) : 0;
   const error = row.state === "error" ? vm.errorMessage(row.errorKind) : null;
   const switchOn = row.state !== "off";
-  const disabled = !vm.supported || (row.documentCount === 0 && row.state === "off");
+  const downloadGate = useNetworkAction("download");
+  // Offline, a space cannot be turned on or resumed (it needs the network); turning it off only deletes local files.
+  const disabled =
+    !vm.supported ||
+    (row.documentCount === 0 && row.state === "off") ||
+    (downloadGate.blocked && row.state === "off");
 
   const confirmRemove = () => {
     Alert.alert(t.removeTitle, t.removeMessage, [
@@ -84,7 +100,7 @@ function SpaceRow({
           </Text>
           <View className="mt-2 flex-row gap-2">
             {row.state === "paused" ? (
-              <ActionButton label={t.resume} onPress={() => void vm.resume(row)} />
+              <ActionButton label={t.resume} disabled={downloadGate.blocked} onPress={() => void vm.resume(row)} />
             ) : (
               <ActionButton label={t.pause} onPress={() => void vm.pause(row)} />
             )}
@@ -108,7 +124,7 @@ function SpaceRow({
             {error}
           </Text>
           <View className="mt-2 flex-row gap-2">
-            <ActionButton label={t.retry} onPress={() => void vm.resume(row)} />
+            <ActionButton label={t.retry} disabled={downloadGate.blocked} onPress={() => void vm.resume(row)} />
             <ActionButton label={t.removeData} onPress={confirmRemove} />
           </View>
         </View>
@@ -122,6 +138,7 @@ export function OfflineSpacesView() {
   const { translations } = useI18n();
   const t = translations.offline;
   const vm = useOfflineSpacesViewModel();
+  const downloadGate = useNetworkAction("download");
 
   return (
     <ScrollView
@@ -136,6 +153,7 @@ export function OfflineSpacesView() {
       {!vm.supported ? (
         <Text className="mx-5 mt-3 rounded-xl bg-muted px-4 py-3 text-[14px] text-foreground">{t.webOnlyNote}</Text>
       ) : null}
+      <OfflineReason reason={downloadGate.reason} className="mt-2 px-5" />
       {vm.isOffline ? (
         <Text className="mx-5 mt-3 rounded-xl bg-muted px-4 py-3 text-[14px] text-foreground">{t.offlineNotice}</Text>
       ) : null}
