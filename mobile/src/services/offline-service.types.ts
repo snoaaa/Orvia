@@ -31,6 +31,8 @@ export interface OfflineService {
   stopAll(): void;
   /** Deletes the files and rows of the space. */
   remove(userId: string, spaceId: string): Promise<void>;
+  /** Deletes the downloaded file of one document and flags its cited passages unavailable (#291). */
+  removeDocument(userId: string, documentId: string): Promise<void>;
   /**
    * Brings the downloaded spaces up to date while online: new versions are fetched, documents the user can no
    * longer read or that are no longer available are removed. Network errors leave everything as it is.

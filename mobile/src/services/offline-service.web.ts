@@ -24,6 +24,7 @@ export const offlineService: OfflineService = {
   async cancel() {},
   stopAll() {},
   async remove() {},
+  async removeDocument() {},
   async syncAll() {},
   async findLocalCopy() {
     return null;

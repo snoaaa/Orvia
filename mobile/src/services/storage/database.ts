@@ -33,6 +33,11 @@ import {
 import type { LocalOfflineDocument } from "@/utils/offline-download";
 import type { PendingQuestionRow } from "@/utils/pending-questions";
 import { createWriteQueue } from "@/utils/write-queue";
+import {
+  OFFLINE_DATA_TABLES,
+  SYNCED_DATA_TABLES,
+  localFilesDirectorySegment,
+} from "@/utils/offline-cleanup";
 import { Directory, Paths } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
 import { MIGRATION_2_STATEMENTS, MIGRATION_3_STATEMENTS, MIGRATION_4_STATEMENTS } from "./migrations";
@@ -225,17 +230,7 @@ function parseSpaceIds(json: string): string[] {
 }
 
 /** Every table holding user data; app_preferences and schema_migrations are intentionally kept. */
-export const OFFLINE_TABLES = [
-  "offline_spaces",
-  "message_references",
-  "saved_answers",
-  "messages",
-  "conversations",
-  "documents",
-  "spaces",
-  "sync_queue",
-  "pending_questions",
-] as const;
+export const OFFLINE_TABLES = OFFLINE_DATA_TABLES;
 
 async function deleteConversationRows(
   db: SQLite.SQLiteDatabase,
@@ -321,6 +316,13 @@ export const localStorage: LocalStorageAdapter = {
           r.updated_at,
         );
       }
+    });
+  },
+
+  async deleteCachedSpace(userId: string, spaceId: string): Promise<void> {
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      await db.runAsync("DELETE FROM spaces WHERE id = ? AND user_id = ?", spaceId, userId);
     });
   },
 
@@ -532,6 +534,19 @@ export const localStorage: LocalStorageAdapter = {
     const db = await ensureReady();
     await runInTransaction(db, async () => {
       await deleteConversationRows(db, userId, conversationId, true);
+    });
+  },
+
+  async deleteOfflineMessage(userId: string, messageId: string): Promise<void> {
+    const db = await ensureReady();
+    await runInTransaction(db, async () => {
+      await db.runAsync(
+        "DELETE FROM message_references WHERE message_id = ? AND user_id = ?",
+        messageId,
+        userId,
+      );
+      await db.runAsync("DELETE FROM messages WHERE id = ? AND user_id = ?", messageId, userId);
+      await db.runAsync("DELETE FROM saved_answers WHERE message_id = ? AND user_id = ?", messageId, userId);
     });
   },
 
@@ -817,6 +832,26 @@ export const localStorage: LocalStorageAdapter = {
     // Downloaded files go too (#287). The folder is recreated by the next download.
     try {
       const folder = new Directory(Paths.document, OFFLINE_FILES_DIRECTORY);
+      if (folder.exists) folder.delete();
+    } catch {
+      // Best effort: the rows pointing at the files are already gone.
+    }
+  },
+
+  async clearSyncedData(userId: string): Promise<void> {
+    const db = await ensureReady();
+    await runInTransaction(db, async () => {
+      for (const table of SYNCED_DATA_TABLES) {
+        await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
+      }
+    });
+    // Only the user's downloaded files go; pending questions and preferences stay (#291).
+    try {
+      const folder = new Directory(
+        Paths.document,
+        OFFLINE_FILES_DIRECTORY,
+        localFilesDirectorySegment(userId),
+      );
       if (folder.exists) folder.delete();
     } catch {
       // Best effort: the rows pointing at the files are already gone.

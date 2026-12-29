@@ -90,6 +90,17 @@ const OFFLINE_KEYS = [
   KEYS.PENDING_QUESTIONS,
 ];
 
+/** Server-derived keys cleared on a sync reset (#291); pending questions are kept. */
+const SYNCED_KEYS = [
+  KEYS.OFFLINE_SPACES,
+  KEYS.OFFLINE_CONVERSATIONS,
+  KEYS.OFFLINE_MESSAGES,
+  KEYS.OFFLINE_REFERENCES,
+  KEYS.OFFLINE_SAVED_ANSWERS,
+  KEYS.OFFLINE_SPACE_CHOICES,
+  KEYS.OFFLINE_DOCUMENTS,
+];
+
 function removeKey(key: string): void {
   try {
     if (typeof window !== "undefined" && window.localStorage) window.localStorage.removeItem(key);
@@ -130,6 +141,15 @@ export const localStorage: LocalStorageAdapter = {
     const now = new Date().toISOString();
     const others = readJson<SpaceRow[]>(KEYS.OFFLINE_SPACES, []).filter((r) => r.user_id !== userId);
     writeJson(KEYS.OFFLINE_SPACES, [...others, ...spaces.map((sp) => spaceToRow(sp, userId, now))]);
+  },
+
+  async deleteCachedSpace(userId: string, spaceId: string): Promise<void> {
+    writeJson(
+      KEYS.OFFLINE_SPACES,
+      readJson<SpaceRow[]>(KEYS.OFFLINE_SPACES, []).filter(
+        (r) => !(r.user_id === userId && r.id === spaceId),
+      ),
+    );
   },
 
   async getCachedConversations(): Promise<ChatSummary[]> {
@@ -217,6 +237,27 @@ export const localStorage: LocalStorageAdapter = {
       KEYS.OFFLINE_SAVED_ANSWERS,
       readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, []).filter(
         (r) => !(r.user_id === userId && r.conversation_id === conversationId),
+      ),
+    );
+  },
+
+  async deleteOfflineMessage(userId: string, messageId: string): Promise<void> {
+    writeJson(
+      KEYS.OFFLINE_MESSAGES,
+      readJson<MessageRow[]>(KEYS.OFFLINE_MESSAGES, []).filter(
+        (r) => !(r.user_id === userId && r.id === messageId),
+      ),
+    );
+    writeJson(
+      KEYS.OFFLINE_REFERENCES,
+      readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, []).filter(
+        (r) => !(r.user_id === userId && r.message_id === messageId),
+      ),
+    );
+    writeJson(
+      KEYS.OFFLINE_SAVED_ANSWERS,
+      readJson<SavedAnswerRow[]>(KEYS.OFFLINE_SAVED_ANSWERS, []).filter(
+        (r) => !(r.user_id === userId && r.message_id === messageId),
       ),
     );
   },
@@ -362,6 +403,16 @@ export const localStorage: LocalStorageAdapter = {
       writeJson(`${KEYS.MESSAGES_PREFIX}${c.id}`, []);
     }
     for (const key of OFFLINE_KEYS) removeKey(key);
+  },
+
+  async clearSyncedData(userId: string): Promise<void> {
+    for (const key of SYNCED_KEYS) {
+      const rows = readJson<{ user_id?: string; userId?: string }[]>(key, []);
+      writeJson(
+        key,
+        rows.filter((r) => r.user_id !== userId && r.userId !== userId),
+      );
+    }
   },
 
   async getStats(): Promise<StorageStats> {

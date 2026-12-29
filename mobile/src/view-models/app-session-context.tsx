@@ -9,6 +9,7 @@ import {
   registerUnauthorizedHandler,
   setAccessToken,
   setOfflineOwner,
+  syncFeedService,
 } from "@/services";
 import {
   canImportDocuments,
@@ -34,6 +35,8 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { AppState } from "react-native";
+import { useNetwork } from "./network-context";
 
 /**
  * - `booting`: the stored session is being restored (show the splash, no route yet).
@@ -125,6 +128,23 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     if (!userId || !canKeepOffline || !offlineService.isSupported) return;
     void offlineService.syncAll(userId).catch(() => {});
   }, [userId, canKeepOffline]);
+
+  // #291: at the next sync (app start / sign-in / when the network returns / app back in the foreground), apply
+  // the removals the server sends for what the user may no longer see. Offline, the request fails quietly and
+  // the saved cursor makes the next pass resume where it stopped.
+  const { status: networkStatus } = useNetwork();
+  useEffect(() => {
+    if (!userId || networkStatus === "offline") return;
+    void syncFeedService.sync(userId).catch(() => {});
+  }, [userId, networkStatus]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") void syncFeedService.sync(userId).catch(() => {});
+    });
+    return () => subscription.remove();
+  }, [userId]);
 
   const signOut = useCallback(async () => {
     await authService.logout();
