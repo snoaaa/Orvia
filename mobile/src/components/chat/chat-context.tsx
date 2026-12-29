@@ -49,6 +49,10 @@ export type ChatContextValue = {
   ) => Promise<AnswerReportSubmitResult>;
   /** Reads again whether the sources of the shown answers can be opened (#279). */
   onRefreshSources?: () => Promise<void>;
+  /** Cancels a question asked offline that is not sent yet (#289). */
+  onCancelQueued?: (queueId: string) => void;
+  /** Sends again a question asked offline that the API refused (#289). */
+  onRetryQueued?: (queueId: string) => void;
   onNewChat?: () => void;
   streamingStore: StreamingStore;
   error?: Error | null;

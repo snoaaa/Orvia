@@ -104,12 +104,18 @@ export async function pipeAnswerStream(
   session: AnswerStreamSession,
   options: { keepAliveMs?: number } = {},
 ): Promise<void> {
+  if (res.destroyed || res.writableEnded || res.socket?.destroyed) {
+    session.detach();
+    return;
+  }
+
   let closed = false;
   const onClose = () => {
     closed = true;
     session.detach();
   };
   res.on('close', onClose);
+  res.on('error', onClose);
   req.on('aborted', onClose);
 
   res.status(200);
@@ -121,7 +127,12 @@ export async function pipeAnswerStream(
 
   const write = (text: string): boolean => {
     if (closed || res.writableEnded || res.destroyed) return false;
-    return res.write(text);
+    try {
+      return res.write(text);
+    } catch {
+      onClose();
+      return false;
+    }
   };
 
   const keepAlive = setInterval(() => write(': keep-alive\n\n'), options.keepAliveMs ?? SSE_KEEP_ALIVE_MS);
@@ -138,22 +149,25 @@ export async function pipeAnswerStream(
     for await (const event of session.events) {
       if (closed) break;
       const flushed = write(toSseFrame(event));
-      if (!flushed && !closed) {
+      if (!flushed && !closed && !res.writableEnded && !res.destroyed) {
         // Slow reader: wait until the socket drains (or the client leaves) before writing more.
         await new Promise<void>((resolve) => {
           const done = () => {
             res.off('drain', done);
             res.off('close', done);
+            res.off('error', done);
             resolve();
           };
           res.once('drain', done);
           res.once('close', done);
+          res.once('error', done);
         });
       }
     }
   } finally {
     clearInterval(keepAlive);
     res.off('close', onClose);
+    res.off('error', onClose);
     req.off('aborted', onClose);
     if (!closed && !res.writableEnded && !res.destroyed) res.end();
   }

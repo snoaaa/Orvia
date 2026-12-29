@@ -27,6 +27,8 @@ import {
   SquarePen,
   X,
 } from "lucide-react-native";
+import { OfflineReason } from "@/components/offline-reason";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -232,6 +234,7 @@ export function ChatsView() {
   const { selectConversation, triggerNewChat } = useDrawer();
   const { translations, format } = useI18n();
   const router = useRouter();
+  const editGate = useNetworkAction("renameChat");
 
   const [renameTarget, setRenameTarget] = useState<ChatSummary | null>(null);
   const [actionsTarget, setActionsTarget] = useState<ChatSummary | null>(null);
@@ -320,6 +323,7 @@ export function ChatsView() {
 
   const handleRenameRequest = useCallback(
     (chat: ChatSummary, fromSheet = false) => {
+      if (editGate.blocked) return;
       dismissActionError();
       if (fromSheet) {
         scheduleAfterSheetDismiss(() => setRenameTarget(chat));
@@ -327,11 +331,12 @@ export function ChatsView() {
       }
       setRenameTarget(chat);
     },
-    [dismissActionError, scheduleAfterSheetDismiss],
+    [dismissActionError, scheduleAfterSheetDismiss, editGate.blocked],
   );
 
   const handleDeleteRequest = useCallback(
     (chat: ChatSummary, fromSheet = false) => {
+      if (editGate.blocked) return;
       dismissActionError();
       if (fromSheet) {
         scheduleAfterSheetDismiss(() => setDeleteTarget(chat));
@@ -339,7 +344,7 @@ export function ChatsView() {
       }
       setDeleteTarget(chat);
     },
-    [dismissActionError, scheduleAfterSheetDismiss],
+    [dismissActionError, scheduleAfterSheetDismiss, editGate.blocked],
   );
 
   const selectedSpace = useMemo(
@@ -350,10 +355,12 @@ export function ChatsView() {
   const renderListHeader = () => {
     const showSpaceBanner = Boolean(selectedSpace && Platform.OS !== "web");
     const showErrorBanner = Boolean(vm.actionError);
-    if (!showSpaceBanner && !showErrorBanner) return undefined;
+    const showOfflineReason = editGate.blocked;
+    if (!showSpaceBanner && !showErrorBanner && !showOfflineReason) return undefined;
 
     return (
       <View>
+        {showOfflineReason && <OfflineReason reason={editGate.reason} className="bg-muted/40 py-2" />}
         {showSpaceBanner && selectedSpace && (
           <View className="flex-row items-center justify-between px-4 py-2 bg-muted/40 border-b border-border/40">
             <Text

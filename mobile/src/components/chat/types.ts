@@ -26,4 +26,11 @@ export type ChatMessage = {
   modelUsed?: string;
   savedAnswerId?: string | null;
   reported?: boolean;
+  /** Set on a question asked offline that is not sent yet (#289). */
+  queue?: {
+    id: string;
+    state: "queued" | "sending" | "failed";
+    errorCode: string | null;
+    canCancel: boolean;
+  };
 };

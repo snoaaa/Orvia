@@ -10,6 +10,8 @@ import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 
 import { cn } from "@/utils/tailwind";
 import { BlurView } from "expo-blur";
+import { OfflineReason } from "@/components/offline-reason";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useChatContext } from "./chat-context";
 import { useConversationContext } from "./conversation";
 import { SpaceFilterBar } from "./space-filter";
@@ -28,6 +30,7 @@ export function PromptInput({
 }) {
   const { promptInputStyle, onPromptInputLayout } = useConversationContext();
   const { error, onDismissError } = useChatContext();
+  const sendGate = useNetworkAction("send");
 
   return (
     <Animated.View
@@ -37,6 +40,7 @@ export function PromptInput({
       {error && (
         <PromptInputError message={error.message} onDismiss={onDismissError} />
       )}
+      <OfflineReason reason={sendGate.reason ?? sendGate.note} />
       {onOpenSpacePicker && (
         <SpaceFilterBar onOpenPicker={onOpenSpacePicker} />
       )}
@@ -179,7 +183,8 @@ export function PromptInputTextarea({
 export function PromptInputSubmit() {
   const { input, isGenerating, canSend, onSend, onStop } = useChatContext();
   const { translations } = useI18n();
-  const disabled = !input.trim() || isGenerating || canSend === false;
+  const sendGate = useNetworkAction("send");
+  const disabled = !input.trim() || isGenerating || canSend === false || sendGate.blocked;
 
   if (isGenerating && onStop) {
     return (

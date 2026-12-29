@@ -157,6 +157,8 @@ export const conversationService = {
     userId: string;
     spaceId: string;
     title: string;
+    /** Idempotency key (#289): the same key returns the conversation already created for it. */
+    clientRequestId?: string;
     signal?: AbortSignal;
   }): Promise<Conversation> {
     const cleanTitle = normalizeConversationTitle(input.title) || "New conversation";
@@ -167,6 +169,7 @@ export const conversationService = {
           userId: input.userId,
           spaceId: input.spaceId,
           title: cleanTitle,
+          ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
         },
         { signal: input.signal },
       );
@@ -255,6 +258,8 @@ export const conversationService = {
     input: {
       question: string;
       spaceIds?: string[];
+      /** Idempotency key (#289): the same key in the same conversation never stores a second question. */
+      clientRequestId?: string;
       signal?: AbortSignal;
     },
   ): Promise<ConversationMessage> {
@@ -270,6 +275,7 @@ export const conversationService = {
         {
           question,
           ...(spaceIds ? { spaceIds } : {}),
+          ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
         },
         { signal: input.signal },
       );
@@ -297,6 +303,7 @@ export const conversationService = {
     input: {
       question: string;
       spaceIds?: string[];
+      clientRequestId?: string;
       signal?: AbortSignal;
       onStart?: (start: { messageId: string; userMessageId: string }) => void;
       onDelta?: (text: string) => void;
@@ -319,8 +326,13 @@ export const conversationService = {
     };
 
     try {
+      const clientRequestId = input.clientRequestId?.trim() || undefined;
       const events = apiClient.stream(`/conversations/${encodeURIComponent(conversationId)}/messages/stream`, {
-        body: { question, ...(spaceIds ? { spaceIds } : {}) },
+        body: {
+          question,
+          ...(spaceIds ? { spaceIds } : {}),
+          ...(clientRequestId ? { clientRequestId } : {}),
+        },
         signal: input.signal,
       });
       for await (const sse of events) {

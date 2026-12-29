@@ -186,6 +186,14 @@ export const documentService = {
     return uploadTo("upload-image", spaceId, file, options);
   },
 
+  /**
+   * Queues the current version of a failed document again (`POST /documents/:id/retry`, `documents:manage`).
+   * 409: it is no longer in error.
+   */
+  async retryProcessing(documentId: string): Promise<void> {
+    await apiClient.post<unknown>(`/documents/${encodeURIComponent(documentId)}/retry`);
+  },
+
   async listDocuments(
     query: ListDocumentsQuery = {},
     options: { signal?: AbortSignal } = {},

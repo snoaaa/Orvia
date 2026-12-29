@@ -22,6 +22,26 @@ export function hasProcessingDocuments(
   );
 }
 
+/**
+ * The list right after a retry was accepted (#275): the document is back to `pending`, which starts the automatic
+ * refresh again.
+ */
+export function markQueuedAgain<
+  T extends {
+    id: string;
+    currentVersion?: { status: string; statusError?: string | null; errorReason?: string | null } | null;
+  },
+>(documents: readonly T[], documentId: string): T[] {
+  return documents.map((doc) =>
+    doc.id === documentId && doc.currentVersion
+      ? {
+          ...doc,
+          currentVersion: { ...doc.currentVersion, status: "pending", statusError: null, errorReason: null },
+        }
+      : doc,
+  );
+}
+
 export interface PollingInput {
   /** Document managers only; readers are never polled. */
   canSeeStatus: boolean;

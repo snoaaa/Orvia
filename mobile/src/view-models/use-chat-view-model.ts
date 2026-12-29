@@ -27,12 +27,16 @@ import {
   refreshCitationAvailability,
 } from "@/utils/chat-helpers";
 import { createThrottledText, type ThrottledText } from "@/utils/answer-stream";
+import { CAN_SEND_WHILE_OFFLINE } from "@/utils/network-actions";
+import { generateUuid } from "@/services/device-id";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Share } from "react-native";
 import { useAppSession } from "./app-session-context";
 import { useDrawer } from "./drawer-context";
+import { useNetwork } from "./network-context";
+import { useQueuedQuestions } from "./use-queued-questions";
 
 function triggerHaptic(type: "send" | "success" | "error") {
   if (Platform.OS === "web") return;
@@ -216,6 +220,7 @@ export function useOrviaChatViewModel(
   } = useAppSession();
   const {
     newChatNonce,
+    activeConversationId,
     setActiveConversationId,
     openConversationRequest,
     notifyConversationsChanged,
@@ -265,6 +270,8 @@ export function useOrviaChatViewModel(
   const lastRouteConvIdRef = useRef<string | null>(null);
   const prevUserIdRef = useRef<string | null>(user?.id ?? null);
   const spacesRef = useRef<Space[]>([]);
+  const pendingReloadConvIdRef = useRef<string | null>(null);
+  const [draftResetNonce, setDraftResetNonce] = useState(0);
 
   const canSend = !isAuthenticated || canSendMessages;
   const canSave = !isAuthenticated || canSaveAnswers;
@@ -349,6 +356,8 @@ export function useOrviaChatViewModel(
     activeRequestAbortRef.current?.abort();
     activeRequestAbortRef.current = null;
     conversationIdRef.current = null;
+    pendingReloadConvIdRef.current = null;
+    setDraftResetNonce((n) => n + 1);
     setActiveConversationId(null);
     savingIdsRef.current.clear();
     sharingIdsRef.current.clear();
@@ -356,6 +365,7 @@ export function useOrviaChatViewModel(
     setSharingMessageIds([]);
     clearCopiedFeedback();
     setSelectionOverride(null);
+    stopRequestedRef.current = false;
     isGeneratingRef.current = false;
     setIsGenerating(false);
     setIsLoadingHistory(false);
@@ -380,12 +390,14 @@ export function useOrviaChatViewModel(
       activeRequestAbortRef.current = controller;
 
       conversationIdRef.current = cleanId;
+      pendingReloadConvIdRef.current = null;
       setActiveConversationId(cleanId);
       savingIdsRef.current.clear();
       sharingIdsRef.current.clear();
       setSavingMessageIds([]);
       setSharingMessageIds([]);
       clearCopiedFeedback();
+      stopRequestedRef.current = false;
       isGeneratingRef.current = false;
       setIsGenerating(false);
       streamingStore.set("");
@@ -688,6 +700,39 @@ export function useOrviaChatViewModel(
     [spaces, selectedSpaceId],
   );
 
+  const loadConversationRef = useRef(loadConversation);
+  useEffect(() => {
+    loadConversationRef.current = loadConversation;
+  }, [loadConversation]);
+
+  // Reload the open chat if a queued question finished sending while an earlier turn was still generating.
+  useEffect(() => {
+    if (isGenerating) return;
+    const pendingId = pendingReloadConvIdRef.current;
+    if (!pendingId) return;
+    pendingReloadConvIdRef.current = null;
+    if (conversationIdRef.current !== null && conversationIdRef.current !== pendingId) return;
+    void loadConversationRef.current(pendingId);
+  }, [isGenerating]);
+
+  // Questions asked while offline (#289): stored on the device, shown with a mark, sent when the network is back.
+  const { isOffline } = useNetwork();
+  const queued = useQueuedQuestions({
+    conversationId: activeConversationId,
+    spaces,
+    draftResetKey: draftResetNonce,
+    onSentInOpenChat: (sentConversationId) => {
+      notifyConversationsChanged();
+      if (isGeneratingRef.current) {
+        pendingReloadConvIdRef.current = sentConversationId;
+        return;
+      }
+      pendingReloadConvIdRef.current = null;
+      void loadConversation(sentConversationId);
+    },
+  });
+  const { queueQuestion } = queued;
+
   const runTurn = useCallback(
     async (
       rawQuestion: string,
@@ -699,6 +744,32 @@ export function useOrviaChatViewModel(
 
       if (isAuthenticated && !canSendMessages) {
         setError(new Error(translations.chat.permissionBlocked));
+        return;
+      }
+
+      if (isOffline && CAN_SEND_WHILE_OFFLINE) {
+        const offlineSpaceId =
+          runOpts && "overrideSpaceId" in runOpts ? (runOpts.overrideSpaceId ?? null) : selectedSpaceId;
+        const stored = await queueQuestion({
+          question,
+          spaceId: offlineSpaceId,
+          conversationId: conversationIdRef.current,
+        });
+        if (!stored) {
+          setError(new Error(translations.chat.errorNoSpaces));
+          return;
+        }
+        if (existingAssistantId) {
+          // A failed turn sent again offline: the queue shows the question, so drop the failed pair.
+          setMessages((prev) => {
+            const at = prev.findIndex((m) => m.id === existingAssistantId);
+            if (at < 0) return prev;
+            const dropFrom = at > 0 && prev[at - 1].role === "user" ? at - 1 : at;
+            return [...prev.slice(0, dropFrom), ...prev.slice(at + 1)];
+          });
+        } else {
+          setInput("");
+        }
         return;
       }
 
@@ -836,6 +907,10 @@ export function useOrviaChatViewModel(
             },
           });
 
+        // One clientRequestId per online turn covers both streaming and polling fallback so a drop
+        // before "start" never stores a second copy of the question (#259, #289).
+        const messageRequestId = generateUuid();
+
         // Streaming first (#259). Anything but a final answer or a server error falls back to polling below.
         let finalAnswer: ConversationMessage | null = null;
         let answeredByStream = false;
@@ -846,6 +921,7 @@ export function useOrviaChatViewModel(
         const outcome = await conversationService.askQuestionStream(conversationForTurn, {
           question,
           spaceIds,
+          clientRequestId: messageRequestId,
           signal: controller.signal,
           onStart: (start) => {
             startedMessageId = start.messageId;
@@ -896,6 +972,7 @@ export function useOrviaChatViewModel(
           const createdMsg = await conversationService.askQuestion(conversationForTurn, {
             question,
             spaceIds,
+            clientRequestId: messageRequestId,
             signal: controller.signal,
           });
           if (!isCurrentTurn()) return;
@@ -1003,6 +1080,8 @@ export function useOrviaChatViewModel(
       fetchKey,
       setActiveConversationId,
       notifyConversationsChanged,
+      isOffline,
+      queueQuestion,
     ],
   );
 
@@ -1384,8 +1463,15 @@ export function useOrviaChatViewModel(
     ],
   );
 
+  const allMessages = useMemo(
+    () => (queued.messages.length > 0 ? [...messages, ...queued.messages] : messages),
+    [messages, queued.messages],
+  );
+
   return {
-    messages,
+    messages: allMessages,
+    onCancelQueued: queued.onCancelQueued,
+    onRetryQueued: queued.onRetryQueued,
     input,
     setInput,
     isGenerating,

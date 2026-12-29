@@ -269,31 +269,37 @@ export class HttpRagClient implements RagService {
       aborted.catch(() => undefined);
       for (;;) {
         const { done, value } = await Promise.race([reader.read(), aborted]);
-        if (done) break;
-        for (const frame of parser.push(decoder.decode(value, { stream: true }))) {
-          const event = this.parseStreamFrame(frame, requestId);
-          if (!event) continue;
-          // The caller's own processing time must not count as upstream silence.
-          clearTimeout(phaseTimer);
-          if (event.type === 'final') {
-            settle(true);
-            emitStructuredStageLog(this.logger, {
-              stage: 'rag_client_call',
-              durationMs: Date.now() - started,
-              result: 'ok',
-              requestId,
-              message: 'RAG query stream completed',
-              meta: { operation: 'query_stream', deltas, circuitState: this.breaker.getSnapshot().state },
-            });
+        const text = done
+          ? decoder.decode(undefined, { stream: false })
+          : decoder.decode(value, { stream: true });
+        if (text) {
+          for (const frame of parser.push(text)) {
+            const event = this.parseStreamFrame(frame, requestId);
+            if (!event) continue;
+            // The caller's own processing time must not count as upstream silence.
+            clearTimeout(phaseTimer);
+            if (event.type === 'final') {
+              settle(true);
+              emitStructuredStageLog(this.logger, {
+                stage: 'rag_client_call',
+                durationMs: Date.now() - started,
+                result: 'ok',
+                requestId,
+                message: 'RAG query stream completed',
+                meta: { operation: 'query_stream', deltas, circuitState: this.breaker.getSnapshot().state },
+              });
+              yield event;
+              return;
+            }
+            deltas += 1;
             yield event;
-            return;
+            arm(idleMs, 'idle');
           }
-          deltas += 1;
-          yield event;
-          arm(idleMs, 'idle');
         }
+        if (done) break;
         // Between events, bytes alone (comments) do not prove progress: the phase timer keeps running.
       }
+      parser.end();
       throw new RagContractError({
         errorCode: 'RAG_INTERNAL_ERROR',
         message: 'RAG stream ended before the final event',
