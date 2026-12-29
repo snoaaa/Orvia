@@ -21,6 +21,12 @@ import {
   type SavedAnswerRow,
   type SpaceRow,
 } from "@/utils/offline-mappers";
+import {
+  isSpacesCacheComplete,
+  spacesCacheCompleteKey,
+  toLocalDocumentRow,
+  type OfflineSearchRows,
+} from "@/utils/local-search";
 import type { LocalOfflineDocument } from "@/utils/offline-download";
 import type { PendingQuestionRow } from "@/utils/pending-questions";
 import type { LocalStorageAdapter, OfflineSpaceRecord, StorageStats } from "./types";
@@ -303,6 +309,35 @@ export const localStorage: LocalStorageAdapter = {
     );
   },
 
+  async markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void> {
+    const targetDocId = documentId.toLowerCase();
+    writeJson(
+      KEYS.OFFLINE_REFERENCES,
+      readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, []).map((r) =>
+        r.user_id === userId && r.document_id.toLowerCase() === targetDocId
+          ? { ...r, available: 0, unavailable_reason: "removed" }
+          : r,
+      ),
+    );
+  },
+
+  async getOfflineSearchRows(userId: string): Promise<OfflineSearchRows> {
+    const mine = <T extends { user_id: string }>(rows: T[]) => rows.filter((r) => r.user_id === userId);
+    const documents = await this.getOfflineDocuments(userId);
+    const offlineSpaces = await this.getOfflineSpaces(userId);
+    const cachedSpaces = await this.getCachedSpaces(userId);
+    const flag = await this.getPreference(spacesCacheCompleteKey(userId));
+    return {
+      conversations: mine(readJson<ConversationRow[]>(KEYS.OFFLINE_CONVERSATIONS, [])),
+      messages: mine(readJson<MessageRow[]>(KEYS.OFFLINE_MESSAGES, [])),
+      references: mine(readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, [])),
+      documents: documents.map(toLocalDocumentRow),
+      offlineSpaces: offlineSpaces.map(({ spaceId, spaceName, state }) => ({ spaceId, spaceName, state })),
+      cachedSpaces: cachedSpaces.map(({ id, name }) => ({ id, name })),
+      spacesCacheComplete: isSpacesCacheComplete(flag, cachedSpaces.length),
+    };
+  },
+
   async getPendingQuestions(userId: string): Promise<PendingQuestionRow[]> {
     return readJson<PendingQuestionRow[]>(KEYS.PENDING_QUESTIONS, [])
       .filter((r) => r.userId === userId)
@@ -320,7 +355,6 @@ export const localStorage: LocalStorageAdapter = {
       readJson<PendingQuestionRow[]>(KEYS.PENDING_QUESTIONS, []).filter((r) => !(r.id === id && r.userId === userId)),
     );
   },
-
   async clearOfflineData(): Promise<void> {
     const convs = await localStorage.getCachedConversations();
     writeJson(KEYS.CONVERSATIONS, []);

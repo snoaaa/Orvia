@@ -5,7 +5,8 @@ import type {
   SearchResult,
 } from "@/models/search";
 import type { Space } from "@/models/space";
-import { searchService, spaceService } from "@/services";
+import { conversationService, localSearchService, searchService } from "@/services";
+import type { LocalConversationHit, LocalDocumentHit, LocalSearchResults } from "@/utils/local-search";
 import {
   NO_SEARCH_FILTERS,
   SEARCH_MIN_LENGTH,
@@ -13,15 +14,29 @@ import {
   countSearchFilters,
   mergeSearchResults,
 } from "@/utils/search-helpers";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppSession } from "./app-session-context";
+import { useNetwork } from "./network-context";
 
 const SPACES_LIMIT = 100;
+
+/** Where the results come from: the API, or the offline cache of this device (#288). */
+export type SearchSource = "server" | "device";
+
+/** Why the device was searched: the user chose it, or the API could not be reached. */
+export type DeviceSearchReason = "chosen" | "offline";
+
+export type DeviceSearchItem =
+  | { kind: "conversation"; hit: LocalConversationHit }
+  | { kind: "document"; hit: LocalDocumentHit };
 
 interface SearchState {
   /** Results are only ever shown to the user who searched. */
   userId: string | null;
   query: SearchQuery;
+  source: SearchSource;
+  deviceReason: DeviceSearchReason | null;
+  device: LocalSearchResults | null;
   results: SearchResult[];
   total: number;
   page: number;
@@ -34,12 +49,15 @@ interface SearchState {
 /** Corpus search outside the chat (#283). The API decides what each user may find. */
 export function useSearchViewModel() {
   const { isReady, isAuthenticated, user, canReadDocuments, refreshSession } = useAppSession();
+  const { isOffline } = useNetwork();
   const userId = user?.id ?? null;
 
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<SearchFilters>(NO_SEARCH_FILTERS);
   const [state, setState] = useState<SearchState | null>(null);
   const [spaces, setSpaces] = useState<Space[]>([]);
+  // "Search on this device": skips the API and reads the offline cache (#288).
+  const [onDevice, setOnDeviceState] = useState(false);
 
   // Only the latest request may update the state.
   const abortRef = useRef<AbortController | null>(null);
@@ -49,8 +67,9 @@ export function useSearchViewModel() {
   useEffect(() => {
     if (!isReady || !isAuthenticated || !canReadDocuments) return;
     const controller = new AbortController();
-    spaceService
-      .listSpaces({ limit: SPACES_LIMIT }, controller.signal)
+    // Falls back to the cached spaces when offline, so the space filter still works on the device.
+    conversationService
+      .listAuthorizedSpaces({ limit: SPACES_LIMIT }, controller.signal)
       .then((res) => {
         if (!controller.signal.aborted) setSpaces(res.data);
       })
@@ -60,14 +79,17 @@ export function useSearchViewModel() {
     return () => controller.abort();
   }, [isReady, isAuthenticated, canReadDocuments, userId]);
 
-  const run = useCallback(
-    async (query: SearchQuery) => {
+  const executeSearch = useCallback(
+    async (query: SearchQuery, useDevice: boolean) => {
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
       const base: SearchState = {
         userId,
         query,
+        source: "server",
+        deviceReason: null,
+        device: null,
         results: [],
         total: 0,
         page: 0,
@@ -77,6 +99,26 @@ export function useSearchViewModel() {
         moreFailed: false,
       };
       setState({ ...base, loading: "search" });
+
+      const searchDevice = async (reason: DeviceSearchReason) => {
+        try {
+          const device = await localSearchService.search(query);
+          if (controller.signal.aborted) return;
+          setState({ ...base, source: "device", deviceReason: reason, device });
+        } catch {
+          if (controller.signal.aborted) return;
+          setState({ ...base, error: "generic" });
+        }
+      };
+
+      if (useDevice) {
+        await searchDevice("chosen");
+        return;
+      }
+      if (isOffline && localSearchService.canSearch()) {
+        await searchDevice("offline");
+        return;
+      }
       try {
         const res = await searchService.search(query, 1, controller.signal);
         if (controller.signal.aborted) return;
@@ -89,10 +131,21 @@ export function useSearchViewModel() {
         });
       } catch (err) {
         if (controller.signal.aborted) return;
-        setState({ ...base, error: classifySearchError(err) });
+        const error = classifySearchError(err);
+        // No connection: the same words are searched in what this device holds (#288).
+        if (error === "offline" && localSearchService.canSearch()) {
+          await searchDevice("offline");
+          return;
+        }
+        setState({ ...base, error });
       }
     },
-    [userId],
+    [userId, isOffline],
+  );
+
+  const run = useCallback(
+    (query: SearchQuery) => executeSearch(query, onDevice),
+    [executeSearch, onDevice],
   );
 
   const current = state && state.userId === userId ? state : null;
@@ -107,6 +160,12 @@ export function useSearchViewModel() {
   const applyFilters = (next: SearchFilters) => {
     setFilters(next);
     if (current) void run({ ...next, q: current.query.q });
+  };
+
+  /** Switches between the API and this device; a search already made is run again at once. */
+  const setOnDevice = (next: boolean) => {
+    setOnDeviceState(next);
+    if (current) void executeSearch(current.query, next);
   };
 
   const clearText = () => {
@@ -124,7 +183,7 @@ export function useSearchViewModel() {
   };
 
   const loadMore = async () => {
-    if (!current || current.loading || current.page >= current.totalPages) return;
+    if (!current || current.source === "device" || current.loading || current.page >= current.totalPages) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setState({ ...current, loading: "more", moreFailed: false });
@@ -148,6 +207,14 @@ export function useSearchViewModel() {
     }
   };
 
+  const deviceItems = useMemo<DeviceSearchItem[]>(() => {
+    if (current?.source !== "device" || !current.device) return [];
+    return [
+      ...current.device.conversations.map((hit): DeviceSearchItem => ({ kind: "conversation", hit })),
+      ...current.device.documents.map((hit): DeviceSearchItem => ({ kind: "document", hit })),
+    ];
+  }, [current]);
+
   let error: SearchErrorKind | null = current?.error ?? null;
   if (isReady && !isAuthenticated) error = "unauthenticated";
   else if (isReady && !canReadDocuments) error = "forbidden";
@@ -166,7 +233,13 @@ export function useSearchViewModel() {
     /** The words the results belong to; null before the first search. */
     searchedText: current?.query.q ?? null,
     results: error ? [] : (current?.results ?? []),
-    total: current?.total ?? 0,
+    total: current?.source === "device" ? deviceItems.length : (current?.total ?? 0),
+    /** Where the shown results come from (#288). */
+    source: current?.source ?? "server",
+    deviceReason: current?.deviceReason ?? null,
+    deviceItems: error ? [] : deviceItems,
+    onDevice,
+    setOnDevice,
     isSessionReady: isReady,
     isSearching: current?.loading === "search",
     isLoadingMore: current?.loading === "more",

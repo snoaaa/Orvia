@@ -100,7 +100,7 @@ export interface TextPart {
 }
 
 /** Lower case without accents, one character for one character, so positions stay the same. */
-function fold(text: string): string {
+export function fold(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i += 1) {
     const base = text[i].normalize("NFD")[0].toLowerCase();
@@ -110,14 +110,14 @@ function fold(text: string): string {
 }
 
 /** Letters have two cases once accents are removed; no `\p{L}`, which not every Hermes build supports. */
-function isWordChar(char: string | undefined): boolean {
+export function isWordChar(char: string | undefined): boolean {
   return (
     char !== undefined &&
     ((char >= "0" && char <= "9") || char.toLowerCase() !== char.toUpperCase())
   );
 }
 
-function searchedWords(query: string): string[] {
+export function searchedWords(query: string): string[] {
   const words: string[] = [];
   let word = "";
   for (const char of `${fold(query.normalize("NFC"))} `) {
