@@ -85,6 +85,24 @@ function safeSegment(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]/g, "_");
 }
 
+/**
+ * A document the user lost access to (#288): the passages of it that old answers cite are flagged removed, so the
+ * on-device search stops returning them. Online, opening the conversation later refreshes the real availability.
+ */
+async function forgetCitedPassages(userId: string, documentIds: readonly string[]): Promise<void> {
+  for (const documentId of documentIds) {
+    await localStorage.markDocumentReferencesUnavailable(userId, documentId).catch(() => {});
+  }
+}
+
+async function forgetCitedPassagesOfSpace(userId: string, spaceId: string): Promise<void> {
+  const documents = await localStorage.getOfflineDocuments(userId, spaceId).catch(() => []);
+  await forgetCitedPassages(
+    userId,
+    documents.map((doc) => doc.documentId),
+  );
+}
+
 function deleteFile(uri: string): void {
   try {
     const file = new File(uri);
@@ -296,6 +314,7 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
         throwIfCancelled(run, space.spaceId);
         deleteFile(doc.localUri);
         await localStorage.deleteOfflineDocument(userId, doc.documentId).catch(() => {});
+        await forgetCitedPassages(userId, [doc.documentId]);
       }
     }
 
@@ -362,7 +381,10 @@ async function runSpace(userId: string, space: OfflineSpaceTarget, run: Run): Pr
         if (err instanceof Error && err.name === "AbortError") throw err;
         const kind = classifyOfflineDownloadError(err);
         // One document the user lost access to must not block the rest.
-        if (kind === "forbidden" || kind === "not_found") continue;
+        if (kind === "forbidden" || kind === "not_found") {
+          await forgetCitedPassages(userId, [doc.documentId]);
+          continue;
+        }
         throw err;
       }
     }
@@ -569,7 +591,10 @@ export const offlineService: OfflineService = {
       const kind = classifyOfflineDownloadError(err);
       // Offline or server trouble: keep what is stored. Access taken away: remove everything.
       if (kind === "forbidden") {
-        for (const space of spaces) await this.remove(userId, space.spaceId);
+        for (const space of spaces) {
+          await forgetCitedPassagesOfSpace(userId, space.spaceId);
+          await this.remove(userId, space.spaceId);
+        }
       }
       return;
     }
@@ -578,6 +603,7 @@ export const offlineService: OfflineService = {
       if (getOfflineOwner() !== userId) return;
       if (!stillListed.has(space.spaceId)) {
         // The user can no longer read anything in this space.
+        await forgetCitedPassagesOfSpace(userId, space.spaceId);
         await this.remove(userId, space.spaceId);
       } else {
         await this.start(userId, { spaceId: space.spaceId, spaceName: space.spaceName });

@@ -6,6 +6,7 @@ import type {
   SavedAnswer,
 } from "@/models/chat";
 import type { Space } from "@/models/space";
+import type { OfflineSearchRows } from "@/utils/local-search";
 import type { LocalOfflineDocument, OfflineSpaceState } from "@/utils/offline-download";
 import type { PendingQuestionRow } from "@/utils/pending-questions";
 
@@ -66,6 +67,13 @@ export interface LocalStorageAdapter {
   getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null>;
   saveOfflineDocument(userId: string, document: LocalOfflineDocument): Promise<void>;
   deleteOfflineDocument(userId: string, documentId: string): Promise<void>;
+  /**
+   * Flags the cited passages of a document as removed (#288): its file was taken off the device because the user can
+   * no longer read it, so the on-device search must stop returning them before the next online refresh of the chats.
+   */
+  markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void>;
+  /** Everything the on-device search reads for this user (#288); rows of other users are never returned. */
+  getOfflineSearchRows(userId: string): Promise<OfflineSearchRows>;
   /** Questions asked offline (#289) of the user, in every state, oldest first. */
   getPendingQuestions(userId: string): Promise<PendingQuestionRow[]>;
   /** Inserts or replaces a question of the queue. Resolves once it is stored, so it survives a kill. */

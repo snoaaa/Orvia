@@ -21,6 +21,15 @@ import {
   type SavedAnswerRow,
   type SpaceRow,
 } from "@/utils/offline-mappers";
+import {
+  isSpacesCacheComplete,
+  spacesCacheCompleteKey,
+  toLocalDocumentRow,
+  type LocalConversationRow,
+  type LocalMessageRow,
+  type LocalReferenceRow,
+  type OfflineSearchRows,
+} from "@/utils/local-search";
 import type { LocalOfflineDocument } from "@/utils/offline-download";
 import type { PendingQuestionRow } from "@/utils/pending-questions";
 import { createWriteQueue } from "@/utils/write-queue";
@@ -692,6 +701,46 @@ export const localStorage: LocalStorageAdapter = {
       const db = await ensureReady();
       await db.runAsync("DELETE FROM documents WHERE id = ? AND user_id = ?", documentId, userId);
     });
+  },
+
+  async markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void> {
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      await db.runAsync(
+        "UPDATE message_references SET available = 0, unavailable_reason = 'removed' WHERE user_id = ? AND LOWER(document_id) = LOWER(?)",
+        userId,
+        documentId,
+      );
+    });
+  },
+
+  async getOfflineSearchRows(userId: string): Promise<OfflineSearchRows> {
+    const db = await ensureReady();
+    const conversations = await db.getAllAsync<LocalConversationRow>(
+      "SELECT id, user_id, space_id, title, updated_at FROM conversations WHERE user_id = ?",
+      userId,
+    );
+    const messages = await db.getAllAsync<LocalMessageRow>(
+      "SELECT id, user_id, conversation_id, role, content, status, created_at FROM messages WHERE user_id = ?",
+      userId,
+    );
+    const references = await db.getAllAsync<LocalReferenceRow>(
+      "SELECT id, user_id, conversation_id, document_id, version_id, document_name, page_or_image_id, excerpt, zone_json, available, unavailable_reason FROM message_references WHERE user_id = ?",
+      userId,
+    );
+    const documents = await this.getOfflineDocuments(userId);
+    const offlineSpaces = await this.getOfflineSpaces(userId);
+    const cachedSpaces = await this.getCachedSpaces(userId);
+    const flag = await this.getPreference(spacesCacheCompleteKey(userId));
+    return {
+      conversations,
+      messages,
+      references,
+      documents: documents.map(toLocalDocumentRow),
+      offlineSpaces: offlineSpaces.map(({ spaceId, spaceName, state }) => ({ spaceId, spaceName, state })),
+      cachedSpaces: cachedSpaces.map(({ id, name }) => ({ id, name })),
+      spacesCacheComplete: isSpacesCacheComplete(flag, cachedSpaces.length),
+    };
   },
 
   async getPendingQuestions(userId: string): Promise<PendingQuestionRow[]> {
