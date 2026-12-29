@@ -22,6 +22,7 @@ import {
   type SpaceRow,
 } from "@/utils/offline-mappers";
 import type { LocalOfflineDocument } from "@/utils/offline-download";
+import type { PendingQuestionRow } from "@/utils/pending-questions";
 import type { LocalStorageAdapter, OfflineSpaceRecord, StorageStats } from "./types";
 
 const MEMORY_STORE = new Map<string, string>();
@@ -66,6 +67,8 @@ const KEYS = {
   // empty in practice; the methods exist so both adapters share one interface.
   OFFLINE_SPACE_CHOICES: "orvia_offline_space_choices",
   OFFLINE_DOCUMENTS: "orvia_offline_documents",
+  // Questions asked offline, waiting to be sent (#289).
+  PENDING_QUESTIONS: "orvia_pending_questions",
 };
 
 type UserScoped<T> = T & { userId: string };
@@ -78,6 +81,7 @@ const OFFLINE_KEYS = [
   KEYS.OFFLINE_SAVED_ANSWERS,
   KEYS.OFFLINE_SPACE_CHOICES,
   KEYS.OFFLINE_DOCUMENTS,
+  KEYS.PENDING_QUESTIONS,
 ];
 
 function removeKey(key: string): void {
@@ -299,6 +303,24 @@ export const localStorage: LocalStorageAdapter = {
     );
   },
 
+  async getPendingQuestions(userId: string): Promise<PendingQuestionRow[]> {
+    return readJson<PendingQuestionRow[]>(KEYS.PENDING_QUESTIONS, [])
+      .filter((r) => r.userId === userId)
+      .sort((a, b) => (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt.localeCompare(b.createdAt)));
+  },
+
+  async savePendingQuestion(userId: string, row: PendingQuestionRow): Promise<void> {
+    const others = readJson<PendingQuestionRow[]>(KEYS.PENDING_QUESTIONS, []).filter((r) => r.id !== row.id);
+    writeJson(KEYS.PENDING_QUESTIONS, [...others, { ...row, userId }]);
+  },
+
+  async deletePendingQuestion(userId: string, id: string): Promise<void> {
+    writeJson(
+      KEYS.PENDING_QUESTIONS,
+      readJson<PendingQuestionRow[]>(KEYS.PENDING_QUESTIONS, []).filter((r) => !(r.id === id && r.userId === userId)),
+    );
+  },
+
   async clearOfflineData(): Promise<void> {
     const convs = await localStorage.getCachedConversations();
     writeJson(KEYS.CONVERSATIONS, []);
@@ -317,7 +339,7 @@ export const localStorage: LocalStorageAdapter = {
       messagesCount: count(KEYS.OFFLINE_MESSAGES),
       referencesCount: count(KEYS.OFFLINE_REFERENCES),
       savedAnswersCount: count(KEYS.OFFLINE_SAVED_ANSWERS),
-      schemaVersion: 3,
+      schemaVersion: 4,
     };
   },
 };
