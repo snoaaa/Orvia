@@ -49,6 +49,7 @@ export const en: AppTranslations = {
     clearSpaceFilter: "Clear space filter",
     statusPending: "Waiting in queue…",
     statusGenerating: "Searching your documents…",
+    answerReady: "Answer ready",
     retry: "Retry",
     dismiss: "Dismiss",
     newChat: "New chat",

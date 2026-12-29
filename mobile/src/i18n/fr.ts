@@ -47,6 +47,7 @@ export const fr = {
     clearSpaceFilter: "Réinitialiser le filtre d'espace",
     statusPending: "En file d'attente…",
     statusGenerating: "Recherche dans vos documents…",
+    answerReady: "Réponse prête",
     retry: "Réessayer",
     dismiss: "Fermer",
     newChat: "Nouvelle discussion",

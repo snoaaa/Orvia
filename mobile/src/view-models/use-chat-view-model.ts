@@ -26,10 +26,11 @@ import {
   normalizeReportFeedback,
   refreshCitationAvailability,
 } from "@/utils/chat-helpers";
+import { createThrottledText, type ThrottledText } from "@/utils/answer-stream";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Share } from "react-native";
+import { AccessibilityInfo, Platform, Share } from "react-native";
 import { useAppSession } from "./app-session-context";
 import { useDrawer } from "./drawer-context";
 
@@ -93,6 +94,16 @@ function mapConversationMessageToChatMessage(
     citations: evidence.citations,
     modelUsed: msg.modelUsed,
   };
+}
+
+/** One spoken announcement when a streamed answer is complete; the deltas themselves are not announced. */
+function announceAnswerReady(message: string): void {
+  if (!message) return;
+  try {
+    AccessibilityInfo.announceForAccessibility(message);
+  } catch {
+    // Announcing is best effort.
+  }
 }
 
 function createLocalMessageId(prefix: string): string {
@@ -699,6 +710,7 @@ export function useOrviaChatViewModel(
       const controller = new AbortController();
       activeRequestAbortRef.current = controller;
       const epoch = sessionEpochRef.current;
+      let streamText: ThrottledText | null = null;
 
       const activeSpaceId =
         runOpts && "overrideSpaceId" in runOpts
@@ -798,31 +810,17 @@ export function useOrviaChatViewModel(
           notifyConversationsChanged();
         }
 
-        const createdMsg = await conversationService.askQuestion(convId, {
-          question,
-          spaceIds,
-          signal: controller.signal,
-        });
-        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        const conversationForTurn = convId;
+        const isCurrentTurn = () =>
+          epoch === sessionEpochRef.current && !controller.signal.aborted;
 
-        let finalAnswer: ConversationMessage;
-        if (createdMsg.status === "done") {
-          finalAnswer = createdMsg;
-        } else if (createdMsg.status === "failed") {
-          throw new ChatServiceError("generation_failed", translations.chat.errorGeneration);
-        } else {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === assistantId ? { ...m, status: createdMsg.status } : m,
-            ),
-          );
-
-          finalAnswer = await conversationService.pollMessageUntilDone({
-            conversationId: convId,
-            messageId: createdMsg.id,
+        const pollAnswer = (messageId: string) =>
+          conversationService.pollMessageUntilDone({
+            conversationId: conversationForTurn,
+            messageId,
             signal: controller.signal,
             onStatus: (statusRes) => {
-              if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+              if (!isCurrentTurn()) return;
               if (statusRes.status === "pending" || statusRes.status === "generating") {
                 setMessages((prev) =>
                   prev.map((m) =>
@@ -834,18 +832,92 @@ export function useOrviaChatViewModel(
               }
             },
           });
+
+        // Streaming first (#259). Anything but a final answer or a server error falls back to polling below.
+        let finalAnswer: ConversationMessage | null = null;
+        let answeredByStream = false;
+        let sawFirstDelta = false;
+        streamText = createThrottledText((text) => {
+          if (isCurrentTurn()) streamingStore.set(text);
+        });
+        const outcome = await conversationService.askQuestionStream(conversationForTurn, {
+          question,
+          spaceIds,
+          signal: controller.signal,
+          onStart: () => {
+            if (!isCurrentTurn()) return;
+            // The question and the pending answer are stored: retrieval is running.
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantId ? { ...m, status: "generating" } : m)),
+            );
+          },
+          onDelta: (text) => {
+            if (!isCurrentTurn()) return;
+            if (!sawFirstDelta) {
+              sawFirstDelta = true;
+              // The first words replace the "searching" indicator; later deltas only touch the store.
+              setMessages((prev) =>
+                prev.map((m) => (m.id === assistantId ? { ...m, status: "streaming" } : m)),
+              );
+            }
+            streamText?.append(text);
+          },
+        });
+        streamText.cancel();
+        if (!isCurrentTurn()) return;
+
+        if (outcome.kind === "done") {
+          finalAnswer = outcome.message;
+          answeredByStream = true;
+        } else if (outcome.kind === "error") {
+          throw outcome.error;
+        } else if (outcome.kind === "stopped") {
+          return;
+        } else if (outcome.kind === "poll") {
+          // The connection dropped after "start": the server keeps generating and stores the answer.
+          answeredByStream = true;
+          streamingStore.set("");
+          setMessages((prev) =>
+            prev.map((m) => (m.id === assistantId ? { ...m, status: "generating" } : m)),
+          );
+          finalAnswer = await pollAnswer(outcome.messageId);
         }
 
-        if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+        if (!finalAnswer) {
+          // Streaming is not available or failed before "start": the polling flow.
+          const createdMsg = await conversationService.askQuestion(conversationForTurn, {
+            question,
+            spaceIds,
+            signal: controller.signal,
+          });
+          if (!isCurrentTurn()) return;
 
-        const completed = mapConversationMessageToChatMessage(finalAnswer, activeSpaceName);
+          if (createdMsg.status === "done") {
+            finalAnswer = createdMsg;
+          } else if (createdMsg.status === "failed") {
+            throw new ChatServiceError("generation_failed", translations.chat.errorGeneration);
+          } else {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId ? { ...m, status: createdMsg.status } : m,
+              ),
+            );
+            finalAnswer = await pollAnswer(createdMsg.id);
+          }
+        }
+
+        if (!isCurrentTurn()) return;
+
+        // One "completed answer" path for the stream and for polling: same citations, same evidence card, same cache.
+        const completedAnswer = finalAnswer;
+        const completed = mapConversationMessageToChatMessage(completedAnswer, activeSpaceName);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
               ? {
                   ...completed,
-                  id: finalAnswer.id || assistantId,
-                  conversationId: completed.conversationId || convId,
+                  id: completedAnswer.id || assistantId,
+                  conversationId: completed.conversationId || conversationForTurn,
                   clientKey: m.clientKey ?? assistantId,
                   retryQuestion: m.retryQuestion ?? question,
                   status: "done",
@@ -853,8 +925,11 @@ export function useOrviaChatViewModel(
               : m,
           ),
         );
+        streamingStore.set("");
         notifyConversationsChanged();
         triggerHaptic("success");
+        // Screen readers hear one announcement for the whole answer, never one per delta.
+        if (answeredByStream) announceAnswerReady(translations.chat.answerReady);
       } catch (err) {
         if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
         const mapped = mapChatApiError(err);
