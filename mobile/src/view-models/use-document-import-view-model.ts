@@ -1,10 +1,10 @@
 import type { Space } from "@/models/space";
 import type { SharedPdfFile } from "@/utils/shared-pdf";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { SharedImportOutcome } from "./shared-pdf-context";
 import { useImportController } from "./use-import-controller";
 import { usePdfImport } from "./use-pdf-import-view-model";
 import { usePhotoImport } from "./use-photo-import-view-model";
-import type { SharedImportOutcome } from "./shared-pdf-context";
 
 export type ImportAction = "pdf" | "camera" | "gallery";
 /** `shared` is a PDF received from another app's share menu (#136). */
@@ -20,16 +20,18 @@ type PendingAction = ImportAction | "shared";
  * starts when `chooseSpace` is called. `onImported` refreshes the list.
  *
  * A PDF shared from another app (`importShared`, #136) goes through the same steps. `onSharedFinished` tells when its
- * copy in the cache can be deleted: after a success, a cancel (space picker or upload), a dismissal or an error that
- * retrying cannot fix. After an error that Retry can fix, the copy is kept until Retry or Dismiss.
+ * staged copy can be deleted: after a success, a cancel (space picker or upload), a dismissal, an error that retrying
+ * cannot fix, or leaving the screen before completion. After an error that Retry can fix, the copy is kept until
+ * Retry, Dismiss, replacement, or unmount.
  */
 export function useDocumentImportViewModel(options: {
   spaceId?: string;
   spaceName?: string;
   onImported?: () => void;
-  onSharedFinished?: (outcome: SharedImportOutcome) => void;
+  onSharedFinished?: (outcome: SharedImportOutcome, fileUri?: string) => void;
 }) {
   const controller = useImportController({ onImported: options.onImported });
+  const { canImport, isBusy, state, canRetry, retry, cancel, dismiss } = controller;
   const { importPdf, importSharedPdf } = usePdfImport(controller);
   const { takePhoto, pickFromGallery } = usePhotoImport(controller);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -39,18 +41,43 @@ export function useDocumentImportViewModel(options: {
   // The shared file being imported, and whether its upload already started (to tell a cancel from "not started").
   const sharedFileRef = useRef<SharedPdfFile | null>(null);
   const sharedStartedRef = useRef(false);
+  const unmountTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onSharedFinishedRef = useRef(options.onSharedFinished);
   useEffect(() => {
     onSharedFinishedRef.current = options.onSharedFinished;
   });
 
   const finishShared = useCallback((outcome: SharedImportOutcome) => {
+    const file = sharedFileRef.current;
     sharedFileRef.current = null;
     sharedStartedRef.current = false;
-    onSharedFinishedRef.current?.(outcome);
+    if (file) onSharedFinishedRef.current?.(outcome, file.uri);
   }, []);
 
-  const { state, canRetry } = controller;
+  // Delete any active/retryable staged copy if the user navigates away from Documents (StrictMode-safe).
+  useEffect(() => {
+    if (unmountTimerRef.current) {
+      clearTimeout(unmountTimerRef.current);
+      unmountTimerRef.current = null;
+    }
+    return () => {
+      const remaining = sharedFileRef.current;
+      if (!remaining) return;
+      unmountTimerRef.current = setTimeout(() => {
+        unmountTimerRef.current = null;
+        if (sharedFileRef.current === remaining) {
+          finishShared({ status: "cancelled" });
+        }
+      }, 0);
+    };
+  }, [finishShared]);
+
+  useEffect(() => {
+    if (!canImport && sharedFileRef.current) {
+      finishShared({ status: "cancelled" });
+    }
+  }, [canImport, finishShared]);
+
   useEffect(() => {
     if (!sharedFileRef.current) return;
     if (state.status === "picking" || state.status === "uploading") {
@@ -82,35 +109,47 @@ export function useDocumentImportViewModel(options: {
 
   const start = useCallback(
     (action: PendingAction) => {
-      if (!controller.canImport || controller.isBusy) return;
+      if (!canImport || isBusy) return;
       if (cleanSpaceId) {
         void run(action, { id: cleanSpaceId, name: options.spaceName?.trim() ?? "" });
       } else {
         setPendingAction(action);
       }
     },
-    [controller.canImport, controller.isBusy, cleanSpaceId, options.spaceName, run],
+    [canImport, isBusy, cleanSpaceId, options.spaceName, run],
   );
 
-  /** Imports a PDF shared from another app. Returns false when it cannot start now (busy or not allowed). */
+  /**
+   * Imports a PDF shared from another app. Returns false when busy or not allowed; supersedes any idle
+   * previous shared file (e.g., sitting in a retryable error or space picker) cleanly.
+   */
   const importShared = useCallback(
     (file: SharedPdfFile): boolean => {
-      if (!controller.canImport || controller.isBusy || sharedFileRef.current) return false;
+      if (!canImport || isBusy) return false;
+      if (sharedFileRef.current && sharedFileRef.current.uri !== file.uri) {
+        finishShared({ status: "cancelled" });
+      } else {
+        sharedFileRef.current = null;
+        sharedStartedRef.current = false;
+      }
+      if (state.status === "error" || state.status === "success") {
+        dismiss();
+      }
       sharedFileRef.current = file;
       sharedStartedRef.current = false;
       start("shared");
       return true;
     },
-    [controller.canImport, controller.isBusy, start],
+    [canImport, isBusy, state.status, dismiss, finishShared, start],
   );
 
   const chooseSpace = useCallback(
     (space: Space) => {
-      const action = pendingAction;
+      const action = canImport ? pendingAction : null;
       setPendingAction(null);
       if (action) void run(action, space);
     },
-    [pendingAction, run],
+    [canImport, pendingAction, run],
   );
 
   const cancelSpaceChoice = useCallback(() => {
@@ -121,20 +160,20 @@ export function useDocumentImportViewModel(options: {
   }, [pendingAction, finishShared]);
 
   return {
-    canImport: controller.canImport,
-    state: controller.state,
-    isBusy: controller.isBusy,
-    canRetry: controller.canRetry,
-    isChoosingSpace: pendingAction !== null,
+    canImport,
+    state,
+    isBusy,
+    canRetry,
+    isChoosingSpace: canImport && pendingAction !== null,
     importPdf: () => start("pdf"),
     takePhoto: () => start("camera"),
     pickFromGallery: () => start("gallery"),
     importShared,
     chooseSpace,
     cancelSpaceChoice,
-    retry: controller.retry,
-    cancel: controller.cancel,
-    dismiss: controller.dismiss,
+    retry,
+    cancel,
+    dismiss,
   };
 }
 

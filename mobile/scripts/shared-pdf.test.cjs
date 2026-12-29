@@ -7,6 +7,8 @@ const {
   SHARED_PDF_MAX_BYTES,
   decideSharedFile,
   firstSharedFile,
+  isExpoSharingPath,
+  normalizeSharedFileUri,
   sharedFileName,
   shouldClearSharedFile,
   validateSharedFile,
@@ -32,14 +34,42 @@ describe("validating a shared file (#136)", () => {
     });
   });
 
+  it("normalizes Android single-slash file:/ URIs to file:///", () => {
+    const result = validateSharedFile(
+      cand({ uri: "file:/data/user/0/com.orvia.mobileapp/cache/expo-sharing/1/notes.pdf" }),
+    );
+    assert.equal(result.ok, true);
+    assert.equal(
+      result.file.uri,
+      "file:///data/user/0/com.orvia.mobileapp/cache/expo-sharing/1/notes.pdf",
+    );
+    assert.equal(normalizeSharedFileUri("content://media/external/file/42"), "content://media/external/file/42");
+  });
+
   it("accepts the other PDF MIME type and MIME parameters", () => {
     assert.equal(validateSharedFile(cand({ mimeType: "application/x-pdf" })).ok, true);
     assert.equal(validateSharedFile(cand({ mimeType: "Application/PDF; charset=binary" })).ok, true);
   });
 
-  it("accepts a generic binary or a missing type when the name ends with .pdf", () => {
+  it("accepts a generic binary or a missing type when the original name ends with .pdf", () => {
     assert.equal(validateSharedFile(cand({ mimeType: "application/octet-stream" })).ok, true);
     assert.equal(validateSharedFile(cand({ mimeType: null })).ok, true);
+    assert.equal(
+      validateSharedFile(cand({ name: null, uri: "file:///c/scan.PDF", mimeType: "application/octet-stream" })).ok,
+      true,
+    );
+  });
+
+  it("refuses an extensionless generic binary or unknown file even if fallback naming adds .pdf", () => {
+    for (const extra of [
+      { mimeType: "application/octet-stream", name: "archive", uri: "file:///c/archive" },
+      { mimeType: null, name: "unknown", uri: "file:///c/unknown" },
+      { mimeType: "", name: null, uri: "file:///c/12345" },
+    ]) {
+      const result = validateSharedFile(cand(extra));
+      assert.equal(result.ok, false, JSON.stringify(extra));
+      assert.equal(result.problem, "not_pdf");
+    }
   });
 
   it("refuses anything that is not a PDF", () => {
@@ -56,7 +86,7 @@ describe("validating a shared file (#136)", () => {
   });
 
   it("refuses a share without a file", () => {
-    assert.deepEqual(validateSharedFile(cand({ uri: null })).problem, "not_pdf");
+    assert.equal(validateSharedFile(cand({ uri: null })).problem, "not_pdf");
   });
 
   it("accepts a file of exactly 50 MB and refuses one byte more", () => {
@@ -67,7 +97,7 @@ describe("validating a shared file (#136)", () => {
     assert.equal(tooBig.fileName, "Course notes.pdf");
   });
 
-  it("lets the API decide when the size is unknown", () => {
+  it("lets the disk/API check decide when the size is unknown", () => {
     const result = validateSharedFile(cand({ size: null }));
     assert.equal(result.ok, true);
     assert.equal(result.file.size, undefined);
@@ -80,10 +110,31 @@ describe("shared file names (#136)", () => {
     assert.equal(sharedFileName({ uri: null, name: null, mimeType: null, size: null }, "document.pdf"), "document.pdf");
   });
 
-  it("removes path separators and adds .pdf when the name has no extension", () => {
+  it("removes path separators, control chars and dot-only names, and adds .pdf when no extension", () => {
     assert.equal(sharedFileName(cand({ name: "../../etc/passwd" }), "d.pdf"), ".._.._etc_passwd.pdf");
     assert.equal(sharedFileName(cand({ name: "Lecture 3" }), "d.pdf"), "Lecture 3.pdf");
-    assert.equal(sharedFileName(cand({ name: "  " , uri: "file:///c/a%ZZ"}), "d.pdf"), "a%ZZ.pdf");
+    assert.equal(sharedFileName(cand({ name: "  ", uri: "file:///c/a%ZZ" }), "d.pdf"), "a%ZZ.pdf");
+    assert.equal(sharedFileName(cand({ name: ".." }), "fallback.pdf"), "fallback.pdf");
+    assert.equal(sharedFileName(cand({ name: "///", uri: null }), "fallback.pdf"), "fallback.pdf");
+    assert.equal(sharedFileName(cand({ name: "a\u0000b\n" }), "d.pdf"), "ab.pdf");
+  });
+});
+
+describe("expo-sharing deep link path matching (#136)", () => {
+  it("matches synthetic expo-sharing URLs and ignores app routes", () => {
+    for (const url of [
+      "orvia://expo-sharing",
+      "orvia://expo-sharing/",
+      "orvia://expo-sharing?foo=bar",
+      "orvia:///expo-sharing",
+      "/expo-sharing",
+      "expo-sharing",
+    ]) {
+      assert.equal(isExpoSharingPath(url), true, url);
+    }
+    for (const url of [null, undefined, "", "/", "orvia://", "orvia://documents", "/expo-sharing/sub"]) {
+      assert.equal(isExpoSharingPath(url), false, String(url));
+    }
   });
 });
 

@@ -180,13 +180,13 @@ export function DocumentsView({
   });
 
   // A PDF shared from another app (#136) is imported here, with the same space picker, upload and errors.
-  const { pendingFile, take } = sharedPdf;
+  const { pendingFile, take, finish } = sharedPdf;
   const { canImport, isBusy, importShared } = importVm;
   useEffect(() => {
     if (!pendingFile || !canImport || isBusy) return;
     const file = take();
-    if (file && !importShared(file)) sharedPdf.finish({ status: "cancelled" });
-  }, [pendingFile, canImport, isBusy, take, importShared, sharedPdf]);
+    if (file && !importShared(file)) finish({ status: "cancelled" }, file.uri);
+  }, [pendingFile, canImport, isBusy, take, finish, importShared]);
   const { translations, format } = useI18n();
   const router = useRouter();
 

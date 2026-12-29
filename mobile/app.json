@@ -69,7 +69,8 @@
           "android": {
             "enabled": true,
             "singleShareMimeTypes": [
-              "application/pdf"
+              "application/pdf",
+              "application/x-pdf"
             ]
           }
         }
