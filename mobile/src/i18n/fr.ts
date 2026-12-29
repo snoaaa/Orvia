@@ -294,6 +294,14 @@ export const fr = {
     sourceNotDownloadedTitle: "Non disponible hors ligne",
     sourceNotDownloadedDesc:
       "Ce document n'est pas téléchargé sur cet appareil. Ouvrez-le quand vous serez de nouveau en ligne, ou gardez son espace dans Espaces hors ligne.",
+    reasons: {
+      send: "Vous êtes hors ligne. Les questions nécessitent une connexion.",
+      answerActions: "Enregistrer, partager et signaler nécessitent une connexion.",
+      import: "L'import de documents nécessite une connexion.",
+      download: "Les téléchargements nécessitent une connexion. Reconnectez-vous pour garder un espace hors ligne.",
+      chatEdit: "Renommer et supprimer des conversations nécessitent une connexion.",
+      search: "La recherche dans vos espaces nécessite une connexion.",
+    },
   },
   capabilities: {
     artifacts: "Artefacts",

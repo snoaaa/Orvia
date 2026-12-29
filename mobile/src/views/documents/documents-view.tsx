@@ -1,7 +1,9 @@
 import { ImportSpacePickerModal } from "@/components/documents/import-space-picker-modal";
 import { ImportStatusBar } from "@/components/documents/import-status-bar";
 import { Icon } from "@/components/icon";
+import { OfflineReason } from "@/components/offline-reason";
 import { PermissionGate } from "@/components/permission-gate";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useI18n } from "@/i18n";
 import type { DocumentItem, DocumentTypeFilter } from "@/models/document";
 import { detectDocumentSourceKind } from "@/utils/document-citation";
@@ -161,6 +163,7 @@ export function DocumentsView({
   const router = useRouter();
 
   const importLabels = translations.documents.import;
+  const importGate = useNetworkAction("import");
   const importActions = [
     { id: "pdf", label: importLabels.importPdf, icon: Upload, onPress: importVm.importPdf },
     { id: "camera", label: importLabels.takePhoto, icon: Camera, onPress: importVm.takePhoto },
@@ -357,12 +360,12 @@ export function DocumentsView({
               <Pressable
                 key={action.id}
                 onPress={action.onPress}
-                disabled={importVm.isBusy}
+                disabled={importVm.isBusy || importGate.blocked}
                 accessibilityRole="button"
                 accessibilityLabel={action.label}
                 className={cn(
                   "flex-row items-center gap-1.5 rounded-full border border-border bg-card px-3.5 py-1.5 active:bg-muted",
-                  importVm.isBusy && "opacity-50",
+                  (importVm.isBusy || importGate.blocked) && "opacity-50",
                 )}
               >
                 <Icon icon={action.icon} className="w-3.5 h-3.5 text-foreground" />
@@ -370,6 +373,7 @@ export function DocumentsView({
               </Pressable>
             ))}
           </View>
+          <OfflineReason reason={importGate.reason} className="px-4" />
           <ImportStatusBar
             state={importVm.state}
             canRetry={importVm.canRetry}

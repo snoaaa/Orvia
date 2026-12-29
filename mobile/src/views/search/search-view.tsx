@@ -1,8 +1,10 @@
 import { Icon } from "@/components/icon";
 import { SearchFiltersModal } from "@/components/search";
+import { OfflineReason } from "@/components/offline-reason";
 import { useI18n } from "@/i18n";
 import type { SearchErrorKind, SearchPassage, SearchResult } from "@/models/search";
 import { SEARCH_MAX_LENGTH, buildSearchResultRoute, highlightMatches } from "@/utils/search-helpers";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useSearchViewModel } from "@/view-models";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
@@ -97,6 +99,7 @@ function ResultCard({
 }) {
   const { translations, format } = useI18n();
   const t = translations.search;
+  const searchGate = useNetworkAction("onlineSearch");
   const hidden = result.passageCount - result.passages.length;
 
   return (
@@ -153,6 +156,7 @@ export function SearchView() {
   const router = useRouter();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const t = translations.search;
+  const searchGate = useNetworkAction("onlineSearch");
 
   const errors: Record<SearchErrorKind, { title: string; description: string }> = {
     unauthenticated: { title: t.unauthorizedTitle, description: t.unauthorizedDescription },
@@ -164,7 +168,7 @@ export function SearchView() {
   };
 
   const submit = () => {
-    if (!vm.canSubmit) return;
+    if (!vm.canSubmit || searchGate.blocked) return;
     Keyboard.dismiss();
     vm.submit();
   };
@@ -270,6 +274,7 @@ export function SearchView() {
         </View>
       )}
 
+      <OfflineReason reason={searchGate.reason} className="bg-muted/40 py-2" />
       {vm.error !== "unauthenticated" && vm.error !== "forbidden" && (
         <View className="flex-row items-center gap-2 px-4 pt-3 pb-2.5 border-b border-border/50 bg-background">
           <View className="flex-1 flex-row items-center gap-2 rounded-xl bg-muted px-3.5 min-h-[44px] border border-border/50">
@@ -299,10 +304,10 @@ export function SearchView() {
           </View>
           <Pressable
             onPress={submit}
-            disabled={!vm.canSubmit}
+            disabled={!vm.canSubmit || searchGate.blocked}
             accessibilityRole="button"
             accessibilityLabel={t.submit}
-            accessibilityState={{ disabled: !vm.canSubmit }}
+            accessibilityState={{ disabled: !vm.canSubmit || searchGate.blocked }}
             className="w-11 h-11 rounded-xl bg-foreground items-center justify-center active:opacity-80 disabled:opacity-40"
           >
             <Icon icon={Search} className="w-5 h-5 text-background" />

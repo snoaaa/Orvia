@@ -296,6 +296,14 @@ export const en: AppTranslations = {
     sourceNotDownloadedTitle: "Not available offline",
     sourceNotDownloadedDesc:
       "This document is not downloaded on this device. Open it when you are back online, or keep its space in Offline spaces.",
+    reasons: {
+      send: "You are offline. Questions need a connection.",
+      answerActions: "Saving, sharing and reporting need a connection.",
+      import: "Importing documents needs a connection.",
+      download: "Downloads need a connection. Reconnect to keep a space offline.",
+      chatEdit: "Renaming and deleting conversations need a connection.",
+      search: "Searching your spaces needs a connection.",
+    },
   },
   capabilities: {
     artifacts: "Artifacts",
