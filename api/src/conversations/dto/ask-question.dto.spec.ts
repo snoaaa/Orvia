@@ -78,3 +78,15 @@ describe('AskQuestionDto (#119, #266)', () => {
     },
   );
 });
+describe('AskQuestionDto client request id (#289)', () => {
+  it('accepts an optional UUID, lowercased', () => {
+    const { dto, fields } = check({ question: 'Q', clientRequestId: ' 123E4567-E89B-42D3-A456-426614174099 ' });
+    expect(fields).toEqual([]);
+    expect(dto.clientRequestId).toBe('123e4567-e89b-42d3-a456-426614174099');
+    expect(check({ question: 'Q' }).fields).toEqual([]);
+  });
+
+  it.each([['not-a-uuid'], [42], ['']])('refuses %j', (value) => {
+    expect(check({ question: 'Q', clientRequestId: value }).fields).toEqual(['clientRequestId']);
+  });
+});

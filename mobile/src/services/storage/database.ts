@@ -22,14 +22,15 @@ import {
   type SpaceRow,
 } from "@/utils/offline-mappers";
 import type { LocalOfflineDocument } from "@/utils/offline-download";
+import type { PendingQuestionRow } from "@/utils/pending-questions";
 import { createWriteQueue } from "@/utils/write-queue";
 import { Directory, Paths } from "expo-file-system";
 import * as SQLite from "expo-sqlite";
-import { MIGRATION_2_STATEMENTS, MIGRATION_3_STATEMENTS } from "./migrations";
+import { MIGRATION_2_STATEMENTS, MIGRATION_3_STATEMENTS, MIGRATION_4_STATEMENTS } from "./migrations";
 import type { LocalStorageAdapter, OfflineSpaceRecord, StorageStats } from "./types";
 
 const DB_NAME = "orvia.db";
-const LATEST_SCHEMA_VERSION = 3;
+const LATEST_SCHEMA_VERSION = 4;
 
 /** Folder of the downloaded files (#287), in the app document directory: <document dir>/offline/<user>/<space>/. */
 export const OFFLINE_FILES_DIRECTORY = "offline";
@@ -151,6 +152,19 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
       );
     });
   }
+
+  if (currentVersion < 4) {
+    await db.withTransactionAsync(async () => {
+      for (const statement of MIGRATION_4_STATEMENTS) {
+        await db.runAsync(statement);
+      }
+      await db.runAsync(
+        "INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)",
+        4,
+        new Date().toISOString(),
+      );
+    });
+  }
 }
 
 // Memoize the initialization promise so concurrent startup hooks share one migration run.
@@ -192,6 +206,15 @@ function rowToOfflineDocument(row: OfflineDocumentRow): LocalOfflineDocument {
   };
 }
 
+function parseSpaceIds(json: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Every table holding user data; app_preferences and schema_migrations are intentionally kept. */
 export const OFFLINE_TABLES = [
   "offline_spaces",
@@ -202,6 +225,7 @@ export const OFFLINE_TABLES = [
   "documents",
   "spaces",
   "sync_queue",
+  "pending_questions",
 ] as const;
 
 async function deleteConversationRows(
@@ -667,6 +691,70 @@ export const localStorage: LocalStorageAdapter = {
     await enqueueWrite(async () => {
       const db = await ensureReady();
       await db.runAsync("DELETE FROM documents WHERE id = ? AND user_id = ?", documentId, userId);
+    });
+  },
+
+  async getPendingQuestions(userId: string): Promise<PendingQuestionRow[]> {
+    const db = await ensureReady();
+    const rows = await db.getAllAsync<{
+      id: string;
+      user_id: string;
+      conversation_id: string | null;
+      space_id: string | null;
+      space_name: string | null;
+      space_ids_json: string;
+      question: string;
+      state: string;
+      attempts: number;
+      last_error: string | null;
+      server_message_id: string | null;
+      created_at: string;
+      updated_at: string;
+    }>("SELECT * FROM pending_questions WHERE user_id = ? ORDER BY created_at ASC, id ASC", userId);
+    return rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      conversationId: r.conversation_id,
+      spaceId: r.space_id,
+      spaceName: r.space_name,
+      spaceIds: parseSpaceIds(r.space_ids_json),
+      question: r.question,
+      state: r.state as PendingQuestionRow["state"],
+      attempts: r.attempts,
+      lastError: r.last_error,
+      serverMessageId: r.server_message_id,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    }));
+  },
+
+  async savePendingQuestion(userId: string, row: PendingQuestionRow): Promise<void> {
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      await db.runAsync(
+        `INSERT OR REPLACE INTO pending_questions (id, user_id, conversation_id, space_id, space_name, space_ids_json, question, state, attempts, last_error, server_message_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        row.id,
+        userId,
+        row.conversationId,
+        row.spaceId,
+        row.spaceName,
+        JSON.stringify(row.spaceIds),
+        row.question,
+        row.state,
+        row.attempts,
+        row.lastError,
+        row.serverMessageId,
+        row.createdAt,
+        row.updatedAt,
+      );
+    });
+  },
+
+  async deletePendingQuestion(userId: string, id: string): Promise<void> {
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      await db.runAsync("DELETE FROM pending_questions WHERE id = ? AND user_id = ?", id, userId);
     });
   },
 

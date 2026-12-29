@@ -2,7 +2,9 @@ import { Icon } from "@/components/icon";
 import { useI18n } from "@/i18n";
 import { REPORT_REASONS, type ReportReason } from "@/models/chat";
 import { REPORT_FEEDBACK_MAX_LENGTH } from "@/utils/chat-helpers";
+import { OfflineReason } from "@/components/offline-reason";
 import { cn } from "@/utils/tailwind";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import {
   AlertCircle,
   Bookmark,
@@ -57,8 +59,11 @@ export function MessageActionsBar({
   const { translations } = useI18n();
   const saved = Boolean(message.savedAnswerId);
   const reported = Boolean(message.reported);
+  // Copy works offline; saving, sharing and reporting need the API (#290).
+  const networkGate = useNetworkAction("save");
 
   return (
+    <>
     <View className="mt-2 flex-row items-center flex-wrap gap-1">
       {onCopy && (
         <Pressable
@@ -97,7 +102,7 @@ export function MessageActionsBar({
       {onToggleSave && canSave !== false && (
         <Pressable
           onPress={onToggleSave}
-          disabled={isSaving}
+          disabled={isSaving || networkGate.blocked}
           accessibilityRole="button"
           accessibilityLabel={
             saved ? translations.chat.savedAction : translations.chat.saveAction
@@ -107,7 +112,7 @@ export function MessageActionsBar({
             saved
               ? "bg-muted border-border"
               : "bg-transparent border-transparent active:bg-muted/70",
-            isSaving && "opacity-60",
+            (isSaving || networkGate.blocked) && "opacity-60",
           )}
         >
           {isSaving ? (
@@ -135,12 +140,12 @@ export function MessageActionsBar({
       {onShare && (
         <Pressable
           onPress={onShare}
-          disabled={isSharing}
+          disabled={isSharing || networkGate.blocked}
           accessibilityRole="button"
           accessibilityLabel={translations.chat.shareAction}
           className={cn(
             "min-h-[32px] flex-row items-center gap-1.5 rounded-lg px-2.5 py-1.5 border border-transparent active:bg-muted/70",
-            isSharing && "opacity-60",
+            (isSharing || networkGate.blocked) && "opacity-60",
           )}
         >
           {isSharing ? (
@@ -157,7 +162,7 @@ export function MessageActionsBar({
       {onOpenReport && canReport !== false && (
         <Pressable
           onPress={reported ? undefined : onOpenReport}
-          disabled={reported}
+          disabled={reported || networkGate.blocked}
           accessibilityRole="button"
           accessibilityLabel={
             reported
@@ -191,6 +196,10 @@ export function MessageActionsBar({
         </Pressable>
       )}
     </View>
+    {networkGate.blocked && (onToggleSave || onShare || onOpenReport) ? (
+      <OfflineReason reason={networkGate.reason} className="px-0" />
+    ) : null}
+    </>
   );
 }
 

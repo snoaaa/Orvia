@@ -1,6 +1,7 @@
 import { BootSplash } from "@/components/boot-splash";
 import { DrawerContent } from "@/components/drawer-content";
 import { DrawerLayout } from "@/components/drawer-layout";
+import { OfflineBanner } from "@/components/offline-banner";
 import "@/global.css";
 import { useI18n } from "@/i18n";
 import { AppProviders } from "@/providers";
@@ -85,6 +86,7 @@ function RootDrawer() {
   }
 
   return (
+    <>
     <DrawerLayout
       open={isOpen}
       onOpen={openDrawer}
@@ -104,6 +106,8 @@ function RootDrawer() {
     >
       <StackLayout />
     </DrawerLayout>
+    <OfflineBanner variant="floating" />
+    </>
   );
 }
 

@@ -1271,6 +1271,17 @@ The format shared by the mobile app, the portal and the chat backend (spec §4.2
 |---|---|
 | `question` | Required plain text, 1 to 4000 characters once cleaned (see below) |
 | `spaceIds` | Optional, up to 10 different space UUIDs to search; left out: the conversation's space. Spaces the caller may not see never contribute |
+| `clientRequestId` | Optional UUID chosen by the client (#289), see "Idempotency" below |
+
+**Idempotency (#289).** `POST /conversations/{id}/messages` and `POST /conversations` accept an optional
+`clientRequestId` (UUID). The mobile app sets it on every question it queued while offline, so a question sent again
+(the app was killed while sending, or the response was lost) never creates a second one. The first request answers
+**201**; the same key sent again answers **200** with what the first one created: the pending answer (same `id`, poll
+it as usual) or the conversation. The text of a repeat is ignored. Keys are unique per conversation for questions
+(stored on the assistant message) and per user for conversations (`client_request_id` columns with a unique index),
+so two requests at the same time also create only one. Without the field nothing changes. An API without this change
+answers **400** to the unknown field, so deploy it (`npm run db:migrate`) before the mobile build that sends it.
+Checked by `test/conversations-idempotency.e2e-spec.ts`.
 
 **Cleaning (#266).** Before it is checked and stored, the question is put in NFC form, control and invisible characters
 (zero-width, direction overrides) are removed, spaces are reduced to one and empty lines to one in a row. Binary content
