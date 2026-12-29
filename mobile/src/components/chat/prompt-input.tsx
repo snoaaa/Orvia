@@ -181,10 +181,33 @@ export function PromptInputTextarea({
  * is generating. Reads state from `ChatContext`.
  */
 export function PromptInputSubmit() {
-  const { input, isGenerating, canSend, onSend } = useChatContext();
+  const { input, isGenerating, canSend, onSend, onStop } = useChatContext();
   const { translations } = useI18n();
   const sendGate = useNetworkAction("send");
   const disabled = !input.trim() || isGenerating || canSend === false || sendGate.blocked;
+
+  if (isGenerating && onStop) {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={translations.chat.stopLabel}
+        style={({ pressed }) => ({
+          width: 34,
+          height: 34,
+          borderRadius: 17,
+          borderCurve: "continuous",
+          justifyContent: "center",
+          alignItems: "center",
+          opacity: pressed ? 0.7 : 1,
+          margin: 5,
+        })}
+        className="bg-foreground"
+        onPress={onStop}
+      >
+        <View className="h-3 w-3 rounded-[3px] bg-background" />
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable

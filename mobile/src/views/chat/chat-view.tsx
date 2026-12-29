@@ -21,6 +21,7 @@ import {
   QueuedQuestionBar,
   ReportAnswerModal,
   SpacePickerModal,
+  StoppedAnswer,
   StreamingMessage,
   type ChatMessage,
 } from "@/components/chat";
@@ -32,6 +33,7 @@ import type { MessageCitation } from "@/models/chat";
 import { buildDocumentViewerRouteParams, citationNotice } from "@/utils/chat-helpers";
 import {
   useChatPermissionsViewModel,
+  useNetwork,
   useOrviaChatViewModel,
 } from "@/view-models";
 import { useNetworkAction } from "@/view-models/use-network-action";
@@ -55,6 +57,7 @@ function ChatScreenContent({
     isLoadingHistory,
     streamingStore,
     onRetryMessage,
+    onShowFullAnswer,
     onSearchAllSpaces,
     onCopyMessage,
     onToggleSaveMessage,
@@ -73,6 +76,7 @@ function ChatScreenContent({
   } = chat;
   const { translations } = useI18n();
   const router = useRouter();
+  const { isOffline } = useNetwork();
   const sendGate = useNetworkAction("send");
   const [spacePickerOpen, setSpacePickerOpen] = useState(false);
   const [reportTargetId, setReportTargetId] = useState<string | null>(null);
@@ -141,6 +145,22 @@ function ChatScreenContent({
         return (
           <Message from="assistant">
             <GenerationStatusIndicator status={item.status} />
+          </Message>
+        );
+      }
+
+      if (item.status === "stopped") {
+        return (
+          <Message from="assistant">
+            <StoppedAnswer
+              content={item.content}
+              onShowFullAnswer={
+                item.streamMessageId && onShowFullAnswer
+                  ? () => onShowFullAnswer(item.id)
+                  : undefined
+              }
+              disabled={isGenerating || isOffline}
+            />
           </Message>
         );
       }
@@ -246,8 +266,10 @@ function ChatScreenContent({
     },
     [
       isGenerating,
+      isOffline,
       sendGate.blocked,
       onRetryMessage,
+      onShowFullAnswer,
       onSearchAllSpaces,
       openCitationSheet,
       selectedSpaceId,

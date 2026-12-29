@@ -208,10 +208,23 @@ export function PromptInputTextarea({
  * Submit button matching Vercel chatbot's send/stop button.
  */
 export function PromptInputSubmit() {
-  const { input, isGenerating, canSend, onSend } = useChatContext();
+  const { input, isGenerating, canSend, onSend, onStop } = useChatContext();
   const { translations } = useI18n();
   const sendGate = useNetworkAction("send");
   const disabled = !input.trim() || isGenerating || canSend === false || sendGate.blocked;
+
+  if (isGenerating && onStop) {
+    return (
+      <Pressable
+        onPress={onStop}
+        accessibilityRole="button"
+        accessibilityLabel={translations.chat.stopLabel}
+        className="flex h-7 w-7 items-center justify-center rounded-xl bg-foreground transition-all duration-200 hover:opacity-85 active:scale-95"
+      >
+        <View className="h-3 w-3 rounded-[3px] bg-background" />
+      </Pressable>
+    );
+  }
 
   return (
     <Pressable

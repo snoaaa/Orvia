@@ -5,6 +5,8 @@ export type ChatMessageStatus =
   | "generating"
   | "streaming"
   | "done"
+  /** The user pressed Stop: the text received so far is kept, the server still stores the full answer (#259). */
+  | "stopped"
   | "failed";
 
 export type ChatMessage = {
@@ -16,6 +18,8 @@ export type ChatMessage = {
   status?: ChatMessageStatus;
   errorMessage?: string | null;
   retryQuestion?: string;
+  /** Id of the answer on the server, known once the stream started: what "Show full answer" polls (#259). */
+  streamMessageId?: string;
   spaceName?: string | null;
   notEnoughEvidence?: boolean;
   citations?: MessageCitation[];

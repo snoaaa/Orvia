@@ -33,6 +33,10 @@ export type ChatContextValue = {
   savingMessageIds?: string[];
   sharingMessageIds?: string[];
   onSend: () => void;
+  /** Stops following the answer on this device; the server keeps generating (#259). */
+  onStop?: () => void;
+  /** Fetches the answer of a stopped message from the server (#259). */
+  onShowFullAnswer?: (messageId: string) => void;
   onRetryMessage?: (messageId: string) => void;
   onSearchAllSpaces?: (question: string) => void;
   onCopyMessage?: (messageId: string) => void;

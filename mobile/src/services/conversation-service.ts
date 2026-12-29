@@ -25,7 +25,12 @@ import {
   normalizeSpaceIds,
   type ChatServiceErrorCode,
 } from "@/utils/chat-helpers";
-import { apiClient } from "./api";
+import { ApiError, STREAM_UNSUPPORTED_CODE, apiClient } from "./api";
+import {
+  decideStreamFallback,
+  parseAnswerStreamEvent,
+  type StreamFailureReason,
+} from "@/utils/answer-stream";
 import { spaceService } from "./space-service";
 import {
   canServeConversationListFromCache,
@@ -33,6 +38,14 @@ import {
   shouldFallbackToCache,
 } from "@/utils/offline-mappers";
 import { getOfflineOwner, localStorage } from "./storage";
+
+/** How a streamed answer ended (#259); see `conversationService.askQuestionStream`. */
+export type AnswerStreamOutcome =
+  | { kind: "done"; message: ConversationMessage; messageId: string | null }
+  | { kind: "error"; error: ChatServiceError; messageId: string | null }
+  | { kind: "poll"; messageId: string }
+  | { kind: "ask_and_poll" }
+  | { kind: "stopped"; messageId: string | null };
 
 export {
   ChatServiceError,
@@ -270,6 +283,94 @@ export const conversationService = {
       return created;
     } catch (err) {
       throw mapChatApiError(err);
+    }
+  },
+
+  /**
+   * Asks a question and follows the answer as it streams (#259, `POST /conversations/:id/messages/stream`).
+   *
+   * `onStart` fires once the question and the pending answer are stored (the message id is then known) and `onDelta`
+   * for every piece of text. The returned outcome tells the caller what to do next, so the polling fallback is
+   * decided in one place (`decideStreamFallback`):
+   * - `done`: the `final` message, the same payload `GET .../status` returns (citations, not-enough-evidence);
+   * - `error`: the answer failed or the request was refused: show it with the Retry button;
+   * - `poll`: the connection dropped after `start`: poll that message, the server keeps generating and stores it;
+   * - `ask_and_poll`: nothing was created (streaming unsupported, failure before `start`): use `askQuestion`;
+   * - `stopped`: the caller aborted. The server is not told: it finishes and stores the answer.
+   */
+  async askQuestionStream(
+    conversationId: string,
+    input: {
+      question: string;
+      spaceIds?: string[];
+      clientRequestId?: string;
+      signal?: AbortSignal;
+      onStart?: (start: { messageId: string; userMessageId: string }) => void;
+      onDelta?: (text: string) => void;
+    },
+  ): Promise<AnswerStreamOutcome> {
+    const question = normalizeQuestionInput(input.question);
+    if (!question) {
+      throw new ChatServiceError("validation", "Question cannot be empty", { status: 400 });
+    }
+    const spaceIds = normalizeSpaceIds(input.spaceIds);
+
+    let messageId: string | null = null;
+    const failure = (reason: StreamFailureReason, error: unknown): AnswerStreamOutcome => {
+      const status = error instanceof ApiError ? error.status : undefined;
+      const action = decideStreamFallback({ started: messageId !== null, messageId, reason, status });
+      if (action === "stop") return { kind: "stopped", messageId };
+      if (action === "poll" && messageId) return { kind: "poll", messageId };
+      if (action === "ask_and_poll") return { kind: "ask_and_poll" };
+      return { kind: "error", error: mapChatApiError(error), messageId };
+    };
+
+    try {
+      const clientRequestId = input.clientRequestId?.trim() || undefined;
+      const events = apiClient.stream(`/conversations/${encodeURIComponent(conversationId)}/messages/stream`, {
+        body: {
+          question,
+          ...(spaceIds ? { spaceIds } : {}),
+          ...(clientRequestId ? { clientRequestId } : {}),
+        },
+        signal: input.signal,
+      });
+      for await (const sse of events) {
+        const event = parseAnswerStreamEvent(sse);
+        if (!event) continue;
+        if (event.type === "start") {
+          messageId = event.messageId;
+          input.onStart?.({ messageId: event.messageId, userMessageId: event.userMessageId });
+        } else if (event.type === "delta") {
+          input.onDelta?.(event.text);
+        } else if (event.type === "final") {
+          if (event.message.status === "failed") {
+            return failure(
+              "error_event",
+              new ChatServiceError("generation_failed", "Answer generation failed", { serverCode: null }),
+            );
+          }
+          cacheCompletedConversation(conversationId);
+          return { kind: "done", message: event.message, messageId: event.message.id || messageId };
+        } else {
+          return failure(
+            "error_event",
+            new ChatServiceError("generation_failed", event.message || "Answer generation failed", {
+              serverCode: event.code,
+            }),
+          );
+        }
+      }
+      // The server closed the connection without `final` or `error`.
+      return failure("connection", new ApiError("The answer stream ended early.", { isNetworkError: true }));
+    } catch (err) {
+      if (input.signal?.aborted) return failure("aborted", err);
+      if (err instanceof ApiError) {
+        if (err.code === "ABORTED") return failure("aborted", err);
+        if (err.code === STREAM_UNSUPPORTED_CODE) return failure("unsupported", err);
+        if (err.status > 0) return failure("http_status", err);
+      }
+      return failure("connection", err);
     }
   },
 
