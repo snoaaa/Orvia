@@ -29,7 +29,7 @@ describe("processing failures (#275)", () => {
   });
 
   it("offers a retry for a problem of the service, and for any reason it does not know", () => {
-    for (const reason of ["[RAG_INDEXING_TIMEOUT] x", "[RAG_NEW_CODE] x", "OCR failed", "constructor", "", null, undefined]) {
+    for (const reason of ["[RAG_INDEXING_TIMEOUT] x", "[RAG_NEW_CODE_2] x", "OCR failed", "constructor", "", null, undefined]) {
       assert.equal(processingFailureKind(reason), "temporary", String(reason));
     }
     assert.equal(canRetryProcessing("temporary"), true);
@@ -37,6 +37,7 @@ describe("processing failures (#275)", () => {
 
   it("keeps the detail without its code", () => {
     assert.equal(processingFailureDetail("[RAG_INDEXING_TIMEOUT] Took too long"), "Took too long");
+    assert.equal(processingFailureDetail("[RAG_V2_ERROR] Service restarted"), "Service restarted");
     assert.equal(processingFailureDetail("OCR failed"), "OCR failed");
     for (const nothing of ["[RAG_INTERNAL_ERROR] ", " ", null, undefined]) {
       assert.equal(processingFailureDetail(nothing), null);

@@ -28,8 +28,8 @@ const KIND_BY_CODE: Record<string, ProcessingFailureKind> = {
 
 /** The API gives the reason as text that holds the code of the indexing service, e.g. `[RAG_PDF_ENCRYPTED] …`. */
 export function processingFailureKind(reason: string | null | undefined): ProcessingFailureKind {
-  const code = reason?.match(/\bRAG_[A-Z_]+\b/)?.[0];
-  return (code && KIND_BY_CODE[code]) || "temporary";
+  const code = reason?.match(/\bRAG_[A-Z0-9_]+\b/)?.[0];
+  return code && Object.hasOwn(KIND_BY_CODE, code) ? KIND_BY_CODE[code] : "temporary";
 }
 
 /** Whether processing the same file again can work. */
@@ -39,5 +39,5 @@ export function canRetryProcessing(kind: ProcessingFailureKind): boolean {
 
 /** The reason without its code, for an administrator; null when there is nothing more to say. */
 export function processingFailureDetail(reason: string | null | undefined): string | null {
-  return reason?.replace(/^\s*\[RAG_[A-Z_]+\]\s*/, "").trim() || null;
+  return reason?.replace(/^\s*\[RAG_[A-Z0-9_]+\]\s*/, "").trim() || null;
 }

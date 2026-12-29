@@ -70,6 +70,15 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
   const [retryStates, setRetryStates] = useState<Record<string, ProcessingRetryState>>({});
   // Drops an automatic refresh sent before the retry: its answer would show the old error again.
   const [retryNonce, setRetryNonce] = useState(0);
+  const retryingIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const blockedByPermissions = isAuthenticated && !canReadDocuments;
   const cleanSpaceId = options.spaceId?.trim() || undefined;
@@ -271,19 +280,24 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
 
   const retryProcessing = useCallback(
     async (documentId: string) => {
-      if (retryStates[documentId] === "sending") return;
-      const setState = (state: ProcessingRetryState | null) =>
+      if (retryingIdsRef.current.has(documentId)) return;
+      retryingIdsRef.current.add(documentId);
+      const setState = (state: ProcessingRetryState | null) => {
+        if (!mountedRef.current) return;
         setRetryStates(({ [documentId]: _previous, ...others }) =>
           state ? { ...others, [documentId]: state } : others,
         );
+      };
       setState("sending");
       try {
         await documentService.retryProcessing(documentId);
+        if (!mountedRef.current) return;
         setResult((prev) => prev && { ...prev, documents: markQueuedAgain(prev.documents, documentId) });
         setPollState(null);
         setRetryNonce((n) => n + 1);
         setState(null);
       } catch (err) {
+        if (!mountedRef.current) return;
         const { kind } = classifyImportError(err);
         if (kind === "duplicate" || kind === "notFound") {
           // Retried or deleted by someone else meanwhile: the list is out of date.
@@ -292,9 +306,11 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
           return;
         }
         setState(kind === "network" || kind === "forbidden" ? kind : "failed");
+      } finally {
+        retryingIdsRef.current.delete(documentId);
       }
     },
-    [refresh, retryStates],
+    [refresh],
   );
 
   const retry = useCallback(() => {
