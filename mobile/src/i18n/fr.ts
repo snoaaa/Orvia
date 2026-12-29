@@ -425,6 +425,9 @@ export const fr = {
       errorBadRequest: "Ce fichier a été refusé par le serveur.",
       errorNetwork: "Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.",
       errorGeneric: "L'import a échoué. Veuillez réessayer.",
+      sharedNoPermissionTitle: "Import indisponible",
+      sharedNoPermission: "Vous n'avez pas l'autorisation d'importer des documents.",
+      sharedErrorTitle: "Ce fichier ne peut pas être importé",
     },
   },
   spaces: {

@@ -1,5 +1,6 @@
 import { MAX_UPLOAD_BYTES, type PickedFile } from "@/models/document";
 import type { Space } from "@/models/space";
+import type { SharedPdfFile } from "@/utils/shared-pdf";
 import { documentService } from "@/services";
 import * as DocumentPicker from "expo-document-picker";
 import { useCallback } from "react";
@@ -66,5 +67,18 @@ export function usePdfImport(controller: ImportController) {
     [begin, release, fail, upload],
   );
 
-  return { importPdf };
+  /** Imports a PDF shared from another app (#136): already checked and copied to the cache, so it only uploads. */
+  const importSharedPdf = useCallback(
+    async (space: Space, shared: SharedPdfFile) => {
+      if (!begin(space)) return;
+      await upload(
+        space,
+        { uri: shared.uri, name: shared.name, mimeType: shared.mimeType, size: shared.size },
+        documentService.uploadPdf,
+      );
+    },
+    [begin, upload],
+  );
+
+  return { importPdf, importSharedPdf };
 }

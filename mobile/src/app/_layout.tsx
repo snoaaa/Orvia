@@ -2,6 +2,7 @@ import { BootSplash } from "@/components/boot-splash";
 import { DrawerContent } from "@/components/drawer-content";
 import { DrawerLayout } from "@/components/drawer-layout";
 import { OfflineBanner } from "@/components/offline-banner";
+import { ShareReceiver } from "@/components/share-receiver";
 import "@/global.css";
 import { useI18n } from "@/i18n";
 import { AppProviders } from "@/providers";
@@ -25,6 +26,8 @@ export default function RootLayout() {
   return (
     <AppProviders>
       <RootNavigator />
+      {/* Share target (#136): a PDF shared from another app. Android only; iOS and web do nothing. */}
+      {IS_ANDROID ? <ShareReceiver /> : null}
       <AppStatusBar />
     </AppProviders>
   );
