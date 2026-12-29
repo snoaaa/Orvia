@@ -495,6 +495,7 @@ export const fr = {
     continueWithGoogle: "Se connecter avec Google",
     schoolAccountsOnly: "Réservé aux membres de votre établissement.",
     signingIn: "Connexion…",
+    devSignIn: "Se connecter en tant que {email} (dev)",
     errorDenied:
       "Aucun compte Orvia n'est associé à ce compte Google. Contactez votre administrateur.",
     errorNetwork:

@@ -497,6 +497,7 @@ export const en: AppTranslations = {
     continueWithGoogle: "Sign in with Google",
     schoolAccountsOnly: "Only members of your school can sign in.",
     signingIn: "Signing in…",
+    devSignIn: "Sign in as {email} (dev)",
     errorDenied:
       "No Orvia account is linked to this Google account. Contact your administrator.",
     errorNetwork:
