@@ -1,5 +1,7 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 import { isSuspendedAccountMessage } from "@/utils/account-status";
+import { createSseParser, type SseEvent } from "@/utils/sse-parser";
+import { fetch as expoFetch } from "expo/fetch";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -433,6 +435,203 @@ export async function apiUpload<T>(
   throw new ApiError(message, { status, code: (parsed as { code?: string } | null)?.code });
 }
 
+/** Code of the `ApiError` thrown when this platform cannot read a streamed response (#259). */
+export const STREAM_UNSUPPORTED_CODE = "STREAM_UNSUPPORTED";
+/** Code of the `ApiError` thrown when a stream stayed silent for too long (#259). */
+export const STREAM_IDLE_CODE = "STREAM_IDLE";
+
+/** No event and no keep-alive comment (the API sends one every 15 s) for this long: the stream is dead. */
+const STREAM_IDLE_TIMEOUT_MS = 30_000;
+
+export interface ApiStreamOptions {
+  body?: unknown;
+  signal?: AbortSignal;
+  /** Silence after which the stream is aborted. Defaults to 30 s. */
+  idleTimeoutMs?: number;
+}
+
+/** True when a streamed body can be read here: `expo/fetch` (native) or the browser fetch (web) plus `TextDecoder`. */
+export function isStreamingSupported(): boolean {
+  return typeof TextDecoder !== "undefined" && typeof expoFetch === "function";
+}
+
+function streamUnsupported(reason: string): ApiError {
+  return new ApiError(`Streaming is not available here: ${reason}`, { code: STREAM_UNSUPPORTED_CODE });
+}
+
+/** Same side effects as a failed `apiRequest`: sign-out on 401, suspended-account flow on 403. */
+function reportHttpFailure(status: number, message: string): void {
+  if (status === 401 && onUnauthorizedCallback) {
+    onUnauthorizedCallback(status, message);
+  }
+  if (status === 403 && onSuspendedAccountCallback && isSuspendedAccountMessage(message)) {
+    onSuspendedAccountCallback();
+  }
+}
+
+/** Reads the JSON error body of a non-2xx answer (400/401/403/404/429 come as JSON before the stream starts). */
+async function toStreamHttpError(response: { status: number; text(): Promise<string> }): Promise<ApiError> {
+  let parsed: unknown = null;
+  try {
+    const text = await response.text();
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
+  const message = extractErrorMessage(parsed, response.status);
+  reportHttpFailure(response.status, message);
+  return new ApiError(message, { status: response.status, code: (parsed as { code?: string } | null)?.code });
+}
+
+/**
+ * Opens a Server-Sent Events response (#259) and yields its events as they arrive. Mirrors `apiRequest`: Bearer
+ * header, the alternate base URLs, one silent token refresh + replay on a 401 before the stream starts, and the
+ * unauthorized / suspended-account handlers. The 12 s request timeout only covers the wait for the response head;
+ * after that an idle timer (default 30 s, reset by every chunk, keep-alive comments included) aborts a dead stream.
+ *
+ * Aborting `signal` — or breaking out of the loop — closes the connection on the client only; the server keeps
+ * generating and stores the answer. Failures are `ApiError`s: `ABORTED`, `STREAM_UNSUPPORTED`, `STREAM_IDLE`,
+ * `NETWORK_ERROR`, or the HTTP status of the refusal.
+ */
+export async function* apiStream(
+  path: string,
+  options: ApiStreamOptions = {},
+): AsyncGenerator<SseEvent, void, void> {
+  if (!isStreamingSupported()) throw streamUnsupported("no streaming fetch or TextDecoder");
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const externalSignal = options.signal;
+  if (externalSignal?.aborted) {
+    throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+  }
+
+  const controller = new AbortController();
+  const onExternalAbort = () => controller.abort();
+  externalSignal?.addEventListener("abort", onExternalAbort, { once: true });
+
+  let connectTimedOut = false;
+  let connectTimer: ReturnType<typeof setTimeout> | null = null;
+  let idleFired = false;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  const idleMs = options.idleTimeoutMs ?? STREAM_IDLE_TIMEOUT_MS;
+
+  const clearConnectTimer = () => {
+    if (connectTimer) clearTimeout(connectTimer);
+    connectTimer = null;
+  };
+  const armIdleTimer = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      idleFired = true;
+      controller.abort();
+    }, idleMs);
+  };
+
+  const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
+  // Rebuilt for each attempt so a refreshed access token is picked up.
+  const send = (baseUrl: string) => {
+    const headers = new Headers({ Accept: "text/event-stream" });
+    if (body !== undefined) headers.set("Content-Type", "application/json");
+    if (inMemoryAccessToken) headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
+    return expoFetch(`${baseUrl}${normalizedPath}`, {
+      method: "POST",
+      headers,
+      body,
+      signal: controller.signal,
+    });
+  };
+
+  let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  try {
+    const candidates = candidateBaseUrls();
+    let response: Awaited<ReturnType<typeof expoFetch>> | null = null;
+    let lastError: ApiError | null = null;
+
+    for (let index = 0; index < candidates.length && !response; index++) {
+      const baseUrl = candidates[index];
+      connectTimedOut = false;
+      connectTimer = setTimeout(() => {
+        connectTimedOut = true;
+        controller.abort();
+      }, REQUEST_TIMEOUT_MS);
+      try {
+        let attempt = await send(baseUrl);
+        // A real HTTP answer means this host is the Orvia API: prefer it for the next requests.
+        preferredBaseUrl = baseUrl;
+        if (attempt.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
+          if (await refreshAccessTokenOnce()) attempt = await send(baseUrl);
+        }
+        response = attempt;
+      } catch (err) {
+        if (externalSignal?.aborted) {
+          throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+        }
+        if (err instanceof ApiError) throw err;
+        lastError =
+          connectTimedOut || (err instanceof Error && err.name === "AbortError")
+            ? new ApiError("The request timed out. Check that the Orvia API is running and reachable.", {
+                isNetworkError: true,
+                code: "TIMEOUT",
+              })
+            : new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+                isNetworkError: true,
+                code: "NETWORK_ERROR",
+              });
+        if (index === candidates.length - 1) throw lastError;
+      } finally {
+        clearConnectTimer();
+      }
+    }
+    if (!response) {
+      throw (
+        lastError ??
+        new ApiError("Could not reach the Orvia server.", { isNetworkError: true, code: "NETWORK_ERROR" })
+      );
+    }
+
+    if (!response.ok) throw await toStreamHttpError(response);
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("text/event-stream")) {
+      throw streamUnsupported("the server did not answer with an event stream");
+    }
+    if (!response.body) throw streamUnsupported("the response body is not readable");
+
+    reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const parser = createSseParser();
+    armIdleTimer();
+
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch {
+        if (externalSignal?.aborted) {
+          throw new ApiError("The request was cancelled.", { code: "ABORTED" });
+        }
+        throw idleFired
+          ? new ApiError("The answer stream went silent.", { isNetworkError: true, code: STREAM_IDLE_CODE })
+          : new ApiError("The connection to the Orvia server was lost.", {
+              isNetworkError: true,
+              code: "NETWORK_ERROR",
+            });
+      }
+      if (chunk.done) return;
+      armIdleTimer();
+      const { events } = parser.push(decoder.decode(chunk.value, { stream: true }));
+      for (const event of events) yield event;
+    }
+  } finally {
+    clearConnectTimer();
+    if (idleTimer) clearTimeout(idleTimer);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
+    // Closes the connection when the consumer stops early (Stop button, leaving the screen).
+    reader?.cancel().catch(() => {});
+    controller.abort();
+  }
+}
+
 export interface ApiHealthResponse {
   status: string;
   database?: string;
@@ -463,6 +662,7 @@ export const apiClient = {
   delete: <T>(path: string, init?: RequestInit) =>
     apiRequest<T>(path, { ...init, method: "DELETE" }),
   upload: apiUpload,
+  stream: apiStream,
   getHealth: () => apiRequest<ApiHealthResponse>("/health", { method: "GET" }),
 };
 
