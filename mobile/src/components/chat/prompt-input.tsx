@@ -40,7 +40,7 @@ export function PromptInput({
       {error && (
         <PromptInputError message={error.message} onDismiss={onDismissError} />
       )}
-      <OfflineReason reason={sendGate.reason} />
+      <OfflineReason reason={sendGate.reason ?? sendGate.note} />
       {onOpenSpacePicker && (
         <SpaceFilterBar onOpenPicker={onOpenSpacePicker} />
       )}

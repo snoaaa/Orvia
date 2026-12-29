@@ -296,6 +296,19 @@ export const en: AppTranslations = {
     sourceNotDownloadedTitle: "Not available offline",
     sourceNotDownloadedDesc:
       "This document is not downloaded on this device. Open it when you are back online, or keep its space in Offline spaces.",
+    queue: {
+      inputNote: "You are offline. Your question will be sent when you are back online.",
+      waiting: "Waiting for connection",
+      waitingOnline: "Waiting to be sent",
+      sending: "Sending…",
+      cancel: "Cancel",
+      retry: "Try again",
+      cancelBlocked: "Cannot be cancelled while it is being sent.",
+      failed: "Could not be sent",
+      failedNotFound: "Could not be sent: the conversation or space is no longer available.",
+      failedValidation: "Could not be sent: the question was refused.",
+      failedServer: "Could not be sent: the server is not answering. Try again later.",
+    },
     reasons: {
       send: "You are offline. Questions need a connection.",
       answerActions: "Saving, sharing and reporting need a connection.",

@@ -101,7 +101,7 @@ export function PromptInput({
         {error && (
           <PromptInputError message={error.message} onDismiss={onDismissError} />
         )}
-        <OfflineReason reason={sendGate.reason} />
+        <OfflineReason reason={sendGate.reason ?? sendGate.note} />
         <View className="flex w-full flex-col rounded-2xl border border-border/30 bg-card/70 shadow-composer transition-shadow duration-300 focus-within:shadow-composer-focus">
           {body}
         </View>

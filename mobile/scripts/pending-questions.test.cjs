@@ -111,6 +111,17 @@ describe("what the chat shows (#289)", () => {
     assert.deepEqual(visibleQuestions(rows, "conv-1").map((r) => r.id), ["a", "b", "c"]);
     assert.deepEqual(visibleQuestions(rows, null).map((r) => r.id), ["f"]);
   });
+
+  it("keeps showing a question asked from the new-conversation screen after its conversation was created", () => {
+    const rows = [
+      row("a", "2026-12-29T10:00:01Z", { conversationId: "conv-new", state: "sending" }),
+      row("b", "2026-12-29T10:00:02Z", { conversationId: "conv-other" }),
+    ];
+    assert.deepEqual(visibleQuestions(rows, null, new Set(["a"])).map((r) => r.id), ["a"]);
+    assert.deepEqual(visibleQuestions(rows, null).map((r) => r.id), []);
+    // Once the chat shows that conversation, it is found by its id.
+    assert.deepEqual(visibleQuestions(rows, "conv-new").map((r) => r.id), ["a"]);
+  });
 });
 
 describe("send failures (#289)", () => {

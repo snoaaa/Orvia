@@ -83,13 +83,21 @@ export function canRetryQuestion(row: Pick<PendingQuestionRow, "state">): boolea
   return row.state === "failed";
 }
 
-/** Questions of a conversation (or of the new-conversation screen when null) that the chat still has to show. */
+/**
+ * Questions of a conversation that the chat still has to show. On the new-conversation screen (`conversationId` null)
+ * these are the ones asked from that screen (`draftIds`), even after their conversation was created by the send.
+ */
 export function visibleQuestions(
   rows: readonly PendingQuestionRow[],
   conversationId: string | null,
+  draftIds?: ReadonlySet<string>,
 ): PendingQuestionRow[] {
   return rows
-    .filter((row) => VISIBLE_STATES.includes(row.state) && row.conversationId === conversationId)
+    .filter((row) => {
+      if (!VISIBLE_STATES.includes(row.state)) return false;
+      if (conversationId === null) return row.conversationId === null || Boolean(draftIds?.has(row.id));
+      return row.conversationId === conversationId;
+    })
     .sort(byCreation);
 }
 

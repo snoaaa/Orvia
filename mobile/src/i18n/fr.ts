@@ -294,6 +294,19 @@ export const fr = {
     sourceNotDownloadedTitle: "Non disponible hors ligne",
     sourceNotDownloadedDesc:
       "Ce document n'est pas téléchargé sur cet appareil. Ouvrez-le quand vous serez de nouveau en ligne, ou gardez son espace dans Espaces hors ligne.",
+    queue: {
+      inputNote: "Vous êtes hors ligne. Votre question sera envoyée dès que vous serez de nouveau en ligne.",
+      waiting: "En attente de connexion",
+      waitingOnline: "En attente d'envoi",
+      sending: "Envoi en cours…",
+      cancel: "Annuler",
+      retry: "Réessayer",
+      cancelBlocked: "Impossible d'annuler pendant l'envoi.",
+      failed: "Envoi impossible",
+      failedNotFound: "Envoi impossible : la conversation ou l'espace n'est plus disponible.",
+      failedValidation: "Envoi impossible : la question a été refusée.",
+      failedServer: "Envoi impossible : le serveur ne répond pas. Réessayez plus tard.",
+    },
     reasons: {
       send: "Vous êtes hors ligne. Les questions nécessitent une connexion.",
       answerActions: "Enregistrer, partager et signaler nécessitent une connexion.",

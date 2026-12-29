@@ -26,12 +26,15 @@ import {
   normalizeReportFeedback,
   refreshCitationAvailability,
 } from "@/utils/chat-helpers";
+import { CAN_SEND_WHILE_OFFLINE } from "@/utils/network-actions";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Share } from "react-native";
 import { useAppSession } from "./app-session-context";
 import { useDrawer } from "./drawer-context";
+import { useNetwork } from "./network-context";
+import { useQueuedQuestions } from "./use-queued-questions";
 
 function triggerHaptic(type: "send" | "success" | "error") {
   if (Platform.OS === "web") return;
@@ -205,6 +208,7 @@ export function useOrviaChatViewModel(
   } = useAppSession();
   const {
     newChatNonce,
+    activeConversationId,
     setActiveConversationId,
     openConversationRequest,
     notifyConversationsChanged,
@@ -676,6 +680,19 @@ export function useOrviaChatViewModel(
     [spaces, selectedSpaceId],
   );
 
+  // Questions asked while offline (#289): stored on the device, shown with a mark, sent when the network is back.
+  const { isOffline } = useNetwork();
+  const queued = useQueuedQuestions({
+    conversationId: activeConversationId,
+    spaces,
+    onSentInOpenChat: (sentConversationId) => {
+      if (isGeneratingRef.current) return;
+      void loadConversation(sentConversationId);
+      notifyConversationsChanged();
+    },
+  });
+  const { queueQuestion } = queued;
+
   const runTurn = useCallback(
     async (
       rawQuestion: string,
@@ -687,6 +704,32 @@ export function useOrviaChatViewModel(
 
       if (isAuthenticated && !canSendMessages) {
         setError(new Error(translations.chat.permissionBlocked));
+        return;
+      }
+
+      if (isOffline && CAN_SEND_WHILE_OFFLINE) {
+        const offlineSpaceId =
+          runOpts && "overrideSpaceId" in runOpts ? (runOpts.overrideSpaceId ?? null) : selectedSpaceId;
+        const stored = await queueQuestion({
+          question,
+          spaceId: offlineSpaceId,
+          conversationId: conversationIdRef.current,
+        });
+        if (!stored) {
+          setError(new Error(translations.chat.errorNoSpaces));
+          return;
+        }
+        if (existingAssistantId) {
+          // A failed turn sent again offline: the queue shows the question, so drop the failed pair.
+          setMessages((prev) => {
+            const at = prev.findIndex((m) => m.id === existingAssistantId);
+            if (at < 0) return prev;
+            const dropFrom = at > 0 && prev[at - 1].role === "user" ? at - 1 : at;
+            return [...prev.slice(0, dropFrom), ...prev.slice(at + 1)];
+          });
+        } else {
+          setInput("");
+        }
         return;
       }
 
@@ -899,6 +942,8 @@ export function useOrviaChatViewModel(
       fetchKey,
       setActiveConversationId,
       notifyConversationsChanged,
+      isOffline,
+      queueQuestion,
     ],
   );
 
@@ -1185,8 +1230,15 @@ export function useOrviaChatViewModel(
     ],
   );
 
+  const allMessages = useMemo(
+    () => (queued.messages.length > 0 ? [...messages, ...queued.messages] : messages),
+    [messages, queued.messages],
+  );
+
   return {
-    messages,
+    messages: allMessages,
+    onCancelQueued: queued.onCancelQueued,
+    onRetryQueued: queued.onRetryQueued,
     input,
     setInput,
     isGenerating,

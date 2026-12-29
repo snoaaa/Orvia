@@ -18,10 +18,10 @@ export type NetworkAction =
 export type NetworkReasonKey = "send" | "answerActions" | "import" | "download" | "chatEdit" | "search";
 
 /**
- * Hook for the offline question queue (#289): once questions can be queued while offline, set this to true
- * and `send` stops being blocked. Nothing else needs to change.
+ * Questions can be asked while offline (#289): they are stored on the device and sent when the network is back.
+ * Set to false to block sending offline again, with the explanation of `reasons.send`.
  */
-export const CAN_SEND_WHILE_OFFLINE = false;
+export const CAN_SEND_WHILE_OFFLINE = true;
 
 const REASONS: Record<NetworkAction, NetworkReasonKey> = {
   send: "send",
@@ -39,6 +39,11 @@ export function isActionBlockedOffline(action: NetworkAction, isOffline: boolean
   if (!isOffline) return false;
   if (action === "send" && CAN_SEND_WHILE_OFFLINE) return false;
   return true;
+}
+
+/** True when the action is allowed offline because it is queued and done later (asking a question). */
+export function isActionQueuedOffline(action: NetworkAction, isOffline: boolean): boolean {
+  return isOffline && action === "send" && CAN_SEND_WHILE_OFFLINE;
 }
 
 export function networkReasonKey(action: NetworkAction): NetworkReasonKey {
