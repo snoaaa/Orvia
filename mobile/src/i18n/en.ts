@@ -281,6 +281,13 @@ export const en: AppTranslations = {
     errorUnknown: "The download stopped. Try again.",
     switchLabel: "Keep {name} offline",
   },
+  network: {
+    bannerTitle: "You're offline",
+    bannerMessage: "showing what is saved on this device.",
+    bannerLink: "Offline spaces",
+    announceOffline: "You're offline. Showing what is saved on this device.",
+    announceOnline: "Back online.",
+  },
   capabilities: {
     artifacts: "Artifacts",
     artifactsDesc: "Required by code execution",

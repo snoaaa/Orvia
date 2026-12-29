@@ -279,6 +279,13 @@ export const fr = {
     errorUnknown: "Le téléchargement s'est arrêté. Réessayez.",
     switchLabel: "Garder {name} hors ligne",
   },
+  network: {
+    bannerTitle: "Vous êtes hors ligne",
+    bannerMessage: "vous voyez ce qui est enregistré sur cet appareil.",
+    bannerLink: "Espaces hors ligne",
+    announceOffline: "Vous êtes hors ligne. Vous voyez ce qui est enregistré sur cet appareil.",
+    announceOnline: "Connexion rétablie.",
+  },
   capabilities: {
     artifacts: "Artefacts",
     artifactsDesc: "Requis pour l'exécution de code",
