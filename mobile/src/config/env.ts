@@ -64,7 +64,9 @@ export function getEnvAccessToken(): string | null {
   return process.env.EXPO_PUBLIC_ACCESS_TOKEN?.trim() || null;
 }
 
+/** Dev sign-in email. Always null in release bundles (`__DEV__` is false), so dev sign-in is never active there. */
 export function getEnvDevEmail(): string | null {
+  if (!__DEV__) return null;
   return process.env.EXPO_PUBLIC_DEV_EMAIL?.trim() || null;
 }
 

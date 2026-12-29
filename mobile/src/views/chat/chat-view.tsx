@@ -1,4 +1,5 @@
 import {
+  AnswerOfflineBadge,
   ChatProvider,
   type ChatContextValue,
   CitationReferenceModal,
@@ -17,6 +18,7 @@ import {
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
+  QueuedQuestionBar,
   ReportAnswerModal,
   SpacePickerModal,
   StreamingMessage,
@@ -32,6 +34,7 @@ import {
   useChatPermissionsViewModel,
   useOrviaChatViewModel,
 } from "@/view-models";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { Link, useFocusEffect, useRouter } from "expo-router";
 import { Plus } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -58,6 +61,8 @@ function ChatScreenContent({
     onShareMessage,
     onReportMessage,
     onRefreshSources,
+    onCancelQueued,
+    onRetryQueued,
     canSend,
     canSave,
     canReport,
@@ -68,6 +73,7 @@ function ChatScreenContent({
   } = chat;
   const { translations } = useI18n();
   const router = useRouter();
+  const sendGate = useNetworkAction("send");
   const [spacePickerOpen, setSpacePickerOpen] = useState(false);
   const [reportTargetId, setReportTargetId] = useState<string | null>(null);
   const [citationSheet, setCitationSheet] = useState<{
@@ -120,6 +126,14 @@ function ChatScreenContent({
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
       if (item.role === "user") {
+        if (item.queue) {
+          return (
+            <View>
+              <Message from="user">{item.content}</Message>
+              <QueuedQuestionBar queue={item.queue} onCancel={onCancelQueued} onRetry={onRetryQueued} />
+            </View>
+          );
+        }
         return <Message from="user">{item.content}</Message>;
       }
 
@@ -137,7 +151,7 @@ function ChatScreenContent({
             <MessageErrorCard
               message={item.errorMessage}
               onRetry={onRetryMessage ? () => onRetryMessage(item.id) : undefined}
-              retryDisabled={isGenerating}
+              retryDisabled={isGenerating || sendGate.blocked}
             />
           </Message>
         );
@@ -149,22 +163,27 @@ function ChatScreenContent({
       const showActions = item.status === undefined || item.status === "done";
       const renderActionsBar = () =>
         showActions ? (
-          <MessageActionsBar
-            message={item}
-            copied={copiedMessageId === item.id}
-            isSaving={savingMessageIds?.includes(item.id)}
-            isSharing={sharingMessageIds?.includes(item.id)}
-            canSave={canSave}
-            canReport={canReport}
-            onCopy={onCopyMessage ? () => onCopyMessage(item.id) : undefined}
-            onToggleSave={
-              onToggleSaveMessage ? () => onToggleSaveMessage(item.id) : undefined
-            }
-            onShare={onShareMessage ? () => onShareMessage(item.id) : undefined}
-            onOpenReport={
-              onReportMessage ? () => setReportTargetId(item.id) : undefined
-            }
-          />
+          <>
+            <AnswerOfflineBadge
+              citations={item.notEnoughEvidence ? [] : (item.citations ?? [])}
+            />
+            <MessageActionsBar
+              message={item}
+              copied={copiedMessageId === item.id}
+              isSaving={savingMessageIds?.includes(item.id)}
+              isSharing={sharingMessageIds?.includes(item.id)}
+              canSave={canSave}
+              canReport={canReport}
+              onCopy={onCopyMessage ? () => onCopyMessage(item.id) : undefined}
+              onToggleSave={
+                onToggleSaveMessage ? () => onToggleSaveMessage(item.id) : undefined
+              }
+              onShare={onShareMessage ? () => onShareMessage(item.id) : undefined}
+              onOpenReport={
+                onReportMessage ? () => setReportTargetId(item.id) : undefined
+              }
+            />
+          </>
         ) : null;
 
       if (!isStreaming && item.notEnoughEvidence) {
@@ -180,7 +199,7 @@ function ChatScreenContent({
             <NotEnoughEvidenceCard
               content={item.content}
               spaceName={item.spaceName}
-              disabled={isGenerating}
+              disabled={isGenerating || sendGate.blocked}
               onSearchAllSpaces={
                 canBroadenToAllSpaces && item.retryQuestion && onSearchAllSpaces
                   ? () => onSearchAllSpaces(item.retryQuestion!)
@@ -227,6 +246,7 @@ function ChatScreenContent({
     },
     [
       isGenerating,
+      sendGate.blocked,
       onRetryMessage,
       onSearchAllSpaces,
       openCitationSheet,
@@ -242,6 +262,8 @@ function ChatScreenContent({
       onToggleSaveMessage,
       onShareMessage,
       onReportMessage,
+      onCancelQueued,
+      onRetryQueued,
     ],
   );
 

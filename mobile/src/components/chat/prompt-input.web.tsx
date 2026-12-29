@@ -17,6 +17,8 @@ import {
   View,
 } from "react-native";
 
+import { OfflineReason } from "@/components/offline-reason";
+import { useNetworkAction } from "@/view-models/use-network-action";
 import { useChatContext } from "./chat-context";
 import { useConversationContext } from "./conversation";
 import { SpaceFilterChip } from "./space-filter";
@@ -68,6 +70,7 @@ export function PromptInput({
 }) {
   const { onPromptInputLayout } = useConversationContext();
   const { error, onDismissError } = useChatContext();
+  const sendGate = useNetworkAction("send");
 
   const { actions, body } = useMemo(() => {
     const collectedActions: ReactNode[] = [];
@@ -98,6 +101,7 @@ export function PromptInput({
         {error && (
           <PromptInputError message={error.message} onDismiss={onDismissError} />
         )}
+        <OfflineReason reason={sendGate.reason ?? sendGate.note} />
         <View className="flex w-full flex-col rounded-2xl border border-border/30 bg-card/70 shadow-composer transition-shadow duration-300 focus-within:shadow-composer-focus">
           {body}
         </View>
@@ -170,6 +174,7 @@ export function PromptInputTextarea({
   maxLength?: number;
 }) {
   const { input, setInput, onSend, isGenerating, canSend } = useChatContext();
+  const sendGate = useNetworkAction("send");
 
   return (
     <TextInput
@@ -190,7 +195,7 @@ export function PromptInputTextarea({
           !(e as any).nativeEvent.isComposing
         ) {
           e.preventDefault();
-          if (!isGenerating && canSend !== false && input.trim()) {
+          if (!isGenerating && canSend !== false && !sendGate.blocked && input.trim()) {
             onSend();
           }
         }
@@ -205,7 +210,8 @@ export function PromptInputTextarea({
 export function PromptInputSubmit() {
   const { input, isGenerating, canSend, onSend } = useChatContext();
   const { translations } = useI18n();
-  const disabled = !input.trim() || isGenerating || canSend === false;
+  const sendGate = useNetworkAction("send");
+  const disabled = !input.trim() || isGenerating || canSend === false || sendGate.blocked;
 
   return (
     <Pressable

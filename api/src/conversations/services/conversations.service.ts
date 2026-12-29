@@ -125,6 +125,16 @@ export const MESSAGE_INCLUDE = {
   },
 } satisfies Prisma.MessageInclude;
 
+/** Filled by a service call that accepts a client request id: true when it returned what an earlier call created (#289). */
+export interface IdempotencyOutcome {
+  replayed: boolean;
+}
+
+/** MySQL duplicate key reported by Prisma (the unique index of a client request id). */
+function isUniqueViolation(err: unknown): boolean {
+  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}
+
 @Injectable()
 export class ConversationsService implements OnModuleDestroy {
   private readonly logger = new Logger(ConversationsService.name);
@@ -365,10 +375,28 @@ export class ConversationsService implements OnModuleDestroy {
    *   document managers see every space of their school; a student or staff member sees a space only when it
    *   holds at least one available document published to them. Unknown or invisible spaces answer 404.
    */
-  async create(dto: CreateConversationDto, actor: AuthenticatedUser): Promise<ConversationEntity> {
+  async create(
+    dto: CreateConversationDto,
+    actor: AuthenticatedUser,
+    outcome?: IdempotencyOutcome,
+  ): Promise<ConversationEntity> {
     if (dto.userId.trim().toLowerCase() !== actor.id.toLowerCase()) {
       throw new ForbiddenException('Conversations can only be created for your own account');
     }
+
+    // #289: the same client request id returns the conversation it already created.
+    const findReplay = async (): Promise<ConversationEntity | null> => {
+      if (!dto.clientRequestId) return null;
+      const existing = await this.prisma.conversation.findFirst({
+        where: { userId: actor.id, clientRequestId: dto.clientRequestId },
+        include: { space: { select: { name: true } } },
+      });
+      if (!existing) return null;
+      if (outcome) outcome.replayed = true;
+      return ConversationMapper.toEntity(existing);
+    };
+    const replayed = await findReplay();
+    if (replayed) return replayed;
 
     const visibility = buildVisibilityContext(actor);
     const space = await this.prisma.space.findFirst({
@@ -381,16 +409,26 @@ export class ConversationsService implements OnModuleDestroy {
       throw new NotFoundException(`Space with ID ${dto.spaceId} not found`);
     }
 
-    const created = await this.prisma.conversation.create({
-      data: {
-        id: randomUUID(),
-        userId: actor.id,
-        spaceId: space.id,
-        title: dto.title.trim(),
-      },
-      include: { space: { select: { name: true } } },
-    });
-    return ConversationMapper.toEntity(created);
+    try {
+      const created = await this.prisma.conversation.create({
+        data: {
+          id: randomUUID(),
+          userId: actor.id,
+          spaceId: space.id,
+          title: dto.title.trim(),
+          clientRequestId: dto.clientRequestId ?? null,
+        },
+        include: { space: { select: { name: true } } },
+      });
+      return ConversationMapper.toEntity(created);
+    } catch (err) {
+      // Two identical requests at the same time: the unique index let only one through.
+      if (dto.clientRequestId && isUniqueViolation(err)) {
+        const raced = await findReplay();
+        if (raced) return raced;
+      }
+      throw err;
+    }
   }
 
   /**
@@ -400,7 +438,12 @@ export class ConversationsService implements OnModuleDestroy {
    * persisted). Poll `GET /conversations/:id/messages/:messageId/status` (#122) until done/failed.
    * 404 for an unknown or deleted conversation, or someone else's.
    */
-  async askQuestion(conversationId: string, dto: AskQuestionDto, actor: AuthenticatedUser): Promise<MessageEntity> {
+  async askQuestion(
+    conversationId: string,
+    dto: AskQuestionDto,
+    actor: AuthenticatedUser,
+    outcome?: IdempotencyOutcome,
+  ): Promise<MessageEntity> {
     const startedAt = performance.now();
     const requestId = getRequestId();
     const fingerprint = summarizeTextForLog(dto.question);
@@ -426,6 +469,20 @@ export class ConversationsService implements OnModuleDestroy {
       throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
     }
 
+    // #289: the same client request id returns the answer already created for it, without a second question.
+    const findReplay = async (): Promise<MessageEntity | null> => {
+      if (!dto.clientRequestId) return null;
+      const existing = await this.prisma.message.findFirst({
+        where: { conversationId: conversation.id, clientRequestId: dto.clientRequestId },
+        select: { id: true },
+      });
+      if (!existing) return null;
+      if (outcome) outcome.replayed = true;
+      return MessageMapper.pendingAnswer(existing.id, conversation.id);
+    };
+    const replayed = await findReplay();
+    if (replayed) return replayed;
+
     const assistantMessageId = randomUUID();
     const canPersist = typeof this.prisma.message?.create === 'function';
 
@@ -433,7 +490,8 @@ export class ConversationsService implements OnModuleDestroy {
       const userMessageId = randomUUID();
       const userNow = new Date();
       const assistantNow = new Date(userNow.getTime() + 1);
-      await this.prisma.message.createMany({
+      try {
+        await this.prisma.message.createMany({
         data: [
           {
             id: userMessageId,
@@ -454,11 +512,20 @@ export class ConversationsService implements OnModuleDestroy {
             modelUsed: 'default',
             status: 'pending',
             notEnoughEvidence: false,
+            clientRequestId: dto.clientRequestId ?? null,
             createdAt: assistantNow,
             updatedAt: assistantNow,
           },
         ],
       });
+      } catch (err) {
+        // Two identical requests at the same time: the unique index let only one through.
+        if (dto.clientRequestId && isUniqueViolation(err)) {
+          const raced = await findReplay();
+          if (raced) return raced;
+        }
+        throw err;
+      }
 
       this.schedulePendingResolution({
         conversationId: conversation.id,

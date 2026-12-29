@@ -1,9 +1,11 @@
+import { getEnvDevEmail } from "@/config/env";
 import { useI18n } from "@/i18n";
 import {
   ApiError,
   GoogleSignInCancelledError,
   GoogleSignInNotConfiguredError,
   GoogleSignInUnavailableError,
+  ensureDevSessionIfConfigured,
 } from "@/services";
 import { useCallback, useState } from "react";
 import { useAppSession } from "./app-session-context";
@@ -15,7 +17,10 @@ import { useAppSession } from "./app-session-context";
  */
 export function useLoginViewModel() {
   const { translations } = useI18n();
-  const { signInWithGoogle, sessionEndNotice } = useAppSession();
+  const { signInWithGoogle, refreshSession, sessionEndNotice } = useAppSession();
+  // Development builds only (getEnvDevEmail is null when `__DEV__` is false): sign in with
+  // EXPO_PUBLIC_DEV_EMAIL through /auth/dev/token, for Expo web where Google sign-in does not work.
+  const devEmail = getEnvDevEmail();
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Explanation kept after a session ended by itself (#134) — e.g. the account was suspended.
@@ -50,5 +55,23 @@ export function useLoginViewModel() {
     }
   }, [isSigningIn, signInWithGoogle, translations]);
 
-  return { isSigningIn, error, notice, signIn };
+  const signInAsDev = useCallback(async () => {
+    if (isSigningIn || !devEmail) return;
+    setError(null);
+    setIsSigningIn(true);
+    try {
+      if (!(await ensureDevSessionIfConfigured())) {
+        setError(translations.auth.errorNetwork);
+        return;
+      }
+      const me = await refreshSession();
+      if (!me) setError(translations.auth.errorGeneric);
+    } catch {
+      setError(translations.auth.errorGeneric);
+    } finally {
+      setIsSigningIn(false);
+    }
+  }, [devEmail, isSigningIn, refreshSession, translations]);
+
+  return { isSigningIn, error, notice, signIn, devEmail, signInAsDev };
 }

@@ -3,7 +3,7 @@ import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 import { SafeAreaView } from "@/components/tw";
 import { useI18n } from "@/i18n";
 import { useLoginViewModel } from "@/view-models";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 // Orvia logo taken from the web portal (web/public/assets/images/logo.png, transparent PNG, tinted
 // with the theme foreground by FloatingBrandLogo).
@@ -15,7 +15,7 @@ const ORVIA_LOGO = require("../../../assets/images/orvia-logo.png");
  */
 export function LoginView() {
   const { translations } = useI18n();
-  const { isSigningIn, error, notice, signIn } = useLoginViewModel();
+  const { isSigningIn, error, notice, signIn, devEmail, signInAsDev } = useLoginViewModel();
   // A session ended by the API (e.g. account suspended, #134) takes precedence over a fresh
   // sign-in error so the user always sees the explanation for being signed out.
   const message = notice ?? error;
@@ -40,6 +40,18 @@ export function LoginView() {
             onPress={() => void signIn()}
             loading={isSigningIn}
           />
+          {devEmail ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={isSigningIn}
+              onPress={() => void signInAsDev()}
+              className="mt-3 items-center rounded-xl border border-dashed border-border px-4 py-2 active:opacity-80"
+            >
+              <Text className="text-[13px] text-muted-foreground">
+                {translations.auth.devSignIn.replace("{email}", devEmail)}
+              </Text>
+            </Pressable>
+          ) : null}
           {message ? (
             <Text
               accessibilityRole="alert"

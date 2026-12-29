@@ -108,12 +108,17 @@ const SYNC_SOURCES: Record<SyncEntityType, SyncSource> = {
           updatedAt: true,
           currentVersionId: true,
           space: { select: { schoolId: true } },
-          versions: { select: { id: true, status: true, updatedAt: true }, orderBy: { versionNo: 'desc' } },
+          versions: { select: { id: true, status: true, statusError: true, updatedAt: true }, orderBy: { versionNo: 'desc' } },
         },
       });
       return byId(rows, (d) => {
         const { manages, versions, current } = shownVersions(actor, d);
-        return fingerprint(d.updatedAt, manages, current?.id, versions.map((v) => [v.id, v.updatedAt]));
+        return fingerprint(
+          d.updatedAt,
+          manages,
+          current?.id,
+          versions.map((v) => [v.id, v.updatedAt, v.status, manages ? (v.statusError ?? null) : null]),
+        );
       });
     },
     async load(tx, actor, ids) {

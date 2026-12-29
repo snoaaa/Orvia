@@ -121,6 +121,7 @@ export class SyncFeedService {
   private async readPage(tx: Tx, actor: AuthenticatedUser, feed: Feed, cursor: SyncCursor, limit: number) {
     const { from, page } = cursor;
     const to = page?.to ?? feed.lastSeq;
+    const afterTypes = page ? SYNC_ENTITY_TYPES.slice(SYNC_ENTITY_TYPES.indexOf(page.type) + 1) : [];
     const rows = await tx.syncFeedItem.findMany({
       where: {
         userId: actor.id,
@@ -129,12 +130,14 @@ export class SyncFeedService {
         // A first sync has nothing to remove from the device.
         ...(from === 0 ? { deletedAt: null } : {}),
         ...(page
-          ? {
-              OR: [
-                { entityType: page.type, entityId: { gt: page.id } },
-                { entityType: { in: SYNC_ENTITY_TYPES.slice(SYNC_ENTITY_TYPES.indexOf(page.type) + 1) } },
-              ],
-            }
+          ? afterTypes.length > 0
+            ? {
+                OR: [
+                  { entityType: page.type, entityId: { gt: page.id } },
+                  { entityType: { in: afterTypes } },
+                ],
+              }
+            : { entityType: page.type, entityId: { gt: page.id } }
           : {}),
       },
       select: { entityType: true, entityId: true, deletedAt: true },

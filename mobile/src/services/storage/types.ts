@@ -7,6 +7,7 @@ import type {
 } from "@/models/chat";
 import type { Space } from "@/models/space";
 import type { LocalOfflineDocument, OfflineSpaceState } from "@/utils/offline-download";
+import type { PendingQuestionRow } from "@/utils/pending-questions";
 
 export interface StorageStats {
   engine: "sqlite" | "web-storage";
@@ -65,6 +66,11 @@ export interface LocalStorageAdapter {
   getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null>;
   saveOfflineDocument(userId: string, document: LocalOfflineDocument): Promise<void>;
   deleteOfflineDocument(userId: string, documentId: string): Promise<void>;
+  /** Questions asked offline (#289) of the user, in every state, oldest first. */
+  getPendingQuestions(userId: string): Promise<PendingQuestionRow[]>;
+  /** Inserts or replaces a question of the queue. Resolves once it is stored, so it survives a kill. */
+  savePendingQuestion(userId: string, row: PendingQuestionRow): Promise<void>;
+  deletePendingQuestion(userId: string, id: string): Promise<void>;
   /** Deletes every table of user data and every downloaded file. Called on logout. */
   clearOfflineData(): Promise<void>;
   getStats(): Promise<StorageStats>;
