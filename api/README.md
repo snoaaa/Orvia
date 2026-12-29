@@ -885,8 +885,8 @@ Same permissions and target checks as `POST`. Both record `document_access_chang
 | `document` | the document | `delete` | the reader lost it: remove it and its files from the offline data |
 | `document` | the document | `insert` | the reader gained it: it may now be listed and downloaded |
 
-  The `offline_selections` rows of the lost document are deleted for the devices of those readers. The sync
-  endpoint itself (`POST /sync`) is still a stub; whoever builds it reads these rows.
+  The `offline_selections` rows of the lost document are deleted for the devices of those readers.
+  These rows are a log only: `GET /mobile-sync/changes` (#284) finds what a reader lost or gained by itself.
   A `school` rule reaches every user of the school, so publishing to or unpublishing from a whole school writes
   one row per user.
 
@@ -1175,6 +1175,57 @@ With `AUDIT_DEV_TOOLS=true` (and `NODE_ENV` not `production`), Swagger shows
 - `GET /audit/dev/forbidden` – always answers 403 (recorded as `access_denied`)
 
 Otherwise these routes answer 404. Remove them once the real auth endpoints exist.
+
+## Mobile synchronisation
+
+### What changed since the last sync: `GET /mobile-sync/changes` (#284, `sync:execute`)
+
+```http
+GET /mobile-sync/changes?cursor=<nextCursor of the last saved page>&limit=100
+```
+
+```json
+{
+  "changes": [
+    { "entityType": "document", "entityId": "…", "operation": "upsert", "data": { "title": "…", "versions": [] } },
+    { "entityType": "conversation", "entityId": "…", "operation": "delete", "data": null }
+  ],
+  "nextCursor": "…",
+  "hasMore": false,
+  "reset": false
+}
+```
+
+**What the app does:** call without a cursor the first time. For each page, apply the changes in order and save
+`nextCursor` **in the same local transaction**, then call again with it while `hasMore` is true. After a cut, send the
+last saved cursor: the server gives the same page again, so nothing is lost or received twice. When `reset` is true,
+the cursor is no longer known: empty the synced data first, everything is being sent again. `limit` is 1 to 200
+(default 100). A cursor that cannot be read → 400.
+
+| `entityType` | `data` of an `upsert` |
+|---|---|
+| `space` | as in `GET /documents/spaces` |
+| `document` | as in `GET /documents`, plus `versions`: the ones the user may open. A new version sends its document again |
+| `conversation` | as in `GET /conversations` |
+| `message` | as in `GET /conversations/{id}/messages`, with its references in `citations`. Sent again when a source is renamed, or stops or starts being available |
+| `saved_answer` | its ids and the conversation title; the answer is the `message` |
+
+The files are not part of it: they are downloaded with `GET /documents/{id}/download`.
+
+**How it works** (`src/mobile-sync/services/sync-feed.service.ts`):
+
+- `sync_feed_items` holds one row per user and item, with a hash of what the user sees of it and the number of its
+  latest change. Each sync compares it with what the user can see now, through the visibility rules of the lists above,
+  and numbers the differences. An item that is gone is marked, and sent as a `delete`.
+- So nothing has to be recorded when something changes, whatever the cause. **A new field in one of these answers must
+  be covered by the `snapshot` of its type** (`src/mobile-sync/utils/sync-sources.util.ts`): a change that moves
+  neither `updated_at` nor the hash is never sent.
+- The cursor is the user's number at the last page. Each device has its own, and the server stores none.
+- While a device reads page after page, the comparison is made at most once a minute. Access is still checked on every
+  page: an item lost in between is sent as a `delete`, never with its content.
+- An item that changes while the pages are being read can be sent once more in the next list, with its new content.
+
+After pulling: `npx prisma generate`, then `npm run db:migrate` (migration `20261230000000_sync_feeds`).
 
 ## Conversations (#123)
 

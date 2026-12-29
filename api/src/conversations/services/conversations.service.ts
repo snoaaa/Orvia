@@ -80,7 +80,7 @@ export interface CitedMessageLike {
 
 /** Batches per-reader citation availability across a set of messages (#127). */
 export async function resolveCitationVisibilityOptions(
-  prisma: PrismaService,
+  prisma: Pick<Prisma.TransactionClient, 'document'>,
   actor: AuthenticatedUser,
   messages: readonly CitedMessageLike[],
 ): Promise<MessageReadOptions | undefined> {
