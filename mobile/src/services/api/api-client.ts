@@ -238,6 +238,103 @@ async function attemptRequest<T>(
   }
 }
 
+export interface UploadProgress {
+  loaded: number;
+  total: number;
+}
+
+export interface ApiUploadOptions {
+  onProgress?: (progress: UploadProgress) => void;
+  signal?: AbortSignal;
+}
+
+const UPLOAD_TIMEOUT_MS = 10 * 60_000;
+
+function extractErrorMessage(parsed: unknown, status: number): string {
+  const msg = (parsed as { message?: string | string[] } | null)?.message;
+  if (Array.isArray(msg)) return msg.join(", ");
+  return msg ?? `Request failed with status ${status}`;
+}
+
+/** One XMLHttpRequest attempt; resolves with status/body so `apiUpload` can retry on 401. */
+function sendUpload(
+  baseUrl: string,
+  normalizedPath: string,
+  body: FormData,
+  { onProgress, signal }: ApiUploadOptions,
+): Promise<{ status: number; parsed: unknown }> {
+  const url = `${baseUrl}${normalizedPath}`;
+
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new ApiError("The upload was cancelled.", { code: "ABORTED" }));
+      return;
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.timeout = UPLOAD_TIMEOUT_MS;
+    xhr.setRequestHeader("Accept", "application/json");
+    if (inMemoryAccessToken) {
+      xhr.setRequestHeader("Authorization", `Bearer ${inMemoryAccessToken}`);
+    }
+
+    const onAbort = () => xhr.abort();
+    signal?.addEventListener("abort", onAbort);
+    const cleanup = () => signal?.removeEventListener("abort", onAbort);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) {
+        onProgress?.({ loaded: event.loaded, total: event.total });
+      }
+    };
+
+    xhr.onload = () => {
+      cleanup();
+      if (xhr.status === 0) {
+        reject(
+          new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+            isNetworkError: true,
+            code: "NETWORK_ERROR",
+          }),
+        );
+        return;
+      }
+      let parsed: unknown = null;
+      const text = xhr.responseText;
+      if (text) {
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          parsed = { message: text };
+        }
+      }
+      resolve({ status: xhr.status, parsed });
+    };
+    xhr.onerror = () => {
+      cleanup();
+      reject(
+        new ApiError(`Could not reach the Orvia server at ${baseUrl}.`, {
+          isNetworkError: true,
+          code: "NETWORK_ERROR",
+        }),
+      );
+    };
+    xhr.ontimeout = () => {
+      cleanup();
+      reject(
+        new ApiError("The upload timed out.", { isNetworkError: true, code: "TIMEOUT" }),
+      );
+    };
+    xhr.onabort = () => {
+      cleanup();
+      reject(new ApiError("The upload was cancelled.", { code: "ABORTED" }));
+    };
+
+    xhr.send(body);
+  });
+}
+
 /** Base URL currently in use (the one that last answered, or the primary). */
 export function getCurrentBaseUrl(): string {
   return candidateBaseUrls()[0] ?? getApiBaseUrl();
@@ -266,6 +363,74 @@ export async function apiRequest<T>(
       code: "NETWORK_ERROR",
     })
   );
+}
+
+/**
+ * Sends a multipart body with upload progress. `fetch` cannot report upload
+ * progress, so this uses XMLHttpRequest, which behaves the same in React
+ * Native and in the browser. It has its own (long) timeout instead of the
+ * short JSON request timeout, and mirrors `apiRequest`: Bearer token, one
+ * silent token refresh + replay on 401, the unauthorized handler and the
+ * suspended-account handler.
+ */
+export async function apiUpload<T>(
+  path: string,
+  body: FormData,
+  options: ApiUploadOptions = {},
+): Promise<T> {
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const candidates = candidateBaseUrls();
+  let lastError: ApiError | null = null;
+  let respondedBaseUrl: string | null = null;
+  let result: { status: number; parsed: unknown } | null = null;
+
+  for (let index = 0; index < candidates.length; index++) {
+    const baseUrl = candidates[index];
+    try {
+      result = await sendUpload(baseUrl, normalizedPath, body, options);
+      preferredBaseUrl = baseUrl;
+      respondedBaseUrl = baseUrl;
+      break;
+    } catch (err) {
+      if (
+        !(err instanceof ApiError) ||
+        !err.isNetworkError ||
+        options.signal?.aborted ||
+        index === candidates.length - 1
+      ) {
+        throw err;
+      }
+      lastError = err;
+    }
+  }
+
+  if (!result || !respondedBaseUrl) {
+    throw (
+      lastError ??
+      new ApiError("Could not reach the Orvia server.", {
+        isNetworkError: true,
+        code: "NETWORK_ERROR",
+      })
+    );
+  }
+
+  if (result.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
+    if (await refreshAccessTokenOnce()) {
+      result = await sendUpload(respondedBaseUrl, normalizedPath, body, options);
+    }
+  }
+
+  const { status, parsed } = result;
+  if (status >= 200 && status < 300) return parsed as T;
+
+  const message = extractErrorMessage(parsed, status);
+  if (status === 401 && onUnauthorizedCallback) {
+    onUnauthorizedCallback(status, message);
+  }
+  if (status === 403 && onSuspendedAccountCallback && isSuspendedAccountMessage(message)) {
+    onSuspendedAccountCallback();
+  }
+  throw new ApiError(message, { status, code: (parsed as { code?: string } | null)?.code });
 }
 
 export interface ApiHealthResponse {
@@ -297,6 +462,7 @@ export const apiClient = {
     }),
   delete: <T>(path: string, init?: RequestInit) =>
     apiRequest<T>(path, { ...init, method: "DELETE" }),
+  upload: apiUpload,
   getHealth: () => apiRequest<ApiHealthResponse>("/health", { method: "GET" }),
 };
 

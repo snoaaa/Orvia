@@ -70,6 +70,12 @@ export default function SettingsLayout() {
           title: translations.nav.capabilities,
         }}
       />
+      <Stack.Screen
+        name="offline"
+        options={{
+          title: translations.nav.offlineSpaces,
+        }}
+      />
     </Stack>
   );
 }

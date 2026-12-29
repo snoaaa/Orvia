@@ -1,6 +1,7 @@
 import { Icon } from "@/components/icon";
 import { useI18n } from "@/i18n";
-import { useSettingsViewModel } from "@/view-models";
+import { PERMISSIONS } from "@/utils/permissions";
+import { useAppSession, useSettingsViewModel } from "@/view-models";
 import { Link } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -8,6 +9,7 @@ import {
   ChevronRight,
   CircleDollarSign,
   CircleUser,
+  CloudOff,
   Globe,
   LayoutGrid,
   Link2,
@@ -24,6 +26,7 @@ import { Pressable, ScrollView, Switch, Text, View } from "react-native";
 export function SettingsView() {
   const vm = useSettingsViewModel();
   const { translations } = useI18n();
+  const { hasPermission } = useAppSession();
 
   return (
     <ScrollView
@@ -59,6 +62,13 @@ export function SettingsView() {
         label={translations.settings.capabilities}
         href="/(settings)/capabilities"
       />
+      {hasPermission(PERMISSIONS.OFFLINE_SELECT) ? (
+        <SettingsRow
+          icon={CloudOff}
+          label={translations.settings.offlineSpaces}
+          href="/(settings)/offline"
+        />
+      ) : null}
       <SettingsRow
         icon={LayoutGrid}
         label={translations.settings.connectors}
