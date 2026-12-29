@@ -1,6 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, IsUUID, MaxLength } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { CONVERSATION_TITLE_MAX_LENGTH } from './update-conversation.dto.js';
 
 const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -33,4 +33,16 @@ export class CreateConversationDto {
   @IsNotEmpty()
   @MaxLength(CONVERSATION_TITLE_MAX_LENGTH)
   title: string;
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    example: '123e4567-e89b-12d3-a456-426614174099',
+    description:
+      'Idempotency key chosen by the client (#289). Sending the same key again returns the conversation it ' +
+      'created (HTTP 200 instead of 201) instead of creating a second one.',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsUUID('all')
+  @IsOptional()
+  clientRequestId?: string;
 }

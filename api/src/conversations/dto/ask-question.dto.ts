@@ -40,4 +40,17 @@ export class AskQuestionDto {
   @IsUUID('all', { each: true })
   @IsOptional()
   spaceIds?: string[];
+
+  @ApiPropertyOptional({
+    format: 'uuid',
+    example: '123e4567-e89b-12d3-a456-426614174099',
+    description:
+      'Idempotency key chosen by the client (#289), e.g. for a question asked offline and sent later. Sending the ' +
+      'same key again in the same conversation does not create a second question: the answer already created is ' +
+      'returned (HTTP 200 instead of 201), whatever the question text of the repeat.',
+  })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsUUID('all')
+  @IsOptional()
+  clientRequestId?: string;
 }

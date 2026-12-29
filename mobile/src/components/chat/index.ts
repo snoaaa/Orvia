@@ -61,3 +61,4 @@ export type { StreamingStore } from "./streaming-store";
 // Utilities
 export type { ChatMessage, ChatMessageStatus } from "./types";
 export { AnswerOfflineBadge } from "./offline-badge";
+export { QueuedQuestionBar } from "./queued-question";

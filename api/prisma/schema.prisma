@@ -375,6 +375,8 @@ model Conversation {
   /// Never returned by the API: it is only read to build the RAG request of the owner.
   rollingSummary          String?   @map("rolling_summary") @db.Text
   rollingSummaryUpdatedAt DateTime? @map("rolling_summary_updated_at") @db.DateTime(3)
+  /// Id chosen by the client when it created the conversation (#289), so a repeated request returns this row.
+  clientRequestId         String?   @map("client_request_id") @db.VarChar(36)
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   space            Space             @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -383,6 +385,7 @@ model Conversation {
 
   @@index([userId])
   @@index([spaceId])
+  @@unique([userId, clientRequestId])
   @@map("conversations")
 }
 
@@ -397,6 +400,9 @@ model Message {
   /// The answer says the documents do not contain enough evidence (#119): no citations, no invented answer.
   notEnoughEvidence Boolean  @default(false) @map("not_enough_evidence")
   authSnapshot   Json?     @map("auth_snapshot")
+  /// Id chosen by the client when it asked the question (#289), set on the assistant message that is returned.
+  /// A repeated request with the same id returns that message instead of creating a second question.
+  clientRequestId String?  @map("client_request_id") @db.VarChar(36)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
@@ -409,6 +415,7 @@ model Message {
   ragMetric         RagRequestMetric?
 
   @@index([conversationId])
+  @@unique([conversationId, clientRequestId])
   @@map("messages")
 }
 

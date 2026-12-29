@@ -18,6 +18,7 @@ import {
   PromptInputBody,
   PromptInputSubmit,
   PromptInputTextarea,
+  QueuedQuestionBar,
   ReportAnswerModal,
   SpacePickerModal,
   StreamingMessage,
@@ -60,6 +61,8 @@ function ChatScreenContent({
     onShareMessage,
     onReportMessage,
     onRefreshSources,
+    onCancelQueued,
+    onRetryQueued,
     canSend,
     canSave,
     canReport,
@@ -123,6 +126,14 @@ function ChatScreenContent({
   const renderMessage = useCallback(
     ({ item }: { item: ChatMessage }) => {
       if (item.role === "user") {
+        if (item.queue) {
+          return (
+            <View>
+              <Message from="user">{item.content}</Message>
+              <QueuedQuestionBar queue={item.queue} onCancel={onCancelQueued} onRetry={onRetryQueued} />
+            </View>
+          );
+        }
         return <Message from="user">{item.content}</Message>;
       }
 
@@ -251,6 +262,8 @@ function ChatScreenContent({
       onToggleSaveMessage,
       onShareMessage,
       onReportMessage,
+      onCancelQueued,
+      onRetryQueued,
     ],
   );
 
