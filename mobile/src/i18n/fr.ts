@@ -285,6 +285,15 @@ export const fr = {
     bannerLink: "Espaces hors ligne",
     announceOffline: "Vous êtes hors ligne. Vous voyez ce qui est enregistré sur cet appareil.",
     announceOnline: "Connexion rétablie.",
+    answerAvailable: "Disponible hors ligne",
+    answerPartial: "Certaines sources ne sont pas disponibles hors ligne",
+    answerUnavailable: "Non disponible hors ligne",
+    answerSaved: "Enregistré sur cet appareil",
+    sourceAvailable: "Disponible hors ligne",
+    sourceNotDownloaded: "Non téléchargé sur cet appareil",
+    sourceNotDownloadedTitle: "Non disponible hors ligne",
+    sourceNotDownloadedDesc:
+      "Ce document n'est pas téléchargé sur cet appareil. Ouvrez-le quand vous serez de nouveau en ligne, ou gardez son espace dans Espaces hors ligne.",
   },
   capabilities: {
     artifacts: "Artefacts",

@@ -287,6 +287,15 @@ export const en: AppTranslations = {
     bannerLink: "Offline spaces",
     announceOffline: "You're offline. Showing what is saved on this device.",
     announceOnline: "Back online.",
+    answerAvailable: "Available offline",
+    answerPartial: "Some sources are not available offline",
+    answerUnavailable: "Not available offline",
+    answerSaved: "Saved on this device",
+    sourceAvailable: "Available offline",
+    sourceNotDownloaded: "Not downloaded on this device",
+    sourceNotDownloadedTitle: "Not available offline",
+    sourceNotDownloadedDesc:
+      "This document is not downloaded on this device. Open it when you are back online, or keep its space in Offline spaces.",
   },
   capabilities: {
     artifacts: "Artifacts",

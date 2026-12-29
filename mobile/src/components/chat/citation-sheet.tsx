@@ -2,10 +2,14 @@ import { Icon } from "@/components/icon";
 import { useI18n } from "@/i18n";
 import type { MessageCitation } from "@/models/chat";
 import { citationNotice, parseCitationPageDisplay } from "@/utils/chat-helpers";
+import { useNetwork } from "@/view-models/network-context";
+import { useCitationOfflineAvailability } from "./offline-badge";
 import { cn } from "@/utils/tailwind";
 import {
   AlertCircle,
   BookOpen,
+  CircleCheck,
+  CloudOff,
   ExternalLink,
   FileText,
   Highlighter,
@@ -61,6 +65,7 @@ export function MessageCitationsBar({
   onSelectCitation: (citation: MessageCitation) => void;
 }) {
   const { translations, format } = useI18n();
+  const isAvailableOffline = useCitationOfflineAvailability();
   if (!citations || citations.length === 0) return null;
 
   return (
@@ -90,7 +95,11 @@ export function MessageCitationsBar({
                         ? translations.chat.sourceUnavailableTitle
                         : translations.chat.sourceReindexingTitle
                     })`
-                  : `[${citation.marker}] ${citation.documentName} · ${loc}`
+                  : `[${citation.marker}] ${citation.documentName} · ${loc} (${
+                      isAvailableOffline(citation)
+                        ? translations.network.sourceAvailable
+                        : translations.network.sourceNotDownloaded
+                    })`
               }
               className={cn(
                 "min-h-[32px] flex-row items-center gap-1.5 rounded-full border px-2.5 py-1 active:opacity-75",
@@ -122,9 +131,14 @@ export function MessageCitationsBar({
               <Text className="text-[11px] text-muted-foreground">
                 · {loc}
               </Text>
-              {unavailable && (
+              {unavailable ? (
                 <Icon
                   icon={removed ? AlertCircle : RefreshCw}
+                  className="w-3 h-3 text-muted-foreground"
+                />
+              ) : (
+                <Icon
+                  icon={isAvailableOffline(citation) ? CircleCheck : CloudOff}
                   className="w-3 h-3 text-muted-foreground"
                 />
               )}
@@ -158,6 +172,8 @@ export function CitationReferenceModal({
   const activeCitation =
     citations.find((c) => c.id === activeCitationId) ?? citations[0] ?? null;
   const notice = useCitationNotice(activeCitation);
+  const isAvailableOffline = useCitationOfflineAvailability();
+  const { isOffline } = useNetwork();
 
   if (!activeCitation) {
     return null;
@@ -363,6 +379,21 @@ export function CitationReferenceModal({
                 </View>
               )}
 
+              {/* Stored on this device or not (#290) */}
+              {!notice && (
+                <View className="flex-row items-center gap-2">
+                  <Icon
+                    icon={isAvailableOffline(activeCitation) ? CircleCheck : CloudOff}
+                    className="w-3.5 h-3.5 text-muted-foreground"
+                  />
+                  <Text className="text-[12px] text-muted-foreground">
+                    {isAvailableOffline(activeCitation)
+                      ? translations.network.sourceAvailable
+                      : translations.network.sourceNotDownloaded}
+                  </Text>
+                </View>
+              )}
+
               {/* Source excerpt */}
               {Boolean(activeCitation.excerpt?.trim()) && (
                 <View className="gap-1.5">
@@ -397,6 +428,22 @@ export function CitationReferenceModal({
                   <Text className="text-[14px] font-medium text-muted-foreground">
                     {notice.title}
                   </Text>
+                </View>
+              ) : isOffline && !isAvailableOffline(activeCitation) ? (
+                // Offline and not downloaded: the document cannot be opened, and the reason is shown (#290).
+                <View
+                  accessibilityLiveRegion="polite"
+                  className="min-h-[44px] flex-row items-start gap-2.5 rounded-xl bg-muted border border-border px-4 py-3"
+                >
+                  <Icon icon={CloudOff} className="w-4 h-4 mt-0.5 text-muted-foreground" />
+                  <View className="flex-1 gap-1">
+                    <Text className="text-[14px] font-medium text-foreground">
+                      {translations.network.sourceNotDownloadedTitle}
+                    </Text>
+                    <Text className="text-[12px] leading-relaxed text-muted-foreground">
+                      {translations.network.sourceNotDownloadedDesc}
+                    </Text>
+                  </View>
                 </View>
               ) : (
                 <Pressable

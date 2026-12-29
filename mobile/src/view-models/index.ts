@@ -1,6 +1,7 @@
 export * from "./app-session-context";
 export * from "./drawer-context";
 export * from "./network-context";
+export * from "./use-downloaded-versions";
 export * from "./model-context";
 export * from "./use-attachments-view-model";
 export * from "./use-capabilities-view-model";

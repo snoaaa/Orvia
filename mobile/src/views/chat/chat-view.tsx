@@ -1,4 +1,5 @@
 import {
+  AnswerOfflineBadge,
   ChatProvider,
   type ChatContextValue,
   CitationReferenceModal,
@@ -149,22 +150,27 @@ function ChatScreenContent({
       const showActions = item.status === undefined || item.status === "done";
       const renderActionsBar = () =>
         showActions ? (
-          <MessageActionsBar
-            message={item}
-            copied={copiedMessageId === item.id}
-            isSaving={savingMessageIds?.includes(item.id)}
-            isSharing={sharingMessageIds?.includes(item.id)}
-            canSave={canSave}
-            canReport={canReport}
-            onCopy={onCopyMessage ? () => onCopyMessage(item.id) : undefined}
-            onToggleSave={
-              onToggleSaveMessage ? () => onToggleSaveMessage(item.id) : undefined
-            }
-            onShare={onShareMessage ? () => onShareMessage(item.id) : undefined}
-            onOpenReport={
-              onReportMessage ? () => setReportTargetId(item.id) : undefined
-            }
-          />
+          <>
+            <AnswerOfflineBadge
+              citations={item.notEnoughEvidence ? [] : (item.citations ?? [])}
+            />
+            <MessageActionsBar
+              message={item}
+              copied={copiedMessageId === item.id}
+              isSaving={savingMessageIds?.includes(item.id)}
+              isSharing={sharingMessageIds?.includes(item.id)}
+              canSave={canSave}
+              canReport={canReport}
+              onCopy={onCopyMessage ? () => onCopyMessage(item.id) : undefined}
+              onToggleSave={
+                onToggleSaveMessage ? () => onToggleSaveMessage(item.id) : undefined
+              }
+              onShare={onShareMessage ? () => onShareMessage(item.id) : undefined}
+              onOpenReport={
+                onReportMessage ? () => setReportTargetId(item.id) : undefined
+              }
+            />
+          </>
         ) : null;
 
       if (!isStreaming && item.notEnoughEvidence) {
