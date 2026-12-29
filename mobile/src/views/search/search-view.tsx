@@ -99,7 +99,6 @@ function ResultCard({
 }) {
   const { translations, format } = useI18n();
   const t = translations.search;
-  const searchGate = useNetworkAction("onlineSearch");
   const hidden = result.passageCount - result.passages.length;
 
   return (

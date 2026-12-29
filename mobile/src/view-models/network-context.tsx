@@ -34,7 +34,10 @@ const NetworkContext = createContext<NetworkContextValue>({ status: "unknown", i
 export function NetworkProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(networkReducer, INITIAL_NETWORK_STATE);
   const stateRef = useRef(state);
-  stateRef.current = state;
+  // Read by the observer below, which runs outside of render.
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   useEffect(() => {
     let active = true;
