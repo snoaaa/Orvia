@@ -644,8 +644,8 @@ Both fields are optional, but at least one is required (empty body → 400). **T
   `groupId: null` only removes the old membership. The assignment is the only source of a membership in its school
   (a group belongs to one school, a user has one assignment per school).
 - **`updated_at`** (Section 4.7): moves only on a real change, so the next mobile sync picks it up. When the role
-  and group stay the same, nothing is written, nothing is audited, and `updatedAt` is unchanged. Nothing is written
-  to `sync_changes` yet (the mobile sync is still a stub).
+  and group stay the same, nothing is written, nothing is audited, and `updatedAt` is unchanged. What the user
+  gains or loses is sent by `GET /mobile-sync/changes` (#285).
 - The user row is locked during the write and the assignment re-read under the lock, so two simultaneous changes
   cannot leave a stale group membership.
 
@@ -661,9 +661,8 @@ Answer 200 with the assignment (same shape as `POST`). Audited as `identity_acce
 Ends the link between the user and the school, group and role of the assignment. Answer **204** (no body).
 
 - **Soft delete**: the row is kept with `deleted_at` set, and `updated_at` set to the same instant (migration
-  `8_user_assignments_soft_delete`). A future mobile sync reading `updated_at > lastSync` *without* the active filter
-  gets the row with its `deletedAt` and drops that access on the device (Section 4.7). Nothing is written to
-  `sync_changes` yet.
+  `8_user_assignments_soft_delete`). The next `GET /mobile-sync/changes` (#285) of the user tells the
+  device to drop what that access gave (Section 4.7).
 - **Every reader ignores removed rows** through `ACTIVE_ASSIGNMENT` (`src/auth/utils/active-assignment.util.ts`,
   `{ deletedAt: null }`; raw SQL uses `deleted_at IS NULL`): the per-request user loading (`AuthUserService`, so
   the guards and school scoping), admin/Google login, refresh, password setup, user list/detail/edit, sessions admin,
@@ -1178,7 +1177,7 @@ Otherwise these routes answer 404. Remove them once the real auth endpoints exis
 
 ## Mobile synchronisation
 
-### What changed since the last sync: `GET /mobile-sync/changes` (#284, `sync:execute`)
+### What changed since the last sync: `GET /mobile-sync/changes` (#284, #285)
 
 ```http
 GET /mobile-sync/changes?cursor=<nextCursor of the last saved page>&limit=100
@@ -1204,6 +1203,7 @@ the cursor is no longer known: empty the synced data first, everything is being 
 
 | `entityType` | `data` of an `upsert` |
 |---|---|
+| `access` | the user's `roles`, `permissions` and `schools`, as in `GET /auth/me`, so the app can update its menus. Always first |
 | `space` | as in `GET /documents/spaces` |
 | `document` | as in `GET /documents`, plus `versions`: the ones the user may open. A new version sends its document again |
 | `conversation` | as in `GET /conversations` |
@@ -1225,7 +1225,21 @@ The files are not part of it: they are downloaded with `GET /documents/{id}/down
   page: an item lost in between is sent as a `delete`, never with its content.
 - An item that changes while the pages are being read can be sent once more in the next list, with its new content.
 
-After pulling: `npx prisma generate`, then `npm run db:migrate` (migration `20261230000000_sync_feeds`).
+**When a role, an assignment, a group or an access rule changes** (#285, Section 4.7): the next sync of each user
+concerned finds it by the comparison above. What they lost is sent as a `delete`, and leaves the offline choices
+(`offline_selections`) of their devices; what they gained is sent as an `upsert`. The app also removes the downloaded
+files of a deleted document or space.
+
+- The route needs a signed-in user but **no permission**. Someone who no longer has `sync:execute` (for example a
+  student who becomes a parent/guest), or has no role left, gets 200 with a `delete` for all their data and their new
+  `access`. A 403 would leave the data on the phone.
+- A suspended account, or one whose schools are all deactivated, gets **403** as on every route: the app must erase its
+  data itself.
+- The user's own conversations stay theirs when they lose a document. Its citations become `available: false`,
+  `unavailableReason: "removed"`, and keep the quoted excerpt, as online (#279).
+
+After pulling: `npx prisma generate`, then `npm run db:migrate` (migrations `20261230000000_sync_feeds` and
+`20261230010000_sync_access_item`).
 
 ## Conversations (#123)
 

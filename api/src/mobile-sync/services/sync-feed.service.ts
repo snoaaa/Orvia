@@ -6,7 +6,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { DEFAULT_SYNC_PAGE_SIZE, type ListChangesQueryDto } from '../dto/list-changes-query.dto.js';
 import { type SyncData, SyncItemEntity, SyncPageEntity } from '../entities/sync-page.entity.js';
 import { decodeSyncCursor, encodeSyncCursor, SYNC_ENTITY_TYPES, type SyncCursor } from '../utils/sync-cursor.util.js';
-import { SYNC_SOURCES } from '../utils/sync-sources.util.js';
+import { syncSourceFor } from '../utils/sync-sources.util.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -71,13 +71,14 @@ export class SyncFeedService {
 
     const now = new Date();
     let seq = feed.lastSeq;
+    const lost: Record<string, string[]> = { space: [], document: [] };
     const changed: Prisma.Sql[] = [];
     const change = (type: SyncEntityType, id: string, hash: string, firstSeq: number, deletedAt: Date | null) =>
       changed.push(Prisma.sql`(${actor.id}, ${type}, ${id}, ${hash}, ${seq}, ${firstSeq}, ${deletedAt})`);
 
     for (const type of SYNC_ENTITY_TYPES) {
       const before = knownByType.get(type)!;
-      const visible = await SYNC_SOURCES[type].snapshot(tx, actor);
+      const visible = await syncSourceFor(type, actor).snapshot(tx, actor);
       for (const [id, hash] of visible) {
         const item = before.get(id);
         if (item && !item.deletedAt && item.fingerprint === hash) continue;
@@ -88,6 +89,7 @@ export class SyncFeedService {
         if (item.deletedAt || visible.has(id)) continue;
         seq += 1;
         change(type, id, item.fingerprint, item.firstSeq, now);
+        lost[type]?.push(id);
       }
     }
 
@@ -97,6 +99,15 @@ export class SyncFeedService {
         VALUES ${Prisma.join(changed.slice(i, i + WRITE_CHUNK))} AS new
         ON DUPLICATE KEY UPDATE fingerprint = new.fingerprint, seq = new.seq, first_seq = new.first_seq,
           deleted_at = new.deleted_at`;
+    }
+    // #285: what the user lost is no longer chosen for offline use on their devices, whatever made them lose it.
+    if (lost.space.length > 0 || lost.document.length > 0) {
+      await tx.offlineSelection.deleteMany({
+        where: {
+          device: { userId: actor.id },
+          OR: [{ spaceId: { in: lost.space } }, { documentId: { in: lost.document } }],
+        },
+      });
     }
     await tx.syncFeed.update({ where: { userId: actor.id }, data: { lastSeq: seq, reconciledAt: now } });
     return { ...feed, lastSeq: seq, reconciledAt: now };
@@ -135,7 +146,7 @@ export class SyncFeedService {
     const data: Partial<Record<SyncEntityType, Map<string, SyncData>>> = {};
     for (const type of SYNC_ENTITY_TYPES) {
       const ids = items.filter((i) => i.entityType === type && !i.deletedAt).map((i) => i.entityId);
-      if (ids.length > 0) data[type] = await SYNC_SOURCES[type].load(tx, actor, ids);
+      if (ids.length > 0) data[type] = await syncSourceFor(type, actor).load(tx, actor, ids);
     }
     const changes = items.map(({ entityType, entityId }) => {
       // Without content, the user lost it since the list was compared: the device must not keep it.

@@ -6,6 +6,30 @@ import { DocumentEntity } from '../../documents/entities/document.entity.js';
 import { DocumentVersionEntity } from '../../documents/entities/document-version.entity.js';
 import { SpaceEntity } from '../../documents/entities/space.entity.js';
 
+export class SyncAccessSchoolEntity {
+  @ApiProperty({ example: '123e4567-e89b-12d3-a456-426614174001', description: 'School UUID' })
+  id: string;
+
+  @ApiProperty({ example: 'Faculty of Science', description: 'School name' })
+  name: string;
+}
+
+/** What the user is allowed to do (#285), so the app can update its menus. Same values as `GET /auth/me`. */
+export class SyncAccessEntity {
+  @ApiProperty({ example: ['STUDENT'], type: [String], description: 'Role names' })
+  roles: string[];
+
+  @ApiProperty({ example: ['documents:read', 'spaces:read'], type: [String], description: 'Permission codes' })
+  permissions: string[];
+
+  @ApiProperty({ type: [SyncAccessSchoolEntity], description: 'Schools where the user has a role' })
+  schools: SyncAccessSchoolEntity[];
+
+  constructor(partial: Partial<SyncAccessEntity>) {
+    Object.assign(this, partial);
+  }
+}
+
 /** A document with every version the user may open, newest first. */
 export class SyncDocumentEntity extends DocumentEntity {
   @ApiProperty({
@@ -45,14 +69,29 @@ export class SyncSavedAnswerEntity {
   }
 }
 
-export type SyncData = SpaceEntity | SyncDocumentEntity | ConversationEntity | MessageEntity | SyncSavedAnswerEntity;
+export type SyncData =
+  | SyncAccessEntity
+  | SpaceEntity
+  | SyncDocumentEntity
+  | ConversationEntity
+  | MessageEntity
+  | SyncSavedAnswerEntity;
 
-@ApiExtraModels(SpaceEntity, SyncDocumentEntity, ConversationEntity, MessageEntity, SyncSavedAnswerEntity)
+const DATA_TYPES = [
+  SyncAccessEntity,
+  SpaceEntity,
+  SyncDocumentEntity,
+  ConversationEntity,
+  MessageEntity,
+  SyncSavedAnswerEntity,
+];
+
+@ApiExtraModels(...DATA_TYPES)
 export class SyncItemEntity {
   @ApiProperty({ enum: SyncEntityType, example: 'document' })
   entityType: SyncEntityType;
 
-  @ApiProperty({ example: '123e4567-e89b-12d3-a456-426614174010', description: 'UUID of the space, document, ...' })
+  @ApiProperty({ example: '123e4567-e89b-12d3-a456-426614174010', description: 'UUID of the space, document, ... (of the user, for `access`)' })
   entityId: string;
 
   @ApiProperty({
@@ -64,9 +103,7 @@ export class SyncItemEntity {
   @ApiProperty({
     nullable: true,
     description: 'The current content, in the shape of its `entityType`; null for a `delete`',
-    oneOf: [SpaceEntity, SyncDocumentEntity, ConversationEntity, MessageEntity, SyncSavedAnswerEntity].map((type) => ({
-      $ref: getSchemaPath(type),
-    })),
+    oneOf: DATA_TYPES.map((type) => ({ $ref: getSchemaPath(type) })),
   })
   data: SyncData | null;
 

@@ -594,6 +594,8 @@ model SyncFeed {
 
 /// What a sync returns, in the order it is sent: a parent always comes before its children.
 enum SyncEntityType {
+  /// The roles, permissions and schools of the user (#285): one item, whose id is the user id.
+  access
   space
   document
   conversation

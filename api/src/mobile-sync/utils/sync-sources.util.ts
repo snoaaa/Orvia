@@ -10,7 +10,7 @@ import { ACTIVE_DOCUMENT, ACTIVE_SPACE } from '../../documents/utils/active-spac
 import { AVAILABLE_STATUS } from '../../documents/utils/document-filters.util.js';
 import { visibleDocumentsWhere } from '../../documents/utils/document-visibility.util.js';
 import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents/utils/space-visibility.util.js';
-import { type SyncData, SyncDocumentEntity, SyncSavedAnswerEntity } from '../entities/sync-page.entity.js';
+import { SyncAccessEntity, type SyncData, SyncDocumentEntity, SyncSavedAnswerEntity } from '../entities/sync-page.entity.js';
 
 type Tx = Prisma.TransactionClient;
 
@@ -64,12 +64,30 @@ const savedAnswersWhere = (actor: AuthenticatedUser): Prisma.SavedAnswerWhereInp
   message: messagesWhere(actor),
 });
 
+/** The roles, permissions and schools of the user (#285), in a fixed order so that only a real change counts. */
+function accessOf(actor: AuthenticatedUser): SyncAccessEntity {
+  return new SyncAccessEntity({
+    roles: [...new Set(actor.assignments.map((a) => a.role))].sort(),
+    permissions: [...actor.permissions].sort(),
+    schools: (actor.schools ?? [])
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => (a.id < b.id ? -1 : 1)),
+  });
+}
+
 const CONVERSATION_INCLUDE = {
   space: { select: { name: true } },
   _count: { select: { messages: { where: { deletedAt: null } } } },
 } satisfies Prisma.ConversationInclude;
 
-export const SYNC_SOURCES: Record<SyncEntityType, SyncSource> = {
+const NOTHING: SyncSource = { snapshot: async () => new Map(), load: async () => new Map() };
+
+const SYNC_SOURCES: Record<SyncEntityType, SyncSource> = {
+  access: {
+    snapshot: async (_tx, actor) => new Map([[actor.id, fingerprint(accessOf(actor))]]),
+    load: async (_tx, actor) => new Map([[actor.id, accessOf(actor)]]),
+  },
+
   space: {
     async snapshot(tx, actor) {
       const rows = await tx.space.findMany({ where: spacesWhere(actor), select: { id: true, updatedAt: true } });
@@ -199,3 +217,10 @@ export const SYNC_SOURCES: Record<SyncEntityType, SyncSource> = {
     },
   },
 };
+
+/**
+ * What `actor` can keep on a device (#285). Without `sync:execute` that is only their `access`: a user whose role no
+ * longer allows it must still be told to remove the rest, which a refusal would not do.
+ */
+export const syncSourceFor = (type: SyncEntityType, actor: AuthenticatedUser): SyncSource =>
+  type === 'access' || grantsPermission(actor.permissions, 'sync:execute') ? SYNC_SOURCES[type] : NOTHING;
