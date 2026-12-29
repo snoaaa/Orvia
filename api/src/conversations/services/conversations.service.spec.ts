@@ -1257,4 +1257,285 @@ describe('ConversationsService (#123)', () => {
       });
     });
   });
+
+  describe('askQuestionStream (#258)', () => {
+    type StoredMessage = Record<string, unknown>;
+    let stored: Map<string, StoredMessage>;
+
+    const finalAnswer = (overrides: Record<string, unknown> = {}) => ({
+      contractVersion: '1.0',
+      requestId: 'req-258',
+      id: 'will-be-replaced',
+      conversationId: 'conv-1',
+      role: 'assistant' as const,
+      content: 'Final verified text [1].',
+      modelUsed: 'mock-rag-v1',
+      parameters: null,
+      status: 'done' as const,
+      notEnoughEvidence: false,
+      citations: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      ...overrides,
+    });
+
+    /** A fake database that remembers messages, so the final event can be read back like polling does. */
+    function build(options: {
+      queryStream?: (request: { messageId: string }) => AsyncGenerator<unknown, void, void>;
+      query?: ReturnType<typeof vi.fn>;
+      ownsConversation?: boolean;
+    }) {
+      stored = new Map();
+      mockPrisma.message = {
+        findMany: vi.fn(),
+        create: vi.fn(),
+        createMany: vi.fn().mockImplementation(async ({ data }: { data: StoredMessage[] }) => {
+          for (const row of data) {
+            stored.set(row.id as string, { ...row, parameters: null, references: [], deletedAt: null });
+          }
+          return { count: data.length };
+        }),
+        update: vi.fn().mockImplementation(async ({ where, data }: { where: { id: string }; data: StoredMessage }) => {
+          stored.set(where.id, { ...stored.get(where.id), ...data, updatedAt: new Date() });
+          return stored.get(where.id);
+        }),
+        findFirst: vi.fn().mockImplementation(async ({ where }: { where: { id: string } }) => {
+          const row = stored.get(where.id);
+          return row ? { ...row, conversation: { userId: student.id }, ragMetric: null } : null;
+        }),
+      };
+      mockPrisma.conversation.updateMany.mockResolvedValue({ count: 1 });
+      mockPrisma.conversation.findFirst.mockImplementation(async () =>
+        options.ownsConversation === false
+          ? null
+          : { id: 'conv-1', spaceId: 'space-1', space: { language: 'en', schoolId: 'school-1' } },
+      );
+      const ragService = {
+        query: options.query ?? vi.fn().mockImplementation(async (r: { messageId: string }) => finalAnswer({ id: r.messageId })),
+        queryStream: options.queryStream,
+      };
+      const accessFilterService = {
+        buildUserQueryContext: vi.fn().mockImplementation(async (input: { messageId: string }) => ({
+          hasAccess: true,
+          emptyAccessReason: null,
+          requestId: 'req-258',
+          accessFilter: { userId: student.id, schoolIds: ['school-1'], roleIds: [], groupIds: [], spaceIds: ['space-1'] },
+          authorizedSpaceIds: ['space-1'],
+          accessFilterSha256: 'd'.repeat(64),
+          language: 'en',
+          recentTurns: [],
+          rollingSummary: null,
+          queryRequest: {
+            contractVersion: '1.0',
+            requestId: 'req-258',
+            conversationId: 'conv-1',
+            messageId: input.messageId,
+            question: 'Why?',
+            spaceIds: ['space-1'],
+            language: 'en',
+            accessFilter: { userId: student.id, schoolIds: ['school-1'], roleIds: [], groupIds: [], spaceIds: ['space-1'] },
+            recentTurns: [],
+            rollingSummary: null,
+          },
+        })),
+        withholdRevokedSources: vi.fn().mockImplementation(async (_a: unknown, _c: unknown, answer: unknown) => answer),
+        createEmptyAccessResponse: vi.fn(),
+      };
+      const svc = new ConversationsService(mockPrisma as unknown as PrismaService, undefined, ragService as never, accessFilterService as never);
+      return { svc, ragService, accessFilterService };
+    }
+
+    const readAll = async (source: AsyncIterable<{ type: string }>) => {
+      const events: Array<Record<string, any>> = [];
+      for await (const event of source) events.push(event as Record<string, any>);
+      return events;
+    };
+    const settle = async (svc: ConversationsService) => {
+      await svc.onModuleDestroy();
+    };
+
+    async function* streamOf(...events: unknown[]) {
+      for (const event of events) yield event;
+    }
+
+    it('relays the deltas, then a final message identical to what polling returns', async () => {
+      const { svc } = build({
+        queryStream: (request) =>
+          streamOf(
+            { type: 'delta', index: 0, delta: 'Final verified ' },
+            { type: 'delta', index: 1, delta: 'text [1].' },
+            { type: 'final', replacedText: false, answer: finalAnswer({ id: request.messageId }) },
+          ) as AsyncGenerator<unknown, void, void>,
+      });
+
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      const events = await readAll(session.events);
+
+      expect(events.map((e) => e.type)).toEqual(['delta', 'delta', 'final']);
+      expect(events.slice(0, 2).map((e) => e.text)).toEqual(['Final verified ', 'text [1].']);
+      const final = events[2];
+      expect(final.replacedText).toBe(false);
+      const polled = await svc.getMessageStatus('conv-1', session.messageId, student);
+      expect(final.message).toEqual(polled.answer);
+      expect(final.message.content).toBe('Final verified text [1].');
+      expect(session.conversationId).toBe('conv-1');
+      expect(stored.get(session.userMessageId)).toMatchObject({ role: 'user', content: 'Why?', status: 'done' });
+      await settle(svc);
+    });
+
+    it('stores the answer once, at the end, exactly as the polling flow does', async () => {
+      const { svc, ragService } = build({
+        queryStream: (request) =>
+          streamOf(
+            { type: 'delta', index: 0, delta: 'Final verified text [1].' },
+            { type: 'final', replacedText: false, answer: finalAnswer({ id: request.messageId }) },
+          ) as AsyncGenerator<unknown, void, void>,
+      });
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      await readAll(session.events);
+      await settle(svc);
+
+      const completions = mockPrisma.message.update.mock.calls.filter(([arg]: [{ data: { status?: string } }]) => arg.data.status === 'done');
+      expect(completions).toHaveLength(1);
+      expect(completions[0][0].data).toMatchObject({ content: 'Final verified text [1].', modelUsed: 'mock-rag-v1', notEnoughEvidence: false });
+      expect(ragService.query).not.toHaveBeenCalled();
+      expect(stored.get(session.messageId)).toMatchObject({ status: 'done', content: 'Final verified text [1].' });
+    });
+
+    it('says replacedText when the verified answer differs from what was streamed', async () => {
+      const { svc } = build({
+        queryStream: (request) =>
+          streamOf(
+            { type: 'delta', index: 0, delta: 'Unverified claim [9].' },
+            { type: 'final', replacedText: true, answer: finalAnswer({ id: request.messageId, content: 'Safer answer.' }) },
+          ) as AsyncGenerator<unknown, void, void>,
+      });
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      const events = await readAll(session.events);
+      expect(events.at(-1)).toMatchObject({ type: 'final', replacedText: true });
+      expect(events.at(-1)?.message.content).toBe('Safer answer.');
+      await settle(svc);
+    });
+
+    it('stores the refreshed rolling summary of a streamed answer, like the polling flow (#251)', async () => {
+      const { svc } = build({
+        queryStream: (request) =>
+          streamOf(
+            { type: 'delta', index: 0, delta: 'Final verified text [1].' },
+            {
+              type: 'final',
+              replacedText: false,
+              answer: finalAnswer({
+                id: request.messageId,
+                parameters: { rollingSummary: 'Streamed summary.', rollingSummaryUpdated: true },
+              }),
+            },
+          ) as AsyncGenerator<unknown, void, void>,
+      });
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      await readAll(session.events);
+      await settle(svc);
+
+      expect(mockPrisma.conversation.updateMany).toHaveBeenCalledWith({
+        where: { id: 'conv-1', deletedAt: null },
+        data: { rollingSummary: 'Streamed summary.', rollingSummaryUpdatedAt: expect.any(Date) },
+      });
+    });
+
+    it('keeps generating and storing the answer when the client disconnects, and sends it nothing more', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { svc } = build({
+        queryStream: async function* (request) {
+          yield { type: 'delta', index: 0, delta: 'Part one. ' };
+          await gate;
+          yield { type: 'delta', index: 1, delta: 'Part two.' };
+          yield { type: 'final', replacedText: false, answer: finalAnswer({ id: request.messageId, content: 'Part one. Part two.' }) };
+        },
+      });
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      const received: Array<Record<string, any>> = [];
+      for await (const event of session.events as AsyncIterable<Record<string, any>>) {
+        received.push(event);
+        session.detach();
+        break;
+      }
+      expect(received).toHaveLength(1);
+
+      release();
+      await settle(svc);
+
+      // Nothing more reached the detached client, but the answer is stored and visible to polling.
+      expect(await readAll(session.events)).toEqual([]);
+      const polled = await svc.getMessageStatus('conv-1', session.messageId, student);
+      expect(polled.status).toBe('done');
+      expect(polled.answer?.content).toBe('Part one. Part two.');
+    });
+
+    it('sends an error event and marks the message failed when the RAG service fails', async () => {
+      const { RagContractError } = await import('../../rag-client/index.js');
+      const { svc } = build({
+        queryStream: () =>
+          (async function* () {
+            yield { type: 'delta', index: 0, delta: 'Starting' };
+            throw new RagContractError({ errorCode: 'RAG_TIMEOUT', message: 'upstream secret detail', retryable: true });
+          })(),
+      });
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      const events = await readAll(session.events);
+      await settle(svc);
+
+      expect(events.map((e) => e.type)).toEqual(['delta', 'error']);
+      expect(events[1]).toEqual({
+        type: 'error',
+        code: 'RAG_TIMEOUT',
+        message: 'The answer took too long to generate. Please try again.',
+        retryable: true,
+      });
+      expect(JSON.stringify(events)).not.toContain('secret detail');
+      expect(stored.get(session.messageId)).toMatchObject({ status: 'failed' });
+      const polled = await svc.getMessageStatus('conv-1', session.messageId, student);
+      expect(polled.status).toBe('failed');
+    });
+
+    it('fails the message when the stream ends without a final event', async () => {
+      const { svc } = build({ queryStream: () => streamOf({ type: 'delta', index: 0, delta: 'Cut' }) as AsyncGenerator<unknown, void, void> });
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      const events = await readAll(session.events);
+      await settle(svc);
+      expect(events.map((e) => e.type)).toEqual(['delta', 'error']);
+      expect(stored.get(session.messageId)).toMatchObject({ status: 'failed' });
+    });
+
+    it('falls back to the JSON query when the provider cannot stream, sending the answer as one delta', async () => {
+      const { svc, ragService } = build({});
+      const session = await svc.askQuestionStream('conv-1', { question: 'Why?' }, student);
+      const events = await readAll(session.events);
+      await settle(svc);
+      expect(ragService.query).toHaveBeenCalledTimes(1);
+      expect(events.map((e) => e.type)).toEqual(['delta', 'final']);
+      expect(events[0]).toMatchObject({ index: 0, text: 'Final verified text [1].' });
+      expect(events[1]).toMatchObject({ replacedText: false });
+    });
+
+    it('answers 404 before storing anything for a conversation that is not the caller\'s', async () => {
+      const { svc } = build({ ownsConversation: false });
+      await expect(svc.askQuestionStream('conv-1', { question: 'Why?' }, student)).rejects.toBeInstanceOf(NotFoundException);
+      expect(mockPrisma.message.createMany).not.toHaveBeenCalled();
+    });
+
+    it('does not change the polling flow: askQuestion still answers pending and stores through query()', async () => {
+      const { svc, ragService } = build({
+        queryStream: () => streamOf() as AsyncGenerator<unknown, void, void>,
+      });
+      const pending = await svc.askQuestion('conv-1', { question: 'Why?' }, student);
+      await settle(svc);
+      expect(pending.status).toBe('pending');
+      expect(ragService.query).toHaveBeenCalledTimes(1);
+      const polled = await svc.getMessageStatus('conv-1', pending.id, student);
+      expect(polled).toMatchObject({ status: 'done', ready: true });
+    });
+  });
 });

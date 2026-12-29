@@ -10,11 +10,12 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
-import type { Response } from 'express';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiProduces, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
 import { CurrentUser, RequirePermission } from '../../auth/decorators/auth.decorators.js';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import {
@@ -46,6 +47,7 @@ import {
 import { ChatRateLimitGuard, CountsAsQuestion } from '../guards/chat-rate-limit.guard.js';
 import { ConversationMonitoringService, MONITORING_PERMISSION } from '../services/conversation-monitoring.service.js';
 import { ConversationsService, type IdempotencyOutcome } from '../services/conversations.service.js';
+import { pipeAnswerStream } from '../utils/answer-stream.util.js';
 
 @ApiTags('Conversations')
 @ApiBearerAuth('bearer-jwt')
@@ -372,6 +374,51 @@ export class ConversationsController {
     // #289: a repeated clientRequestId answers 200 with the answer already created, no second question.
     if (outcome.replayed) res?.status(HttpStatus.OK);
     return message;
+  }
+
+  @Post(':id/messages/stream')
+  @RequirePermission('messages:send')
+  @CountsAsQuestion()
+  @ApiProduces('text/event-stream')
+  @ApiOperation({
+    summary: 'Ask a question and receive the answer as it is generated (#258)',
+    description:
+      'Same body, permission, rate limit (one question per call) and validation as `POST /conversations/{id}/messages`, ' +
+      'but the answer is streamed as Server-Sent Events on this same response (`Content-Type: text/event-stream`). ' +
+      'Send the Bearer token in the header: `fetch` streaming works in the apps, `EventSource` cannot send it. ' +
+      'Events, each `event: <name>` then one line `data: <json>`: **start** `{conversationId, messageId, userMessageId}`; ' +
+      '**delta** `{index, text}` (the text so far is the concatenation, it may still contain citation markers); ' +
+      '**final** `{message, replacedText}`: `message` is exactly what `GET /conversations/{id}/messages/{messageId}/status` ' +
+      'returns as `answer` (verified citations included) and is the text to keep, `replacedText` is true when it differs ' +
+      'from the deltas shown so far; **error** `{code, message, retryable}` (the message is then stored as failed, like ' +
+      'polling reports it). A `: keep-alive` comment line is sent every 15 seconds. The stream ends after `final` or ' +
+      '`error`. The question and the answer are stored whatever the client does: if the connection drops, the generation ' +
+      'continues and the answer is available with `GET .../status` or `GET /conversations/{id}`. Errors before the stream ' +
+      'starts (400, 403, 404, 429) are the usual JSON. See "Chat contract (#119)" in the API README.',
+  })
+  @ApiParam({ name: 'id', description: 'Conversation UUID' })
+  @ApiBody({
+    type: AskQuestionDto,
+    examples: { question: { summary: 'A question', value: { question: 'How does backpropagation use the chain rule?' } } },
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'An event stream: start, delta (0..n), then final or error',
+    content: { 'text/event-stream': { schema: { type: 'string' } } },
+  })
+  @ApiResponse({ status: 400, description: 'Invalid conversation id, empty, too long or binary question, invalid spaceIds, or any other field' })
+  @ApiResponse({ status: 404, description: "Unknown or deleted conversation, or another user's" })
+  async streamAnswer(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: AskQuestionDto,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    // Anything that can fail with a normal HTTP error (404 here, 400/403/429 in the pipes and guards) happens
+    // before the first byte is written, so those answers stay plain JSON.
+    const session = await this.conversationsService.askQuestionStream(id, dto, actor);
+    await pipeAnswerStream(req, res, session);
   }
 
   @Patch(':id')

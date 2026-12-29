@@ -31,8 +31,10 @@ import { buildVisibilityContext, buildVisibleSpacesWhere } from '../../documents
 import {
   RAG_SERVICE,
   RagAccessFilterService,
+  RagContractError,
   type BuiltUserRagQueryContext,
   type RagAnswerResponse,
+  type RagQueryRequest,
   type RagService,
 } from '../../rag-client/index.js';
 import { omitRollingSummary, selectRollingSummaryToStore } from '../utils/rolling-summary.util.js';
@@ -71,6 +73,7 @@ import {
   type MessageReadOptions,
   type RawMessageReference,
 } from '../mappers/index.js';
+import { AnswerStreamChannel, type AnswerStreamEvent, type AnswerStreamSession } from '../utils/answer-stream.util.js';
 import { signShareToken, verifyShareToken } from '../utils/share-token.util.js';
 
 export interface CitedMessageLike {
@@ -79,6 +82,17 @@ export interface CitedMessageLike {
 }
 
 /** Batches per-reader citation availability across a set of messages (#127). */
+/** Messages of the `error` event of a streamed answer, by contract error code (#258). */
+const ANSWER_STREAM_ERRORS: Record<string, { message: string; retryable: boolean }> & {
+  default: { message: string; retryable: boolean };
+} = {
+  RAG_TIMEOUT: { message: 'The answer took too long to generate. Please try again.', retryable: true },
+  RAG_BUDGET_EXCEEDED: { message: 'The assistant has reached its limit for now. Please try again later.', retryable: true },
+  RAG_MODEL_UNAVAILABLE: { message: 'The assistant is temporarily unavailable. Please try again shortly.', retryable: true },
+  RAG_STORE_UNAVAILABLE: { message: 'The assistant is temporarily unavailable. Please try again shortly.', retryable: true },
+  default: { message: 'The answer could not be generated. Please try again.', retryable: false },
+};
+
 export async function resolveCitationVisibilityOptions(
   prisma: Pick<Prisma.TransactionClient, 'document'>,
   actor: AuthenticatedUser,
@@ -484,52 +498,27 @@ export class ConversationsService implements OnModuleDestroy {
     if (replayed) return replayed;
 
     const assistantMessageId = randomUUID();
-    const canPersist = typeof this.prisma.message?.create === 'function';
-
-    if (canPersist) {
-      const userMessageId = randomUUID();
-      const userNow = new Date();
-      const assistantNow = new Date(userNow.getTime() + 1);
-      try {
-        await this.prisma.message.createMany({
-        data: [
-          {
-            id: userMessageId,
-            conversationId: conversation.id,
-            role: 'user',
-            content: dto.question.trim(),
-            modelUsed: 'default',
-            status: 'done',
-            notEnoughEvidence: false,
-            createdAt: userNow,
-            updatedAt: userNow,
-          },
-          {
-            id: assistantMessageId,
-            conversationId: conversation.id,
-            role: 'assistant',
-            content: '',
-            modelUsed: 'default',
-            status: 'pending',
-            notEnoughEvidence: false,
-            clientRequestId: dto.clientRequestId ?? null,
-            createdAt: assistantNow,
-            updatedAt: assistantNow,
-          },
-        ],
-      });
-      } catch (err) {
-        // Two identical requests at the same time: the unique index let only one through.
-        if (dto.clientRequestId && isUniqueViolation(err)) {
-          const raced = await findReplay();
-          if (raced) return raced;
-        }
-        throw err;
+    let exchange: { userMessageId: string } | null = null;
+    try {
+      exchange = await this.insertPendingExchange(
+        conversation.id,
+        dto.question,
+        assistantMessageId,
+        dto.clientRequestId,
+      );
+    } catch (err) {
+      // Two identical requests at the same time: the unique index let only one through.
+      if (dto.clientRequestId && isUniqueViolation(err)) {
+        const raced = await findReplay();
+        if (raced) return raced;
       }
+      throw err;
+    }
 
+    if (exchange) {
       this.schedulePendingResolution({
         conversationId: conversation.id,
-        userMessageId,
+        userMessageId: exchange.userMessageId,
         assistantMessageId,
         dto,
         actor,
@@ -555,6 +544,188 @@ export class ConversationsService implements OnModuleDestroy {
     return pending;
   }
 
+  /**
+   * Stores the question and its pending answer (the same two rows `askQuestion` creates). Returns null when the
+   * database layer cannot persist messages (some unit-test doubles), in which case nothing is created.
+   */
+  private async insertPendingExchange(
+    conversationId: string,
+    question: string,
+    assistantMessageId: string,
+    clientRequestId?: string | null,
+  ): Promise<{ userMessageId: string } | null> {
+    if (typeof this.prisma.message?.create !== 'function') return null;
+    const userMessageId = randomUUID();
+    const userNow = new Date();
+    const assistantNow = new Date(userNow.getTime() + 1);
+    await this.prisma.message.createMany({
+      data: [
+        {
+          id: userMessageId,
+          conversationId,
+          role: 'user',
+          content: question.trim(),
+          modelUsed: 'default',
+          status: 'done',
+          notEnoughEvidence: false,
+          createdAt: userNow,
+          updatedAt: userNow,
+        },
+        {
+          id: assistantMessageId,
+          conversationId,
+          role: 'assistant',
+          content: '',
+          modelUsed: 'default',
+          status: 'pending',
+          notEnoughEvidence: false,
+          clientRequestId: clientRequestId ?? null,
+          createdAt: assistantNow,
+          updatedAt: assistantNow,
+        },
+      ],
+    });
+    return { userMessageId };
+  }
+
+  /**
+   * Same as `askQuestion` (#119, #121), but the answer is relayed as it is generated (#258): the returned session
+   * yields `delta` events, then `final` (the message exactly as `GET .../status` returns it) or `error`.
+   *
+   * The generation runs detached from the caller, exactly like the polling flow: it is stored when it completes
+   * (or marked failed) whether or not anyone is still listening, so `session.detach()` on a dropped connection never
+   * loses the answer. Repeating the same `clientRequestId` replays the existing exchange (#289) instead of storing
+   * a second question. 404 for an unknown or deleted conversation, or someone else's, before anything is stored.
+   */
+  async askQuestionStream(conversationId: string, dto: AskQuestionDto, actor: AuthenticatedUser): Promise<AnswerStreamSession> {
+    const conversation = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, userId: actor.id, deletedAt: null },
+      select: { id: true },
+    });
+    if (!conversation) {
+      throw new NotFoundException(`Conversation with ID ${conversationId} not found`);
+    }
+
+    const requestId = getRequestId() ?? randomUUID();
+    const findStreamReplay = async (): Promise<AnswerStreamSession | null> => {
+      if (!dto.clientRequestId || typeof this.prisma.message?.findFirst !== 'function') return null;
+      const existing = await this.prisma.message.findFirst({
+        where: { conversationId: conversation.id, clientRequestId: dto.clientRequestId },
+        select: { id: true, createdAt: true },
+      });
+      if (!existing) return null;
+      const priorUser = await this.prisma.message.findFirst({
+        where: {
+          conversationId: conversation.id,
+          role: 'user',
+          deletedAt: null,
+          createdAt: { lte: existing.createdAt },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { id: true },
+      });
+      const replayChannel = new AnswerStreamChannel();
+      this.pumpReplayedAnswerStream({
+        channel: replayChannel,
+        conversationId: conversation.id,
+        assistantMessageId: existing.id,
+        actor,
+        requestId,
+      });
+      return {
+        conversationId: conversation.id,
+        messageId: existing.id,
+        userMessageId: priorUser?.id ?? '',
+        events: replayChannel,
+        detach: () => replayChannel.detach(),
+      };
+    };
+
+    const replayed = await findStreamReplay();
+    if (replayed) return replayed;
+
+    const assistantMessageId = randomUUID();
+    let exchange: { userMessageId: string } | null = null;
+    try {
+      exchange = await this.insertPendingExchange(
+        conversation.id,
+        dto.question,
+        assistantMessageId,
+        dto.clientRequestId,
+      );
+    } catch (err) {
+      if (dto.clientRequestId && isUniqueViolation(err)) {
+        const raced = await findStreamReplay();
+        if (raced) return raced;
+      }
+      throw err;
+    }
+    if (!exchange) {
+      throw new BadRequestException('Answers cannot be streamed: messages cannot be stored');
+    }
+
+    const channel = new AnswerStreamChannel();
+    this.schedulePendingResolution({
+      conversationId: conversation.id,
+      userMessageId: exchange.userMessageId,
+      assistantMessageId,
+      dto,
+      actor,
+      requestId,
+      stream: channel,
+    });
+    return {
+      conversationId: conversation.id,
+      messageId: assistantMessageId,
+      userMessageId: exchange.userMessageId,
+      events: channel,
+      detach: () => channel.detach(),
+    };
+  }
+
+  private pumpReplayedAnswerStream(params: {
+    channel: AnswerStreamChannel;
+    conversationId: string;
+    assistantMessageId: string;
+    actor: AuthenticatedUser;
+    requestId: string;
+  }): void {
+    const task = runWithRequestContext(params.requestId, async () => {
+      const deadline = Date.now() + 5 * 60_000;
+      try {
+        while (!params.channel.isDetached) {
+          const status = await this.getMessageStatus(params.conversationId, params.assistantMessageId, params.actor);
+          if (status.status === 'done' && status.answer) {
+            if (status.answer.content) {
+              params.channel.push({ type: 'delta', index: 0, text: status.answer.content });
+            }
+            params.channel.push({ type: 'final', message: status.answer, replacedText: false });
+            return;
+          }
+          if (status.status === 'failed') {
+            const code = status.errorCode ?? 'RAG_INTERNAL_ERROR';
+            const known = ANSWER_STREAM_ERRORS[code] ?? ANSWER_STREAM_ERRORS.default;
+            params.channel.push({ type: 'error', code, message: known.message, retryable: known.retryable });
+            return;
+          }
+          if (Date.now() >= deadline) {
+            const known = ANSWER_STREAM_ERRORS.RAG_TIMEOUT;
+            params.channel.push({ type: 'error', code: 'RAG_TIMEOUT', message: known.message, retryable: known.retryable });
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+      } catch (err) {
+        params.channel.push(this.toAnswerStreamError(err));
+      } finally {
+        params.channel.close();
+      }
+    }).finally(() => {
+      this.pendingResolutions.delete(task);
+    });
+    this.pendingResolutions.add(task);
+  }
+
   private schedulePendingResolution(params: {
     conversationId: string;
     userMessageId: string;
@@ -562,15 +733,28 @@ export class ConversationsService implements OnModuleDestroy {
     dto: AskQuestionDto;
     actor: AuthenticatedUser;
     requestId: string;
+    /** When set, the answer is also relayed to this channel as it is generated (#258). */
+    stream?: AnswerStreamChannel;
   }): void {
     const task = runWithRequestContext(params.requestId, async () => {
+      const streamed: string[] = [];
       try {
         await this.queryRagWithUserContext(params.conversationId, params.dto, params.actor, {
           messageId: params.assistantMessageId,
           existingAssistantMessageId: params.assistantMessageId,
           excludeMessageIds: [params.userMessageId, params.assistantMessageId],
+          onDelta: params.stream
+            ? (index, text) => {
+                streamed.push(text);
+                params.stream?.push({ type: 'delta', index, text });
+              }
+            : undefined,
         });
+        if (params.stream) {
+          await this.finishAnswerStream(params.stream, params.conversationId, params.assistantMessageId, params.actor, streamed);
+        }
       } catch (err) {
+        params.stream?.push(this.toAnswerStreamError(err));
         if (!this.isBenignTeardownError(err)) {
           this.logger.warn(
             `Background RAG resolution failed for message ${params.assistantMessageId}: ${
@@ -578,11 +762,85 @@ export class ConversationsService implements OnModuleDestroy {
             }`,
           );
         }
+      } finally {
+        params.stream?.close();
       }
     }).finally(() => {
       this.pendingResolutions.delete(task);
     });
     this.pendingResolutions.add(task);
+  }
+
+  /**
+   * Last event of a streamed answer (#258): the stored message, read the way `GET .../status` reads it, so the
+   * client ends up with exactly what polling would return. A reply produced without streaming (a refusal, a
+   * budget notice, a fallback provider) is sent as one delta first.
+   */
+  private async finishAnswerStream(
+    channel: AnswerStreamChannel,
+    conversationId: string,
+    messageId: string,
+    actor: AuthenticatedUser,
+    streamed: readonly string[],
+  ): Promise<void> {
+    if (channel.isDetached) return;
+    const status = await this.getMessageStatus(conversationId, messageId, actor);
+    const message = status.answer;
+    if (status.status !== 'done' || !message) {
+      const code = status.errorCode ?? 'RAG_INTERNAL_ERROR';
+      const known = ANSWER_STREAM_ERRORS[code] ?? ANSWER_STREAM_ERRORS.default;
+      channel.push({ type: 'error', code, message: known.message, retryable: known.retryable });
+      return;
+    }
+    if (streamed.length === 0 && message.content) {
+      channel.push({ type: 'delta', index: 0, text: message.content });
+    }
+    channel.push({
+      type: 'final',
+      message,
+      replacedText: streamed.length > 0 && streamed.join('') !== message.content,
+    });
+  }
+
+  /** What the client is told when the answer fails: a stable code and a safe sentence, never the upstream text. */
+  private toAnswerStreamError(err: unknown): Extract<AnswerStreamEvent, { type: 'error' }> {
+    const code = err instanceof RagContractError ? err.errorCode : 'RAG_INTERNAL_ERROR';
+    const known = ANSWER_STREAM_ERRORS[code] ?? ANSWER_STREAM_ERRORS.default;
+    return {
+      type: 'error',
+      code,
+      message: known.message,
+      retryable: err instanceof RagContractError ? err.retryable : known.retryable,
+    };
+  }
+
+  /**
+   * Runs the streamed RAG query and hands every delta to `onDelta` (a failing callback never stops the generation).
+   * Returns the verified final answer. Providers without `queryStream` fall back to the JSON query.
+   */
+  private async queryRagStreaming(
+    request: RagQueryRequest,
+    onDelta: (index: number, text: string) => void,
+  ): Promise<RagAnswerResponse> {
+    const ragService = this.ragService!;
+    if (!ragService.queryStream) return ragService.query(request);
+    for await (const event of ragService.queryStream(request)) {
+      if (event.type === 'delta') {
+        try {
+          onDelta(event.index, event.delta);
+        } catch {
+          // The relay is best effort; the answer is still generated and stored.
+        }
+      } else {
+        return event.answer;
+      }
+    }
+    throw new RagContractError({
+      errorCode: 'RAG_INTERNAL_ERROR',
+      message: 'RAG stream ended before the final event',
+      requestId: request.requestId ?? null,
+      retryable: true,
+    });
   }
 
   private isBenignTeardownError(err: unknown): boolean {
@@ -707,7 +965,7 @@ export class ConversationsService implements OnModuleDestroy {
 
   private async persistFailedAssistantMessage(
     messageId: string,
-    accessFilter: BuiltUserRagQueryContext['accessFilter'],
+    accessFilter: BuiltUserRagQueryContext['accessFilter'] | null,
   ): Promise<void> {
     if (typeof this.prisma.message?.update !== 'function') return;
     await this.prisma.message.update({
@@ -715,7 +973,7 @@ export class ConversationsService implements OnModuleDestroy {
       data: {
         status: 'failed',
         content: '',
-        authSnapshot: accessFilter as unknown as Prisma.InputJsonValue,
+        ...(accessFilter ? { authSnapshot: accessFilter as unknown as Prisma.InputJsonValue } : {}),
       },
     });
   }
@@ -833,16 +1091,27 @@ export class ConversationsService implements OnModuleDestroy {
       trace?: boolean;
       preferredDocumentIds?: readonly string[];
       existingAssistantMessageId?: string;
+      /** Relays the answer as it is generated (#258); what is stored is the same as without it. */
+      onDelta?: (index: number, text: string) => void;
     },
   ): Promise<{ context: BuiltUserRagQueryContext; answer: RagAnswerResponse }> {
     const resolvedMessageId = options?.existingAssistantMessageId ?? options?.messageId ?? randomUUID();
-    const { context, schoolId } = await this.prepareRagQueryContextWithSchool(conversationId, dto, actor, {
-      ...options,
-      messageId: resolvedMessageId,
-    });
-    const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
     const canPersistMessages =
       typeof this.prisma.message?.create === 'function' && typeof this.prisma.message?.update === 'function';
+    let context: BuiltUserRagQueryContext;
+    let schoolId: string | null;
+    try {
+      ({ context, schoolId } = await this.prepareRagQueryContextWithSchool(conversationId, dto, actor, {
+        ...options,
+        messageId: resolvedMessageId,
+      }));
+    } catch (err) {
+      if (canPersistMessages && options?.existingAssistantMessageId) {
+        await this.persistFailedAssistantMessage(resolvedMessageId, null).catch(() => undefined);
+      }
+      throw err;
+    }
+    const filterService = this.ragAccessFilterService ?? new RagAccessFilterService(this.prisma);
     let createdUserMessageId: string | null = null;
 
     if (canPersistMessages) {
@@ -907,16 +1176,34 @@ export class ConversationsService implements OnModuleDestroy {
         ...(createdUserMessageId ? [createdUserMessageId] : []),
         resolvedMessageId,
       ];
-      const guardDecision = await this.ragBudgetGuardService.evaluateBeforeQuery({
-        userId: actor.id,
-        schoolId,
-        conversationId,
-        messageId: resolvedMessageId,
-        language: context.language,
-        requestId: context.requestId,
-        contractVersion: context.queryRequest.contractVersion,
-        excludeMessageIds: excludeIds,
-      });
+      let guardDecision: Awaited<ReturnType<RagBudgetGuardService['evaluateBeforeQuery']>>;
+      try {
+        guardDecision = await this.ragBudgetGuardService.evaluateBeforeQuery({
+          userId: actor.id,
+          schoolId,
+          conversationId,
+          messageId: resolvedMessageId,
+          language: context.language,
+          requestId: context.requestId,
+          contractVersion: context.queryRequest.contractVersion,
+          excludeMessageIds: excludeIds,
+        });
+      } catch (err) {
+        if (canPersistMessages) {
+          if (this.ragPerformanceService && canPersistMetrics) {
+            await this.ragPerformanceService
+              .recordFailure({
+                messageId: resolvedMessageId,
+                error: err,
+                latencyTotalMs: performance.now() - execStartedAt,
+                requestId: context.requestId,
+              })
+              .catch(() => undefined);
+          }
+          await this.persistFailedAssistantMessage(resolvedMessageId, context.accessFilter).catch(() => undefined);
+        }
+        throw err;
+      }
       if (guardDecision.decision === 'block' && guardDecision.blockedAnswer) {
         await this.persistAndRecordCompletedAnswer({
           messageId: resolvedMessageId,
@@ -1001,7 +1288,9 @@ export class ConversationsService implements OnModuleDestroy {
     }
 
     try {
-      const rawAnswer = await this.ragService.query(context.queryRequest);
+      const rawAnswer = options?.onDelta
+        ? await this.queryRagStreaming(context.queryRequest, options.onDelta)
+        : await this.ragService.query(context.queryRequest);
       const answer = await filterService.withholdRevokedSources(
         actor,
         context,
