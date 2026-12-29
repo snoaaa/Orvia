@@ -7,10 +7,12 @@ import { DocumentViewerError, documentService } from "@/services";
 import {
   hasProcessingDocuments,
   isAutoRefreshPaused,
+  markQueuedAgain,
   mergePolledDocuments,
   POLL_INTERVAL_MS,
   shouldPoll,
 } from "@/utils/document-status";
+import { classifyImportError } from "@/utils/import-errors";
 import { PERMISSIONS } from "@/utils/permissions";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +21,9 @@ import { useAppSession } from "./app-session-context";
 
 const PAGE_LIMIT = 20;
 const MAX_POLL_LIMIT = 100;
+
+/** A retry of a failed document (#275): being sent, or why it could not be. */
+export type ProcessingRetryState = "sending" | "network" | "forbidden" | "failed";
 
 interface DocumentsLoadResult {
   filterKey: string;
@@ -61,6 +66,19 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
     stopped: boolean;
   } | null>(null);
   const loadedCountRef = useRef(0);
+
+  const [retryStates, setRetryStates] = useState<Record<string, ProcessingRetryState>>({});
+  // Drops an automatic refresh sent before the retry: its answer would show the old error again.
+  const [retryNonce, setRetryNonce] = useState(0);
+  const retryingIdsRef = useRef<Set<string>>(new Set());
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const blockedByPermissions = isAuthenticated && !canReadDocuments;
   const cleanSpaceId = options.spaceId?.trim() || undefined;
@@ -252,13 +270,48 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [polling, pollsDone, requestKey, debouncedSearch, typeFilter, cleanSpaceId]);
+  }, [polling, pollsDone, requestKey, retryNonce, debouncedSearch, typeFilter, cleanSpaceId]);
 
   const refresh = useCallback(() => {
     const nextNonce = reloadNonce + 1;
     setRefreshingKey(`${filterKey}:${nextNonce}`);
     setReloadNonce(nextNonce);
   }, [filterKey, reloadNonce]);
+
+  const retryProcessing = useCallback(
+    async (documentId: string) => {
+      if (retryingIdsRef.current.has(documentId)) return;
+      retryingIdsRef.current.add(documentId);
+      const setState = (state: ProcessingRetryState | null) => {
+        if (!mountedRef.current) return;
+        setRetryStates(({ [documentId]: _previous, ...others }) =>
+          state ? { ...others, [documentId]: state } : others,
+        );
+      };
+      setState("sending");
+      try {
+        await documentService.retryProcessing(documentId);
+        if (!mountedRef.current) return;
+        setResult((prev) => prev && { ...prev, documents: markQueuedAgain(prev.documents, documentId) });
+        setPollState(null);
+        setRetryNonce((n) => n + 1);
+        setState(null);
+      } catch (err) {
+        if (!mountedRef.current) return;
+        const { kind } = classifyImportError(err);
+        if (kind === "duplicate" || kind === "notFound") {
+          // Retried or deleted by someone else meanwhile: the list is out of date.
+          setState(null);
+          refresh();
+          return;
+        }
+        setState(kind === "network" || kind === "forbidden" ? kind : "failed");
+      } finally {
+        retryingIdsRef.current.delete(documentId);
+      }
+    },
+    [refresh],
+  );
 
   const retry = useCallback(() => {
     setResult(null);
@@ -350,5 +403,8 @@ export function useDocumentsViewModel(options: { spaceId?: string } = {}) {
     refresh,
     loadMore,
     retry,
+    /** Processes a failed document again (#275); its progress or problem is in `retryStates`, by document id. */
+    retryProcessing,
+    retryStates,
   };
 }
