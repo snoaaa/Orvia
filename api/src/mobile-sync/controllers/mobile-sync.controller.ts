@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
   CreateOfflineSelectionDto,
+  ListChangesQueryDto,
   RegisterDeviceDto,
   SubmitPendingQuestionDto,
   SyncChangesDto,
@@ -10,10 +11,13 @@ import {
   DeviceEntity,
   OfflineSelectionEntity,
   PendingQuestionEntity,
+  SyncPageEntity,
 } from '../entities/index.js';
-import { RequirePermission } from '../../auth/decorators/auth.decorators.js';
+import { CurrentUser, RequirePermission } from '../../auth/decorators/auth.decorators.js';
+import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import { ChatRateLimitGuard, CountsAsQuestion } from '../../conversations/guards/chat-rate-limit.guard.js';
 import { MobileSyncService } from '../services/mobile-sync.service.js';
+import { SyncFeedService } from '../services/sync-feed.service.js';
 
 @ApiTags('Mobile & Synchronization')
 @ApiBearerAuth('bearer-jwt')
@@ -21,7 +25,10 @@ import { MobileSyncService } from '../services/mobile-sync.service.js';
 @ApiResponse({ status: 403, description: 'Missing permission or suspended account' })
 @Controller('mobile-sync')
 export class MobileSyncController {
-  constructor(private readonly mobileSyncService: MobileSyncService) {}
+  constructor(
+    private readonly mobileSyncService: MobileSyncService,
+    private readonly syncFeedService: SyncFeedService,
+  ) {}
 
   @Post('devices')
   @RequirePermission('devices:register')
@@ -58,6 +65,26 @@ export class MobileSyncController {
   @ApiResponse({ status: 429, description: 'Too many questions in a minute; the `Retry-After` header gives the seconds to wait' })
   async submitPendingQuestion(@Body() dto: SubmitPendingQuestionDto): Promise<PendingQuestionEntity> {
     return this.mobileSyncService.queuePendingQuestion(dto);
+  }
+
+  @Get('changes')
+  @RequirePermission('sync:execute')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({
+    summary: 'What changed for you since your last sync, page by page (#284)',
+    description:
+      'Spaces, documents with their versions, conversations, messages with their references, and saved answers, with ' +
+      'the same access rules as their own routes. Call it without a cursor the first time, then with the ' +
+      '`nextCursor` of the last page saved on the device, until `hasMore` is false. After a cut, send the last saved ' +
+      'cursor again: the sync continues where it stopped.',
+  })
+  @ApiResponse({ status: 200, description: 'A page of changes', type: SyncPageEntity })
+  @ApiResponse({ status: 400, description: 'Invalid cursor or limit' })
+  async listChanges(
+    @Query() query: ListChangesQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<SyncPageEntity> {
+    return this.syncFeedService.listChanges(actor, query);
   }
 
   @Post('sync')
