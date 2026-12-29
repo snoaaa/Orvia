@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const {
   INITIAL_NETWORK_STATE,
   MIN_DWELL_MS,
+  isHealthHttpStatusReachable,
   networkReducer,
   pendingDelayMs,
   probeDelayMs,
@@ -70,5 +71,13 @@ describe("network state reducer (#290)", () => {
       [0, 1, 2, 3, 4, 5, 50].map(probeDelayMs),
       [2000, 4000, 8000, 15000, 30000, 30000, 30000],
     );
+  });
+
+  it("treats reverse-proxy 502/503/504 health responses as unreachable", () => {
+    assert.equal(isHealthHttpStatusReachable(200), true);
+    assert.equal(isHealthHttpStatusReachable(404), true);
+    assert.equal(isHealthHttpStatusReachable(502), false);
+    assert.equal(isHealthHttpStatusReachable(503), false);
+    assert.equal(isHealthHttpStatusReachable(504), false);
   });
 });

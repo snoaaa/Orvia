@@ -64,6 +64,14 @@ function moveTo(state: NetworkState, target: NetworkStatus, now: number): Networ
   return { ...state, pending: target };
 }
 
+/**
+ * Whether an HTTP status from `/health` means the Orvia API itself answered.
+ * Reverse-proxy gateway errors (502/503/504) indicate the API backend is unreachable.
+ */
+export function isHealthHttpStatusReachable(status: number): boolean {
+  return status !== 502 && status !== 503 && status !== 504;
+}
+
 export function networkReducer(state: NetworkState, event: NetworkEvent): NetworkState {
   switch (event.type) {
     case "request_ok":

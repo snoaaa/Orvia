@@ -68,12 +68,14 @@ function StatusBadge({ status }: { status: string }) {
 function DocumentRow({
   item,
   showStatus,
+  offline,
   retryState,
   onRetry,
   onPress,
 }: {
   item: DocumentItem;
   showStatus: boolean;
+  offline: boolean;
   retryState: ProcessingRetryState | undefined;
   onRetry: () => void;
   onPress: () => void;
@@ -140,6 +142,7 @@ function DocumentRow({
               <ProcessingFailure
                 title={item.title}
                 reason={ver.statusError || ver.errorReason}
+                offline={offline}
                 retryState={retryState}
                 onRetry={onRetry}
               />
@@ -270,6 +273,7 @@ export function DocumentsView({
           <DocumentRow
             item={item}
             showStatus={vm.canSeeStatus}
+            offline={importGate.blocked}
             retryState={vm.retryStates[item.id]}
             onRetry={() => void vm.retryProcessing(item.id)}
             onPress={() => openDocument(item)}

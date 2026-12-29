@@ -42,6 +42,8 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     let probing = false;
+    let probeEpoch = 0;
+    let probeAbortController: AbortController | null = null;
     let failures = 0;
     let probeTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -50,13 +52,32 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
       probeTimer = null;
     };
 
+    const invalidateProbe = () => {
+      probeEpoch += 1;
+      probeAbortController?.abort();
+      probeAbortController = null;
+      probing = false;
+    };
+
     const probe = async () => {
       if (probing || !active) return;
       probing = true;
+      const epoch = probeEpoch;
+      const controller = new AbortController();
+      probeAbortController = controller;
       clearProbeTimer();
-      const ok = await probeApiReachable();
-      probing = false;
-      if (!active) return;
+      let ok = false;
+      try {
+        ok = await probeApiReachable(controller.signal);
+      } finally {
+        if (probeAbortController === controller) {
+          probeAbortController = null;
+        }
+        if (epoch === probeEpoch) {
+          probing = false;
+        }
+      }
+      if (!active || epoch !== probeEpoch) return;
       if (ok) {
         failures = 0;
         dispatch({ type: "probe_ok", now: Date.now() });
@@ -69,11 +90,12 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
 
     registerNetworkObserver({
       onReachable: () => {
+        invalidateProbe();
+        failures = 0;
+        clearProbeTimer();
         const current = stateRef.current;
         // Most requests succeed while already online: only dispatch when something changes.
         if (current.status === "online" && current.pending === null && current.probeFailures === 0) return;
-        failures = 0;
-        clearProbeTimer();
         dispatch({ type: "request_ok", now: Date.now() });
       },
       onNetworkError: () => {
@@ -87,6 +109,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
     });
 
     const onBrowserOffline = () => {
+      invalidateProbe();
       dispatch({ type: "device_offline", now: Date.now() });
       clearProbeTimer();
       probeTimer = setTimeout(() => void probe(), probeDelayMs(failures));
@@ -101,6 +124,7 @@ export function NetworkProvider({ children }: { children: ReactNode }) {
 
     return () => {
       active = false;
+      invalidateProbe();
       clearProbeTimer();
       registerNetworkObserver(null);
       appStateSubscription.remove();

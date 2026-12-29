@@ -1,5 +1,6 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 import { isSuspendedAccountMessage } from "@/utils/account-status";
+import { isHealthHttpStatusReachable } from "@/utils/network-state";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -114,22 +115,28 @@ function reportNetworkError(): void {
 const PROBE_TIMEOUT_MS = 4_000;
 
 /**
- * One `GET /health` check against every candidate base URL (#290). Any HTTP answer counts as reachable.
+ * One `GET /health` check against every candidate base URL (#290). An HTTP answer from the API
+ * counts as reachable; proxy gateway errors (502/503/504) are treated as unreachable.
  * It does not report to the network observer: the caller owns the result, so a failed probe never
  * triggers another probe.
  */
-export async function probeApiReachable(): Promise<boolean> {
+export async function probeApiReachable(signal?: AbortSignal): Promise<boolean> {
   for (const baseUrl of candidateBaseUrls()) {
+    if (signal?.aborted) return false;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
     try {
-      await fetch(`${baseUrl}/health`, { method: "GET", signal: controller.signal });
+      const res = await fetch(`${baseUrl}/health`, { method: "GET", signal: controller.signal });
+      if (!isHealthHttpStatusReachable(res.status)) continue;
       preferredBaseUrl = baseUrl;
       return true;
     } catch {
       // Try the next candidate.
     } finally {
       clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
     }
   }
   return false;

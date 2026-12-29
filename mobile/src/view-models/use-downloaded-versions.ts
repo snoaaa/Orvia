@@ -10,6 +10,7 @@ let cache: { userId: string; versions: DownloadedVersions } | null = null;
 const listeners = new Set<() => void>();
 let unsubscribeSources: (() => void) | null = null;
 let loading: Promise<void> | null = null;
+let dirty = false;
 
 async function refresh(): Promise<void> {
   const userId = getOfflineOwner();
@@ -23,9 +24,14 @@ async function refresh(): Promise<void> {
 }
 
 function scheduleRefresh(): void {
-  if (loading) return;
+  if (loading) {
+    dirty = true;
+    return;
+  }
+  dirty = false;
   loading = refresh().finally(() => {
     loading = null;
+    if (dirty) scheduleRefresh();
   });
 }
 
