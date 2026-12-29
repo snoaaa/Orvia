@@ -71,7 +71,7 @@ function accessOf(actor: AuthenticatedUser): SyncAccessEntity {
     permissions: [...actor.permissions].sort(),
     schools: (actor.schools ?? [])
       .map(({ id, name }) => ({ id, name }))
-      .sort((a, b) => (a.id < b.id ? -1 : 1)),
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
   });
 }
 

@@ -101,11 +101,15 @@ export class SyncFeedService {
           deleted_at = new.deleted_at`;
     }
     // #285: what the user lost is no longer chosen for offline use on their devices, whatever made them lose it.
-    if (lost.space.length > 0 || lost.document.length > 0) {
+    const lostOr: Prisma.OfflineSelectionWhereInput[] = [
+      ...(lost.space.length > 0 ? [{ spaceId: { in: lost.space } }] : []),
+      ...(lost.document.length > 0 ? [{ documentId: { in: lost.document } }] : []),
+    ];
+    if (lostOr.length > 0) {
       await tx.offlineSelection.deleteMany({
         where: {
           device: { userId: actor.id },
-          OR: [{ spaceId: { in: lost.space } }, { documentId: { in: lost.document } }],
+          OR: lostOr,
         },
       });
     }
