@@ -259,6 +259,7 @@ export function useOrviaChatViewModel(
   const isGeneratingRef = useRef(false);
   const sessionEpochRef = useRef(0);
   const activeRequestAbortRef = useRef<AbortController | null>(null);
+  const stopRequestedRef = useRef(false);
   const lastHandledNewChatRef = useRef(newChatNonce);
   const lastHandledOpenNonceRef = useRef(0);
   const lastRouteConvIdRef = useRef<string | null>(null);
@@ -705,12 +706,14 @@ export function useOrviaChatViewModel(
       setIsGenerating(true);
       setError(null);
       streamingStore.set("");
+      stopRequestedRef.current = false;
       triggerHaptic("send");
 
       const controller = new AbortController();
       activeRequestAbortRef.current = controller;
       const epoch = sessionEpochRef.current;
       let streamText: ThrottledText | null = null;
+      let startedMessageId: string | null = null;
 
       const activeSpaceId =
         runOpts && "overrideSpaceId" in runOpts
@@ -844,11 +847,16 @@ export function useOrviaChatViewModel(
           question,
           spaceIds,
           signal: controller.signal,
-          onStart: () => {
+          onStart: (start) => {
+            startedMessageId = start.messageId;
             if (!isCurrentTurn()) return;
             // The question and the pending answer are stored: retrieval is running.
             setMessages((prev) =>
-              prev.map((m) => (m.id === assistantId ? { ...m, status: "generating" } : m)),
+              prev.map((m) =>
+                m.id === assistantId
+                  ? { ...m, status: "generating", streamMessageId: start.messageId }
+                  : m,
+              ),
             );
           },
           onDelta: (text) => {
@@ -957,6 +965,27 @@ export function useOrviaChatViewModel(
           activeRequestAbortRef.current = null;
         }
         if (epoch === sessionEpochRef.current) {
+          if (stopRequestedRef.current) {
+            // Stop pressed (#259): keep what arrived, whatever step the request was in.
+            stopRequestedRef.current = false;
+            const partialText = streamText?.text ?? "";
+            const stoppedConversationId = conversationIdRef.current;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantId &&
+                (m.status === "pending" || m.status === "generating" || m.status === "streaming")
+                  ? {
+                      ...m,
+                      status: "stopped",
+                      content: partialText,
+                      conversationId: stoppedConversationId ?? m.conversationId,
+                      streamMessageId: startedMessageId ?? m.streamMessageId,
+                    }
+                  : m,
+              ),
+            );
+            streamingStore.set("");
+          }
           isGeneratingRef.current = false;
           setIsGenerating(false);
         }
@@ -976,6 +1005,101 @@ export function useOrviaChatViewModel(
       notifyConversationsChanged,
     ],
   );
+
+  /**
+   * "Show full answer" on a stopped answer (#259): the server kept generating and stored it, so its status is polled
+   * with the message id that the stream's "start" event gave.
+   */
+  const onShowFullAnswer = useCallback(
+    (messageId: string) => {
+      const target = messages.find((m) => m.id === messageId && m.status === "stopped");
+      const serverMessageId = target?.streamMessageId;
+      const convId = target?.conversationId ?? conversationIdRef.current;
+      if (!target || !serverMessageId || !convId || isGeneratingRef.current) return;
+
+      isGeneratingRef.current = true;
+      setIsGenerating(true);
+      setError(null);
+      stopRequestedRef.current = false;
+      const controller = new AbortController();
+      activeRequestAbortRef.current = controller;
+      const epoch = sessionEpochRef.current;
+      const isCurrent = () => epoch === sessionEpochRef.current && !controller.signal.aborted;
+
+      setMessages((prev) =>
+        prev.map((m) => (m.id === messageId ? { ...m, status: "generating" } : m)),
+      );
+
+      void conversationService
+        .pollMessageUntilDone({
+          conversationId: convId,
+          messageId: serverMessageId,
+          signal: controller.signal,
+        })
+        .then((answer) => {
+          if (!isCurrent()) return;
+          const completed = mapConversationMessageToChatMessage(answer, target.spaceName);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === messageId
+                ? {
+                    ...completed,
+                    id: answer.id || messageId,
+                    conversationId: completed.conversationId || convId,
+                    clientKey: m.clientKey ?? messageId,
+                    retryQuestion: m.retryQuestion,
+                    status: "done",
+                  }
+                : m,
+            ),
+          );
+          notifyConversationsChanged();
+          triggerHaptic("success");
+          announceAnswerReady(translations.chat.answerReady);
+        })
+        .catch((err) => {
+          if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
+          const mapped = mapChatApiError(err);
+          if (mapped.code === "aborted") return;
+          const message = formatChatErrorMessage(mapped, translations);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === messageId ? { ...m, status: "failed", errorMessage: message } : m,
+            ),
+          );
+          triggerHaptic("error");
+        })
+        .finally(() => {
+          if (activeRequestAbortRef.current === controller) {
+            activeRequestAbortRef.current = null;
+          }
+          if (epoch !== sessionEpochRef.current) return;
+          if (stopRequestedRef.current) {
+            // Stopped again while waiting: back to the stopped answer.
+            stopRequestedRef.current = false;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === messageId && m.status === "generating" ? { ...m, status: "stopped" } : m,
+              ),
+            );
+          }
+          isGeneratingRef.current = false;
+          setIsGenerating(false);
+        });
+    },
+    [messages, notifyConversationsChanged, translations],
+  );
+
+  /**
+   * Stop button (#259): ends the request on this device only. The server keeps generating and stores the answer,
+   * so what was received stays on screen with a "Stopped" note and a way to fetch the full answer.
+   */
+  const onStop = useCallback(() => {
+    const controller = activeRequestAbortRef.current;
+    if (!controller || !isGeneratingRef.current) return;
+    stopRequestedRef.current = true;
+    controller.abort();
+  }, []);
 
   const onSend = useCallback(() => {
     void runTurn(input);
@@ -1273,6 +1397,8 @@ export function useOrviaChatViewModel(
     savingMessageIds,
     sharingMessageIds,
     onSend,
+    onStop,
+    onShowFullAnswer,
     onRetryMessage,
     onSearchAllSpaces,
     onCopyMessage,

@@ -19,6 +19,7 @@ import {
   PromptInputTextarea,
   ReportAnswerModal,
   SpacePickerModal,
+  StoppedAnswer,
   StreamingMessage,
   type ChatMessage,
 } from "@/components/chat";
@@ -52,6 +53,7 @@ function ChatScreenContent({
     isLoadingHistory,
     streamingStore,
     onRetryMessage,
+    onShowFullAnswer,
     onSearchAllSpaces,
     onCopyMessage,
     onToggleSaveMessage,
@@ -127,6 +129,22 @@ function ChatScreenContent({
         return (
           <Message from="assistant">
             <GenerationStatusIndicator status={item.status} />
+          </Message>
+        );
+      }
+
+      if (item.status === "stopped") {
+        return (
+          <Message from="assistant">
+            <StoppedAnswer
+              content={item.content}
+              onShowFullAnswer={
+                item.streamMessageId && onShowFullAnswer
+                  ? () => onShowFullAnswer(item.id)
+                  : undefined
+              }
+              disabled={isGenerating}
+            />
           </Message>
         );
       }
@@ -228,6 +246,7 @@ function ChatScreenContent({
     [
       isGenerating,
       onRetryMessage,
+      onShowFullAnswer,
       onSearchAllSpaces,
       openCitationSheet,
       selectedSpaceId,
