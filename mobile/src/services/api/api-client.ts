@@ -1,5 +1,6 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 import { isSuspendedAccountMessage } from "@/utils/account-status";
+import { isHealthHttpStatusReachable } from "@/utils/network-state";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -89,6 +90,59 @@ const NO_REFRESH_PATHS = new Set([
 const REQUEST_TIMEOUT_MS = 12_000;
 
 /**
+ * Reports what every request learns about reachability (#290): any HTTP response means the API is
+ * reachable, a network error or timeout means it may not be. The network provider turns this into the
+ * app-wide online/offline state. Stream requests (answer streaming) must report here too.
+ */
+export interface NetworkObserver {
+  onReachable: () => void;
+  onNetworkError: () => void;
+}
+let networkObserver: NetworkObserver | null = null;
+
+export function registerNetworkObserver(observer: NetworkObserver | null): void {
+  networkObserver = observer;
+}
+
+function reportReachable(): void {
+  networkObserver?.onReachable();
+}
+
+function reportNetworkError(): void {
+  networkObserver?.onNetworkError();
+}
+
+const PROBE_TIMEOUT_MS = 4_000;
+
+/**
+ * One `GET /health` check against every candidate base URL (#290). An HTTP answer from the API
+ * counts as reachable; proxy gateway errors (502/503/504) are treated as unreachable.
+ * It does not report to the network observer: the caller owns the result, so a failed probe never
+ * triggers another probe.
+ */
+export async function probeApiReachable(signal?: AbortSignal): Promise<boolean> {
+  for (const baseUrl of candidateBaseUrls()) {
+    if (signal?.aborted) return false;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      const res = await fetch(`${baseUrl}/health`, { method: "GET", signal: controller.signal });
+      if (!isHealthHttpStatusReachable(res.status)) continue;
+      preferredBaseUrl = baseUrl;
+      return true;
+    } catch {
+      // Try the next candidate.
+    } finally {
+      clearTimeout(timeout);
+      signal?.removeEventListener("abort", onAbort);
+    }
+  }
+  return false;
+}
+
+/**
  * Last API base URL that answered (#132). Preferred on the next request so an APK built with
  * several candidate URLs (primary + `EXPO_PUBLIC_API_URL_ALT` for another Wi-Fi) switches
  * networks without a rebuild.
@@ -159,6 +213,7 @@ async function attemptRequest<T>(
         };
       }
       const isTimeout = timedOut || (err instanceof Error && err.name === "AbortError");
+      reportNetworkError();
       return {
         ok: false,
         retryable: true,
@@ -176,6 +231,7 @@ async function attemptRequest<T>(
 
     // A real HTTP response means this host is the Orvia API — remember it for the next requests.
     preferredBaseUrl = baseUrl;
+    reportReachable();
 
     // Access token expired or revoked? Refresh once, then replay the request once (#132).
     if (response.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
@@ -184,6 +240,7 @@ async function attemptRequest<T>(
         try {
           response = await send();
         } catch {
+          reportNetworkError();
           return {
             ok: false,
             retryable: false,
@@ -390,8 +447,10 @@ export async function apiUpload<T>(
       result = await sendUpload(baseUrl, normalizedPath, body, options);
       preferredBaseUrl = baseUrl;
       respondedBaseUrl = baseUrl;
+      reportReachable();
       break;
     } catch (err) {
+      if (err instanceof ApiError && err.isNetworkError) reportNetworkError();
       if (
         !(err instanceof ApiError) ||
         !err.isNetworkError ||

@@ -1,4 +1,5 @@
 import { BootSplash } from "@/components/boot-splash";
+import { OfflineBanner } from "@/components/offline-banner";
 import { Sidebar, SidebarToggle } from "@/components/sidebar";
 import "@/global.css";
 import { useI18n } from "@/i18n";
@@ -85,6 +86,8 @@ function WebShell() {
             </View>
           </View>
         </View>
+
+        <OfflineBanner variant="bar" />
 
         {/* Inset content panel */}
         <View className="flex flex-1 min-h-0 flex-col overflow-hidden bg-background md:rounded-tl-xl md:border-t md:border-l md:border-border/40">
