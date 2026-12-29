@@ -644,8 +644,8 @@ Both fields are optional, but at least one is required (empty body → 400). **T
   `groupId: null` only removes the old membership. The assignment is the only source of a membership in its school
   (a group belongs to one school, a user has one assignment per school).
 - **`updated_at`** (Section 4.7): moves only on a real change, so the next mobile sync picks it up. When the role
-  and group stay the same, nothing is written, nothing is audited, and `updatedAt` is unchanged. Nothing is written
-  to `sync_changes` yet (the mobile sync is still a stub).
+  and group stay the same, nothing is written, nothing is audited, and `updatedAt` is unchanged. What the user
+  gains or loses is sent by `GET /mobile-sync/changes` (#285).
 - The user row is locked during the write and the assignment re-read under the lock, so two simultaneous changes
   cannot leave a stale group membership.
 
@@ -661,9 +661,8 @@ Answer 200 with the assignment (same shape as `POST`). Audited as `identity_acce
 Ends the link between the user and the school, group and role of the assignment. Answer **204** (no body).
 
 - **Soft delete**: the row is kept with `deleted_at` set, and `updated_at` set to the same instant (migration
-  `8_user_assignments_soft_delete`). A future mobile sync reading `updated_at > lastSync` *without* the active filter
-  gets the row with its `deletedAt` and drops that access on the device (Section 4.7). Nothing is written to
-  `sync_changes` yet.
+  `8_user_assignments_soft_delete`). The next `GET /mobile-sync/changes` (#285) of the user tells the
+  device to drop what that access gave (Section 4.7).
 - **Every reader ignores removed rows** through `ACTIVE_ASSIGNMENT` (`src/auth/utils/active-assignment.util.ts`,
   `{ deletedAt: null }`; raw SQL uses `deleted_at IS NULL`): the per-request user loading (`AuthUserService`, so
   the guards and school scoping), admin/Google login, refresh, password setup, user list/detail/edit, sessions admin,
@@ -885,8 +884,8 @@ Same permissions and target checks as `POST`. Both record `document_access_chang
 | `document` | the document | `delete` | the reader lost it: remove it and its files from the offline data |
 | `document` | the document | `insert` | the reader gained it: it may now be listed and downloaded |
 
-  The `offline_selections` rows of the lost document are deleted for the devices of those readers. The sync
-  endpoint itself (`POST /sync`) is still a stub; whoever builds it reads these rows.
+  The `offline_selections` rows of the lost document are deleted for the devices of those readers.
+  These rows are a log only: `GET /mobile-sync/changes` (#284) finds what a reader lost or gained by itself.
   A `school` rule reaches every user of the school, so publishing to or unpublishing from a whole school writes
   one row per user.
 
@@ -1176,6 +1175,72 @@ With `AUDIT_DEV_TOOLS=true` (and `NODE_ENV` not `production`), Swagger shows
 
 Otherwise these routes answer 404. Remove them once the real auth endpoints exist.
 
+## Mobile synchronisation
+
+### What changed since the last sync: `GET /mobile-sync/changes` (#284, #285)
+
+```http
+GET /mobile-sync/changes?cursor=<nextCursor of the last saved page>&limit=100
+```
+
+```json
+{
+  "changes": [
+    { "entityType": "document", "entityId": "…", "operation": "upsert", "data": { "title": "…", "versions": [] } },
+    { "entityType": "conversation", "entityId": "…", "operation": "delete", "data": null }
+  ],
+  "nextCursor": "…",
+  "hasMore": false,
+  "reset": false
+}
+```
+
+**What the app does:** call without a cursor the first time. For each page, apply the changes in order and save
+`nextCursor` **in the same local transaction**, then call again with it while `hasMore` is true. After a cut, send the
+last saved cursor: the server gives the same page again, so nothing is lost or received twice. When `reset` is true,
+the cursor is no longer known: empty the synced data first, everything is being sent again. `limit` is 1 to 200
+(default 100). A cursor that cannot be read → 400.
+
+| `entityType` | `data` of an `upsert` |
+|---|---|
+| `access` | the user's `roles`, `permissions` and `schools`, as in `GET /auth/me`, so the app can update its menus. Always first |
+| `space` | as in `GET /documents/spaces` |
+| `document` | as in `GET /documents`, plus `versions`: the ones the user may open. A new version sends its document again |
+| `conversation` | as in `GET /conversations` |
+| `message` | as in `GET /conversations/{id}/messages`, with its references in `citations`. Sent again when a source is renamed, or stops or starts being available |
+| `saved_answer` | its ids and the conversation title; the answer is the `message` |
+
+The files are not part of it: they are downloaded with `GET /documents/{id}/download`.
+
+**How it works** (`src/mobile-sync/services/sync-feed.service.ts`):
+
+- `sync_feed_items` holds one row per user and item, with a hash of what the user sees of it and the number of its
+  latest change. Each sync compares it with what the user can see now, through the visibility rules of the lists above,
+  and numbers the differences. An item that is gone is marked, and sent as a `delete`.
+- So nothing has to be recorded when something changes, whatever the cause. **A new field in one of these answers must
+  be covered by the `snapshot` of its type** (`src/mobile-sync/utils/sync-sources.util.ts`): a change that moves
+  neither `updated_at` nor the hash is never sent.
+- The cursor is the user's number at the last page. Each device has its own, and the server stores none.
+- While a device reads page after page, the comparison is made at most once a minute. Access is still checked on every
+  page: an item lost in between is sent as a `delete`, never with its content.
+- An item that changes while the pages are being read can be sent once more in the next list, with its new content.
+
+**When a role, an assignment, a group or an access rule changes** (#285, Section 4.7): the next sync of each user
+concerned finds it by the comparison above. What they lost is sent as a `delete`, and leaves the offline choices
+(`offline_selections`) of their devices; what they gained is sent as an `upsert`. The app also removes the downloaded
+files of a deleted document or space.
+
+- The route needs a signed-in user but **no permission**. Someone who no longer has `sync:execute` (for example a
+  student who becomes a parent/guest), or has no role left, gets 200 with a `delete` for all their data and their new
+  `access`. A 403 would leave the data on the phone.
+- A suspended account, or one whose schools are all deactivated, gets **403** as on every route: the app must erase its
+  data itself.
+- The user's own conversations stay theirs when they lose a document. Its citations become `available: false`,
+  `unavailableReason: "removed"`, and keep the quoted excerpt, as online (#279).
+
+After pulling: `npx prisma generate`, then `npm run db:migrate` (migrations `20261230000000_sync_feeds` and
+`20261230010000_sync_access_item`).
+
 ## Conversations (#123)
 
 Requires `conversations:read`. Every user (including platform and school admins) only reads **their own** conversations here; monitoring uses dedicated routes. Soft-deleted conversations and soft-deleted messages are never returned, and requesting another user's conversation returns `404`.
@@ -1220,6 +1285,17 @@ The format shared by the mobile app, the portal and the chat backend (spec §4.2
 |---|---|
 | `question` | Required plain text, 1 to 4000 characters once cleaned (see below) |
 | `spaceIds` | Optional, up to 10 different space UUIDs to search; left out: the conversation's space. Spaces the caller may not see never contribute |
+| `clientRequestId` | Optional UUID chosen by the client (#289), see "Idempotency" below |
+
+**Idempotency (#289).** `POST /conversations/{id}/messages` and `POST /conversations` accept an optional
+`clientRequestId` (UUID). The mobile app sets it on every question it queued while offline, so a question sent again
+(the app was killed while sending, or the response was lost) never creates a second one. The first request answers
+**201**; the same key sent again answers **200** with what the first one created: the pending answer (same `id`, poll
+it as usual) or the conversation. The text of a repeat is ignored. Keys are unique per conversation for questions
+(stored on the assistant message) and per user for conversations (`client_request_id` columns with a unique index),
+so two requests at the same time also create only one. Without the field nothing changes. An API without this change
+answers **400** to the unknown field, so deploy it (`npm run db:migrate`) before the mobile build that sends it.
+Checked by `test/conversations-idempotency.e2e-spec.ts`.
 
 **Cleaning (#266).** Before it is checked and stored, the question is put in NFC form, control and invisible characters
 (zero-width, direction overrides) are removed, spaces are reduced to one and empty lines to one in a row. Binary content

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../../auth/types/authenticated-user.js';
 import type { PrismaService } from '../../database/prisma.service.js';
@@ -873,6 +874,119 @@ describe('ConversationsService (#123)', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
 
       expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('client request ids (#289)', () => {
+    const KEY = '123e4567-e89b-42d3-a456-426614174099';
+    const duplicate = () => new Prisma.PrismaClientKnownRequestError('Unique constraint failed', { code: 'P2002', clientVersion: 'test' });
+
+    it('returns the answer already created for the same key, without storing a second question', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1' });
+      mockPrisma.message.findFirst.mockResolvedValueOnce({ id: 'msg-first' });
+      const createMany = vi.fn();
+      (mockPrisma.message as unknown as Record<string, unknown>).createMany = createMany;
+      const outcome = { replayed: false };
+
+      const answer = await service.askQuestion('conv-1', { question: 'Again?', clientRequestId: KEY }, student, outcome);
+
+      expect(mockPrisma.message.findFirst).toHaveBeenCalledWith({
+        where: { conversationId: 'conv-1', clientRequestId: KEY },
+        select: { id: true },
+      });
+      expect(answer).toMatchObject({ id: 'msg-first', conversationId: 'conv-1', status: 'pending' });
+      expect(outcome.replayed).toBe(true);
+      expect(createMany).not.toHaveBeenCalled();
+    });
+
+    it('stores the key on the assistant message the first time', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1' });
+      mockPrisma.message.findFirst.mockResolvedValueOnce(null);
+      const createMany = vi.fn().mockResolvedValueOnce({ count: 2 });
+      Object.assign(mockPrisma.message, { create: vi.fn(), createMany });
+      const outcome = { replayed: false };
+      vi.spyOn(service as unknown as { schedulePendingResolution: () => void }, 'schedulePendingResolution').mockImplementation(() => {});
+
+      await service.askQuestion('conv-1', { question: 'First?', clientRequestId: KEY }, student, outcome);
+
+      const rows = createMany.mock.calls[0][0].data as { role: string; clientRequestId: string | null }[];
+      expect(rows.find((r) => r.role === 'assistant')?.clientRequestId).toBe(KEY);
+      expect(rows.find((r) => r.role === 'user')?.clientRequestId).toBeUndefined();
+      expect(outcome.replayed).toBe(false);
+    });
+
+    it('returns the existing answer when two identical requests race on the unique index', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1' });
+      mockPrisma.message.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'msg-winner' });
+      Object.assign(mockPrisma.message, { create: vi.fn(), createMany: vi.fn().mockRejectedValueOnce(duplicate()) });
+      const outcome = { replayed: false };
+
+      const answer = await service.askQuestion('conv-1', { question: 'Q', clientRequestId: KEY }, student, outcome);
+
+      expect(answer.id).toBe('msg-winner');
+      expect(outcome.replayed).toBe(true);
+    });
+
+    it('does not hide other database errors', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1' });
+      mockPrisma.message.findFirst.mockResolvedValueOnce(null);
+      Object.assign(mockPrisma.message, { create: vi.fn(), createMany: vi.fn().mockRejectedValueOnce(new Error('db down')) });
+
+      await expect(service.askQuestion('conv-1', { question: 'Q', clientRequestId: KEY }, student)).rejects.toThrow('db down');
+    });
+
+    it('does not look for a replay when the question has no key', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({ id: 'conv-1' });
+      await service.askQuestion('conv-1', { question: 'Q' }, student);
+      expect(mockPrisma.message.findFirst).not.toHaveBeenCalled();
+    });
+
+    it('returns the conversation already created for the same key', async () => {
+      const now = new Date('2026-12-01T10:00:00Z');
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({
+        id: 'conv-first',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'First',
+        createdAt: now,
+        updatedAt: now,
+        space: { name: 'Math Space' },
+      });
+      const outcome = { replayed: false };
+
+      const result = await service.create({ userId: student.id, spaceId: 'space-1', title: 'First', clientRequestId: KEY }, student, outcome);
+
+      expect(mockPrisma.conversation.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: student.id, clientRequestId: KEY } }),
+      );
+      expect(result.id).toBe('conv-first');
+      expect(outcome.replayed).toBe(true);
+      expect(mockPrisma.conversation.create).not.toHaveBeenCalled();
+    });
+
+    it('stores the key on a new conversation, and returns the winner when two requests race', async () => {
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce(null);
+      mockPrisma.space.findFirst.mockResolvedValueOnce({ id: 'space-1', name: 'Math Space' });
+      mockPrisma.conversation.create.mockRejectedValueOnce(duplicate());
+      const now = new Date('2026-12-01T10:00:00Z');
+      mockPrisma.conversation.findFirst.mockResolvedValueOnce({
+        id: 'conv-winner',
+        userId: student.id,
+        spaceId: 'space-1',
+        title: 'T',
+        createdAt: now,
+        updatedAt: now,
+        space: { name: 'Math Space' },
+      });
+      const outcome = { replayed: false };
+
+      const result = await service.create({ userId: student.id, spaceId: 'space-1', title: 'T', clientRequestId: KEY }, student, outcome);
+
+      expect(mockPrisma.conversation.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ clientRequestId: KEY }) }),
+      );
+      expect(result.id).toBe('conv-winner');
+      expect(outcome.replayed).toBe(true);
     });
   });
 

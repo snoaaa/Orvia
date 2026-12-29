@@ -1,5 +1,6 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -324,5 +325,43 @@ describe('Answer stream (e2e, #258)', () => {
     const done = await waitForStatus(ids.Student, conversationId, pending.body.id, 'done');
     expect(done.answer.content.length).toBeGreaterThan(10);
     expect(done.answer.citations.length).toBeGreaterThan(0);
+  });
+
+  it('reuses the same exchange when clientRequestId is repeated across stream and polling fallback', async () => {
+    const key = randomUUID();
+    const first = await streamQuestion(ids.Student, conversationId, {
+      question: 'Idempotent stream question?',
+      clientRequestId: key,
+    });
+    const firstMessageId = first.frames[0].data.messageId as string;
+    const firstUserMessageId = first.frames[0].data.userMessageId as string;
+    expect(first.frames.at(-1)?.event).toBe('final');
+
+    const replayStream = await streamQuestion(ids.Student, conversationId, {
+      question: 'Idempotent stream question?',
+      clientRequestId: key,
+    });
+    expect(replayStream.frames[0].data).toEqual({
+      conversationId,
+      messageId: firstMessageId,
+      userMessageId: firstUserMessageId,
+    });
+    expect(replayStream.frames.at(-1)?.event).toBe('final');
+    expect(replayStream.frames.at(-1)?.data.message.id).toBe(firstMessageId);
+
+    const token = await bearer(ids.Student);
+    const fallback = await http()
+      .post(`/conversations/${conversationId}/messages`)
+      .set('Authorization', token)
+      .send({ question: 'Idempotent stream question?', clientRequestId: key })
+      .expect(200);
+    expect(fallback.body.id).toBe(firstMessageId);
+
+    const stored = await prisma.message.findMany({ where: { conversationId, clientRequestId: key } });
+    expect(stored).toHaveLength(1);
+    const userCount = await prisma.message.count({
+      where: { conversationId, role: 'user', content: 'Idempotent stream question?' },
+    });
+    expect(userCount).toBe(1);
   });
 });

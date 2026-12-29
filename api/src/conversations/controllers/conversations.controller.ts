@@ -46,7 +46,7 @@ import {
 } from '../entities/index.js';
 import { ChatRateLimitGuard, CountsAsQuestion } from '../guards/chat-rate-limit.guard.js';
 import { ConversationMonitoringService, MONITORING_PERMISSION } from '../services/conversation-monitoring.service.js';
-import { ConversationsService } from '../services/conversations.service.js';
+import { ConversationsService, type IdempotencyOutcome } from '../services/conversations.service.js';
 import { pipeAnswerStream } from '../utils/answer-stream.util.js';
 
 @ApiTags('Conversations')
@@ -94,14 +94,24 @@ export class ConversationsController {
       'one available document published to them.',
   })
   @ApiResponse({ status: 201, description: 'Conversation created and persisted', type: ConversationEntity })
+  @ApiResponse({
+    status: 200,
+    description: 'The same `clientRequestId` was already used: the conversation created the first time (#289)',
+    type: ConversationEntity,
+  })
   @ApiResponse({ status: 400, description: 'Validation failed (title trimmed, 1-191 characters)' })
   @ApiResponse({ status: 403, description: 'Caller cannot create a conversation for another user' })
   @ApiResponse({ status: 404, description: 'Space not found or not visible to the caller' })
   async createConversation(
     @Body() dto: CreateConversationDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Res({ passthrough: true }) res?: Response,
   ): Promise<ConversationEntity> {
-    return this.conversationsService.create(dto, actor);
+    const outcome: IdempotencyOutcome = { replayed: false };
+    const conversation = await this.conversationsService.create(dto, actor, outcome);
+    // #289: a repeated clientRequestId answers 200 with the conversation it already created.
+    if (outcome.replayed) res?.status(HttpStatus.OK);
+    return conversation;
   }
 
   // Static prefix routes must precede `@Get(':id')` so NestJS doesn't route them into `ParseUUIDPipe`.
@@ -344,14 +354,26 @@ export class ConversationsController {
     },
   })
   @ApiResponse({ status: 201, description: 'Question accepted; the answer is pending', type: MessageEntity })
+  @ApiResponse({
+    status: 200,
+    description:
+      'The same `clientRequestId` was already used in this conversation: the answer created the first time is ' +
+      'returned and no second question is stored (#289)',
+    type: MessageEntity,
+  })
   @ApiResponse({ status: 400, description: 'Invalid conversation id, empty, too long or binary question, invalid spaceIds, or any other field' })
   @ApiResponse({ status: 404, description: "Unknown or deleted conversation, or another user's" })
   async askQuestion(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: AskQuestionDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Res({ passthrough: true }) res?: Response,
   ): Promise<MessageEntity> {
-    return this.conversationsService.askQuestion(id, dto, actor);
+    const outcome: IdempotencyOutcome = { replayed: false };
+    const message = await this.conversationsService.askQuestion(id, dto, actor, outcome);
+    // #289: a repeated clientRequestId answers 200 with the answer already created, no second question.
+    if (outcome.replayed) res?.status(HttpStatus.OK);
+    return message;
   }
 
   @Post(':id/messages/stream')

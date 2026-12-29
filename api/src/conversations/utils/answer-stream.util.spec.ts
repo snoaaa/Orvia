@@ -177,4 +177,37 @@ describe('pipeAnswerStream (#258)', () => {
     await piping;
     expect(res.written.filter((chunk) => chunk.startsWith('event: delta'))).toHaveLength(2);
   });
+
+  it('detaches without writing headers when the response is already destroyed', async () => {
+    const { req, res, state, flushHeaders } = fakeHttp();
+    state.destroyed = true;
+    const channel = new AnswerStreamChannel();
+    channel.push({ type: 'delta', index: 0, text: 'ignored' });
+
+    await pipeAnswerStream(req, res, sessionOf(channel));
+
+    expect(channel.isDetached).toBe(true);
+    expect(flushHeaders).not.toHaveBeenCalled();
+    expect(res.written).toEqual([]);
+  });
+
+  it('detaches and stops waiting on drain when the socket errors or write throws', async () => {
+    const { req, res } = fakeHttp();
+    (res.write as unknown as ReturnType<typeof vi.fn>).mockImplementation((text: string) => {
+      res.written.push(text);
+      return !text.startsWith('event: delta');
+    });
+    const channel = new AnswerStreamChannel();
+    channel.push({ type: 'delta', index: 0, text: 'a' });
+    channel.push({ type: 'delta', index: 1, text: 'b' });
+    const piping = pipeAnswerStream(req, res, sessionOf(channel));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    res.emit('error', new Error('EPIPE'));
+    channel.close();
+    await piping;
+
+    expect(channel.isDetached).toBe(true);
+    expect(res.written.filter((chunk) => chunk.startsWith('event: delta'))).toHaveLength(1);
+  });
 });
