@@ -1,5 +1,6 @@
 import { ImportSpacePickerModal } from "@/components/documents/import-space-picker-modal";
 import { ImportStatusBar } from "@/components/documents/import-status-bar";
+import { ProcessingFailure } from "@/components/documents/processing-failure";
 import { Icon } from "@/components/icon";
 import { OfflineReason } from "@/components/offline-reason";
 import { PermissionGate } from "@/components/permission-gate";
@@ -9,7 +10,7 @@ import type { DocumentItem, DocumentTypeFilter } from "@/models/document";
 import { detectDocumentSourceKind } from "@/utils/document-citation";
 import { PERMISSIONS } from "@/utils/permissions";
 import { cn } from "@/utils/tailwind";
-import { useDocumentImportViewModel, useDocumentsViewModel } from "@/view-models";
+import { type ProcessingRetryState, useDocumentImportViewModel, useDocumentsViewModel } from "@/view-models";
 import { Stack, useRouter } from "expo-router";
 import type { LucideIcon } from "lucide-react-native";
 import {
@@ -67,10 +68,16 @@ function StatusBadge({ status }: { status: string }) {
 function DocumentRow({
   item,
   showStatus,
+  offline,
+  retryState,
+  onRetry,
   onPress,
 }: {
   item: DocumentItem;
   showStatus: boolean;
+  offline: boolean;
+  retryState: ProcessingRetryState | undefined;
+  onRetry: () => void;
   onPress: () => void;
 }) {
   const { translations, format } = useI18n();
@@ -132,9 +139,13 @@ function DocumentRow({
           <View className="gap-1 pt-0.5">
             <StatusBadge status={ver.status} />
             {ver.status === "error" ? (
-              <Text className="text-[13px] text-destructive">
-                {ver.statusError || ver.errorReason || translations.documents.errorReasonMissing}
-              </Text>
+              <ProcessingFailure
+                title={item.title}
+                reason={ver.statusError || ver.errorReason}
+                offline={offline}
+                retryState={retryState}
+                onRetry={onRetry}
+              />
             ) : null}
           </View>
         ) : null}
@@ -262,6 +273,9 @@ export function DocumentsView({
           <DocumentRow
             item={item}
             showStatus={vm.canSeeStatus}
+            offline={importGate.blocked}
+            retryState={vm.retryStates[item.id]}
+            onRetry={() => void vm.retryProcessing(item.id)}
             onPress={() => openDocument(item)}
           />
         )}
