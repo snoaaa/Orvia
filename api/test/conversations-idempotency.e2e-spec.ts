@@ -105,7 +105,7 @@ describe('Client request ids on conversations and questions (e2e, #289)', () => 
       const results = await Promise.all(
         [1, 2, 3].map(() => ask(studentId, conversationId, { question: 'Concurrent question', clientRequestId: key })),
       );
-      expect(results.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 200, 201]);
       expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
       expect(await prisma.message.count({ where: { conversationId, clientRequestId: key } })).toBe(1);
       expect(await prisma.message.count({ where: { conversationId, role: 'user', content: 'Concurrent question' } })).toBe(1);
@@ -145,7 +145,7 @@ describe('Client request ids on conversations and questions (e2e, #289)', () => 
       const key = randomUUID();
       const body = { userId: studentId, spaceId, title: `Concurrent ${stamp}`, clientRequestId: key };
       const results = await Promise.all([1, 2, 3].map(() => createConversation(studentId, body)));
-      expect(results.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+      expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 200, 201]);
       expect(new Set(results.map((r) => r.body.id)).size).toBe(1);
     });
 
