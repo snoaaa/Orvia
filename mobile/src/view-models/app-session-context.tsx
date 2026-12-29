@@ -4,9 +4,11 @@ import {
   chatService,
   getAccessToken,
   localStorage,
+  offlineService,
   registerSuspendedAccountHandler,
   registerUnauthorizedHandler,
   setAccessToken,
+  setOfflineOwner,
 } from "@/services";
 import {
   canImportDocuments,
@@ -20,9 +22,18 @@ import {
   getUserRoles,
   hasAnyPermission,
   hasPermission,
+  PERMISSIONS,
   type PermissionCode,
 } from "@/utils/permissions";
-import React, { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+} from "react";
 
 /**
  * - `booting`: the stored session is being restored (show the splash, no route yet).
@@ -81,6 +92,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       // A 401 is retried once with a refreshed token by api-client; if the refresh fails the
       // unauthorized handler clears the session. Network errors keep the current session.
       const me = await authService.fetchCurrentUser();
+      setSessionEndNotice(null);
       setUser(me);
       return me;
     } catch {
@@ -99,8 +111,24 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     return me;
   }, []);
 
+  // Offline cache rows belong to the signed-in user (#286). A layout effect runs before the screens' own
+  // effects, so their first fetch already knows the owner.
+  const userId = user?.id ?? null;
+  useLayoutEffect(() => {
+    setOfflineOwner(userId);
+  }, [userId]);
+
+  // #287: while online, bring the downloaded spaces up to date (new versions, revoked or removed documents).
+  // Only users allowed to keep spaces offline, and only on the phone; offline it quietly does nothing.
+  const canKeepOffline = hasPermission(user, PERMISSIONS.OFFLINE_SELECT);
+  useEffect(() => {
+    if (!userId || !canKeepOffline || !offlineService.isSupported) return;
+    void offlineService.syncAll(userId).catch(() => {});
+  }, [userId, canKeepOffline]);
+
   const signOut = useCallback(async () => {
     await authService.logout();
+    offlineService.stopAll();
     await localStorage.clearOfflineData().catch(() => {});
     setSessionEndNotice(null);
     setUser(null);
@@ -112,6 +140,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
     registerUnauthorizedHandler(() => {
       setAccessToken(null);
       setUser(null);
+      offlineService.stopAll();
       void localStorage.clearOfflineData().catch(() => {});
     });
     // The account was suspended (#134): same sign-out, wipe persisted keystore tokens, and keep notice.
@@ -120,6 +149,7 @@ export function AppSessionProvider({ children }: { children: React.ReactNode }) 
       setUser(null);
       setSessionEndNotice("suspended");
       void authService.clearLocalSession().catch(() => {});
+      offlineService.stopAll();
       void localStorage.clearOfflineData().catch(() => {});
     });
     loadSession()

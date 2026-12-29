@@ -66,10 +66,13 @@ export function SearchFiltersModal({
   onChange,
   onClear,
   onClose,
+  spaceOnly = false,
 }: {
   visible: boolean;
   filters: SearchFilters;
   spaces: Space[];
+  /** Searching the device (#288): only the space filter exists there, type, language and period are hidden. */
+  spaceOnly?: boolean;
   onChange: (next: SearchFilters) => void;
   onClear: () => void;
   onClose: () => void;
@@ -131,6 +134,7 @@ export function SearchFiltersModal({
             </View>
           </View>
           <ScrollView contentContainerClassName="px-5 py-4 gap-5">
+            {!spaceOnly && (
             <FilterGroup
               label={t.filterType}
               selected={filters.type}
@@ -145,6 +149,8 @@ export function SearchFiltersModal({
                 { value: "text", label: t.typeText },
               ]}
             />
+            )}
+            {!spaceOnly && (
             <FilterGroup
               label={t.filterLanguage}
               selected={filters.language}
@@ -155,6 +161,8 @@ export function SearchFiltersModal({
                 { value: "en", label: t.languageEn },
               ]}
             />
+            )}
+            {!spaceOnly && (
             <FilterGroup
               label={t.filterPeriod}
               selected={filters.period}
@@ -166,6 +174,7 @@ export function SearchFiltersModal({
                 { value: "year", label: t.periodYear },
               ]}
             />
+            )}
             {spaces.length > 0 && (
               <FilterGroup
                 label={t.filterSpace}

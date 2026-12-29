@@ -49,6 +49,7 @@ export {
   MessageErrorCard,
 } from "./generation-status";
 export { NotEnoughEvidenceCard } from "./not-enough-evidence";
+export { StoppedAnswer } from "./stopped-answer";
 export {
   SpaceFilterBar,
   SpaceFilterChip,
@@ -60,3 +61,5 @@ export type { StreamingStore } from "./streaming-store";
 
 // Utilities
 export type { ChatMessage, ChatMessageStatus } from "./types";
+export { AnswerOfflineBadge } from "./offline-badge";
+export { QueuedQuestionBar } from "./queued-question";

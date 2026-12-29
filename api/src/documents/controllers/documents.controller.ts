@@ -27,6 +27,7 @@ import {
   CreateSpaceDto,
   ListDocumentsQueryDto,
   ListSpacesQueryDto,
+  OfflineEstimateQueryDto,
   ReplaceDocumentAccessDto,
   TriggerCollectionReindexDto,
   TriggerSpaceIndexingDto,
@@ -40,6 +41,7 @@ import {
   DocumentProcessingStatusEntity,
   DocumentEntity,
   DocumentVersionItemEntity,
+  OfflineEstimateEntity,
   PaginatedDocumentsEntity,
   PaginatedSpacesEntity,
   RetryVersionResultEntity,
@@ -87,6 +89,28 @@ export class DocumentsController {
     @CurrentUser() actor: AuthenticatedUser,
   ): Promise<PaginatedDocumentsEntity> {
     return this.documentsService.findAllDocuments(actor, query);
+  }
+
+  @Get('offline-estimate')
+  @RequirePermission('offline:select', 'documents:read')
+  @ApiOperation({
+    summary: 'Size of the documents you could keep offline, per space (#287)',
+    description:
+      'For the documents you may read (same visibility as GET /documents) that have an available version, measures ' +
+      'the real file size in storage and returns the totals per space. With spaceId it also returns the documents of ' +
+      'that space (latest available version, size, MIME type): what the mobile app downloads. A file that cannot be ' +
+      'measured has sizeBytes null and counts in unknownSizeCount. At most 1000 documents are measured; truncated ' +
+      'says when there are more.',
+  })
+  @ApiQuery({ name: 'spaceId', required: false, description: 'Also return the documents of this space' })
+  @ApiResponse({ status: 200, description: 'Totals per space and, with spaceId, its documents', type: OfflineEstimateEntity })
+  @ApiResponse({ status: 400, description: 'Invalid spaceId' })
+  @ApiResponse({ status: 403, description: 'Missing permission offline:select or documents:read' })
+  async getOfflineEstimate(
+    @Query() query: OfflineEstimateQueryDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ): Promise<OfflineEstimateEntity> {
+    return this.documentsService.getOfflineEstimate(actor, query);
   }
 
   @Get('spaces')

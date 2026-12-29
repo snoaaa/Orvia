@@ -644,8 +644,8 @@ Both fields are optional, but at least one is required (empty body → 400). **T
   `groupId: null` only removes the old membership. The assignment is the only source of a membership in its school
   (a group belongs to one school, a user has one assignment per school).
 - **`updated_at`** (Section 4.7): moves only on a real change, so the next mobile sync picks it up. When the role
-  and group stay the same, nothing is written, nothing is audited, and `updatedAt` is unchanged. Nothing is written
-  to `sync_changes` yet (the mobile sync is still a stub).
+  and group stay the same, nothing is written, nothing is audited, and `updatedAt` is unchanged. What the user
+  gains or loses is sent by `GET /mobile-sync/changes` (#285).
 - The user row is locked during the write and the assignment re-read under the lock, so two simultaneous changes
   cannot leave a stale group membership.
 
@@ -661,9 +661,8 @@ Answer 200 with the assignment (same shape as `POST`). Audited as `identity_acce
 Ends the link between the user and the school, group and role of the assignment. Answer **204** (no body).
 
 - **Soft delete**: the row is kept with `deleted_at` set, and `updated_at` set to the same instant (migration
-  `8_user_assignments_soft_delete`). A future mobile sync reading `updated_at > lastSync` *without* the active filter
-  gets the row with its `deletedAt` and drops that access on the device (Section 4.7). Nothing is written to
-  `sync_changes` yet.
+  `8_user_assignments_soft_delete`). The next `GET /mobile-sync/changes` (#285) of the user tells the
+  device to drop what that access gave (Section 4.7).
 - **Every reader ignores removed rows** through `ACTIVE_ASSIGNMENT` (`src/auth/utils/active-assignment.util.ts`,
   `{ deletedAt: null }`; raw SQL uses `deleted_at IS NULL`): the per-request user loading (`AuthUserService`, so
   the guards and school scoping), admin/Google login, refresh, password setup, user list/detail/edit, sessions admin,
@@ -734,6 +733,20 @@ and the chat retrieval step must apply it, combined under `AND`, before using a 
 yet, so each rule also stores the document's `school_id` to make that filter cheap.
 `GET /documents` applies it too (#111, below). After pulling, run `npx prisma generate` and
 `npm run db:migrate` (migration `10_document_access_targets`).
+
+### Size of what you could keep offline: `GET /documents/offline-estimate` (#287, `offline:select`)
+
+Used by the mobile "Offline spaces" screen. It takes the documents the caller may read (the visibility of
+`GET /documents` below, deleted documents and documents without an `available` version left out) and measures the file
+of each document's **latest available version** in storage (`StorageService.getMetadata`, 8 at a time), so the size is
+the real number of bytes the app downloads. Roles without `offline:select` (parents, guests) get 403.
+
+Returns `{ spaces, documents, truncated }`: `spaces` has `spaceId`, `spaceName`, `documentCount`, `totalBytes` and
+`unknownSizeCount` for each space that has such documents, plus `viewableCount`, `viewableBytes` and
+`viewableUnknownSizeCount`, the same numbers for PDF and image files only (what the mobile app can open, so what it keeps offline); `documents` is filled only with `?spaceId=<uuid>` (400 if not
+a UUID) and lists that space's documents with the `versionId` to download, `versionNo`, `mimeType` and `sizeBytes`. A file
+that cannot be measured has `sizeBytes: null` and counts in `unknownSizeCount` (the total is then a lower bound). At
+most 1000 documents are measured, newest first; `truncated` is true when there are more. No schema change.
 
 ### List the documents you may see: `GET /documents` (#111, `documents:read`)
 
@@ -871,8 +884,8 @@ Same permissions and target checks as `POST`. Both record `document_access_chang
 | `document` | the document | `delete` | the reader lost it: remove it and its files from the offline data |
 | `document` | the document | `insert` | the reader gained it: it may now be listed and downloaded |
 
-  The `offline_selections` rows of the lost document are deleted for the devices of those readers. The sync
-  endpoint itself (`POST /sync`) is still a stub; whoever builds it reads these rows.
+  The `offline_selections` rows of the lost document are deleted for the devices of those readers.
+  These rows are a log only: `GET /mobile-sync/changes` (#284) finds what a reader lost or gained by itself.
   A `school` rule reaches every user of the school, so publishing to or unpublishing from a whole school writes
   one row per user.
 
@@ -1162,6 +1175,72 @@ With `AUDIT_DEV_TOOLS=true` (and `NODE_ENV` not `production`), Swagger shows
 
 Otherwise these routes answer 404. Remove them once the real auth endpoints exist.
 
+## Mobile synchronisation
+
+### What changed since the last sync: `GET /mobile-sync/changes` (#284, #285)
+
+```http
+GET /mobile-sync/changes?cursor=<nextCursor of the last saved page>&limit=100
+```
+
+```json
+{
+  "changes": [
+    { "entityType": "document", "entityId": "…", "operation": "upsert", "data": { "title": "…", "versions": [] } },
+    { "entityType": "conversation", "entityId": "…", "operation": "delete", "data": null }
+  ],
+  "nextCursor": "…",
+  "hasMore": false,
+  "reset": false
+}
+```
+
+**What the app does:** call without a cursor the first time. For each page, apply the changes in order and save
+`nextCursor` **in the same local transaction**, then call again with it while `hasMore` is true. After a cut, send the
+last saved cursor: the server gives the same page again, so nothing is lost or received twice. When `reset` is true,
+the cursor is no longer known: empty the synced data first, everything is being sent again. `limit` is 1 to 200
+(default 100). A cursor that cannot be read → 400.
+
+| `entityType` | `data` of an `upsert` |
+|---|---|
+| `access` | the user's `roles`, `permissions` and `schools`, as in `GET /auth/me`, so the app can update its menus. Always first |
+| `space` | as in `GET /documents/spaces` |
+| `document` | as in `GET /documents`, plus `versions`: the ones the user may open. A new version sends its document again |
+| `conversation` | as in `GET /conversations` |
+| `message` | as in `GET /conversations/{id}/messages`, with its references in `citations`. Sent again when a source is renamed, or stops or starts being available |
+| `saved_answer` | its ids and the conversation title; the answer is the `message` |
+
+The files are not part of it: they are downloaded with `GET /documents/{id}/download`.
+
+**How it works** (`src/mobile-sync/services/sync-feed.service.ts`):
+
+- `sync_feed_items` holds one row per user and item, with a hash of what the user sees of it and the number of its
+  latest change. Each sync compares it with what the user can see now, through the visibility rules of the lists above,
+  and numbers the differences. An item that is gone is marked, and sent as a `delete`.
+- So nothing has to be recorded when something changes, whatever the cause. **A new field in one of these answers must
+  be covered by the `snapshot` of its type** (`src/mobile-sync/utils/sync-sources.util.ts`): a change that moves
+  neither `updated_at` nor the hash is never sent.
+- The cursor is the user's number at the last page. Each device has its own, and the server stores none.
+- While a device reads page after page, the comparison is made at most once a minute. Access is still checked on every
+  page: an item lost in between is sent as a `delete`, never with its content.
+- An item that changes while the pages are being read can be sent once more in the next list, with its new content.
+
+**When a role, an assignment, a group or an access rule changes** (#285, Section 4.7): the next sync of each user
+concerned finds it by the comparison above. What they lost is sent as a `delete`, and leaves the offline choices
+(`offline_selections`) of their devices; what they gained is sent as an `upsert`. The app also removes the downloaded
+files of a deleted document or space.
+
+- The route needs a signed-in user but **no permission**. Someone who no longer has `sync:execute` (for example a
+  student who becomes a parent/guest), or has no role left, gets 200 with a `delete` for all their data and their new
+  `access`. A 403 would leave the data on the phone.
+- A suspended account, or one whose schools are all deactivated, gets **403** as on every route: the app must erase its
+  data itself.
+- The user's own conversations stay theirs when they lose a document. Its citations become `available: false`,
+  `unavailableReason: "removed"`, and keep the quoted excerpt, as online (#279).
+
+After pulling: `npx prisma generate`, then `npm run db:migrate` (migrations `20261230000000_sync_feeds` and
+`20261230010000_sync_access_item`).
+
 ## Conversations (#123)
 
 Requires `conversations:read`. Every user (including platform and school admins) only reads **their own** conversations here; monitoring uses dedicated routes. Soft-deleted conversations and soft-deleted messages are never returned, and requesting another user's conversation returns `404`.
@@ -1206,6 +1285,17 @@ The format shared by the mobile app, the portal and the chat backend (spec §4.2
 |---|---|
 | `question` | Required plain text, 1 to 4000 characters once cleaned (see below) |
 | `spaceIds` | Optional, up to 10 different space UUIDs to search; left out: the conversation's space. Spaces the caller may not see never contribute |
+| `clientRequestId` | Optional UUID chosen by the client (#289), see "Idempotency" below |
+
+**Idempotency (#289).** `POST /conversations/{id}/messages` and `POST /conversations` accept an optional
+`clientRequestId` (UUID). The mobile app sets it on every question it queued while offline, so a question sent again
+(the app was killed while sending, or the response was lost) never creates a second one. The first request answers
+**201**; the same key sent again answers **200** with what the first one created: the pending answer (same `id`, poll
+it as usual) or the conversation. The text of a repeat is ignored. Keys are unique per conversation for questions
+(stored on the assistant message) and per user for conversations (`client_request_id` columns with a unique index),
+so two requests at the same time also create only one. Without the field nothing changes. An API without this change
+answers **400** to the unknown field, so deploy it (`npm run db:migrate`) before the mobile build that sends it.
+Checked by `test/conversations-idempotency.e2e-spec.ts`.
 
 **Cleaning (#266).** Before it is checked and stored, the question is put in NFC form, control and invisible characters
 (zero-width, direction overrides) are removed, spaces are reduced to one and empty lines to one in a row. Binary content
@@ -1266,3 +1356,46 @@ A "not enough evidence" answer: `{ ..., "content": "The documents available to y
 **Storage** (migration `13_chat_answer_contract`): `messages.not_enough_evidence` (false by default) and
 `message_references.marker` (unique per message). Existing references were numbered 1, 2, 3... per message in the
 order they were listed so far. `ConversationsService.queryRagWithUserContext` persists citations (`message_references` filtered to valid `DocumentVersion` rows), `retrieved_passages`, and real `rag_request_metrics` telemetry (latency, tokens, configured LLM cost, or failure `errorCode`).
+
+### Streamed answers: `POST /conversations/{id}/messages/stream` (#258)
+
+Same permission (`messages:send`), body, validation, per-minute question limit (**one question per call**) and 404 rules as
+`POST /conversations/{id}/messages`, which is unchanged and stays the fallback (polling). The answer arrives on the same
+response as Server-Sent Events (`Content-Type: text/event-stream`). Send the Bearer token in the `Authorization`
+header (use `fetch` streaming in the apps: `EventSource` cannot send a header or a POST body). 400, 401, 403, 404 and 429
+are the usual JSON answers, sent before the stream starts.
+
+| Event | `data` | Meaning |
+|---|---|---|
+| `start` | `{conversationId, messageId, userMessageId}` | The question and the pending answer are stored |
+| `delta` | `{index, text}` | A piece of the answer, in order; the text so far is their concatenation. It may still contain `[n]` markers |
+| `final` | `{message, replacedText}` | `message` is exactly the `answer` of `GET .../messages/{messageId}/status` (verified citations, `notEnoughEvidence`): keep **this** text. `replacedText` is true when it differs from the deltas shown so far |
+| `error` | `{code, message, retryable}` | The answer failed; it is stored as `failed` like polling reports it. `code` is the one of `errorCode` in the status (`RAG_TIMEOUT`, `RAG_MODEL_UNAVAILABLE`, ...), `message` a safe sentence |
+
+A `: keep-alive` comment is sent every 15 s. The stream ends after `final` or `error`. Nothing from the RAG service other than
+the text and the stored message is forwarded.
+
+**Nothing is lost when the client leaves.** The generation runs detached from the connection, as in the polling flow:
+the full answer, its citations, passages and metrics are stored once, when it completes (the same code path as
+polling), and nothing more is written to a closed connection. `GET .../status`, `GET /conversations/{id}` and
+`GET .../messages` then show the answer. A reply that is not generated token by token (a refusal, a daily-limit notice, the
+fallback provider) is sent as one `delta` followed by `final`.
+
+**RAG client.** `RagService.queryStream` calls `POST /internal/v1/query/stream` and parses its SSE (`delta`, `final`,
+`error`). It never retries (generation is not idempotent) and goes through the circuit breaker. With `RAG_PROVIDER=mock` it
+streams the mock answer word by word. A provider without `queryStream` falls back to the JSON query.
+
+| Variable (optional) | Default | Meaning |
+|---|---|---|
+| `RAG_STREAM_FIRST_BYTE_TIMEOUT_MS` | 30000 | Longest wait for the first event (retrieval and the first token) |
+| `RAG_STREAM_IDLE_TIMEOUT_MS` | 15000 | Longest silence between two events |
+| `RAG_STREAM_TOTAL_TIMEOUT_MS` | 120000 | Longest duration of one stream |
+
+**Behind a reverse proxy** (it is not part of this repository; the API listens on `127.0.0.1:8084`): the response sets
+`X-Accel-Buffering: no`, `Cache-Control: no-cache, no-transform` and `Connection: keep-alive`. For nginx also use, for
+this location or the whole API: `proxy_http_version 1.1; proxy_buffering off; proxy_cache off; proxy_read_timeout 180s;`
+(more than the 120 s total, and more than the 15 s keep-alive), and no `gzip` for `text/event-stream`. Other proxies and CDNs
+need the same: no response buffering, no compression, a read timeout above 120 s.
+
+Checked by `test/conversations-stream.e2e-spec.ts` (including a client that drops the connection mid-stream) and the unit
+tests of `src/rag-client/rag-query-stream.spec.ts`, `sse-parser.spec.ts` and `src/conversations/utils/answer-stream.util.spec.ts`.

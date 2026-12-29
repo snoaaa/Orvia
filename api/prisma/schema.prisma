@@ -35,6 +35,7 @@ model User {
   savedAnswers      SavedAnswer[]
   answerReports     AnswerReport[]
   syncChanges       SyncChange[]
+  syncFeed          SyncFeed?
   passwordSetupTokens PasswordSetupToken[]
   documentAccess    DocumentAccess[]
   /// Groups this user created (the "created by" column of the groups list).
@@ -371,6 +372,12 @@ model Conversation {
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
+  /// Rolling summary of the conversation returned by the RAG service (#251), sent back with the next question.
+  /// Never returned by the API: it is only read to build the RAG request of the owner.
+  rollingSummary          String?   @map("rolling_summary") @db.Text
+  rollingSummaryUpdatedAt DateTime? @map("rolling_summary_updated_at") @db.DateTime(3)
+  /// Id chosen by the client when it created the conversation (#289), so a repeated request returns this row.
+  clientRequestId         String?   @map("client_request_id") @db.VarChar(36)
 
   user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   space            Space             @relation(fields: [spaceId], references: [id], onDelete: Cascade)
@@ -379,6 +386,7 @@ model Conversation {
 
   @@index([userId])
   @@index([spaceId])
+  @@unique([userId, clientRequestId])
   @@map("conversations")
 }
 
@@ -393,6 +401,9 @@ model Message {
   /// The answer says the documents do not contain enough evidence (#119): no citations, no invented answer.
   notEnoughEvidence Boolean  @default(false) @map("not_enough_evidence")
   authSnapshot   Json?     @map("auth_snapshot")
+  /// Id chosen by the client when it asked the question (#289), set on the assistant message that is returned.
+  /// A repeated request with the same id returns that message instead of creating a second question.
+  clientRequestId String?  @map("client_request_id") @db.VarChar(36)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
@@ -405,6 +416,7 @@ model Message {
   ragMetric         RagRequestMetric?
 
   @@index([conversationId])
+  @@unique([conversationId, clientRequestId])
   @@map("messages")
 }
 
@@ -568,6 +580,54 @@ model SyncChange {
 
   @@index([userId])
   @@map("sync_changes")
+}
+
+/// The change list of one user (#284), read by GET /mobile-sync/changes. The row is locked while the list is brought
+/// up to date, so two devices of a user never number the same change twice.
+model SyncFeed {
+  userId       String   @id @map("user_id")
+  /// Written in every cursor: a cursor of another list, or of a list that was recreated, restarts the sync.
+  id           String   @unique @default(uuid())
+  /// Number given to the latest change of this user.
+  lastSeq      Int      @default(0) @map("last_seq")
+  /// When the list was last compared with what the user can see.
+  reconciledAt DateTime @default(now()) @map("reconciled_at") @db.DateTime(3)
+
+  user  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items SyncFeedItem[]
+
+  @@map("sync_feeds")
+}
+
+/// What a sync returns, in the order it is sent: a parent always comes before its children.
+enum SyncEntityType {
+  /// The roles, permissions and schools of the user (#285): one item, whose id is the user id.
+  access
+  space
+  document
+  conversation
+  message
+  saved_answer
+}
+
+/// One thing the user can see, or could see (#284). `seq` moves each time it changes for this user, whatever the
+/// cause; `deletedAt` is set once they cannot see it any more, so every device is told to remove it.
+model SyncFeedItem {
+  userId      String         @map("user_id")
+  entityType  SyncEntityType @map("entity_type")
+  entityId    String         @map("entity_id")
+  /// Hash of what the user sees of it, compared at each sync to find the changes.
+  fingerprint String         @db.Char(32)
+  seq         Int
+  /// `seq` when it appeared, or came back.
+  firstSeq    Int            @map("first_seq")
+  deletedAt   DateTime?      @map("deleted_at") @db.DateTime(3)
+
+  feed SyncFeed @relation(fields: [userId], references: [userId], onDelete: Cascade)
+
+  @@id([userId, entityType, entityId])
+  @@index([userId, seq])
+  @@map("sync_feed_items")
 }
 
 /// Append-only, hash-chained audit trail (issue #14).

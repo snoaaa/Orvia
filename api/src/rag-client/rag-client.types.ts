@@ -161,6 +161,19 @@ export interface RagAnswerResponse {
   updatedAt: string;
 }
 
+/**
+ * What the RAG service streams for one answer (#257, #258): the text as it is generated, then the verified answer.
+ * `final.answer.content` is the text to keep; `replacedText` says it differs from the streamed deltas.
+ */
+export type RagStreamEvent =
+  | { type: 'delta'; index: number; delta: string }
+  | { type: 'final'; answer: RagAnswerResponse; replacedText: boolean };
+
+export interface RagQueryStreamOptions {
+  /** Aborting stops the upstream stream; no further event is produced. */
+  signal?: AbortSignal;
+}
+
 /** Limits of `RagSearchRequest` in the shared contract (#280, #281). */
 export const SEARCH_MAX_HITS = 50;
 export const SEARCH_MAX_DOCUMENTS = 1000;

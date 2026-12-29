@@ -6,12 +6,14 @@ import type {
   RagIngestionJobStatus,
   RagIngestRequestPayload,
   RagQueryRequest,
+  RagQueryStreamOptions,
   RagReindexAcceptedResponse,
   RagReindexRequestPayload,
   RagReindexStatusResponse,
   RagSearchRequest,
   RagSearchResponse,
   RagServiceMetricsResponse,
+  RagStreamEvent,
 } from './rag-client.types.js';
 
 export const RAG_SERVICE = Symbol('RAG_SERVICE');
@@ -24,6 +26,13 @@ export interface RagService {
   readonly providerName: RagProviderMode;
 
   query(request: RagQueryRequest): Promise<RagAnswerResponse>;
+
+  /**
+   * Streams the answer (#258): `delta` events as the text is generated, then one `final` event with the verified
+   * answer. An upstream `error` event, a timeout or a lost connection throws a `RagContractError` after the deltas
+   * already yielded. Optional so a provider without streaming keeps working: callers fall back to `query`.
+   */
+  queryStream?(request: RagQueryRequest, options?: RagQueryStreamOptions): AsyncIterable<RagStreamEvent>;
 
   /** Ranked passages without a generated answer (#280, #281). */
   search(request: RagSearchRequest): Promise<RagSearchResponse>;

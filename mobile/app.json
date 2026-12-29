@@ -6,6 +6,9 @@
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "orvia",
+    "locales": {
+      "fr": "./assets/locales/fr.json"
+    },
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "com.wamdp.orvia",
@@ -17,7 +20,7 @@
     },
     "android": {
       "package": "com.orvia.mobileapp",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -58,6 +61,21 @@
       "expo-sqlite",
       "expo-localization",
       [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": false
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "application/pdf",
+              "application/x-pdf"
+            ]
+          }
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "microphonePermission": false,
@@ -67,6 +85,7 @@
       ],
       "./plugins/with-jitpack-blurview.js",
       "./plugins/with-cleartext-http.js",
+      "./plugins/with-no-backup.js",
       "./plugins/with-release-signing.js"
     ],
     "experiments": {

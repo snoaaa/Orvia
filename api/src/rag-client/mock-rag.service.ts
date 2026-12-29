@@ -16,6 +16,7 @@ import type {
   RagIngestRequestPayload,
   RagAccessFilter,
   RagQueryRequest,
+  RagQueryStreamOptions,
   RagReindexAcceptedResponse,
   RagReindexBuildMode,
   RagReindexRequestPayload,
@@ -24,6 +25,7 @@ import type {
   RagSearchRequest,
   RagSearchResponse,
   RagServiceMetricsResponse,
+  RagStreamEvent,
 } from './rag-client.types.js';
 import {
   sanitizeEchoedQuestionText,
@@ -47,6 +49,24 @@ const INSUFFICIENT_EVIDENCE_PATTERNS = [
   /hors corpus/i,
   /unanswerable/i,
 ];
+
+/** Pause between two mock deltas, so a local client sees the answer arrive in pieces. */
+const MOCK_STREAM_DELTA_DELAY_MS = 15;
+
+/**
+ * Conversation memory metadata like the real service returns it (#251): from the second question of a
+ * conversation (at least one earlier turn pair) the summary is refreshed and flagged `rollingSummaryUpdated: true`;
+ * before that, the summary received (if any) is echoed with `rollingSummaryUpdated: false`.
+ */
+function mockMemoryParameters(request: RagQueryRequest): Record<string, unknown> {
+  const sent = request.rollingSummary?.trim() || null;
+  const turns = request.recentTurns?.length ?? 0;
+  if (turns >= 2) {
+    const questions = Math.floor(turns / 2) + 1;
+    return { rollingSummary: `Mock rolling summary after ${questions} questions.`, rollingSummaryUpdated: true };
+  }
+  return { ...(sent ? { rollingSummary: sent } : {}), rollingSummaryUpdated: false };
+}
 
 /**
  * Deterministic in-memory mock implementing `RagService` for local development without a live Python RAG process (#120, #217, #218).
@@ -300,11 +320,35 @@ export class MockRagService implements RagService {
         insufficientEvidence: false,
         status: 'success',
       },
+      parameters: mockMemoryParameters(request),
       createdAt: now,
       updatedAt: now,
     };
     validateRagAnswerResponse(groundedResponse, requestId);
     return groundedResponse;
+  }
+
+  /**
+   * Streams the same answer `query` returns: the text in a few word-sized deltas, then the `final` event (#258).
+   * Faults armed for the request and the refusals of `query` apply unchanged; they throw before any delta.
+   */
+  async *queryStream(request: RagQueryRequest, options: RagQueryStreamOptions = {}): AsyncGenerator<RagStreamEvent, void, void> {
+    const answer = await this.query(request);
+    const pieces = answer.content.match(/\S+\s*|\s+/g) ?? [answer.content];
+    for (const [index, delta] of pieces.entries()) {
+      if (options.signal?.aborted) {
+        throw options.signal.reason instanceof Error ? options.signal.reason : new DOMException('Aborted', 'AbortError');
+      }
+      yield { type: 'delta', index, delta };
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, MOCK_STREAM_DELTA_DELAY_MS);
+        timer.unref?.();
+      });
+    }
+    if (options.signal?.aborted) {
+      throw options.signal.reason instanceof Error ? options.signal.reason : new DOMException('Aborted', 'AbortError');
+    }
+    yield { type: 'final', answer, replacedText: false };
   }
 
   /**
