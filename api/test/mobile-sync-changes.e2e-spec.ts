@@ -7,65 +7,12 @@ import { AppModule } from '../src/app.module.js';
 import { TokenService } from '../src/auth/services/token.service.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import { RECONCILE_EVERY_MS } from '../src/mobile-sync/services/sync-feed.service.js';
+import { Phone } from './helpers/sync-phone.js';
 
-interface Change {
-  entityType: string;
-  entityId: string;
-  operation: 'upsert' | 'delete';
-  data: Record<string, any> | null;
-}
-interface Page {
-  changes: Change[];
-  nextCursor: string;
-  hasMore: boolean;
-  reset: boolean;
-}
-
-/** A phone: it keeps what it was sent, and the cursor of the last page it saved. */
-class Phone {
-  readonly data = new Map<string, Record<string, any>>();
-  /** Every change received, in order, as "type:id:operation". */
-  received: string[] = [];
-  cursor: string | undefined;
-
-  constructor(
-    private readonly fetchPage: (query: Record<string, string | number>) => Promise<{ status: number; body: Page }>,
-    private readonly limit = 100,
-  ) {}
-
-  /** Asks for the next page without saving it: the answer of a connection that is cut. */
-  async ask(): Promise<Page> {
-    const res = await this.fetchPage({ limit: this.limit, ...(this.cursor ? { cursor: this.cursor } : {}) });
-    expect({ status: res.status, body: res.status === 200 ? undefined : res.body }).toEqual({ status: 200 });
-    return res.body;
-  }
-
-  save(page: Page): void {
-    if (page.reset) this.data.clear();
-    for (const { entityType, entityId, operation, data } of page.changes) {
-      const key = `${entityType}:${entityId}`;
-      this.received.push(`${key}:${operation}`);
-      if (operation === 'delete') this.data.delete(key);
-      else this.data.set(key, data!);
-    }
-    this.cursor = page.nextCursor;
-  }
-
-  async page(): Promise<Page> {
-    const page = await this.ask();
-    this.save(page);
-    return page;
-  }
-
-  /** A whole sync. Returns what this sync received. */
-  async sync(): Promise<string[]> {
-    this.received = [];
-    for (let i = 0; i < 100; i++) if (!(await this.page()).hasMore) return this.received;
-    throw new Error('The sync never ends');
-  }
-}
-
-/** Differential sync (#284): only the changes, deletions included, and a cut sync goes on where it stopped. */
+/**
+ * Differential sync (#284): only the changes, deletions included, and a cut sync goes on where it stopped.
+ * The `access` item, and what a role or access change does, are in `mobile-sync-access.e2e-spec.ts` (#285).
+ */
 describe('GET /mobile-sync/changes (e2e) (#284)', () => {
   let app: INestApplication<App>;
   let prisma: PrismaService;
@@ -76,7 +23,7 @@ describe('GET /mobile-sync/changes (e2e) (#284)', () => {
   let schoolId = '';
   let spaceId = '';
   let otherSpaceId = '';
-  const users: Record<'student' | 'other' | 'manager' | 'guest', string> = {} as never;
+  const users: Record<'student' | 'other' | 'manager', string> = {} as never;
 
   const get = async (userId: string, query: Record<string, string | number> = {}) =>
     request(app.getHttpServer())
@@ -135,7 +82,7 @@ describe('GET /mobile-sync/changes (e2e) (#284)', () => {
     tokens = app.get(TokenService);
 
     schoolId = (await prisma.school.create({ data: { name: `${tag} School` } })).id;
-    const roleOf = { student: 'STUDENT', other: 'STUDENT', manager: 'CONTENT_MANAGER', guest: 'PARENT_GUEST' } as const;
+    const roleOf = { student: 'STUDENT', other: 'STUDENT', manager: 'CONTENT_MANAGER' } as const;
     for (const key of Object.keys(roleOf) as (keyof typeof roleOf)[]) {
       const { id: roleId } = await prisma.role.findUniqueOrThrow({ where: { name: roleOf[key] } });
       users[key] = (
@@ -284,8 +231,8 @@ describe('GET /mobile-sync/changes (e2e) (#284)', () => {
   it('resumes long after the cut, with what changed in between', async () => {
     const docs = await Promise.all(Array.from({ length: 4 }, (_, i) => document(`d${i}`)));
     docs.sort((a, b) => (a.id < b.id ? -1 : 1));
-    const device = phone('student', 2);
-    await device.page(); // the space and the first document
+    const device = phone('student', 3);
+    await device.page(); // the access, the space and the first document
 
     await prisma.document.update({ where: { id: docs[0].id }, data: { title: `${tag} edited` } });
     await prisma.document.update({ where: { id: docs[3].id }, data: { deletedAt: new Date() } });
@@ -310,7 +257,7 @@ describe('GET /mobile-sync/changes (e2e) (#284)', () => {
   it('never sends a document lost while the pages are being read', async () => {
     const docs = await Promise.all(Array.from({ length: 3 }, (_, i) => document(`d${i}`)));
     docs.sort((a, b) => (a.id < b.id ? -1 : 1));
-    const device = phone('student', 2);
+    const device = phone('student', 3);
     await device.page();
     await prisma.documentAccess.deleteMany({ where: { documentId: docs[2].id } });
     await device.page();
@@ -360,7 +307,7 @@ describe('GET /mobile-sync/changes (e2e) (#284)', () => {
     await other.sync();
     const res = await get(users.student, { cursor: other.cursor! });
     expect(res.body).toMatchObject({ reset: true, hasMore: false });
-    expect(res.body.changes).toHaveLength(2);
+    expect(res.body.changes).toHaveLength(3);
 
     const device = phone();
     await device.sync();
@@ -370,13 +317,12 @@ describe('GET /mobile-sync/changes (e2e) (#284)', () => {
     expect(await device.page()).toMatchObject({ reset: false, changes: [] });
   });
 
-  it('refuses a bad cursor or limit, no token, and a role without sync', async () => {
+  it('refuses a bad cursor or limit, and no token', async () => {
     const bad: Record<string, string>[] = [{ cursor: 'nope' }, { cursor: '' }, { limit: '0' }, { limit: '201' }, { limit: 'x' }, { userId: users.other }];
     for (const query of bad) {
       expect({ query, status: (await get(users.student, query)).status }).toEqual({ query, status: 400 });
     }
     expect((await request(app.getHttpServer()).get('/mobile-sync/changes')).status).toBe(401);
-    expect((await get(users.guest)).status).toBe(403);
     expect((await get(users.student)).headers['cache-control']).toBe('private, no-store');
   });
 });

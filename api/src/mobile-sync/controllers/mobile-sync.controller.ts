@@ -67,14 +67,15 @@ export class MobileSyncController {
     return this.mobileSyncService.queuePendingQuestion(dto);
   }
 
+  // No @RequirePermission (#285): someone who lost `sync:execute` must still be told to remove their data.
   @Get('changes')
-  @RequirePermission('sync:execute')
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({
-    summary: 'What changed for you since your last sync, page by page (#284)',
+    summary: 'What changed for you since your last sync, page by page (#284, #285)',
     description:
-      'Spaces, documents with their versions, conversations, messages with their references, and saved answers, with ' +
-      'the same access rules as their own routes. Call it without a cursor the first time, then with the ' +
+      'Your roles and permissions, spaces, documents with their versions, conversations, messages with their ' +
+      'references, and saved answers, with the same access rules as their own routes. What you may no longer see is ' +
+      'sent as a `delete`. Without `sync:execute` you only get your roles and permissions. Call it without a cursor the first time, then with the ' +
       '`nextCursor` of the last page saved on the device, until `hasMore` is false. After a cut, send the last saved ' +
       'cursor again: the sync continues where it stopped.',
   })
