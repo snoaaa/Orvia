@@ -59,6 +59,39 @@ export interface LocalDocumentRow {
   localUri: string;
 }
 
+/** Preference holding how many spaces the cached list had when it was complete (0 or absent: not known complete). */
+export function spacesCacheCompleteKey(userId: string): string {
+  return `offline_spaces_complete:${userId}`;
+}
+
+/**
+ * The cached spaces list is "known complete" only when the last full read stored a count that still equals the rows
+ * cached now. A partial read, a wipe or two reads racing each other all break the equality, so they never hide anything.
+ */
+export function isSpacesCacheComplete(flag: string | null, cachedCount: number): boolean {
+  const stored = Number(flag);
+  return Number.isInteger(stored) && stored > 0 && stored === cachedCount;
+}
+
+/** Row of a downloaded document as the search reads it. */
+export function toLocalDocumentRow(document: {
+  documentId: string;
+  spaceId: string;
+  title: string;
+  versionId: string;
+  mimeType: string;
+  localUri: string;
+}): LocalDocumentRow {
+  return {
+    documentId: document.documentId,
+    spaceId: document.spaceId,
+    title: document.title,
+    versionId: document.versionId,
+    mimeType: document.mimeType,
+    localUri: document.localUri,
+  };
+}
+
 export interface LocalOfflineSpace {
   spaceId: string;
   spaceName: string;

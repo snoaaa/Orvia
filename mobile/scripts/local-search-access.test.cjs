@@ -3,7 +3,12 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { filterSearchableRows, searchOfflineRows } = require("../src/utils/local-search.ts");
+const {
+  filterSearchableRows,
+  isSpacesCacheComplete,
+  searchOfflineRows,
+  spacesCacheCompleteKey,
+} = require("../src/utils/local-search.ts");
 
 const ME = "user-1";
 const OTHER = "user-2";
@@ -199,5 +204,27 @@ describe("filterSearchableRows: the cached spaces list (#288)", () => {
     const results = searchOfflineRows(rows, "cantine");
     assert.deepEqual(ids(results.conversations, "conversationId"), ["in-space", "no-space"]);
     assert.ok(results.documents.every((hit) => hit.result.documentId !== "d-lost"));
+  });
+});
+
+describe("isSpacesCacheComplete (#288)", () => {
+  it("is complete only when the stored count equals the cached rows", () => {
+    assert.equal(isSpacesCacheComplete("12", 12), true);
+  });
+
+  it("is not complete without a flag, with the partial flag, or with garbage", () => {
+    assert.equal(isSpacesCacheComplete(null, 12), false);
+    assert.equal(isSpacesCacheComplete("0", 12), false);
+    assert.equal(isSpacesCacheComplete("abc", 12), false);
+    assert.equal(isSpacesCacheComplete("", 0), false);
+  });
+
+  it("is not complete when the rows changed since (a partial read, a wipe, two reads racing)", () => {
+    assert.equal(isSpacesCacheComplete("12", 10), false);
+    assert.equal(isSpacesCacheComplete("12", 0), false);
+  });
+
+  it("keeps one flag per user", () => {
+    assert.notEqual(spacesCacheCompleteKey("a"), spacesCacheCompleteKey("b"));
   });
 });

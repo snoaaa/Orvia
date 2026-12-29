@@ -6,6 +6,7 @@ import type {
   SavedAnswer,
 } from "@/models/chat";
 import type { Space } from "@/models/space";
+import type { OfflineSearchRows } from "@/utils/local-search";
 import type { LocalOfflineDocument, OfflineSpaceState } from "@/utils/offline-download";
 
 export interface StorageStats {
@@ -65,6 +66,8 @@ export interface LocalStorageAdapter {
   getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null>;
   saveOfflineDocument(userId: string, document: LocalOfflineDocument): Promise<void>;
   deleteOfflineDocument(userId: string, documentId: string): Promise<void>;
+  /** Everything the on-device search reads for this user (#288); rows of other users are never returned. */
+  getOfflineSearchRows(userId: string): Promise<OfflineSearchRows>;
   /** Deletes every table of user data and every downloaded file. Called on logout. */
   clearOfflineData(): Promise<void>;
   getStats(): Promise<StorageStats>;

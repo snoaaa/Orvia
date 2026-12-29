@@ -32,6 +32,7 @@ import {
   shouldEvictFromCache,
   shouldFallbackToCache,
 } from "@/utils/offline-mappers";
+import { spacesCacheCompleteKey } from "@/utils/local-search";
 import { getOfflineOwner, localStorage } from "./storage";
 
 export {
@@ -103,7 +104,14 @@ export const conversationService = {
     try {
       const res = await spaceService.listSpaces(query, signal);
       if (!trimmedSearch && (!query.page || query.page === 1)) {
-        cacheInBackground((userId) => localStorage.saveCachedSpaces(userId, res.data));
+        const complete = res.total <= res.data.length;
+        cacheInBackground(async (userId) => {
+          // The on-device search only hides conversations of a space missing from a list known to be complete (#288).
+          const flagKey = spacesCacheCompleteKey(userId);
+          await localStorage.setPreference(flagKey, "0");
+          await localStorage.saveCachedSpaces(userId, res.data);
+          if (complete) await localStorage.setPreference(flagKey, String(res.data.length));
+        });
       }
       return res;
     } catch (err) {
