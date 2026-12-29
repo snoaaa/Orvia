@@ -305,6 +305,17 @@ export const localStorage: LocalStorageAdapter = {
     );
   },
 
+  async markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void> {
+    writeJson(
+      KEYS.OFFLINE_REFERENCES,
+      readJson<ReferenceRow[]>(KEYS.OFFLINE_REFERENCES, []).map((r) =>
+        r.user_id === userId && r.document_id === documentId
+          ? { ...r, available: 0, unavailable_reason: "removed" }
+          : r,
+      ),
+    );
+  },
+
   async getOfflineSearchRows(userId: string): Promise<OfflineSearchRows> {
     const mine = <T extends { user_id: string }>(rows: T[]) => rows.filter((r) => r.user_id === userId);
     const documents = await this.getOfflineDocuments(userId);

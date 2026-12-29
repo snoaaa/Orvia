@@ -679,6 +679,17 @@ export const localStorage: LocalStorageAdapter = {
     });
   },
 
+  async markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void> {
+    await enqueueWrite(async () => {
+      const db = await ensureReady();
+      await db.runAsync(
+        "UPDATE message_references SET available = 0, unavailable_reason = 'removed' WHERE user_id = ? AND document_id = ?",
+        userId,
+        documentId,
+      );
+    });
+  },
+
   async getOfflineSearchRows(userId: string): Promise<OfflineSearchRows> {
     const db = await ensureReady();
     const conversations = await db.getAllAsync<LocalConversationRow>(

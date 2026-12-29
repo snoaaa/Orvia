@@ -66,6 +66,11 @@ export interface LocalStorageAdapter {
   getOfflineDocument(userId: string, documentId: string): Promise<LocalOfflineDocument | null>;
   saveOfflineDocument(userId: string, document: LocalOfflineDocument): Promise<void>;
   deleteOfflineDocument(userId: string, documentId: string): Promise<void>;
+  /**
+   * Flags the cited passages of a document as removed (#288): its file was taken off the device because the user can
+   * no longer read it, so the on-device search must stop returning them before the next online refresh of the chats.
+   */
+  markDocumentReferencesUnavailable(userId: string, documentId: string): Promise<void>;
   /** Everything the on-device search reads for this user (#288); rows of other users are never returned. */
   getOfflineSearchRows(userId: string): Promise<OfflineSearchRows>;
   /** Deletes every table of user data and every downloaded file. Called on logout. */
