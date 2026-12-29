@@ -9,6 +9,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useOnQuestionSent, usePendingQuestions } from "./pending-questions-context";
 
+const EMPTY_DRAFT_IDS: ReadonlySet<string> = new Set();
+
 /**
  * Questions asked offline, as the chat shows them (#289): a user message with a "waiting" mark, a cancel action and,
  * once the API accepted the question, a reload of the conversation so the real answer appears.
@@ -16,12 +18,18 @@ import { useOnQuestionSent, usePendingQuestions } from "./pending-questions-cont
 export function useQueuedQuestions(options: {
   conversationId: string | null;
   spaces: Space[];
+  /** Incremented when the screen clears a blank draft chat (e.g. New Chat), detaching old blank-chat drafts. */
+  draftResetKey?: number;
   /** Called when a question of the open chat was accepted by the API; `conversationId` is where it ended up. */
   onSentInOpenChat: (conversationId: string) => void;
 }) {
-  const { conversationId, spaces, onSentInOpenChat } = options;
+  const { conversationId, spaces, draftResetKey = 0, onSentInOpenChat } = options;
   const { rows, enqueue, cancel, retry } = usePendingQuestions();
-  const [draftIds, setDraftIds] = useState<ReadonlySet<string>>(new Set());
+  const [drafts, setDrafts] = useState<{ key: number; ids: ReadonlySet<string> }>({
+    key: draftResetKey,
+    ids: EMPTY_DRAFT_IDS,
+  });
+  const draftIds = drafts.key === draftResetKey ? drafts.ids : EMPTY_DRAFT_IDS;
 
   const messages = useMemo<ChatMessage[]>(
     () =>
@@ -70,10 +78,16 @@ export function useQueuedQuestions(options: {
         question: input.question,
       });
       if (!row) return false;
-      if (!input.conversationId) setDraftIds((prev) => new Set(prev).add(row.id));
+      if (!input.conversationId) {
+        setDrafts((prev) => {
+          const next = new Set(prev.key === draftResetKey ? prev.ids : undefined);
+          next.add(row.id);
+          return { key: draftResetKey, ids: next };
+        });
+      }
       return true;
     },
-    [enqueue, spaces],
+    [draftResetKey, enqueue, spaces],
   );
 
   const onCancelQueued = useCallback((queueId: string) => void cancel(queueId), [cancel]);

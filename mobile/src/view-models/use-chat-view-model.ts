@@ -257,6 +257,8 @@ export function useOrviaChatViewModel(
   const lastRouteConvIdRef = useRef<string | null>(null);
   const prevUserIdRef = useRef<string | null>(user?.id ?? null);
   const spacesRef = useRef<Space[]>([]);
+  const pendingReloadConvIdRef = useRef<string | null>(null);
+  const [draftResetNonce, setDraftResetNonce] = useState(0);
 
   const canSend = !isAuthenticated || canSendMessages;
   const canSave = !isAuthenticated || canSaveAnswers;
@@ -341,6 +343,8 @@ export function useOrviaChatViewModel(
     activeRequestAbortRef.current?.abort();
     activeRequestAbortRef.current = null;
     conversationIdRef.current = null;
+    pendingReloadConvIdRef.current = null;
+    setDraftResetNonce((n) => n + 1);
     setActiveConversationId(null);
     savingIdsRef.current.clear();
     sharingIdsRef.current.clear();
@@ -372,6 +376,7 @@ export function useOrviaChatViewModel(
       activeRequestAbortRef.current = controller;
 
       conversationIdRef.current = cleanId;
+      pendingReloadConvIdRef.current = null;
       setActiveConversationId(cleanId);
       savingIdsRef.current.clear();
       sharingIdsRef.current.clear();
@@ -680,15 +685,35 @@ export function useOrviaChatViewModel(
     [spaces, selectedSpaceId],
   );
 
+  const loadConversationRef = useRef(loadConversation);
+  useEffect(() => {
+    loadConversationRef.current = loadConversation;
+  }, [loadConversation]);
+
+  // Reload the open chat if a queued question finished sending while an earlier turn was still generating.
+  useEffect(() => {
+    if (isGenerating) return;
+    const pendingId = pendingReloadConvIdRef.current;
+    if (!pendingId) return;
+    pendingReloadConvIdRef.current = null;
+    if (conversationIdRef.current !== null && conversationIdRef.current !== pendingId) return;
+    void loadConversationRef.current(pendingId);
+  }, [isGenerating]);
+
   // Questions asked while offline (#289): stored on the device, shown with a mark, sent when the network is back.
   const { isOffline } = useNetwork();
   const queued = useQueuedQuestions({
     conversationId: activeConversationId,
     spaces,
+    draftResetKey: draftResetNonce,
     onSentInOpenChat: (sentConversationId) => {
-      if (isGeneratingRef.current) return;
-      void loadConversation(sentConversationId);
       notifyConversationsChanged();
+      if (isGeneratingRef.current) {
+        pendingReloadConvIdRef.current = sentConversationId;
+        return;
+      }
+      pendingReloadConvIdRef.current = null;
+      void loadConversation(sentConversationId);
     },
   });
   const { queueQuestion } = queued;
