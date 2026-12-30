@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.orvia.mobileapp",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

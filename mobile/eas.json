@@ -10,8 +10,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "http://192.168.1.100:8084",
-        "EXPO_PUBLIC_API_URL_ALT": "http://192.168.0.103:8084",
+        "EXPO_PUBLIC_API_URL": "http://10.249.109.77:8084",
+        "EXPO_PUBLIC_API_URL_ALT": "http://192.168.1.100:8084,http://192.168.0.103:8084",
         "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "797083439604-e83554drlntk5kb08ejjpmj2ls29uv94.apps.googleusercontent.com"
       }
     },
