@@ -3,9 +3,10 @@
  *
  * `GET /mobile-sync/changes` returns, page by page, what changed for the signed-in user since the last cursor:
  * `upsert` (add or replace) or `delete` (remove from the device). On the phone the feed is applied for its
- * removals only: spaces, documents, conversations, messages and saved answers the server sends as `delete`
- * are removed from the local cache (and downloaded files for spaces/documents). Upserts are ignored here because
- * the screens already cache what they load through their own routes.
+ * removals and access-change signal: spaces, documents, conversations, messages and saved answers the server
+ * sends as `delete` are removed from the local cache (and downloaded files for spaces/documents), and an `access`
+ * item triggers a live permission refresh. Upserts of content are ignored here because the screens already cache
+ * what they load through their own routes.
  *
  * Everything in this file is pure so the rules are unit-tested (mobile/scripts/sync-feed.test.cjs).
  */
@@ -60,6 +61,19 @@ export function isSyncRemoval(item: SyncChangeItem | null | undefined): boolean 
   return operation === "delete" || item.data === null || item.data === undefined;
 }
 
+/** True when a sync page includes an updated `access` snapshot (roles/permissions/schools changed, #285/#291). */
+export function hasAccessChange(changes: readonly SyncChangeItem[] | null | undefined): boolean {
+  for (const item of changes ?? []) {
+    if (!item || typeof item.entityType !== "string") continue;
+    if (item.entityType.trim().toLowerCase() !== "access") continue;
+    const operation = typeof item.operation === "string" ? item.operation.trim().toLowerCase() : "";
+    if (operation !== "delete" && item.data !== null && item.data !== undefined) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function removalBucket(entityType: unknown): SyncRemovalBucket | null {
   if (typeof entityType !== "string") return null;
   switch (entityType.trim().toLowerCase()) {
@@ -75,7 +89,7 @@ function removalBucket(entityType: unknown): SyncRemovalBucket | null {
     case "savedanswer":
       return "savedAnswers";
     default:
-      // `access` is not stored in the offline cache; unknown types are ignored.
+      // `access` updates session permissions via `hasAccessChange`; unknown types are ignored.
       return null;
   }
 }
@@ -129,20 +143,29 @@ export function shouldResetSyncData(page: { reset?: boolean } | null | undefined
 
 /** Everything the sync loop needs, injected so the resume/reset/removal rules are unit-tested. */
 export interface SyncFeedDeps {
-  fetchPage(cursor: string | null): Promise<SyncPage>;
+  fetchPage(cursor: string | null, signal?: AbortSignal): Promise<SyncPage>;
   readCursor(): Promise<string | null>;
   saveCursor(cursor: string): Promise<void>;
   applyRemovals(removals: SyncRemovals): Promise<void>;
   clearSyncedData(): Promise<void>;
   /** False once the user of the pass is no longer the owner of the device data (logout during a sync). */
   isActive?: () => boolean;
+  signal?: AbortSignal;
 }
 
 export interface SyncFeedRunResult {
   pages: number;
   removals: number;
   reset: boolean;
+  accessChanged: boolean;
 }
+
+export const EMPTY_SYNC_FEED_RESULT: SyncFeedRunResult = {
+  pages: 0,
+  removals: 0,
+  reset: false,
+  accessChanged: false,
+};
 
 /** Upper bound of pages per pass: a broken server can never keep the loop alive forever. */
 export const SYNC_FEED_MAX_PAGES = 1000;
@@ -153,17 +176,18 @@ export const SYNC_FEED_MAX_PAGES = 1000;
  * - The cursor is saved only after the removals of that page were applied, so an interruption replays the page
  *   instead of losing its removals (the operations are idempotent).
  * - `reset: true` empties the synced data before applying the page.
- * - The pass stops as soon as `isActive()` returns false (the account signed out meanwhile).
+ * - `access` items set `accessChanged: true` so the session refreshes live roles/permissions.
+ * - The pass stops as soon as `isActive()` returns false or `signal` aborts.
  */
 export async function runSyncFeed(deps: SyncFeedDeps): Promise<SyncFeedRunResult> {
-  const result: SyncFeedRunResult = { pages: 0, removals: 0, reset: false };
-  const active = () => (deps.isActive ? deps.isActive() : true);
+  const result: SyncFeedRunResult = { pages: 0, removals: 0, reset: false, accessChanged: false };
+  const active = () => (!deps.signal?.aborted) && (deps.isActive ? deps.isActive() : true);
   if (!active()) return result;
   let cursor = await deps.readCursor();
 
   for (let pageIndex = 0; pageIndex < SYNC_FEED_MAX_PAGES; pageIndex++) {
     if (!active()) return result;
-    const page = await deps.fetchPage(cursor);
+    const page = await deps.fetchPage(cursor, deps.signal);
     if (!page || typeof page !== "object") {
       throw new Error("Invalid sync page");
     }
@@ -173,6 +197,10 @@ export async function runSyncFeed(deps: SyncFeedDeps): Promise<SyncFeedRunResult
       result.reset = true;
       await deps.clearSyncedData();
       if (!active()) return result;
+    }
+
+    if (hasAccessChange(page.changes)) {
+      result.accessChanged = true;
     }
 
     const removals = planSyncRemovals(page.changes);

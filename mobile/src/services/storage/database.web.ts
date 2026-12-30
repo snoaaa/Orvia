@@ -29,6 +29,7 @@ import {
 } from "@/utils/local-search";
 import type { LocalOfflineDocument } from "@/utils/offline-download";
 import type { PendingQuestionRow } from "@/utils/pending-questions";
+import { isUserScopedPreferenceKey } from "@/utils/offline-cleanup";
 import type { LocalStorageAdapter, OfflineSpaceRecord, StorageStats } from "./types";
 
 const MEMORY_STORE = new Map<string, string>();
@@ -144,12 +145,18 @@ export const localStorage: LocalStorageAdapter = {
   },
 
   async deleteCachedSpace(userId: string, spaceId: string): Promise<void> {
-    writeJson(
-      KEYS.OFFLINE_SPACES,
-      readJson<SpaceRow[]>(KEYS.OFFLINE_SPACES, []).filter(
-        (r) => !(r.user_id === userId && r.id === spaceId),
-      ),
-    );
+    const before = readJson<SpaceRow[]>(KEYS.OFFLINE_SPACES, []);
+    const after = before.filter((r) => !(r.user_id === userId && r.id === spaceId));
+    writeJson(KEYS.OFFLINE_SPACES, after);
+    if (after.length < before.length) {
+      const flagKey = spacesCacheCompleteKey(userId);
+      const prefs = readJson<Record<string, string>>(KEYS.PREFS, {});
+      const stored = Number(prefs[flagKey]);
+      if (Number.isInteger(stored) && stored > 0) {
+        prefs[flagKey] = String(stored - 1);
+        writeJson(KEYS.PREFS, prefs);
+      }
+    }
   },
 
   async getCachedConversations(): Promise<ChatSummary[]> {
@@ -403,6 +410,11 @@ export const localStorage: LocalStorageAdapter = {
       writeJson(`${KEYS.MESSAGES_PREFIX}${c.id}`, []);
     }
     for (const key of OFFLINE_KEYS) removeKey(key);
+    const prefs = readJson<Record<string, string>>(KEYS.PREFS, {});
+    for (const key of Object.keys(prefs)) {
+      if (isUserScopedPreferenceKey(key)) delete prefs[key];
+    }
+    writeJson(KEYS.PREFS, prefs);
   },
 
   async clearSyncedData(userId: string): Promise<void> {
@@ -413,6 +425,9 @@ export const localStorage: LocalStorageAdapter = {
         rows.filter((r) => r.user_id !== userId && r.userId !== userId),
       );
     }
+    const prefs = readJson<Record<string, string>>(KEYS.PREFS, {});
+    delete prefs[spacesCacheCompleteKey(userId)];
+    writeJson(KEYS.PREFS, prefs);
   },
 
   async getStats(): Promise<StorageStats> {

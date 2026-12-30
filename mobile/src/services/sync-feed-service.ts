@@ -1,7 +1,9 @@
 import {
+  EMPTY_SYNC_FEED_RESULT,
   buildSyncChangesPath,
   runSyncFeed,
   syncCursorKey,
+  type SyncFeedRunResult,
   type SyncPage,
   type SyncRemovals,
 } from "@/utils/sync-feed";
@@ -11,7 +13,8 @@ import { getOfflineOwner, localStorage } from "./storage";
 
 interface RunningSync {
   userId: string;
-  promise: Promise<void>;
+  controller: AbortController;
+  promise: Promise<SyncFeedRunResult>;
 }
 
 let running: RunningSync | null = null;
@@ -24,31 +27,37 @@ let running: RunningSync | null = null;
  */
 async function applyRemovals(userId: string, plan: SyncRemovals): Promise<void> {
   for (const spaceId of plan.spaces) {
+    if (getOfflineOwner() !== userId) return;
     const documents = await localStorage.getOfflineDocuments(userId, spaceId);
     for (const document of documents) {
+      if (getOfflineOwner() !== userId) return;
       await localStorage.markDocumentReferencesUnavailable(userId, document.documentId);
     }
     await offlineService.remove(userId, spaceId);
     await localStorage.deleteCachedSpace(userId, spaceId);
   }
   for (const documentId of plan.documents) {
+    if (getOfflineOwner() !== userId) return;
     await offlineService.removeDocument(userId, documentId);
   }
   for (const conversationId of plan.conversations) {
+    if (getOfflineOwner() !== userId) return;
     await localStorage.deleteOfflineConversation(userId, conversationId);
   }
   for (const messageId of plan.messages) {
+    if (getOfflineOwner() !== userId) return;
     await localStorage.deleteOfflineMessage(userId, messageId);
   }
   for (const savedAnswerId of plan.savedAnswers) {
+    if (getOfflineOwner() !== userId) return;
     await localStorage.deleteOfflineSavedAnswer(userId, savedAnswerId);
   }
 }
 
-async function runFeedSync(userId: string): Promise<void> {
-  if (getOfflineOwner() !== userId) return;
-  await runSyncFeed({
-    fetchPage: (cursor) => apiClient.get<SyncPage>(buildSyncChangesPath(cursor)),
+async function runFeedSync(userId: string, signal: AbortSignal): Promise<SyncFeedRunResult> {
+  if (getOfflineOwner() !== userId || signal.aborted) return EMPTY_SYNC_FEED_RESULT;
+  return runSyncFeed({
+    fetchPage: (cursor, reqSignal) => apiClient.get<SyncPage>(buildSyncChangesPath(cursor), { signal: reqSignal }),
     readCursor: () => localStorage.getPreference(syncCursorKey(userId)),
     saveCursor: (cursor) => localStorage.setPreference(syncCursorKey(userId), cursor),
     applyRemovals: (plan) => applyRemovals(userId, plan),
@@ -56,35 +65,49 @@ async function runFeedSync(userId: string): Promise<void> {
       offlineService.stopAll();
       await localStorage.clearSyncedData(userId);
     },
-    isActive: () => getOfflineOwner() === userId,
+    isActive: () => getOfflineOwner() === userId && !signal.aborted,
+    signal,
   });
 }
 
 /**
  * Differential sync feed (#291): at the next sync, removes the local data the server marks as no longer
  * accessible (`GET /mobile-sync/changes` → `delete` items), page by page, with the cursor stored on the device
- * so an interrupted pass resumes where it stopped. Upserts are not applied here: the screens refresh through
- * their own routes. Safe to call often: one pass at a time, per user.
+ * so an interrupted pass resumes where it stopped. Upserts of content are not applied here: the screens refresh
+ * through their own routes; `access` upserts signal the session to refresh live permissions. Safe to call often:
+ * one pass at a time, per user.
  */
 export const syncFeedService = {
-  sync(userId: string): Promise<void> {
-    if (!userId) return Promise.resolve();
-    if (running) {
+  sync(userId: string): Promise<SyncFeedRunResult> {
+    if (!userId) return Promise.resolve(EMPTY_SYNC_FEED_RESULT);
+    if (running && !running.controller.signal.aborted) {
       if (running.userId === userId) return running.promise;
       // Another account's pass is still finishing: start this one after it, never in parallel.
-      const previous = running.promise.catch(() => {});
+      const previous = running.promise.catch(() => EMPTY_SYNC_FEED_RESULT);
       return previous.then(() => syncFeedService.sync(userId));
     }
-    const entry: RunningSync = { userId, promise: Promise.resolve() };
-    entry.promise = runFeedSync(userId).finally(() => {
+    const controller = new AbortController();
+    const entry: RunningSync = {
+      userId,
+      controller,
+      promise: Promise.resolve(EMPTY_SYNC_FEED_RESULT),
+    };
+    entry.promise = runFeedSync(userId, controller.signal).finally(() => {
       if (running === entry) running = null;
     });
     running = entry;
     return entry.promise;
   },
 
+  /** Aborts any in-flight sync pass (called on logout, session revocation, or suspension). */
+  stop(): void {
+    if (!running) return;
+    running.controller.abort();
+    running = null;
+  },
+
   /** True while a pass is in flight (used by tests and diagnostics). */
   isRunning(): boolean {
-    return running !== null;
+    return running !== null && !running.controller.signal.aborted;
   },
 };

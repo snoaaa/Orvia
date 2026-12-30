@@ -6,11 +6,11 @@ Implements issue #291: *offline copies must not outlive the user's rights* (spec
 
 | Trigger | What happens | Code |
 |---|---|---|
-| **Server marks data as no longer accessible** (role/group/assignment/access-rule change, source deleted, document unpublished or deleted, conversation/message/saved answer deleted) | At the next sync the app reads `GET /mobile-sync/changes` from its saved cursor and applies the `delete` items: spaces (`spaces` cache + downloaded files + offline space record), documents (downloaded file + `documents` row, cited passages flagged `removed`), conversations (conversation + messages + references + saved answers), messages (message + references + saved answers of it), saved answers. Upserts are ignored (screens cache through their own routes). | `mobile/src/services/sync-feed-service.ts`, `mobile/src/utils/sync-feed.ts` |
-| **Cursor reset** (`reset: true`: feed recreated / cursor unknown) | The server-derived rows and files of the signed-in user are deleted first (spaces, documents, conversations, messages, references, saved answers, offline spaces), **pending offline questions and preferences are kept**; then the page is applied. | `localStorage.clearSyncedData(userId)` |
-| **Logout** (Settings → Se déconnecter) | `POST /auth/logout` (revokes the session server-side), tokens cleared from the OS keystore, active downloads stopped, **all** user tables + downloaded files removed (`clearOfflineData`). | `mobile/src/view-models/app-session-context.tsx` (`signOut`) |
-| **Revoked/expired session** (401 not recoverable) | api-client's unauthorized handler drops the access token and user, stops downloads and wipes all offline data → login screen. | `registerUnauthorizedHandler` in `app-session-context.tsx` |
-| **Suspended account** (403 `Account suspended`, incl. via `/auth/refresh` after a revoked-session 401) | Same wipe + stored session cleared + suspension notice on the login screen. The wipe therefore happens at the **next contact with the server** after the suspension (any request, a refresh, or the next sync feed call). | `registerSuspendedAccountHandler` |
+| **Server marks data as no longer accessible** (role/group/assignment/access-rule change, source deleted, document unpublished or deleted, conversation/message/saved answer deleted) | At the next sync the app reads `GET /mobile-sync/changes` from its saved cursor and applies the `delete` items: spaces (`spaces` cache + downloaded files + offline space record), documents (downloaded file + `documents` row, cited passages flagged `removed`), conversations (conversation + messages + references + saved answers), messages (message + references + saved answers of it), saved answers. An `access` snapshot silently refreshes `/auth/me` permissions (and clears downloaded spaces if `offline:select` was revoked). Content upserts are ignored (screens cache through their own routes). | `mobile/src/services/sync-feed-service.ts`, `mobile/src/utils/sync-feed.ts` |
+| **Cursor reset** (`reset: true`: feed recreated / cursor unknown) | The server-derived rows and files of the signed-in user are deleted first (spaces, documents, conversations, messages, references, saved answers, offline spaces, `offline_spaces_complete`), **pending offline questions and device preferences are kept**; then the page is applied. | `localStorage.clearSyncedData(userId)` |
+| **Logout** (Settings → Se déconnecter) | Local tokens/state and all user tables, per-user sync preferences (`sync_feed_cursor:*`, `offline_spaces_complete:*`), and downloaded files are stopped and wiped immediately (`clearOfflineData`), and `POST /auth/logout` revokes the server session. | `mobile/src/view-models/app-session-context.tsx` (`signOut`) |
+| **Revoked/expired session** (401 not recoverable) | api-client's unauthorized handler drops the access token and user, stops downloads/queues/syncs and wipes all offline data + per-user sync preferences → login screen. | `registerUnauthorizedHandler` in `app-session-context.tsx` |
+| **Suspended account** (403 `Account suspended`, incl. via `/auth/refresh` after a revoked-session 401) | Same full wipe + stored session cleared + suspension notice on the login screen. The wipe therefore happens at the **next contact with the server** after the suspension (any request, a refresh, or the next sync feed call). | `registerSuspendedAccountHandler` |
 
 ## Sync feed pass
 
@@ -26,12 +26,9 @@ unit-tested:
 5. Repeat while `hasMore` is true. The pass stops when the user signs out (`isActive()` false), when the server
    repeats the same cursor, or after 1000 pages.
 
-The pass runs from `AppSessionProvider` when a user is signed in (app start / sign-in), when the network
-becomes reachable again (`useNetwork`), and when the app returns to the foreground; it is single-flight per
-user. Offline or server errors are swallowed by the caller and keep the cursor for the next pass.
+The pass runs sequentially from `AppSessionProvider` before `offlineService.syncAll` when a user is signed in (app start / sign-in, when the network returns, and when the app returns to the foreground); it is single-flight per user and aborted on sign-out. Offline or server errors are swallowed by the caller and keep the cursor for the next pass.
 
-`offlineService.syncAll` (#287) still refreshes downloaded spaces through `GET /documents/offline-estimate`
-(new version downloaded, revoked/deleted documents removed) and remains the path for download reconciliation.
+`offlineService.syncAll` (#287) runs right after the feed settles to refresh downloaded spaces through `GET /documents/offline-estimate` (new version downloaded, revoked/deleted documents removed).
 
 ## Tests
 

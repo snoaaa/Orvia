@@ -36,6 +36,7 @@ import { createWriteQueue } from "@/utils/write-queue";
 import {
   OFFLINE_DATA_TABLES,
   SYNCED_DATA_TABLES,
+  USER_SCOPED_PREFERENCE_PREFIXES,
   localFilesDirectorySegment,
 } from "@/utils/offline-cleanup";
 import { Directory, Paths } from "expo-file-system";
@@ -320,9 +321,28 @@ export const localStorage: LocalStorageAdapter = {
   },
 
   async deleteCachedSpace(userId: string, spaceId: string): Promise<void> {
-    await enqueueWrite(async () => {
-      const db = await ensureReady();
-      await db.runAsync("DELETE FROM spaces WHERE id = ? AND user_id = ?", spaceId, userId);
+    const db = await ensureReady();
+    await runInTransaction(db, async () => {
+      const deleted = await db.runAsync(
+        "DELETE FROM spaces WHERE id = ? AND user_id = ?",
+        spaceId,
+        userId,
+      );
+      if (deleted.changes > 0) {
+        const flagKey = spacesCacheCompleteKey(userId);
+        const row = await db.getFirstAsync<{ value: string }>(
+          "SELECT value FROM app_preferences WHERE key = ?",
+          flagKey,
+        );
+        const stored = Number(row?.value);
+        if (Number.isInteger(stored) && stored > 0) {
+          await db.runAsync(
+            "INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)",
+            flagKey,
+            String(stored - 1),
+          );
+        }
+      }
     });
   },
 
@@ -828,6 +848,9 @@ export const localStorage: LocalStorageAdapter = {
       for (const table of OFFLINE_TABLES) {
         await db.runAsync(`DELETE FROM ${table}`);
       }
+      for (const prefix of USER_SCOPED_PREFERENCE_PREFIXES) {
+        await db.runAsync("DELETE FROM app_preferences WHERE key LIKE ?", `${prefix}%`);
+      }
     });
     // Downloaded files go too (#287). The folder is recreated by the next download.
     try {
@@ -844,6 +867,10 @@ export const localStorage: LocalStorageAdapter = {
       for (const table of SYNCED_DATA_TABLES) {
         await db.runAsync(`DELETE FROM ${table} WHERE user_id = ?`, userId);
       }
+      await db.runAsync(
+        "DELETE FROM app_preferences WHERE key = ?",
+        spacesCacheCompleteKey(userId),
+      );
     });
     // Only the user's downloaded files go; pending questions and preferences stay (#291).
     try {

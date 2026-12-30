@@ -8,6 +8,7 @@ const {
   SYNC_FEED_MAX_PAGES,
   buildSyncChangesPath,
   countSyncRemovals,
+  hasAccessChange,
   isSyncRemoval,
   planSyncRemovals,
   runSyncFeed,
@@ -129,6 +130,13 @@ describe("sync removal rules (#291)", () => {
     assert.equal(countSyncRemovals(plan), 0);
   });
 
+  it("detects live access snapshots without treating them as content removals", () => {
+    assert.equal(hasAccessChange([upsert("access", "user-1")]), true);
+    assert.equal(hasAccessChange([upsert("document", "doc-1")]), false);
+    assert.equal(hasAccessChange([remove("access", "user-1")]), false);
+    assert.equal(hasAccessChange(null), false);
+  });
+
   it("accepts a missing changes array", () => {
     assert.equal(countSyncRemovals(planSyncRemovals(undefined)), 0);
     assert.equal(countSyncRemovals(planSyncRemovals(null)), 0);
@@ -141,6 +149,7 @@ function harness(pages, options = {}) {
   const applied = [];
   let cleared = 0;
   let reads = 0;
+  const controller = options.signal ? null : undefined;
   const deps = {
     fetchPage: async (cursor) => {
       calls.push(cursor);
@@ -165,6 +174,7 @@ function harness(pages, options = {}) {
       if (options.failClear) throw new Error("storage down");
     },
     isActive: options.isActive,
+    signal: options.signal ?? controller,
   };
   return {
     deps,
@@ -191,7 +201,7 @@ describe("sync feed pass rules (#291)", () => {
       order.push("cursor");
     };
     const result = await runSyncFeed(h.deps);
-    assert.deepEqual(result, { pages: 1, removals: 1, reset: false });
+    assert.deepEqual(result, { pages: 1, removals: 1, reset: false, accessChanged: false });
     assert.deepEqual(order, ["apply", "cursor"]);
     assert.deepEqual(h.calls, [null]);
   });
@@ -202,7 +212,7 @@ describe("sync feed pass rules (#291)", () => {
       { changes: [remove("document", "doc-1"), upsert("conversation", "conv-1")], nextCursor: "c2", hasMore: false },
     ]);
     const result = await runSyncFeed(h.deps);
-    assert.deepEqual(result, { pages: 2, removals: 2, reset: false });
+    assert.deepEqual(result, { pages: 2, removals: 2, reset: false, accessChanged: false });
     assert.deepEqual(h.calls, [null, "c1"]);
     assert.deepEqual(h.savedCursors, ["c1", "c2"]);
     assert.equal(h.applied.length, 2);
@@ -227,7 +237,7 @@ describe("sync feed pass rules (#291)", () => {
     );
     const result = await runSyncFeed(second.deps);
     assert.deepEqual(second.calls, ["c1"]);
-    assert.deepEqual(result, { pages: 1, removals: 1, reset: false });
+    assert.deepEqual(result, { pages: 1, removals: 1, reset: false, accessChanged: false });
     assert.deepEqual(second.savedCursors, ["c2"]);
   });
 
@@ -253,7 +263,7 @@ describe("sync feed pass rules (#291)", () => {
       order.push("cursor");
     };
     const result = await runSyncFeed(h.deps);
-    assert.deepEqual(result, { pages: 1, removals: 1, reset: true });
+    assert.deepEqual(result, { pages: 1, removals: 1, reset: true, accessChanged: false });
     assert.deepEqual(order, ["clear", "apply", "cursor"]);
   });
 
@@ -267,23 +277,32 @@ describe("sync feed pass rules (#291)", () => {
     assert.equal(h.applied.length, 0);
   });
 
-  it("only moves the cursor on upsert-only pages", async () => {
-    const h = harness([{ changes: [upsert("document", "doc-1")], nextCursor: "c1", hasMore: false }]);
+  it("only moves the cursor on upsert-only pages, and flags access changes", async () => {
+    const h = harness([{ changes: [upsert("document", "doc-1"), upsert("access", "u1")], nextCursor: "c1", hasMore: false }]);
     const result = await runSyncFeed(h.deps);
-    assert.deepEqual(result, { pages: 1, removals: 0, reset: false });
+    assert.deepEqual(result, { pages: 1, removals: 0, reset: false, accessChanged: true });
     assert.equal(h.applied.length, 0);
     assert.deepEqual(h.savedCursors, ["c1"]);
   });
 
-  it("stops without fetching, applying or saving once the user is no longer active", async () => {
+  it("stops without fetching, applying or saving once the user is no longer active or aborted", async () => {
     const h = harness(
       [{ changes: [remove("document", "doc-1")], nextCursor: "c1", hasMore: true }],
       { isActive: () => false },
     );
     const result = await runSyncFeed(h.deps);
-    assert.deepEqual(result, { pages: 0, removals: 0, reset: false });
+    assert.deepEqual(result, { pages: 0, removals: 0, reset: false, accessChanged: false });
     assert.equal(h.calls.length, 0);
     assert.equal(h.reads, 0);
+
+    const ac = new AbortController();
+    ac.abort();
+    const aborted = harness([{ changes: [remove("document", "doc-1")], nextCursor: "c1", hasMore: false }], {
+      signal: ac.signal,
+    });
+    const abortedResult = await runSyncFeed(aborted.deps);
+    assert.deepEqual(abortedResult, { pages: 0, removals: 0, reset: false, accessChanged: false });
+    assert.equal(aborted.calls.length, 0);
   });
 
   it("stops mid-pass when the account signs out during a page", async () => {

@@ -7,6 +7,8 @@ const {
   KEPT_DEVICE_TABLES,
   OFFLINE_DATA_TABLES,
   SYNCED_DATA_TABLES,
+  USER_SCOPED_PREFERENCE_PREFIXES,
+  isUserScopedPreferenceKey,
   localFilesDirectorySegment,
 } = require("../src/utils/offline-cleanup.ts");
 
@@ -31,6 +33,16 @@ describe("offline wipe rules (#291)", () => {
     for (const table of KEPT_DEVICE_TABLES) {
       assert.equal(OFFLINE_DATA_TABLES.includes(table), false);
       assert.equal(SYNCED_DATA_TABLES.includes(table), false);
+    }
+  });
+
+  it("identifies per-user preference keys cleared on wipe while keeping device preferences", () => {
+    assert.equal(USER_SCOPED_PREFERENCE_PREFIXES.includes("sync_feed_cursor:"), true);
+    assert.equal(USER_SCOPED_PREFERENCE_PREFIXES.includes("offline_spaces_complete:"), true);
+    assert.equal(isUserScopedPreferenceKey("sync_feed_cursor:user-1"), true);
+    assert.equal(isUserScopedPreferenceKey("offline_spaces_complete:user-1"), true);
+    for (const deviceKey of ["locale", "theme", "haptic_feedback", "extended_thinking"]) {
+      assert.equal(isUserScopedPreferenceKey(deviceKey), false);
     }
   });
 
