@@ -1,0 +1,341 @@
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+          <h5 class="mb-1">{{ isNew ? i18n.dict().ar.newFiche : i18n.dict().ar.editFiche }}</h5>
+          <p class="mb-0 text-muted text-sm">{{ i18n.dict().ar.ficheSubtitle }}</p>
+        </div>
+        <div class="d-flex gap-2">
+          <a routerLink="/admin/ar/fiches" class="btn btn-outline-secondary btn-sm" id="ar-back-to-fiches">
+            {{ i18n.dict().ar.backToFiches }}
+          </a>
+          @if (!isNew) {
+            <button type="button" class="btn btn-outline-danger btn-sm" id="ar-delete-fiche-btn" (click)="deleteFiche()">
+              {{ i18n.dict().common.remove }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="card-body">
+        @if (loading()) {
+          <div class="text-muted py-4 text-center">{{ i18n.dict().common.loading }}</div>
+        } @else {
+          @if (error()) {
+            <div class="alert alert-danger" role="alert" id="ar-fiche-error">{{ error() }}</div>
+          }
+          <form (ngSubmit)="save()" novalidate>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="ar-fiche-title">{{ i18n.dict().ar.fields.title }}</label>
+                <input
+                  id="ar-fiche-title"
+                  type="text"
+                  class="form-control"
+                  [ngModel]="title()"
+                  (ngModelChange)="title.set($event)"
+                  name="title"
+                  maxlength="200"
+                />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="ar-fiche-space">{{ i18n.dict().ar.fields.space }}</label>
+                <select
+                  id="ar-fiche-space"
+                  class="form-select"
+                  [ngModel]="spaceId()"
+                  (ngModelChange)="spaceId.set($event)"
+                  name="spaceId"
+                >
+                  <option value="" disabled>{{ i18n.dict().ar.chooseSpace }}</option>
+                  @for (space of spaces(); track space.id) {
+                    <option [value]="space.id">{{ space.name }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="ar-fiche-status">{{ i18n.dict().ar.fields.status }}</label>
+                <select
+                  id="ar-fiche-status"
+                  class="form-select"
+                  [ngModel]="status()"
+                  (ngModelChange)="status.set($event)"
+                  name="status"
+                >
+                  <option value="draft">{{ i18n.dict().ar.statusDraft }}</option>
+                  <option value="published">{{ i18n.dict().ar.statusPublished }}</option>
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label" for="ar-fiche-description">{{ i18n.dict().ar.fields.description }}</label>
+                <textarea
+                  id="ar-fiche-description"
+                  class="form-control"
+                  rows="2"
+                  [ngModel]="description()"
+                  (ngModelChange)="description.set($event)"
+                  name="description"
+                  maxlength="4000"
+                ></textarea>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">{{ i18n.dict().ar.fields.marker }}</label>
+                <div class="border rounded p-3 bg-light-subtle">
+                  @if (isNew) {
+                    <p class="mb-0 text-muted text-sm">{{ i18n.dict().ar.markerCreatedOnSave }}</p>
+                  } @else {
+                    <div class="mb-1">
+                      <span class="text-muted text-sm">{{ i18n.dict().ar.fields.markerCode }}:</span>
+                      <code id="ar-fiche-marker-code">{{ markerCode() }}</code>
+                    </div>
+                    <div class="text-muted text-sm mb-1">{{ i18n.dict().ar.fields.markerUri }}:</div>
+                    <code id="ar-fiche-marker-uri">{{ markerUri() }}</code>
+                    <p class="mb-0 mt-2 text-muted text-sm">{{ i18n.dict().ar.markerHint }}</p>
+                  }
+                </div>
+              </div>
+
+              <div class="col-md-6">
+                <label class="form-label">{{ i18n.dict().ar.fields.referenceImage }}</label>
+                <div class="border rounded p-3 bg-light-subtle">
+                  @if (previewUrl(); as preview) {
+                    <img
+                      [src]="preview"
+                      [alt]="title() || i18n.dict().ar.fields.referenceImage"
+                      class="rounded border mb-2"
+                      style="max-width: 100%; max-height: 180px"
+                    />
+                  } @else {
+                    <p class="text-muted text-sm mb-2">{{ i18n.dict().ar.noImage }}</p>
+                  }
+                  @if (!isNew) {
+                    <div class="d-flex gap-2 flex-wrap">
+                      <input
+                        #imageInput
+                        type="file"
+                        id="ar-fiche-image-input"
+                        class="d-none"
+                        accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
+                        (change)="onImageSelected($event)"
+                      />
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-primary"
+                        id="ar-upload-image-btn"
+                        [disabled]="uploadingImage()"
+                        (click)="imageInput.click()"
+                      >
+                        {{ uploadingImage() ? i18n.dict().ar.uploading : i18n.dict().ar.uploadImage }}
+                      </button>
+                      @if (referenceImageUrl()) {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline-danger"
+                          id="ar-remove-image-btn"
+                          [disabled]="uploadingImage()"
+                          (click)="removeImage()"
+                        >
+                          {{ i18n.dict().common.remove }}
+                        </button>
+                      }
+                    </div>
+                    <p class="mb-0 mt-2 text-muted text-sm">{{ i18n.dict().ar.imageHint }}</p>
+                  } @else {
+                    <p class="mb-0 text-muted text-sm">{{ i18n.dict().ar.imageOnSave }}</p>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="d-flex align-items-center justify-content-between mt-4 mb-2">
+              <h6 class="mb-0">{{ i18n.dict().ar.fields.steps }}</h6>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="ar-add-step-btn" (click)="addStep()">
+                <i class="ti ti-plus me-1"></i>{{ i18n.dict().ar.addStep }}
+              </button>
+            </div>
+            @if (steps().length === 0) {
+              <p class="text-muted text-sm">{{ i18n.dict().ar.noSteps }}</p>
+            }
+            @for (step of steps(); track step.key; let i = $index) {
+              <div class="border rounded p-3 mb-3 ar-step-card" [attr.data-step-index]="i">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <strong>{{ stepHeading(i) }}</strong>
+                  <div class="btn-group btn-group-sm">
+                    <button
+                      type="button"
+                      class="btn btn-outline-secondary"
+                      [disabled]="i === 0"
+                      (click)="moveStep(i, -1)"
+                      [attr.aria-label]="i18n.dict().ar.moveUp"
+                    >
+                      <i class="ti ti-arrow-up"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-secondary"
+                      [disabled]="i === steps().length - 1"
+                      (click)="moveStep(i, 1)"
+                      [attr.aria-label]="i18n.dict().ar.moveDown"
+                    >
+                      <i class="ti ti-arrow-down"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger"
+                      (click)="removeStep(i)"
+                      [attr.aria-label]="i18n.dict().ar.removeStep"
+                    >
+                      <i class="ti ti-trash"></i>
+                    </button>
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-md-6">
+                    <label class="form-label" [for]="'ar-step-title-' + i">{{ i18n.dict().ar.fields.stepTitle }}</label>
+                    <input
+                      [id]="'ar-step-title-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.title"
+                      (ngModelChange)="patchStep(i, { title: $event })"
+                      [name]="'stepTitle' + i"
+                      maxlength="200"
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" [for]="'ar-step-warning-' + i">{{ i18n.dict().ar.fields.warning }}</label>
+                    <input
+                      [id]="'ar-step-warning-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.warning"
+                      (ngModelChange)="patchStep(i, { warning: $event })"
+                      [name]="'stepWarning' + i"
+                      maxlength="500"
+                    />
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label" [for]="'ar-step-instruction-' + i">{{ i18n.dict().ar.fields.instruction }}</label>
+                    <textarea
+                      [id]="'ar-step-instruction-' + i"
+                      class="form-control"
+                      rows="2"
+                      [ngModel]="step.instruction"
+                      (ngModelChange)="patchStep(i, { instruction: $event })"
+                      [name]="'stepInstruction' + i"
+                      maxlength="2000"
+                    ></textarea>
+                  </div>
+                  <div class="col-md-2 col-sm-4">
+                    <label class="form-label" [for]="'ar-step-mx-' + i">{{ i18n.dict().ar.fields.markerX }}</label>
+                    <input
+                      [id]="'ar-step-mx-' + i"
+                      type="number"
+                      step="0.01"
+                      class="form-control"
+                      [ngModel]="step.markerX"
+                      (ngModelChange)="patchStep(i, { markerX: $event === '' ? null : +$event })"
+                      [name]="'stepMarkerX' + i"
+                    />
+                  </div>
+                  <div class="col-md-2 col-sm-4">
+                    <label class="form-label" [for]="'ar-step-my-' + i">{{ i18n.dict().ar.fields.markerY }}</label>
+                    <input
+                      [id]="'ar-step-my-' + i"
+                      type="number"
+                      step="0.01"
+                      class="form-control"
+                      [ngModel]="step.markerY"
+                      (ngModelChange)="patchStep(i, { markerY: $event === '' ? null : +$event })"
+                      [name]="'stepMarkerY' + i"
+                    />
+                  </div>
+                  <div class="col-md-2 col-sm-4">
+                    <label class="form-label" [for]="'ar-step-mz-' + i">{{ i18n.dict().ar.fields.markerZ }}</label>
+                    <input
+                      [id]="'ar-step-mz-' + i"
+                      type="number"
+                      step="0.01"
+                      class="form-control"
+                      [ngModel]="step.markerZ"
+                      (ngModelChange)="patchStep(i, { markerZ: $event === '' ? null : +$event })"
+                      [name]="'stepMarkerZ' + i"
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" [for]="'ar-step-mlabel-' + i">{{ i18n.dict().ar.fields.markerLabel }}</label>
+                    <input
+                      [id]="'ar-step-mlabel-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.markerLabel"
+                      (ngModelChange)="patchStep(i, { markerLabel: $event })"
+                      [name]="'stepMarkerLabel' + i"
+                      maxlength="80"
+                    />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" [for]="'ar-step-eq-' + i">{{ i18n.dict().ar.fields.evidenceQuery }}</label>
+                    <input
+                      [id]="'ar-step-eq-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.evidenceQuery"
+                      (ngModelChange)="patchStep(i, { evidenceQuery: $event })"
+                      [name]="'stepEvidenceQuery' + i"
+                      maxlength="200"
+                    />
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" [for]="'ar-step-edoc-' + i">{{ i18n.dict().ar.fields.evidenceDocumentId }}</label>
+                    <input
+                      [id]="'ar-step-edoc-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.evidenceDocumentId"
+                      (ngModelChange)="patchStep(i, { evidenceDocumentId: $event })"
+                      [name]="'stepEvidenceDoc' + i"
+                      maxlength="64"
+                    />
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" [for]="'ar-step-ever-' + i">{{ i18n.dict().ar.fields.evidenceVersionId }}</label>
+                    <input
+                      [id]="'ar-step-ever-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.evidenceVersionId"
+                      (ngModelChange)="patchStep(i, { evidenceVersionId: $event })"
+                      [name]="'stepEvidenceVersion' + i"
+                      maxlength="64"
+                    />
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" [for]="'ar-step-epage-' + i">{{ i18n.dict().ar.fields.evidencePage }}</label>
+                    <input
+                      [id]="'ar-step-epage-' + i"
+                      type="text"
+                      class="form-control"
+                      [ngModel]="step.evidencePageOrImageId"
+                      (ngModelChange)="patchStep(i, { evidencePageOrImageId: $event })"
+                      [name]="'stepEvidencePage' + i"
+                      maxlength="191"
+                    />
+                  </div>
+                </div>
+              </div>
+            }
+
+            <div class="d-flex gap-2 mt-3">
+              <button type="submit" class="btn btn-primary" id="ar-save-fiche-btn" [disabled]="saving()">
+                {{ saving() ? i18n.dict().common.saving : i18n.dict().common.save }}
+              </button>
+              <a routerLink="/admin/ar/fiches" class="btn btn-outline-secondary">{{ i18n.dict().common.cancel }}</a>
+            </div>
+          </form>
+        }
+      </div>
+    </div>
+  </div>
+</div>

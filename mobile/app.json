@@ -83,6 +83,14 @@
           "photosPermission": "Allow Orvia to select document images from your photo library."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Orvia uses the camera for AR assistance (equipment recognition, step markers and annotated photos).",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       "./plugins/with-jitpack-blurview.js",
       "./plugins/with-cleartext-http.js",
       "./plugins/with-no-backup.js",

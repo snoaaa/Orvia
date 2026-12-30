@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { ArModule } from './ar/ar.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { RequestIdMiddleware } from './common/observability/index.js';
@@ -37,6 +38,7 @@ import { SystemModule } from './system/system.module.js';
     MobileSyncModule,
     OverviewModule,
     ProfileModule,
+    ArModule,
     AuditModule,
     SystemModule,
   ],

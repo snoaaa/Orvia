@@ -213,6 +213,8 @@ describe('PortalSessionService & Role Adaptation (Issue #92)', () => {
       'spaces',
       'documents',
       'search',
+      'ar-fiches',
+      'ar-interventions',
       'conversations',
       'metrics',
       'audit',

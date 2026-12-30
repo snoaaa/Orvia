@@ -40,6 +40,8 @@ model User {
   documentAccess    DocumentAccess[]
   /// Groups this user created (the "created by" column of the groups list).
   createdGroups     Group[]     @relation("GroupCreator")
+  arFichesCreated   ArFiche[]          @relation("ArFicheCreator")
+  arInterventions   ArIntervention[]   @relation("ArInterventionUser")
 
   /// Supports the paginated user list: ORDER BY created_at DESC, id DESC (see findAllUsers).
   @@index([createdAt, id])
@@ -243,6 +245,7 @@ model Space {
   documents         Document[]
   conversations     Conversation[]
   offlineSelections OfflineSelection[]
+  arFiches          ArFiche[]
 
   @@unique([schoolId, name])
   @@index([schoolId])
@@ -712,4 +715,82 @@ model DocumentOutboxEvent {
   @@index([schoolId, createdAt])
   @@index([eventType, createdAt])
   @@map("document_outbox_events")
+}
+
+/// AR assistance fiche: an equipment or zone of a document space, with its recognition markers and its steps (#291+, spec §8).
+model ArFiche {
+  id                     String    @id @default(uuid())
+  spaceId                String    @map("space_id")
+  title                  String
+  description            String    @default("") @db.Text
+  /// draft | published. Only published fiches are offered to the mobile AR mode.
+  status                 String    @default("draft")
+  /// Printed QR / deep-link code: `orvia://ar/<markerCode>`.
+  markerCode             String    @unique @map("marker_code")
+  referenceImageKey      String?   @map("reference_image_key") @db.VarChar(255)
+  referenceImageMimeType String?   @map("reference_image_mime_type") @db.VarChar(64)
+  createdById            String    @map("created_by_id")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+  deletedAt              DateTime? @map("deleted_at")
+
+  space         Space            @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdBy     User             @relation("ArFicheCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  steps         ArStep[]
+  interventions ArIntervention[]
+
+  @@index([spaceId, status, deletedAt])
+  @@map("ar_fiches")
+}
+
+/// One step of an AR fiche: short instruction, optional warning, overlay marker and the evidence query (#291+).
+model ArStep {
+  id                    String   @id @default(uuid())
+  ficheId               String   @map("fiche_id")
+  position              Int
+  title                 String
+  instruction           String   @default("") @db.Text
+  warning               String?  @db.Text
+  /// 2D/3D overlay marker: { x, y, z?, rotation?, scale?, label? }.
+  markerJson            Json?    @map("marker_json")
+  /// Query sent to the RAG evidence search for this step ("Voir la preuve").
+  evidenceQuery         String?  @map("evidence_query")
+  evidenceDocumentId    String?  @map("evidence_document_id")
+  evidenceVersionId     String?  @map("evidence_version_id")
+  evidencePageOrImageId String?  @map("evidence_page_or_image_id")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  fiche ArFiche @relation(fields: [ficheId], references: [id], onDelete: Cascade)
+
+  @@index([ficheId, position])
+  @@map("ar_steps")
+}
+
+/// A field intervention recorded in the AR mode: confirmed steps, note and annotated photo (#291+).
+model ArIntervention {
+  id               String    @id @default(uuid())
+  ficheId          String    @map("fiche_id")
+  userId           String    @map("user_id")
+  deviceId         String?   @map("device_id") @db.VarChar(191)
+  /// in_progress | completed | aborted
+  status           String    @default("in_progress")
+  /// Snapshot of the confirmed steps: [{ stepId, title, position, confirmedAt }].
+  confirmedSteps   Json?     @map("confirmed_steps")
+  note             String?   @db.Text
+  photoKey         String?   @map("photo_key") @db.VarChar(255)
+  photoMimeType    String?   @map("photo_mime_type") @db.VarChar(64)
+  /// Annotations drawn over the photo: [{ x, y, label }] in 0..1 screen coordinates.
+  photoAnnotations Json?     @map("photo_annotations")
+  startedAt        DateTime  @default(now()) @map("started_at")
+  completedAt      DateTime? @map("completed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  fiche ArFiche @relation(fields: [ficheId], references: [id], onDelete: Cascade)
+  user  User    @relation("ArInterventionUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startedAt])
+  @@index([ficheId, startedAt])
+  @@map("ar_interventions")
 }

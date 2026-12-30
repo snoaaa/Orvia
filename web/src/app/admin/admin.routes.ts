@@ -243,6 +243,59 @@ export const adminRoutes: Routes = [
           )
       },
       {
+        path: 'ar/fiches',
+        // AR assistance (spec §8): fiche/step management for ar:manage holders.
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'AR fiches',
+          description: 'Manage AR fiches, steps, markers and reference images.'
+        },
+        loadComponent: () =>
+          import('./ar/fiches/ar-fiches-list/ar-fiches-list.component').then(
+            (c) => c.ArFichesListComponent
+          )
+      },
+      {
+        path: 'ar/fiches/new',
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'New AR fiche',
+          description: 'Create an AR fiche with its ordered steps.'
+        },
+        loadComponent: () =>
+          import('./ar/fiches/ar-fiche-edit/ar-fiche-edit.component').then(
+            (c) => c.ArFicheEditComponent
+          )
+      },
+      {
+        path: 'ar/fiches/:id',
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'Edit AR fiche',
+          description: 'Edit the fiche, its steps, marker and reference image.'
+        },
+        loadComponent: () =>
+          import('./ar/fiches/ar-fiche-edit/ar-fiche-edit.component').then(
+            (c) => c.ArFicheEditComponent
+          )
+      },
+      {
+        path: 'ar/interventions',
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'AR interventions',
+          description: 'Field interventions recorded from the AR mode, with confirmed steps and photos.'
+        },
+        loadComponent: () =>
+          import('./ar/interventions/ar-interventions-list/ar-interventions-list.component').then(
+            (c) => c.ArInterventionsListComponent
+          )
+      },
+      {
         path: 'documents/upload',
         canActivate: [apiPermissionGuard('documents:manage')],
         loadComponent: () =>

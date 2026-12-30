@@ -11,7 +11,8 @@ import { SafeAreaView } from "@/components/tw";
 import { useI18n } from "@/i18n";
 import type { ChatSummary } from "@/models/chat";
 import { cn } from "@/utils/tailwind";
-import { useDrawer, useDrawerViewModel } from "@/view-models";
+import { useAppSession, useDrawer, useDrawerViewModel } from "@/view-models";
+import { PERMISSIONS } from "@/utils/permissions";
 import type { Href } from "expo-router";
 import { Plus } from "lucide-react-native";
 
@@ -97,6 +98,8 @@ export function DrawerContent({
   } = useDrawerViewModel();
   const { selectConversation, triggerNewChat } = useDrawer();
   const { translations } = useI18n();
+  const session = useAppSession();
+  const canUseAr = session.hasPermission(PERMISSIONS.AR_USE);
   const [actionTarget, setActionTarget] = useState<ChatSummary | null>(null);
   const [renameTarget, setRenameTarget] = useState<ChatSummary | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ChatSummary | null>(null);
@@ -159,6 +162,12 @@ export function DrawerContent({
           label={translations.nav.documents}
           onPress={() => onOpenModal("/documents")}
         />
+        {canUseAr ? (
+          <DrawerNavItem
+            label={translations.nav.ar}
+            onPress={() => onNavigate("/ar")}
+          />
+        ) : null}
         <DrawerNavItem
           label={translations.nav.settings}
           onPress={() => {
