@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { AR_ANNOTATIONS_MAX, AR_MARKER_URI_PREFIX } from '../constants/ar.constants.js';
 
 /** Marker overlay stored on a step: 2D/3D anchor coordinates and an optional short label. */
@@ -41,10 +42,9 @@ export function buildMarkerUri(code: string): string {
   return `${AR_MARKER_URI_PREFIX}${code}`;
 }
 
-/** Generates a random marker code (12 lowercase hex characters prefixed with `ar-`). */
+/** Generates a random marker code (10 lowercase hex characters prefixed with `ar-`). */
 export function generateMarkerCode(): string {
-  const hex = Array.from({ length: 10 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
-  return `ar-${hex}`;
+  return `ar-${randomBytes(5).toString('hex')}`;
 }
 
 function finiteNumber(value: unknown): number | undefined {

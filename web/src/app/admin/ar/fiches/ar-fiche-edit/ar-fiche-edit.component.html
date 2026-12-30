@@ -235,7 +235,7 @@
                       step="0.01"
                       class="form-control"
                       [ngModel]="step.markerX"
-                      (ngModelChange)="patchStep(i, { markerX: $event === '' ? null : +$event })"
+                      (ngModelChange)="patchMarkerCoord(i, 'markerX', $event)"
                       [name]="'stepMarkerX' + i"
                     />
                   </div>
@@ -247,7 +247,7 @@
                       step="0.01"
                       class="form-control"
                       [ngModel]="step.markerY"
-                      (ngModelChange)="patchStep(i, { markerY: $event === '' ? null : +$event })"
+                      (ngModelChange)="patchMarkerCoord(i, 'markerY', $event)"
                       [name]="'stepMarkerY' + i"
                     />
                   </div>
@@ -259,7 +259,7 @@
                       step="0.01"
                       class="form-control"
                       [ngModel]="step.markerZ"
-                      (ngModelChange)="patchStep(i, { markerZ: $event === '' ? null : +$event })"
+                      (ngModelChange)="patchMarkerCoord(i, 'markerZ', $event)"
                       [name]="'stepMarkerZ' + i"
                     />
                   </div>

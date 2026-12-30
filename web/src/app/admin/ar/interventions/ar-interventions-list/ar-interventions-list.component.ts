@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { ArIntervention, ArInterventionStatus } from '../../models/ar.models';
 import { ArService } from '../../services/ar.service';
@@ -29,8 +31,30 @@ export class ArInterventionsListComponent implements OnInit {
   readonly photoUrl = signal<string | null>(null);
   readonly loadingPhoto = signal(false);
 
+  private readonly loadPhoto$ = new Subject<string | null>();
+
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => this.revokePhoto());
+    this.loadPhoto$
+      .pipe(
+        switchMap((path) => {
+          this.revokePhoto();
+          const request = this.arService.imageBlob(path);
+          if (!request) {
+            this.loadingPhoto.set(false);
+            return of<Blob | null>(null);
+          }
+          this.loadingPhoto.set(true);
+          return request.pipe(catchError(() => of<Blob | null>(null)));
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((blob) => {
+        this.loadingPhoto.set(false);
+        if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          this.photoUrl.set(URL.createObjectURL(blob));
+        }
+      });
     this.load();
   }
 
@@ -75,22 +99,7 @@ export class ArInterventionsListComponent implements OnInit {
   }
 
   private loadPhoto(path: string | null): void {
-    this.revokePhoto();
-    const request = this.arService.imageBlob(path);
-    if (!request) return;
-    this.loadingPhoto.set(true);
-    request.subscribe({
-      next: (blob) => {
-        this.loadingPhoto.set(false);
-        if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-          this.photoUrl.set(URL.createObjectURL(blob));
-        }
-      },
-      error: () => {
-        this.loadingPhoto.set(false);
-        this.photoUrl.set(null);
-      }
-    });
+    this.loadPhoto$.next(path);
   }
 
   private revokePhoto(): void {

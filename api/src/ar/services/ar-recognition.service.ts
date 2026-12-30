@@ -75,7 +75,15 @@ export class VisionArRecognizer implements ArRecognizer {
             {
               role: 'user',
               content: [
-                { type: 'text', text: `Candidates: ${JSON.stringify(input.candidates)}` },
+                {
+                  type: 'text',
+                  text: `Candidates: ${JSON.stringify(
+                    input.candidates.map((candidate) => ({
+                      ...candidate,
+                      description: candidate.description ? candidate.description.slice(0, 400) : null,
+                    })),
+                  )}`,
+                },
                 {
                   type: 'image_url',
                   image_url: { url: `data:${input.mimeType};base64,${input.image.toString('base64')}` },
@@ -105,7 +113,7 @@ export class VisionArRecognizer implements ArRecognizer {
   }
 }
 
-/** Reads `fhiceId` from a chat completion content (string or content-part array). Exported for unit tests. */
+/** Reads `ficheId` from a chat completion content (string or content-part array). Exported for unit tests. */
 export function extractFicheId(content: unknown): string | null {
   let text: string | null = null;
   if (typeof content === 'string') {
@@ -119,15 +127,37 @@ export function extractFicheId(content: unknown): string | null {
       )
       .join(' ');
   }
-  if (!text) return null;
-  const match = text.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    const parsed = JSON.parse(match[0]) as { ficheId?: unknown };
-    return typeof parsed.ficheId === 'string' && parsed.ficheId.trim() ? parsed.ficheId.trim() : null;
-  } catch {
-    return null;
+  const trimmed = text?.trim();
+  if (!trimmed) return null;
+
+  const tryParse = (candidate: string): string | null | undefined => {
+    try {
+      const parsed = JSON.parse(candidate) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('ficheId' in parsed)) {
+        return undefined;
+      }
+      const raw = parsed.ficheId;
+      return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+    } catch {
+      return undefined;
+    }
+  };
+
+  const direct = tryParse(trimmed);
+  if (direct !== undefined) return direct;
+
+  const flatMatches = trimmed.match(/\{[^{}]*\}/g);
+  if (flatMatches) {
+    for (let i = flatMatches.length - 1; i >= 0; i--) {
+      const parsed = tryParse(flatMatches[i]);
+      if (parsed !== undefined) return parsed;
+    }
   }
+
+  const greedyMatch = trimmed.match(/\{[\s\S]*\}/);
+  if (!greedyMatch) return null;
+  const fallback = tryParse(greedyMatch[0]);
+  return fallback ?? null;
 }
 
 /** Markerless AR recognition over the published fiches the user may see (#291+ AR). */

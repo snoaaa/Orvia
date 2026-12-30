@@ -658,6 +658,8 @@ export class IdentityAndAccessService {
         dto.schoolId ?? null,
         role?.name ?? dto.role ?? null,
       );
+    } else if (created.authProvider === 'google' && !passwordHash) {
+      await this.deliverGoogleInvitation(entity, dto.schoolId ?? null, role?.name ?? dto.role ?? null);
     }
     return entity;
   }
@@ -827,8 +829,9 @@ export class IdentityAndAccessService {
       where: { id: userId },
       include: {
         assignments: {
-          where: { deletedAt: null },
-          include: { role: { select: { name: true } }, school: { select: { name: true } } },
+          where: ACTIVE_ASSIGNMENT,
+          orderBy: { createdAt: 'asc' },
+          include: { role: { select: { name: true, scope: true } }, school: { select: { name: true } } },
         },
       },
     });
@@ -848,9 +851,20 @@ export class IdentityAndAccessService {
       }
     }
 
+    const actorLevel = actor.isPlatformAdmin
+      ? roleScopeLevel('platform')
+      : highestRoleLevel(
+          actor.assignments.filter((a) => a.permissions.includes('users:invite')).map((a) => a.scope),
+        );
+    const targetLevel = highestRoleLevel(user.assignments.map((a) => a.role.scope));
+    if (targetLevel > actorLevel) {
+      throw new ForbiddenException('You cannot invite this user');
+    }
+
     const primary = user.assignments[0];
     const roleName = primary?.role.name ?? null;
     const schoolId = primary?.schoolId ?? null;
+    const groupId = primary?.groupId ?? null;
     const entity = UserMapper.toEntity(user);
 
     if (user.authProvider === 'local') {
@@ -872,6 +886,7 @@ export class IdentityAndAccessService {
               invitedUserId: user.id,
               email: user.email,
               schoolId,
+              groupId,
               invitedBy: { userId: actor.id, role: actor.role, schoolId: actor.schoolId },
             },
             auditContext,
@@ -883,6 +898,18 @@ export class IdentityAndAccessService {
       entity.setupTokenExpiresAt = setupTokenExpiresAt;
       await this.deliverAdminInvitation(entity, setupToken, setupTokenExpiresAt, schoolId, roleName);
     } else {
+      await this.audit.record(
+        AuditEvents.userInvited(
+          {
+            invitedUserId: user.id,
+            email: user.email,
+            schoolId,
+            groupId,
+            invitedBy: { userId: actor.id, role: actor.role, schoolId: actor.schoolId },
+          },
+          auditContext,
+        ),
+      );
       await this.deliverGoogleInvitation(entity, schoolId, roleName);
     }
     return entity;

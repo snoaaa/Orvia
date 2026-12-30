@@ -131,7 +131,7 @@ export class ArFichesService {
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     });
   }
 
@@ -224,9 +224,12 @@ export class ArFichesService {
       });
       if (steps !== null) {
         await tx.arStep.deleteMany({ where: { ficheId: fiche.id } });
-        for (let index = 0; index < steps.length; index++) {
-          await tx.arStep.create({
-            data: { ...this.toStepData(steps[index], index), ficheId: fiche.id },
+        if (steps.length > 0) {
+          await tx.arStep.createMany({
+            data: steps.map((step, index) => ({
+              ...this.toStepData(step, index),
+              ficheId: fiche.id,
+            })),
           });
         }
       }
@@ -566,8 +569,8 @@ export class ArFichesService {
     };
   }
 
-  private toSummary(row: ArFicheRow, imageBase: FicheImageBase): ArFicheSummaryEntity {
-    return new ArFicheSummaryEntity({
+  private toSummaryFields(row: ArFicheRow, imageBase: FicheImageBase) {
+    return {
       id: row.id,
       spaceId: row.spaceId,
       spaceName: row.space.name,
@@ -585,13 +588,16 @@ export class ArFichesService {
         : null,
       stepCount: row.steps.length,
       updatedAt: row.updatedAt,
-    });
+    };
+  }
+
+  private toSummary(row: ArFicheRow, imageBase: FicheImageBase): ArFicheSummaryEntity {
+    return new ArFicheSummaryEntity(this.toSummaryFields(row, imageBase));
   }
 
   private toEntity(row: ArFicheRow, imageBase: FicheImageBase): ArFicheEntity {
-    const summary = this.toSummary(row, imageBase);
     return new ArFicheEntity({
-      ...summary,
+      ...this.toSummaryFields(row, imageBase),
       createdById: row.createdById,
       createdAt: row.createdAt,
       steps: row.steps.map(

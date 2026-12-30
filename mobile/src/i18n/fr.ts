@@ -49,6 +49,9 @@ export const fr = {
     invalidMarker: "Ce QR code n'est pas un repère Orvia valide.",
     recognitionNotConfigured: "La reconnaissance visuelle n'est pas configurée sur le serveur. Scannez un QR code ou choisissez une fiche.",
     recognitionNoMatch: "Aucune fiche ne correspond à cet équipement. Choisissez une fiche ou scannez un QR code.",
+    forbiddenTitle: "Accès AR restreint",
+    forbiddenDescription: "Votre compte n'a pas l'autorisation d'utiliser l'assistance AR.",
+    cameraError: "Impossible de prendre la photo. Réessayez.",
     genericError: "Une erreur est survenue. Réessayez.",
   },
   nav: {

@@ -682,6 +682,15 @@ export const FR_TRANSLATIONS: TranslationDictionary = {
     editDetails: 'Modifier les détails',
     suspendUser: "Suspendre l'utilisateur",
     reactivateUser: "Réactiver l'utilisateur",
+    resendInvite: "Renvoyer l'invitation",
+    resendingInvite: 'Envoi...',
+    resendInviteSuccessTitle: 'Invitation renvoyée',
+    resendInviteSentDesc: "Un nouvel e-mail d'invitation a été envoyé à {{email}}.",
+    resendInviteFallbackDesc:
+      "L'envoi automatique d'e-mails n'est pas configuré pour {{email}}. Copiez et transmettez le lien ci-dessous.",
+    resendInviteNotConfiguredDesc: "L'envoi automatique d'e-mails n'est pas configuré pour {{email}}.",
+    resendInviteErrorTitle: "Impossible de renvoyer l'invitation",
+    resendInviteSetupLinkTitle: 'Nouveau lien de configuration pour {{email}}',
     paginationSummary: 'Page {{page}} sur {{pages}} ({{total}} utilisateurs au total)',
     suspendModalTitle: 'Suspendre le compte utilisateur',
     suspendModalMessageList:

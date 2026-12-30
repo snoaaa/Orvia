@@ -28,6 +28,15 @@ export interface SessionRestoreSignals {
 
 export type SessionRestoreDecision = "authenticated" | "authenticated_offline" | "signed_out";
 
+export type TokenRefreshResult = "refreshed" | "rejected" | "unavailable";
+
+export function shouldNotifyUnauthorized(
+  status: number,
+  refreshOutcome: TokenRefreshResult | "skipped",
+): boolean {
+  return status === 401 && refreshOutcome !== "unavailable";
+}
+
 export function decideSessionRestore(signals: SessionRestoreSignals): SessionRestoreDecision {
   if (!signals.hasStoredSession) return "signed_out";
   if (signals.fetchMe === "success") return "authenticated";

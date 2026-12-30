@@ -51,6 +51,9 @@ export const en: AppTranslations = {
     invalidMarker: "This QR code is not a valid Orvia marker.",
     recognitionNotConfigured: "Visual recognition is not configured on the server. Scan a QR code or choose a fiche.",
     recognitionNoMatch: "No fiche matches this equipment. Choose a fiche or scan a QR code.",
+    forbiddenTitle: "AR access restricted",
+    forbiddenDescription: "Your account does not have permission to use AR assistance.",
+    cameraError: "Could not capture a photo. Please try again.",
     genericError: "Something went wrong. Please try again.",
   },
   nav: {

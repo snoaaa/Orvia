@@ -49,6 +49,7 @@ describe('extractFicheId', () => {
     expect(extractFicheId('{"ficheId":"fiche-1"}')).toBe('fiche-1');
     expect(extractFicheId('```json\n{"ficheId":"fiche-2"}\n```')).toBe('fiche-2');
     expect(extractFicheId([{ text: '{"ficheId":"fiche-3"}' }])).toBe('fiche-3');
+    expect(extractFicheId('Checking {equipment} -> {"ficheId":"fiche-4"}')).toBe('fiche-4');
   });
 
   it('returns null for null answers and invalid payloads', () => {
@@ -104,8 +105,15 @@ describe('VisionArRecognizer', () => {
     const [url, init] = fetchSpy.mock.calls[0];
     expect(url).toBe('https://vision.example/v1/chat/completions');
     expect(init?.method).toBe('POST');
-    expect((init?.headers as Record<string, string>).authorization).toBe('Bearer test-key');
-    const body = JSON.parse(String(init?.body)) as {
+    const headers = init?.headers;
+    expect(headers).toBeDefined();
+    expect(headers && !Array.isArray(headers) && !(headers instanceof Headers) ? headers.authorization : undefined).toBe(
+      'Bearer test-key',
+    );
+    if (typeof init?.body !== 'string') {
+      throw new Error('Expected string body');
+    }
+    const body = JSON.parse(init.body) as {
       model: string;
       messages: Array<{ role: string; content: unknown }>;
     };
@@ -138,6 +146,24 @@ describe('VisionArRecognizer', () => {
       ficheId: null,
       reason: 'recognition_failed',
     });
+  });
+
+  it('truncates oversized candidate descriptions in the vision prompt', async () => {
+    process.env.AR_VISION_API_KEY = 'test-key';
+    const longDesc = 'x'.repeat(800);
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ choices: [{ message: { content: '{"ficheId":"fiche-1"}' } }] }), {
+        status: 200,
+      }),
+    );
+    await new VisionArRecognizer().identify({
+      image: PNG,
+      mimeType: 'image/png',
+      candidates: [{ id: 'fiche-1', title: 'Pump', description: longDesc, spaceName: 'M' }],
+    });
+    const [, init] = fetchSpy.mock.calls[0];
+    expect(init?.body).not.toContain('x'.repeat(401));
+    expect(init?.body).toContain('x'.repeat(400));
   });
 });
 

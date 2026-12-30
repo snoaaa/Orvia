@@ -3,7 +3,7 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { decideSessionRestore } = require("../src/utils/session-restore.ts");
+const { decideSessionRestore, shouldNotifyUnauthorized } = require("../src/utils/session-restore.ts");
 const { parseCachedUser, serializeCachedUser } = require("../src/utils/auth-helpers.ts");
 
 const base = {
@@ -104,5 +104,22 @@ describe("cached user serialization", () => {
     assert.equal(parseCachedUser('{"id":"u1"}'), null);
     assert.equal(parseCachedUser('{"email":"a@b.c"}'), null);
     assert.equal(parseCachedUser('{"id":"","email":"a@b.c"}'), null);
+  });
+});
+
+describe("unauthorized notification guard", () => {
+  it("does not trigger sign-out/offline-wipe when 401 refresh failed transiently", () => {
+    assert.equal(shouldNotifyUnauthorized(401, "unavailable"), false);
+  });
+
+  it("triggers sign-out on 401 when refresh was rejected, skipped, or replay still failed", () => {
+    assert.equal(shouldNotifyUnauthorized(401, "rejected"), true);
+    assert.equal(shouldNotifyUnauthorized(401, "skipped"), true);
+    assert.equal(shouldNotifyUnauthorized(401, "refreshed"), true);
+  });
+
+  it("ignores non-401 HTTP statuses", () => {
+    assert.equal(shouldNotifyUnauthorized(403, "rejected"), false);
+    assert.equal(shouldNotifyUnauthorized(503, "unavailable"), false);
   });
 });

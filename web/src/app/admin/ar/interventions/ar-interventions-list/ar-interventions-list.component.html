@@ -74,7 +74,7 @@
                       </span>
                     </td>
                     <td>{{ item.confirmedSteps.length }}</td>
-                    <td>{{ item.startedAt | date: 'short' }}</td>
+                    <td>{{ item.startedAt | date: 'short':'':i18n.dateLocale() }}</td>
                     <td>{{ item.photoUrl ? i18n.dict().common.yes : i18n.dict().common.no }}</td>
                   </tr>
                 }
@@ -105,9 +105,9 @@
               <div>
                 <h6 class="mb-1">{{ item.ficheTitle }}</h6>
                 <div class="text-muted text-sm">
-                  {{ item.userFullName || item.userEmail }} · {{ item.startedAt | date: 'medium' }}
+                  {{ item.userFullName || item.userEmail }} · {{ item.startedAt | date: 'medium':'':i18n.dateLocale() }}
                   @if (item.completedAt) {
-                    · {{ item.completedAt | date: 'medium' }}
+                    · {{ item.completedAt | date: 'medium':'':i18n.dateLocale() }}
                   }
                 </div>
               </div>
@@ -125,7 +125,7 @@
                     @for (step of item.confirmedSteps; track step.stepId) {
                       <li>
                         {{ step.title }}
-                        <span class="text-muted text-sm">· {{ step.confirmedAt | date: 'shortTime' }}</span>
+                        <span class="text-muted text-sm">· {{ step.confirmedAt | date: 'shortTime':'':i18n.dateLocale() }}</span>
                       </li>
                     }
                   </ol>

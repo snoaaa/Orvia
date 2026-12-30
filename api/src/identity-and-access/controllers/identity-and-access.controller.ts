@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { auditContextFromRequest } from '../../audit/utils/audit-request-context.util.js';
@@ -83,6 +83,7 @@ export class IdentityAndAccessController {
   }
 
   @Post('users/:id/resend-invite')
+  @HttpCode(HttpStatus.OK)
   @RequirePermission('users:invite')
   @ApiOperation({
     summary: 'Resend the invitation email to an INVITED user',

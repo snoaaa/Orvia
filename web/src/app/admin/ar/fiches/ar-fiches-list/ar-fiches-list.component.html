@@ -72,8 +72,14 @@
                   <tr>
                     <td>
                       <div class="d-flex align-items-center gap-2">
-                        @if (imageUrl(item.referenceImageUrl); as img) {
-                          <img [src]="img" [alt]="item.title" class="rounded border" width="42" height="42" />
+                        @if (thumbnailUrl(item); as img) {
+                          <img
+                            [src]="img"
+                            [alt]="item.title"
+                            class="rounded border object-fit-cover"
+                            width="42"
+                            height="42"
+                          />
                         }
                         <div>
                           <div class="f-w-600">{{ item.title }}</div>

@@ -35,7 +35,7 @@ export interface AuthTokenPair {
   refreshExpiresAt: string;
 }
 
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<SessionRestoreAttempt> | null = null;
 let lastRefreshFailedTransiently = false;
 
 /** Persists the pair (SecureStore: access + refresh + expiry) and enables it in memory. */
@@ -91,10 +91,6 @@ async function refreshOutcome(): Promise<SessionRestoreAttempt> {
     lastRefreshFailedTransiently = true;
     return "unavailable";
   }
-}
-
-async function refreshWithStoredToken(): Promise<boolean> {
-  return (await refreshOutcome()) === "success";
 }
 
 interface FetchMeResult {
@@ -222,14 +218,19 @@ export const authService = {
     return authService.fetchCurrentUser();
   },
 
-  /** Exchanges the stored refresh token for a new pair (single-flight, used on 401 retry). */
-  async refreshTokens(): Promise<boolean> {
+  /** Exchanges the stored refresh token and reports whether failure was rejected vs transient. */
+  async refreshTokensOutcome(): Promise<SessionRestoreAttempt> {
     if (!refreshInFlight) {
-      refreshInFlight = refreshWithStoredToken().finally(() => {
+      refreshInFlight = refreshOutcome().finally(() => {
         refreshInFlight = null;
       });
     }
     return refreshInFlight;
+  },
+
+  /** Exchanges the stored refresh token for a new pair (single-flight, used on 401 retry). */
+  async refreshTokens(): Promise<boolean> {
+    return (await authService.refreshTokensOutcome()) === "success";
   },
 
   async fetchCurrentUser(): Promise<AuthenticatedUser> {
@@ -265,5 +266,11 @@ export const authService = {
   },
 };
 
-// `apiRequest` calls this on a 401 to retry once with a refreshed access token.
-registerTokenRefresher(() => authService.refreshTokens());
+// `apiRequest` calls this on a 401 to retry once with a refreshed access token, preserving the
+// offline session when refresh fails transiently rather than with 401/403.
+registerTokenRefresher(async () => {
+  const outcome = await authService.refreshTokensOutcome();
+  if (outcome === "success") return "refreshed";
+  if (outcome === "unavailable") return "unavailable";
+  return "rejected";
+});

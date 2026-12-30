@@ -46,6 +46,7 @@ describe('UserEditComponent', () => {
       updateUser: vi.fn().mockReturnValue(of({ ...mockUser, fullName: 'Updated Name' })),
       suspendUser: vi.fn().mockReturnValue(of({ ...mockUser, status: 'SUSPENDED' })),
       reactivateUser: vi.fn().mockReturnValue(of({ ...mockUser, status: 'ACTIVE' })),
+      resendInvitation: vi.fn().mockReturnValue(of({ ...mockUser, status: 'INVITED', inviteEmailSent: true })),
       revokeSession: vi.fn().mockReturnValue(of(undefined)),
       revokeAllSessions: vi.fn().mockReturnValue(of({ revoked: 1 })),
       getAssignableRoles: vi.fn().mockReturnValue(
@@ -750,6 +751,59 @@ describe('UserEditComponent', () => {
         expect(component.modalType()).toBeNull();
         expect(component.assignmentToRemove()).toBeNull();
       });
+    });
+  });
+
+  describe('resend invitation', () => {
+    it('shows Resend invitation only for INVITED users in scope and surfaces fallback setup link', () => {
+      session.setUser({
+        id: 'sa-1',
+        email: 'sa@school-a.edu',
+        fullName: 'SA',
+        status: 'ACTIVE',
+        role: 'SCHOOL_ADMIN',
+        permissions: ['users:read', 'users:invite'],
+        schoolIds: ['school-a'],
+        isPlatformAdmin: false,
+        assignments: [
+          {
+            role: 'SCHOOL_ADMIN',
+            scope: 'school',
+            schoolId: 'school-a',
+            groupId: null,
+            permissions: ['users:read', 'users:invite']
+          }
+        ]
+      });
+
+      component.user.set({
+        ...mockUser,
+        status: 'INVITED',
+        assignments: [{ id: 'as-1', schoolId: 'school-a', role: 'SCHOOL_ADMIN', roleScope: 'school' }]
+      });
+      fixture.detectChanges();
+      expect(component.canResendInvitation()).toBe(true);
+
+      mockUserService.resendInvitation.mockReturnValueOnce(
+        of({
+          ...mockUser,
+          status: 'INVITED',
+          setupToken: 'tok-fresh-123',
+          inviteEmailSent: false
+        })
+      );
+      component.resendInvitation();
+      fixture.detectChanges();
+
+      expect(mockUserService.resendInvitation).toHaveBeenCalledWith('user-123');
+      expect(component.resentSetupLink()?.link).toContain('/admin/set-first-password/tok-fresh-123');
+      expect(fixture.nativeElement.querySelector('#resent-setup-link-alert')).toBeTruthy();
+
+      component.dismissResentSetupLink();
+      expect(component.resentSetupLink()).toBeNull();
+
+      component.user.set({ ...mockUser, status: 'ACTIVE', assignments: [] });
+      expect(component.canResendInvitation()).toBe(false);
     });
   });
 });

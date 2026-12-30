@@ -178,6 +178,20 @@ function StackLayout() {
       />
 
       <Stack.Screen
+        name="ar"
+        options={{
+          title: translations.nav.ar,
+          animation: "none",
+          gestureEnabled: false,
+          headerTransparent: false,
+          headerShadowVisible: false,
+          headerStyle: {
+            backgroundColor: appBackground,
+          },
+        }}
+      />
+
+      <Stack.Screen
         name="attachments"
         options={{
           title: translations.nav.attachments,

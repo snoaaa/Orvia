@@ -38,7 +38,7 @@ export class UserEntity {
   @ApiPropertyOptional({
     example: true,
     description:
-      'Whether the automatic invitation email was accepted by the mail provider. Absent when automatic email delivery is not configured (the setup link stays copyable in the portal).',
+      'Whether the automatic invitation email was accepted by the mail provider. False (or omitted) when automatic email delivery is not configured (the setup link stays copyable in the portal).',
   })
   inviteEmailSent?: boolean;
 

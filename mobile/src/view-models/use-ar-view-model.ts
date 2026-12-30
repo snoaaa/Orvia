@@ -53,6 +53,7 @@ export function useArViewModel() {
   const [historyDetail, setHistoryDetail] = useState<ArIntervention | null>(null);
 
   const qrLock = useRef(false);
+  const lastInvalidQrRef = useRef<{ raw: string; at: number } | null>(null);
 
   const errorText = useCallback(
     (err: unknown): string => {
@@ -80,19 +81,23 @@ export function useArViewModel() {
     (async () => {
       setLoading(true);
       try {
-        const res = await spaceService.listSpaces({ limit: 100 });
+        const [spacesRes, fichesRes] = await Promise.allSettled([
+          spaceService.listSpaces({ limit: 100 }),
+          arService.listFiches(undefined),
+        ]);
         if (!active) return;
-        const list = (res.data ?? []).map((space: { id: string; name: string }) => ({
-          id: space.id,
-          name: space.name,
-        }));
-        setSpaces(list);
-        const fichesList = await arService.listFiches(undefined);
-        if (active) setFiches(Array.isArray(fichesList) ? fichesList : []);
-      } catch (err) {
-        if (active) {
+        if (spacesRes.status === "fulfilled") {
+          const list = (spacesRes.value.data ?? []).map((space: { id: string; name: string }) => ({
+            id: space.id,
+            name: space.name,
+          }));
+          setSpaces(list);
+        }
+        if (fichesRes.status === "fulfilled") {
+          setFiches(Array.isArray(fichesRes.value) ? fichesRes.value : []);
+        } else {
           setFiches([]);
-          setError(err instanceof ApiError && err.message ? err.message : t.genericError);
+          setError(errorText(fichesRes.reason));
         }
       } finally {
         if (active) setLoading(false);
@@ -177,9 +182,16 @@ export function useArViewModel() {
       if (qrLock.current) return;
       const code = parseArMarkerPayload(raw);
       if (!code) {
+        const now = Date.now();
+        const prev = lastInvalidQrRef.current;
+        if (prev && prev.raw === raw && now - prev.at < 2500) {
+          return;
+        }
+        lastInvalidQrRef.current = { raw, at: now };
         setError(t.invalidMarker);
         return;
       }
+      lastInvalidQrRef.current = null;
       qrLock.current = true;
       setError(null);
       setLoading(true);
@@ -238,7 +250,7 @@ export function useArViewModel() {
 
   const nextStep = useCallback(() => {
     setActiveStepIndex((index) => {
-      if (!fiche) return index;
+      if (!fiche || fiche.steps.length === 0) return index;
       const max = fiche.steps.length - 1;
       if (index >= max) return index;
       setEvidence(null);
@@ -254,8 +266,18 @@ export function useArViewModel() {
     });
   }, []);
 
+  const ensureIntervention = useCallback(
+    async (currentFiche: ArFiche): Promise<ArIntervention> => {
+      if (intervention) return intervention;
+      const created = await arService.createIntervention(currentFiche.id);
+      setIntervention(created);
+      return created;
+    },
+    [intervention],
+  );
+
   const confirmActiveStep = useCallback(async () => {
-    if (!fiche || !activeStep || !intervention || saving) return;
+    if (!fiche || !activeStep || saving) return;
     if (confirmedStepIds.includes(activeStep.id)) {
       setNotice(t.stepAlreadyConfirmed);
       return;
@@ -266,7 +288,8 @@ export function useArViewModel() {
     setSaving(true);
     setError(null);
     try {
-      const updated = await arService.updateIntervention(intervention.id, { confirmedStepIds: next });
+      const target = await ensureIntervention(fiche);
+      const updated = await arService.updateIntervention(target.id, { confirmedStepIds: next });
       setIntervention(updated);
       setNotice(t.stepConfirmed);
       if (activeStepIndex < fiche.steps.length - 1) {
@@ -283,9 +306,9 @@ export function useArViewModel() {
     activeStep,
     activeStepIndex,
     confirmedStepIds,
+    ensureIntervention,
     errorText,
     fiche,
-    intervention,
     saving,
     t.stepAlreadyConfirmed,
     t.stepConfirmed,
@@ -307,13 +330,14 @@ export function useArViewModel() {
 
   const takeAnnotatedPhoto = useCallback(
     async (photo: ArLocalPhoto) => {
-      if (!fiche || !intervention || photoBusy) return;
+      if (!fiche || photoBusy) return;
       setPhotoBusy(true);
       setError(null);
       setNotice(null);
       try {
+        const target = await ensureIntervention(fiche);
         const annotations = buildArPhotoAnnotations(fiche.steps);
-        const updated = await arService.uploadPhoto(intervention.id, photo, annotations);
+        const updated = await arService.uploadPhoto(target.id, photo, annotations);
         setIntervention(updated);
         setNotice(t.photoSaved);
       } catch (err) {
@@ -322,7 +346,7 @@ export function useArViewModel() {
         setPhotoBusy(false);
       }
     },
-    [errorText, fiche, intervention, photoBusy, t.photoSaved],
+    [ensureIntervention, errorText, fiche, photoBusy, t.photoSaved],
   );
 
   const loadHistory = useCallback(async () => {
@@ -348,14 +372,19 @@ export function useArViewModel() {
 
   const finishIntervention = useCallback(async () => {
     if (saving) return;
-    if (!intervention) {
+    if (!fiche && !intervention) {
       openHistory();
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const updated = await arService.updateIntervention(intervention.id, {
+      const target = intervention ?? (fiche ? await ensureIntervention(fiche) : null);
+      if (!target) {
+        openHistory();
+        return;
+      }
+      const updated = await arService.updateIntervention(target.id, {
         status: "completed",
         confirmedStepIds,
         ...(note.trim() ? { note: note.trim() } : {}),
@@ -370,7 +399,7 @@ export function useArViewModel() {
     } finally {
       setSaving(false);
     }
-  }, [confirmedStepIds, errorText, intervention, loadHistory, note, openHistory, saving]);
+  }, [confirmedStepIds, ensureIntervention, errorText, fiche, intervention, loadHistory, note, openHistory, saving]);
 
   const openHistoryItem = useCallback((item: ArIntervention) => {
     setHistoryDetail(item);
@@ -381,6 +410,13 @@ export function useArViewModel() {
     setHistoryDetail(null);
     setMode("history");
   }, []);
+
+  const reportError = useCallback(
+    (message?: string) => {
+      setError(message || t.genericError);
+    },
+    [t.genericError],
+  );
 
   const clearError = useCallback(() => setError(null), []);
 
@@ -426,6 +462,7 @@ export function useArViewModel() {
     openHistory,
     openHistoryItem,
     closeHistoryDetail,
+    reportError,
     clearError,
   };
 }

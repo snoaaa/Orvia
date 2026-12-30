@@ -692,4 +692,84 @@ describe('User Invitation E2E (Issue #9)', () => {
       expect(auditEvent?.hash).toBeDefined();
     });
   });
+
+  describe('Resend Invitation (POST /identity/users/:id/resend-invite)', () => {
+    it('returns 200, rotates setup tokens for local admins, supports Google invitees, and enforces scope/status', async () => {
+      const adminEmail = `resend-admin-invite-e2e-${stamp}@school-a-${stamp}.edu`;
+      const createdAdmin = await request(app.getHttpServer())
+        .post('/identity/users/invite')
+        .set('Authorization', `Bearer ${platformAdminToken}`)
+        .send({ email: adminEmail, fullName: 'Resend Admin', schoolId: schoolAId, role: 'SCHOOL_ADMIN' })
+        .expect(201);
+      const firstToken = createdAdmin.body.setupToken as string;
+      expect(firstToken).toMatch(/^[0-9a-f]{64}$/);
+
+      const resentAdmin = await request(app.getHttpServer())
+        .post(`/identity/users/${createdAdmin.body.id}/resend-invite`)
+        .set('Authorization', `Bearer ${schoolAdminAToken}`)
+        .expect(200);
+      expect(resentAdmin.body.setupToken).toMatch(/^[0-9a-f]{64}$/);
+      expect(resentAdmin.body.setupToken).not.toBe(firstToken);
+      expect(typeof resentAdmin.body.inviteEmailSent).toBe('boolean');
+
+      // Previous unused token must now be invalidated while the new token activates the account
+      await request(app.getHttpServer())
+        .post('/auth/password/setup')
+        .send({ token: firstToken, newPassword: 'StrongPassword123!' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/auth/password/setup')
+        .send({ token: resentAdmin.body.setupToken, newPassword: 'StrongPassword123!' })
+        .expect(200);
+
+      // Already-ACTIVE user cannot receive another invitation email
+      await request(app.getHttpServer())
+        .post(`/identity/users/${createdAdmin.body.id}/resend-invite`)
+        .set('Authorization', `Bearer ${schoolAdminAToken}`)
+        .expect(409);
+
+      // Google invitee resend records audit and succeeds with 200
+      const googleEmail = `resend-google-invite-e2e-${stamp}@school-a-${stamp}.edu`;
+      const invitedStudent = await request(app.getHttpServer())
+        .post('/identity/users/invite')
+        .set('Authorization', `Bearer ${schoolAdminAToken}`)
+        .send({ email: googleEmail, fullName: 'Resend Student', schoolId: schoolAId, role: 'STUDENT' })
+        .expect(201);
+
+      const resentStudent = await request(app.getHttpServer())
+        .post(`/identity/users/${invitedStudent.body.id}/resend-invite`)
+        .set('Authorization', `Bearer ${schoolAdminAToken}`)
+        .expect(200);
+      expect(resentStudent.body.setupToken).toBeUndefined();
+      expect(typeof resentStudent.body.inviteEmailSent).toBe('boolean');
+
+      const resendAuditCount = await prisma.auditEvent.count({
+        where: { category: 'identity_access', action: 'user_invited', entityId: invitedStudent.body.id },
+      });
+      expect(resendAuditCount).toBe(2);
+
+      // Student without users:invite gets 403; School A admin cannot resend for School B user
+      await request(app.getHttpServer())
+        .post(`/identity/users/${invitedStudent.body.id}/resend-invite`)
+        .set('Authorization', `Bearer ${studentToken}`)
+        .expect(403);
+
+      const schoolBStudent = await request(app.getHttpServer())
+        .post('/identity/users/invite')
+        .set('Authorization', `Bearer ${platformAdminToken}`)
+        .send({ email: `resend-b-invite-e2e-${stamp}@school-b-${stamp}.edu`, fullName: 'School B User', schoolId: schoolBId })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .post(`/identity/users/${schoolBStudent.body.id}/resend-invite`)
+        .set('Authorization', `Bearer ${schoolAdminAToken}`)
+        .expect(403);
+
+      await request(app.getHttpServer())
+        .post('/identity/users/00000000-0000-4000-8000-000000000000/resend-invite')
+        .set('Authorization', `Bearer ${platformAdminToken}`)
+        .expect(404);
+    });
+  });
 });

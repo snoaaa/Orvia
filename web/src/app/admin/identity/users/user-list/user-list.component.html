@@ -213,6 +213,26 @@
       </div>
     }
 
+    @if (resentSetupLink(); as setup) {
+      <div class="alert alert-warning mb-3" id="list-resent-setup-link-alert" role="status">
+        <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+          <strong class="text-sm">{{ 'users.resendInviteSetupLinkTitle' | t: { email: setup.email } }}</strong>
+          <button
+            type="button"
+            class="btn-close btn-sm"
+            [attr.aria-label]="'common.cancel' | t"
+            (click)="dismissResentSetupLink()"
+          ></button>
+        </div>
+        <div class="input-group input-group-sm">
+          <input type="text" class="form-control font-monospace" [value]="setup.link" readonly />
+          <button type="button" class="btn btn-outline-secondary" (click)="copyResentSetupLink()">
+            {{ copiedSetupLink() ? ('common.copied' | t) : ('common.copy' | t) }}
+          </button>
+        </div>
+      </div>
+    }
+
     <div class="card tbl-card">
       <div class="table-responsive" [class.table-updating]="isUpdating()">
         @if (isUpdating()) {
@@ -304,7 +324,7 @@
                   <td class="text-nowrap">{{ u.authProvider | uppercase }}</td>
                   <td class="text-nowrap">{{ u.createdAt | date:'mediumDate':'':i18n.dateLocale() }}</td>
                   <td class="text-end text-nowrap pe-4">
-                    @if (canEditUser(u) || canChangeUserStatus(u)) {
+                    @if (canEditUser(u) || canResendInvitation(u) || canChangeUserStatus(u)) {
                       <div class="d-inline-block" ngbDropdown container="body" placement="bottom-end">
                         <button
                           type="button"
@@ -325,6 +345,18 @@
                               <i class="ti ti-edit text-primary me-2 f-15"></i>
                               <span>{{ 'users.editDetails' | t }}</span>
                             </a>
+                          }
+                          @if (canResendInvitation(u)) {
+                            <button
+                              type="button"
+                              class="dropdown-item text-primary"
+                              [disabled]="resendingUserId() === u.id"
+                              (click)="resendInvitation(u, $event)"
+                              ngbDropdownItem
+                            >
+                              <i class="ti ti-mail-forward text-primary me-2 f-15"></i>
+                              <span>{{ resendingUserId() === u.id ? ('users.resendingInvite' | t) : ('users.resendInvite' | t) }}</span>
+                            </button>
                           }
                           @if (canChangeUserStatus(u)) {
                             <div class="dropdown-divider my-1"></div>

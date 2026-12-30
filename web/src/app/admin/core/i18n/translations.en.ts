@@ -677,6 +677,15 @@ export const EN_TRANSLATIONS = {
     editDetails: 'Edit Details',
     suspendUser: 'Suspend User',
     reactivateUser: 'Reactivate User',
+    resendInvite: 'Resend invitation',
+    resendingInvite: 'Resending...',
+    resendInviteSuccessTitle: 'Invitation resent',
+    resendInviteSentDesc: 'A new invitation email was sent to {{email}}.',
+    resendInviteFallbackDesc:
+      'Automatic email delivery is not configured for {{email}}. Copy and share the setup link below.',
+    resendInviteNotConfiguredDesc: 'Automatic email delivery is not configured for {{email}}.',
+    resendInviteErrorTitle: 'Could not resend invitation',
+    resendInviteSetupLinkTitle: 'New setup link for {{email}}',
     paginationSummary: 'Showing page {{page}} of {{pages}} ({{total}} total users)',
     suspendModalTitle: 'Suspend User Account',
     suspendModalMessageList:

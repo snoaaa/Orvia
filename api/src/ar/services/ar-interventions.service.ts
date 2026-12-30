@@ -155,7 +155,7 @@ export class ArInterventionsService {
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     });
   }
 
@@ -316,14 +316,20 @@ export class ArInterventionsService {
     if (query.schoolId) spaceWhere.schoolId = query.schoolId;
     else if (allowed) spaceWhere.schoolId = { in: allowed.in };
 
+    const fromDate = query.from ? new Date(query.from) : undefined;
+    const toDate = query.to ? parseInclusiveToDate(query.to) : undefined;
+    if (fromDate && toDate && fromDate > toDate) {
+      throw new BadRequestException('from must not be after to');
+    }
+
     const where: Prisma.ArInterventionWhereInput = {
       ...(query.userId ? { userId: query.userId } : {}),
       ...(query.status ? { status: query.status } : {}),
-      ...(query.from || query.to
+      ...(fromDate || toDate
         ? {
             startedAt: {
-              ...(query.from ? { gte: new Date(query.from) } : {}),
-              ...(query.to ? { lte: new Date(query.to) } : {}),
+              ...(fromDate ? { gte: fromDate } : {}),
+              ...(toDate ? { lte: toDate } : {}),
             },
           }
         : {}),
@@ -347,7 +353,7 @@ export class ArInterventionsService {
       total,
       page,
       limit,
-      totalPages: Math.ceil(total / limit),
+      totalPages: Math.max(1, Math.ceil(total / limit)),
     });
   }
 
@@ -422,4 +428,11 @@ export class ArInterventionsService {
       tx,
     );
   }
+}
+
+function parseInclusiveToDate(raw: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {
+    return new Date(`${raw.trim()}T23:59:59.999Z`);
+  }
+  return new Date(raw);
 }

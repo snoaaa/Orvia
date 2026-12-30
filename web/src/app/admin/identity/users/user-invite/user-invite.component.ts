@@ -14,6 +14,7 @@ import { GroupOption } from '../../assignments/models/assignment.model';
 import { PortalSessionService } from '../../services/portal-session.service';
 import { AssignableRoleOption, SchoolSummaryOption, UserEntity } from '../models/user.model';
 import { UserManagementService } from '../services/user-management.service';
+import { buildAdminSetupLink, copyTextToClipboard } from '../utils/invite-link.util';
 
 /** One line of a bulk invitation, as parsed from the CSV or the JSON (single mode does not use it). */
 export interface BulkInviteRow {
@@ -487,21 +488,12 @@ export class UserInviteComponent implements OnInit {
 
   /** The setup page of an invited administrator, as the email will link to it (#58, #26). */
   buildSetupLink(token: string): string {
-    const origin = typeof window !== 'undefined' && window.location ? window.location.origin : '';
-    return `${origin}/admin/set-first-password/${token}`;
+    return buildAdminSetupLink(token);
   }
 
   /** Copies the setup link, so it can be shared by hand until the mail transport exists. */
   copySetupLink(): void {
-    const link = this.invitation()?.setupLink;
-    if (!link) return;
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (clipboard?.writeText) {
-      clipboard.writeText(link).then(
-        () => this.copied.set(true),
-        () => this.copied.set(false)
-      );
-    }
+    copyTextToClipboard(this.invitation()?.setupLink ?? undefined, (copied) => this.copied.set(copied));
   }
 
   /** Starts a fresh invitation without leaving the page. */

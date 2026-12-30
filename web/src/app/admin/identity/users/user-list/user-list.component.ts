@@ -22,6 +22,11 @@ import {
   UserSchoolAssignment
 } from '../models/user.model';
 import { UserManagementService } from '../services/user-management.service';
+import {
+  buildResentSetupLink,
+  copyTextToClipboard,
+  formatResendInviteDescription
+} from '../utils/invite-link.util';
 
 @Component({
   selector: 'app-user-list',
@@ -93,6 +98,9 @@ export class UserListComponent implements OnInit {
   readonly activeCount = signal<number>(0);
   readonly suspendedCount = signal<number>(0);
   readonly invitedCount = signal<number>(0);
+  readonly resendingUserId = signal<string | null>(null);
+  readonly resentSetupLink = signal<{ email: string; link: string } | null>(null);
+  readonly copiedSetupLink = signal<boolean>(false);
 
   // Feedback notifications
   readonly successMessage = signal<string>('');
@@ -435,6 +443,60 @@ export class UserListComponent implements OnInit {
     const currentUserId = this.session.user()?.id;
     if (currentUserId && target.id === currentUserId) return false;
     return this.grantsForTarget(target, 'users:suspend');
+  }
+
+  /**
+   * True when the signed-in administrator may resend the invitation email to an `INVITED` user.
+   */
+  canResendInvitation(target: UserEntity): boolean {
+    if (target.status !== 'INVITED' || !this.canTouchUser(target)) return false;
+    if (this.session.isPlatformAdmin()) return this.session.hasPermission('users:invite');
+    const targetSchools = [
+      ...new Set((target.assignments ?? []).map((a) => a.schoolId).filter((id): id is string => Boolean(id)))
+    ];
+    if (targetSchools.length > 0) {
+      return targetSchools.every((schoolId) => sessionGrantsInSchool(this.session, schoolId, 'users:invite'));
+    }
+    return this.grantsForTarget(target, 'users:invite');
+  }
+
+  resendInvitation(user: UserEntity, event: Event): void {
+    event.stopPropagation();
+    if (!this.canResendInvitation(user) || this.resendingUserId() !== null) return;
+    this.resendingUserId.set(user.id);
+    this.errorMessage.set('');
+    this.resentSetupLink.set(null);
+    this.copiedSetupLink.set(false);
+    const t = this.i18n.dict().users;
+
+    this.userService
+      .resendInvitation(user.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (updatedUser) => {
+          this.resendingUserId.set(null);
+          this.updateUserInList(updatedUser);
+          this.resentSetupLink.set(buildResentSetupLink(updatedUser));
+          this.toast.success(t.resendInviteSuccessTitle, {
+            description: formatResendInviteDescription(updatedUser, this.i18n)
+          });
+        },
+        error: (error) => {
+          this.resendingUserId.set(null);
+          const msg = this.userService.extractErrorMessage(error, t.resendInviteErrorTitle);
+          this.errorMessage.set(msg);
+          this.toast.error(t.resendInviteErrorTitle, { description: msg });
+        }
+      });
+  }
+
+  copyResentSetupLink(): void {
+    copyTextToClipboard(this.resentSetupLink()?.link, (copied) => this.copiedSetupLink.set(copied));
+  }
+
+  dismissResentSetupLink(): void {
+    this.resentSetupLink.set(null);
+    this.copiedSetupLink.set(false);
   }
 
   private grantsForTarget(target: UserEntity, permission: string): boolean {

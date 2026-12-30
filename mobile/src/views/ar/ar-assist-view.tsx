@@ -1,16 +1,20 @@
+import { Icon } from "@/components/icon";
 import { SafeAreaView } from "@/components/tw";
 import { useI18n } from "@/i18n";
 import type { ArEvidencePassage } from "@/services/ar-service";
 import { getAccessToken, getCurrentBaseUrl } from "@/services/api";
 import { fillArTemplate, toPercent } from "@/utils/ar-helpers";
-import { useArViewModel } from "@/view-models";
+import { canUseAr } from "@/utils/permissions";
+import { useAppSession, useArViewModel, useDrawer } from "@/view-models";
 import { CameraView, useCameraPermissions } from "expo-camera";
-import { useRouter } from "expo-router";
+import { Stack, useRouter } from "expo-router";
 import type { CameraView as CameraViewType } from "expo-camera";
-import React, { useEffect, useRef } from "react";
+import { Lock, Menu } from "lucide-react-native";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Platform,
   Pressable,
   ScrollView,
   Text,
@@ -24,6 +28,77 @@ function fullMediaUrl(path: string | null): string | null {
   return `${getCurrentBaseUrl()}${path}`;
 }
 
+function LeftDrawerToolbar() {
+  const { openDrawer } = useDrawer();
+  const { translations } = useI18n();
+
+  if (process.env.EXPO_OS === "android") {
+    return (
+      <Stack.Toolbar placement="left" asChild>
+        <Pressable
+          onPress={openDrawer}
+          accessibilityLabel={translations.nav.openDrawerLabel}
+          accessibilityRole="button"
+          className="p-2 -ml-1 active:opacity-60"
+        >
+          <Icon icon={Menu} className="w-6 h-6 text-foreground" />
+        </Pressable>
+      </Stack.Toolbar>
+    );
+  }
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button icon="list.bullet" onPress={openDrawer} />
+    </Stack.Toolbar>
+  );
+}
+
+/** Fetches protected intervention photos via Bearer header on web where `<Image headers>` is ignored. */
+function AuthenticatedPhoto({ uri, token }: { uri: string; token: string | null }) {
+  const [webBlobUrl, setWebBlobUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    let active = true;
+    let createdUrl: string | null = null;
+    void (async () => {
+      try {
+        const res = await fetch(uri, {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        if (!active || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return;
+        createdUrl = URL.createObjectURL(blob);
+        setWebBlobUrl(createdUrl);
+      } catch {
+        // Best effort: image stays hidden if unreadable.
+      }
+    })();
+    return () => {
+      active = false;
+      if (createdUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+        URL.revokeObjectURL(createdUrl);
+      }
+    };
+  }, [token, uri]);
+
+  const resolvedUri = Platform.OS === "web" ? webBlobUrl : uri;
+  if (!resolvedUri) return null;
+
+  return (
+    <Image
+      source={
+        Platform.OS === "web"
+          ? { uri: resolvedUri }
+          : { uri: resolvedUri, headers: token ? { Authorization: `Bearer ${token}` } : undefined }
+      }
+      style={{ width: "100%", height: 280 }}
+      resizeMode="contain"
+    />
+  );
+}
+
 /**
  * AR assistance screen (spec §8.1): select a space/fiche or scan a QR marker / recognise the equipment from a
  * camera frame, live camera overlay with step markers, instruction, warning, RAG proof ("Voir la preuve"),
@@ -31,13 +106,15 @@ function fullMediaUrl(path: string | null): string | null {
  */
 export function ArAssistView() {
   const router = useRouter();
+  const { user } = useAppSession();
+  const allowed = canUseAr(user);
   const vm = useArViewModel();
   const { translations } = useI18n();
   const t = translations.ar;
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraViewType | null>(null);
 
-  const cameraMode = vm.mode === "scan" || vm.mode === "recognize" || vm.mode === "assist";
+  const cameraMode = allowed && (vm.mode === "scan" || vm.mode === "recognize" || vm.mode === "assist");
 
   useEffect(() => {
     if (!cameraMode) return;
@@ -65,19 +142,37 @@ export function ArAssistView() {
   };
 
   const capturePhoto = async (): Promise<void> => {
+    if (!permission?.granted) {
+      const next = await requestPermission();
+      if (!next.granted) {
+        vm.reportError(t.cameraPermissionNeeded);
+        return;
+      }
+    }
     const camera = cameraRef.current;
-    if (!camera) return;
-    const picture = await camera.takePictureAsync({ quality: 0.6 });
-    if (!picture?.uri) return;
-    await vm.takeAnnotatedPhoto({ uri: picture.uri });
+    if (!camera) {
+      vm.reportError(t.cameraPermissionNeeded);
+      return;
+    }
+    try {
+      const picture = await camera.takePictureAsync({ quality: 0.6 });
+      if (!picture?.uri) return;
+      await vm.takeAnnotatedPhoto({ uri: picture.uri });
+    } catch {
+      vm.reportError(t.cameraError);
+    }
   };
 
   const captureRecognition = async (): Promise<void> => {
     const camera = cameraRef.current;
     if (!camera || vm.recognizing) return;
-    const picture = await camera.takePictureAsync({ quality: 0.5 });
-    if (!picture?.uri) return;
-    await vm.handleRecognizedPhoto({ uri: picture.uri });
+    try {
+      const picture = await camera.takePictureAsync({ quality: 0.5 });
+      if (!picture?.uri) return;
+      await vm.handleRecognizedPhoto({ uri: picture.uri });
+    } catch {
+      vm.reportError(t.cameraError);
+    }
   };
 
   const statusLabel = (status: string): string => {
@@ -102,8 +197,33 @@ export function ArAssistView() {
     </View>
   );
 
+  if (!allowed) {
+    return (
+      <SafeAreaView className="flex-1 bg-background" edges={["bottom", "left", "right"]}>
+        <Stack.Screen options={{ headerShown: true }} />
+        <LeftDrawerToolbar />
+        <View className="flex-1 items-center justify-center px-8">
+          <View className="w-14 h-14 rounded-2xl bg-muted border border-border items-center justify-center mb-4">
+            <Icon icon={Lock} className="w-6 h-6 text-foreground" />
+          </View>
+          <Text className="text-[18px] font-semibold text-foreground text-center">
+            {t.forbiddenTitle}
+          </Text>
+          <Text className="text-[14px] text-muted-foreground text-center mt-1.5 leading-relaxed max-w-[300px]">
+            {t.forbiddenDescription}
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={["top", "left", "right"]}>
+    <SafeAreaView
+      className={cameraMode ? "flex-1 bg-black" : "flex-1 bg-background"}
+      edges={cameraMode ? ["top", "bottom", "left", "right"] : ["bottom", "left", "right"]}
+    >
+      <Stack.Screen options={{ headerShown: !cameraMode }} />
+      {!cameraMode ? <LeftDrawerToolbar /> : null}
       {vm.error ? (
         <View className="mx-4 mt-2 rounded-xl bg-red-100 px-4 py-2">
           <Text className="text-sm text-red-700" onPress={vm.clearError}>
@@ -201,7 +321,7 @@ export function ArAssistView() {
               style={{ flex: 1 }}
               facing="back"
               barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-              onBarcodeScanned={({ data }) => void vm.handleQrScan(data)}
+              onBarcodeScanned={({ data }: { data: string }) => void vm.handleQrScan(data)}
             />
           ) : (
             cameraPermissionBlock
@@ -294,7 +414,7 @@ export function ArAssistView() {
           <View className="absolute bottom-0 left-0 right-0 rounded-t-2xl bg-background p-4">
             <Text className="text-xs font-semibold text-muted-foreground">
               {fillArTemplate(t.stepOf, {
-                n: vm.activeStepIndex + 1,
+                n: vm.fiche.steps.length > 0 ? vm.activeStepIndex + 1 : 0,
                 total: vm.fiche.steps.length,
               })}
             </Text>
@@ -483,13 +603,9 @@ export function ArAssistView() {
           <Text className="mt-4 text-sm font-semibold text-foreground">{t.photoTitle}</Text>
           {vm.historyDetail.photoUrl ? (
             <View className="relative mt-2 overflow-hidden rounded-2xl border border-border">
-              <Image
-                source={{
-                  uri: fullMediaUrl(vm.historyDetail.photoUrl) ?? "",
-                  headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-                }}
-                style={{ width: "100%", height: 280 }}
-                resizeMode="contain"
+              <AuthenticatedPhoto
+                uri={fullMediaUrl(vm.historyDetail.photoUrl) ?? ""}
+                token={token}
               />
               {vm.historyDetail.photoAnnotations.map((annotation, index) => (
                 <View

@@ -242,5 +242,24 @@ describe('UserManagementService', () => {
 
     expect(invited?.status).toBe('INVITED');
   });
+
+  it('should resend an invitation through POST /identity/users/:id/resend-invite', () => {
+    let resent: UserEntity | undefined;
+    service.resendInvitation('user-invited').subscribe((res) => (resent = res));
+
+    const req = httpMock.expectOne(`${environment.apiUrl}/identity/users/user-invited/resend-invite`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush({
+      ...mockUser,
+      id: 'user-invited',
+      status: 'INVITED',
+      setupToken: 'new-token',
+      inviteEmailSent: true
+    });
+
+    expect(resent?.setupToken).toBe('new-token');
+    expect(resent?.inviteEmailSent).toBe(true);
+  });
 });
 

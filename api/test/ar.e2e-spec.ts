@@ -683,6 +683,10 @@ describe('AR assistance (e2e)', () => {
       expect(filtered.body.total).toBe(1);
       const byFiche = await as(contentManagerId, 'get', `/ar/interventions?ficheId=${fiche.id}`).expect(200);
       expect(byFiche.body.total).toBe(1);
+      const today = new Date().toISOString().slice(0, 10);
+      const byDate = await as(contentManagerId, 'get', `/ar/interventions?from=${today}&to=${today}`).expect(200);
+      expect(byDate.body.total).toBe(1);
+      await as(contentManagerId, 'get', '/ar/interventions?from=2026-12-31&to=2026-01-01').expect(400);
       await as(contentManagerId, 'get', `/ar/interventions/${id}`).expect(200);
       await as(contentManagerId, 'get', `/ar/interventions/${id}/photo`).expect(200);
       await as(contentManagerId, 'get', `/ar/interventions?schoolId=${otherSchoolId}`).expect(403);

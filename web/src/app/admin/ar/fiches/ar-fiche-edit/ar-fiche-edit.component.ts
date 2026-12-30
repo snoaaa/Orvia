@@ -1,8 +1,10 @@
 import { CommonModule } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
+import { Subject, catchError, of, switchMap } from 'rxjs';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { ArFiche, ArFichePayload, ArFicheStatus, ArStepPayload } from '../../models/ar.models';
 import { ArService } from '../../services/ar.service';
@@ -59,6 +61,7 @@ export class ArFicheEditComponent implements OnInit {
   readonly markerUri = signal('');
   readonly referenceImageUrl = signal<string | null>(null);
   readonly previewUrl = signal<string | null>(null);
+  private readonly loadPreview$ = new Subject<string | null>();
 
   get isNew(): boolean {
     return this.ficheId() === null;
@@ -66,6 +69,22 @@ export class ArFicheEditComponent implements OnInit {
 
   ngOnInit(): void {
     this.destroyRef.onDestroy(() => this.revokePreview());
+    this.loadPreview$
+      .pipe(
+        switchMap((path) => {
+          this.revokePreview();
+          const request = this.arService.imageBlob(path);
+          if (!request) return of<Blob | null>(null);
+          return request.pipe(catchError(() => of<Blob | null>(null)));
+        }),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe((blob) => {
+        if (blob && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+          this.previewUrl.set(URL.createObjectURL(blob));
+        }
+      });
+
     const id = this.route.snapshot.paramMap.get('id');
     this.loadSpaces(() => {
       if (id) this.loadFiche(id);
@@ -135,17 +154,7 @@ export class ArFicheEditComponent implements OnInit {
   }
 
   private loadPreview(path: string | null): void {
-    this.revokePreview();
-    const request = this.arService.imageBlob(path);
-    if (!request) return;
-    request.subscribe({
-      next: (blob) => {
-        if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
-          this.previewUrl.set(URL.createObjectURL(blob));
-        }
-      },
-      error: () => this.previewUrl.set(null)
-    });
+    this.loadPreview$.next(path);
   }
 
   private revokePreview(): void {
@@ -197,6 +206,15 @@ export class ArFicheEditComponent implements OnInit {
 
   patchStep(index: number, patch: Partial<EditableStep>): void {
     this.steps.update((steps) => steps.map((step, i) => (i === index ? { ...step, ...patch } : step)));
+  }
+
+  patchMarkerCoord(index: number, field: 'markerX' | 'markerY' | 'markerZ', value: unknown): void {
+    if (value === null || value === undefined || value === '') {
+      this.patchStep(index, { [field]: null });
+      return;
+    }
+    const parsed = Number(value);
+    this.patchStep(index, { [field]: Number.isFinite(parsed) ? parsed : null });
   }
 
   save(): void {
@@ -292,6 +310,7 @@ export class ArFicheEditComponent implements OnInit {
     const id = this.ficheId();
     if (!id || this.uploadingImage()) return;
     this.uploadingImage.set(true);
+    this.error.set('');
     this.arService.deleteReferenceImage(id).subscribe({
       next: (fiche) => {
         this.uploadingImage.set(false);
@@ -301,6 +320,7 @@ export class ArFicheEditComponent implements OnInit {
       error: (err) => {
         this.uploadingImage.set(false);
         this.error.set(this.errorMessage(err));
+        this.toast.error(this.errorMessage(err));
       }
     });
   }
