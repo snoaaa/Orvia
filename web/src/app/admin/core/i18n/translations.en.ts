@@ -495,6 +495,7 @@ export const EN_TRANSLATIONS = {
     moreCount: '+{{count}} more',
     actionsTitle: 'Actions',
     actionsAria: 'School actions',
+    viewDetails: 'View details',
     editSchool: 'Edit School',
     reactivateSchool: 'Reactivate School',
     deactivateSchool: 'Deactivate School',
@@ -532,7 +533,17 @@ export const EN_TRANSLATIONS = {
     lastUpdateLabel: 'Last update',
     deactivationHint: 'Deactivation blocks sign-in and refresh; the data is kept.',
     onlyPlatformDeactivate: 'Only a platform administrator can deactivate or reactivate a school.',
-    loadFailed: 'Failed to load schools.'
+    loadFailed: 'Failed to load schools.',
+    viewTitle: 'School details',
+    viewSubtitle: 'Read-only overview of this institution, its domains, limits and capabilities.',
+    idLabel: 'School ID',
+    settingsCard: 'Settings and capabilities',
+    featuresSummary: 'Capabilities enabled',
+    noFeatures: 'No documented capability enabled.',
+    otherSettingsLabel: 'Other settings',
+    noOtherSettings: 'No other setting stored.',
+    statusActiveHint: 'Users can sign in and refresh sessions.',
+    notSet: 'Not set'
   },
   groups: {
     heading: 'Groups',

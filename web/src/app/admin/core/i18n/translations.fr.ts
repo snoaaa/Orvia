@@ -500,6 +500,7 @@ export const FR_TRANSLATIONS: TranslationDictionary = {
     moreCount: '+{{count}} autres',
     actionsTitle: 'Actions',
     actionsAria: "Actions sur l'établissement",
+    viewDetails: 'Voir les détails',
     editSchool: "Modifier l'établissement",
     reactivateSchool: "Réactiver l'établissement",
     deactivateSchool: "Désactiver l'établissement",
@@ -537,7 +538,17 @@ export const FR_TRANSLATIONS: TranslationDictionary = {
     lastUpdateLabel: 'Dernière mise à jour',
     deactivationHint: 'La désactivation bloque les connexions et rafraîchissements ; les données sont conservées.',
     onlyPlatformDeactivate: 'Seul un administrateur plateforme peut désactiver ou réactiver un établissement.',
-    loadFailed: 'Impossible de charger les établissements.'
+    loadFailed: 'Impossible de charger les établissements.',
+    viewTitle: "Détails de l'établissement",
+    viewSubtitle: "Vue en lecture seule de cet établissement, ses domaines, limites et capacités.",
+    idLabel: "ID de l'établissement",
+    settingsCard: 'Paramètres et capacités',
+    featuresSummary: 'Capacités activées',
+    noFeatures: 'Aucune capacité documentée activée.',
+    otherSettingsLabel: 'Autres paramètres',
+    noOtherSettings: 'Aucun autre paramètre enregistré.',
+    statusActiveHint: 'Les utilisateurs peuvent se connecter et actualiser leurs sessions.',
+    notSet: 'Non renseigné'
   },
   groups: {
     heading: 'Groupes',

@@ -84,6 +84,20 @@ export const adminRoutes: Routes = [
           )
       },
       {
+        // Read-only school details (`GET /schools/{id}`, needs `schools:read`).
+        path: 'schools/:id',
+        canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['schools'])],
+        data: {
+          sectionId: 'schools',
+          title: 'School details',
+          description: 'Read-only overview of an institution, its domains, limits and capabilities.'
+        },
+        loadComponent: () =>
+          import('./identity/schools/school-detail/school-detail.component').then(
+            (c) => c.SchoolDetailComponent
+          )
+      },
+      {
         path: 'users',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['users'])],
         loadComponent: () =>
