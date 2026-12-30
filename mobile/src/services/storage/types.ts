@@ -43,6 +43,8 @@ export interface LocalStorageAdapter {
   setPreference(key: string, value: string | null): Promise<void>;
   getCachedSpaces(userId: string): Promise<Space[]>;
   saveCachedSpaces(userId: string, spaces: Space[]): Promise<void>;
+  /** Removes one cached space (no longer accessible to the user, #291). */
+  deleteCachedSpace(userId: string, spaceId: string): Promise<void>;
   getCachedConversations(): Promise<ChatSummary[]>;
   saveCachedConversations(conversations: ChatSummary[]): Promise<void>;
   getCachedMessages(conversationId: string): Promise<ChatMessageItem[]>;
@@ -55,6 +57,8 @@ export interface LocalStorageAdapter {
   getOfflineConversationDetail(userId: string, conversationId: string): Promise<ConversationDetail | null>;
   /** Remove a conversation with its messages and references (access lost or deleted on the server). */
   deleteOfflineConversation(userId: string, conversationId: string): Promise<void>;
+  /** Remove one message and its references (deleted on the server, #291). Its conversation stays. */
+  deleteOfflineMessage(userId: string, messageId: string): Promise<void>;
   saveSavedAnswers(userId: string, answers: SavedAnswer[]): Promise<void>;
   upsertSavedAnswer(userId: string, answer: SavedAnswer): Promise<void>;
   deleteOfflineSavedAnswer(userId: string, savedAnswerId: string): Promise<void>;
@@ -81,5 +85,10 @@ export interface LocalStorageAdapter {
   deletePendingQuestion(userId: string, id: string): Promise<void>;
   /** Deletes every table of user data and every downloaded file. Called on logout. */
   clearOfflineData(): Promise<void>;
+  /**
+   * Deletes the server-derived rows and files of one user (sync reset, #291): spaces, documents, conversations,
+   * messages, references and saved answers. The questions the user asked offline are kept.
+   */
+  clearSyncedData(userId: string): Promise<void>;
   getStats(): Promise<StorageStats>;
 }

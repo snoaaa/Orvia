@@ -15,6 +15,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterModule } from '@angular/router';
 import { NgbDropdown } from '@ng-bootstrap/ng-bootstrap';
 import { GoeyToastService } from 'goey-toast-angular';
+import { finalize } from 'rxjs';
 
 // project import
 import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
@@ -232,12 +233,14 @@ export class NavRightComponent {
     this.isLoggingOut.set(true);
     this.profileDropdown()?.close();
     this.clearLocalPreview();
-    this.session.logOut().subscribe({
-      next: () => {
-        this.isLoggingOut.set(false);
-        void this.router.navigateByUrl('/admin/login');
-      },
-    });
+    this.session
+      .logOut()
+      .pipe(finalize(() => this.isLoggingOut.set(false)))
+      .subscribe({
+        next: () => {
+          void this.router.navigateByUrl('/admin/login');
+        },
+      });
   }
 
   private clearLocalPreview(): void {

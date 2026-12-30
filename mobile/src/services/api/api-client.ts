@@ -80,13 +80,14 @@ function refreshAccessTokenOnce(): Promise<boolean> {
   return refreshInFlight;
 }
 
-/** Auth routes that must never trigger a token refresh on 401 (prevents loops). */
+/** Auth routes that must never trigger a token refresh on 401 (prevents loops / logout races). */
 const NO_REFRESH_PATHS = new Set([
   "/auth/refresh",
   "/auth/google",
   "/auth/dev/token",
   "/auth/admin/login",
   "/auth/password/setup",
+  "/auth/logout",
 ]);
 
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -272,12 +273,13 @@ async function attemptRequest<T>(
       const normalizedMsg = Array.isArray(msg) ? msg.join(", ") : msg;
       const code = (parsed as { code?: string })?.code;
 
-      if (response.status === 401 && onUnauthorizedCallback) {
+      if (response.status === 401 && onUnauthorizedCallback && normalizedPath !== "/auth/logout") {
         onUnauthorizedCallback(response.status, normalizedMsg);
       }
       if (
         response.status === 403 &&
         onSuspendedAccountCallback &&
+        normalizedPath !== "/auth/logout" &&
         isSuspendedAccountMessage(normalizedMsg)
       ) {
         onSuspendedAccountCallback();

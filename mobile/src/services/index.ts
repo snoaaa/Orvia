@@ -12,3 +12,4 @@ export * from "./profile-service";
 export * from "./search-service";
 export * from "./space-service";
 export * from "./storage";
+export * from "./sync-feed-service";

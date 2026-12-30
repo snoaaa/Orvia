@@ -245,14 +245,23 @@ export const authService = {
     await signOutFromGoogleNative().catch(() => {});
   },
 
-  /** Ends the session server-side (refresh + access tokens stop working), then locally. */
-  async logout(): Promise<void> {
+  /** Asks the API to end the session attached to `accessToken` without touching current in-memory tokens. */
+  async revokeSession(accessToken: string | null): Promise<void> {
+    if (!accessToken) return;
     try {
-      await apiClient.post("/auth/logout");
+      await apiClient.post("/auth/logout", undefined, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
     } catch {
-      // Clear local credentials even if the server is offline.
+      // Best effort: local credentials and offline data are already cleared.
     }
+  },
+
+  /** Clears local credentials first (safe if offline or killed mid-request), then revokes server-side. */
+  async logout(): Promise<void> {
+    const token = getAccessToken();
     await authService.clearLocalSession();
+    await authService.revokeSession(token);
   },
 };
 
