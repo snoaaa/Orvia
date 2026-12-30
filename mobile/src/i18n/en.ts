@@ -614,9 +614,11 @@ export const en: AppTranslations = {
     errorDenied:
       "No Orvia account is linked to this Google account. Contact your administrator.",
     errorNetwork:
-      "Could not reach the Orvia server. Check your connection and try again.",
+      "Could not reach the Orvia server. Check that the phone is on the same Wi-Fi as the server (or connected to the Internet) and try again.",
     errorGeneric: "Sign-in failed. Please try again.",
     errorNotConfigured: "Google sign-in is not configured in this app.",
+    errorGoogleConfig:
+      "Google sign-in is not configured for this build of the app. Contact your administrator.",
     errorUnavailable: "Google sign-in is only available in the mobile app.",
     accountSuspended:
       "Your account has been suspended. Contact your administrator.",

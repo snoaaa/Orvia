@@ -8,7 +8,7 @@ import {
   statusCodes,
   type OneTapResponse,
 } from "react-native-nitro-google-signin";
-import { GoogleSignInNotConfiguredError } from "./google-sign-in-errors";
+import { GoogleSignInConfigurationError, GoogleSignInNotConfiguredError } from "./google-sign-in-errors";
 
 /**
  * Native Google Sign-In bridge (#132) — Android / iOS build only (Metro resolves the `.web.ts`
@@ -69,6 +69,11 @@ export async function signInWithGoogleNative(): Promise<string | null> {
     throw new Error("Unexpected Google sign-in response.");
   } catch (error) {
     if (error instanceof GoogleSignInNotConfiguredError) throw error;
+    if (isErrorWithCode(error) && error.code === statusCodes.DEVELOPER_ERROR) {
+      // Android: package `com.orvia.mobileapp` + the APK signing SHA-1 must be registered as an
+      // Android OAuth client in the same Google Cloud project as EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.
+      throw new GoogleSignInConfigurationError();
+    }
     if (isErrorWithCode(error) && error.code === statusCodes.SIGN_IN_CANCELLED) {
       return null;
     }

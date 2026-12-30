@@ -1,6 +1,9 @@
+import type { AuthenticatedUser } from "@/models/auth";
 import {
   EMPTY_STORED_TOKENS,
+  parseCachedUser,
   parseStoredTokens,
+  serializeCachedUser,
   serializeStoredTokens,
   type StoredSessionTokens,
 } from "@/utils/auth-helpers";
@@ -18,6 +21,8 @@ const SESSION_KEY = "orvia.session";
 /** Single-token entry written by the first #132 build — migrated into SESSION_KEY on read. */
 const LEGACY_REFRESH_TOKEN_KEY = "orvia.refreshToken";
 const DEVICE_ID_KEY = "orvia.deviceId";
+/** Last known `/auth/me` profile, so the app reopens signed-in even without network. */
+const CACHED_USER_KEY = "orvia.cachedUser";
 
 export async function loadStoredTokens(): Promise<StoredSessionTokens> {
   try {
@@ -48,6 +53,30 @@ export async function saveStoredTokens(tokens: StoredSessionTokens): Promise<voi
     await SecureStore.deleteItemAsync(LEGACY_REFRESH_TOKEN_KEY).catch(() => {});
   } catch {
     // Storage failure: the session still works in memory for this run.
+  }
+}
+
+/** Reads the cached `/auth/me` profile saved with the session (null when absent/invalid). */
+export async function loadCachedUser(): Promise<AuthenticatedUser | null> {
+  try {
+    const raw = await SecureStore.getItemAsync(CACHED_USER_KEY);
+    return parseCachedUser(raw) as unknown as AuthenticatedUser | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Saves the `/auth/me` profile for offline session restore; `null` clears it. */
+export async function saveCachedUser(user: AuthenticatedUser | null): Promise<void> {
+  try {
+    const raw = serializeCachedUser(user);
+    if (raw) {
+      await SecureStore.setItemAsync(CACHED_USER_KEY, raw);
+    } else {
+      await SecureStore.deleteItemAsync(CACHED_USER_KEY);
+    }
+  } catch {
+    // Non-fatal: the online session still works without the offline copy.
   }
 }
 

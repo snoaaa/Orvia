@@ -612,10 +612,12 @@ export const fr = {
     errorDenied:
       "Aucun compte Orvia n'est associé à ce compte Google. Contactez votre administrateur.",
     errorNetwork:
-      "Impossible de contacter le serveur Orvia. Vérifiez votre connexion et réessayez.",
+      "Impossible de contacter le serveur Orvia. Vérifiez que le téléphone est sur le même Wi-Fi que le serveur (ou connecté à Internet) et réessayez.",
     errorGeneric: "La connexion a échoué. Réessayez.",
     errorNotConfigured:
       "La connexion Google n'est pas configurée dans cette application.",
+    errorGoogleConfig:
+      "La connexion Google n'est pas configurée pour cette version de l'application. Contactez votre administrateur.",
     errorUnavailable:
       "La connexion Google n'est disponible que dans l'application mobile.",
     accountSuspended:

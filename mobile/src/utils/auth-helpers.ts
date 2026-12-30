@@ -85,3 +85,35 @@ export function serializeStoredTokens(tokens: StoredSessionTokens): string | nul
     accessTokenExpiresAt: tokens.accessTokenExpiresAt,
   });
 }
+
+/**
+ * Serializes the last known `/auth/me` profile saved with the session (#132, #133).
+ * It lets the app reopen **offline** as the signed-in user (offline spaces stay readable) until
+ * the API definitively rejects the session, the user logs out or the account is suspended.
+ */
+export function serializeCachedUser(user: object | null | undefined): string | null {
+  if (!user || typeof user !== "object") return null;
+  const candidate = user as { id?: unknown; email?: unknown };
+  if (typeof candidate.id !== "string" || candidate.id.length === 0) return null;
+  if (typeof candidate.email !== "string") return null;
+  try {
+    return JSON.stringify(user);
+  } catch {
+    return null;
+  }
+}
+
+/** Parses the cached profile; returns `null` for missing or malformed data. */
+export function parseCachedUser(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    const candidate = parsed as { id?: unknown; email?: unknown };
+    if (typeof candidate.id !== "string" || candidate.id.length === 0) return null;
+    if (typeof candidate.email !== "string") return null;
+    return parsed as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}

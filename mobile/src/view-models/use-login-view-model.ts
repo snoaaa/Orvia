@@ -3,6 +3,7 @@ import { useI18n } from "@/i18n";
 import {
   ApiError,
   GoogleSignInCancelledError,
+  GoogleSignInConfigurationError,
   GoogleSignInNotConfiguredError,
   GoogleSignInUnavailableError,
   ensureDevSessionIfConfigured,
@@ -40,6 +41,8 @@ export function useLoginViewModel() {
         // User closed the Google sheet / consent screen: no error banner.
       } else if (err instanceof GoogleSignInNotConfiguredError) {
         setError(translations.auth.errorNotConfigured);
+      } else if (err instanceof GoogleSignInConfigurationError) {
+        setError(translations.auth.errorGoogleConfig);
       } else if (err instanceof GoogleSignInUnavailableError) {
         setError(translations.auth.errorUnavailable);
       } else if (err instanceof ApiError && err.isNetworkError) {
