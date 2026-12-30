@@ -575,6 +575,15 @@ export const offlineService: OfflineService = {
     });
   },
 
+  async removeDocument(userId, documentId) {
+    if (getOfflineOwner() !== userId) return;
+    const doc = await localStorage.getOfflineDocument(userId, documentId).catch(() => null);
+    if (doc?.localUri) deleteFile(doc.localUri);
+    await localStorage.deleteOfflineDocument(userId, documentId);
+    // The document is gone for this user (#291): old answers must stop presenting its passages as available.
+    await localStorage.markDocumentReferencesUnavailable(userId, documentId);
+  },
+
   async syncAll(userId) {
     const storedSpaces = await localStorage.getOfflineSpaces(userId);
     for (const space of storedSpaces) {

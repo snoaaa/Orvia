@@ -367,6 +367,20 @@ export class PortalSessionService {
     }
   }
 
+  /**
+   * Signs out: asks the API to revoke the current session (`POST /auth/logout`), then clears the
+   * local session and tokens. The local session is cleared even if the API call fails.
+   */
+  logOut(): Observable<void> {
+    return this.http.post<void>(`${this.apiUrl}/auth/logout`, {}).pipe(
+      map(() => this.clearSession()),
+      catchError(() => {
+        this.clearSession();
+        return of<void>(undefined);
+      })
+    );
+  }
+
   /** Clears the session store and removes stored tokens on sign-out or account switch. */
   clearSession(): void {
     this.user.set(null);

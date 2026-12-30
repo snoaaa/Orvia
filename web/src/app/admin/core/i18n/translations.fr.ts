@@ -113,6 +113,7 @@ export const FR_TRANSLATIONS: TranslationDictionary = {
     removalFailedTitle: 'Échec de suppression',
     removalFailedBody: 'Impossible de supprimer la photo de profil.',
     viewProfile: 'Voir le profil',
+    logOut: 'Se déconnecter',
     backToSpaces: 'Retour aux espaces',
     backToDashboard: 'Retour au tableau de bord'
   },

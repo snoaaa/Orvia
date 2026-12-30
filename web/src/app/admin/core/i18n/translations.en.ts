@@ -108,6 +108,7 @@ export const EN_TRANSLATIONS = {
     removalFailedTitle: 'Removal Failed',
     removalFailedBody: 'Could not remove profile picture.',
     viewProfile: 'View Profile',
+    logOut: 'Log out',
     backToSpaces: 'Back to Spaces',
     backToDashboard: 'Back to Dashboard'
   },
