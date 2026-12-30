@@ -7,7 +7,7 @@ import { ArModule } from './ar/ar.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { RequestIdMiddleware } from './common/observability/index.js';
-import { appConfig, authConfig, chatConfig, databaseConfig, ragConfig, storageConfig, swaggerEnvConfig, uploadConfig } from './config/index.js';
+import { appConfig, authConfig, chatConfig, databaseConfig, mailConfig, ragConfig, storageConfig, swaggerEnvConfig, uploadConfig } from './config/index.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
@@ -24,7 +24,7 @@ import { SystemModule } from './system/system.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [appConfig, authConfig, chatConfig, databaseConfig, ragConfig, storageConfig, swaggerEnvConfig, uploadConfig],
+      load: [appConfig, authConfig, chatConfig, databaseConfig, mailConfig, ragConfig, storageConfig, swaggerEnvConfig, uploadConfig],
     }),
     ScheduleModule.forRoot(),
     PrismaModule,

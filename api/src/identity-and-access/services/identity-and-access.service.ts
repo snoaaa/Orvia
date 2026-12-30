@@ -5,6 +5,7 @@ import { Prisma } from '@prisma/client';
 import argon2 from 'argon2';
 import { AuditEvents, type SchoolChanges, type SchoolSnapshot, type UserChanges } from '../../audit/builders/audit-events.builder.js';
 import { AuditService } from '../../audit/services/audit.service.js';
+import { MailService } from '../../mail/mail.service.js';
 import { SYSTEM_AUDIT_CONTEXT, type AuditRequestContext } from '../../audit/utils/audit-request-context.util.js';
 import { ActiveSessionEntity } from '../../auth/entities/index.js';
 import { SessionService } from '../../auth/services/session.service.js';
@@ -110,7 +111,50 @@ export class IdentityAndAccessService {
     private readonly sessions: SessionService,
     private readonly domainValidation: DomainValidationService,
     @Optional() @Inject(STORAGE_SERVICE) private readonly storageService?: StorageService,
+    @Optional() private readonly mail?: MailService,
   ) {}
+
+  /** Sends the invitation email when the mail transport is configured; never fails the invitation. */
+  private async deliverAdminInvitation(
+    entity: UserEntity,
+    setupToken: string,
+    expiresAt: Date,
+    schoolId: string | null,
+    roleName: string | null,
+  ): Promise<void> {
+    if (!this.mail) return;
+    const schoolName = schoolId
+      ? ((await this.prisma.school.findUnique({ where: { id: schoolId }, select: { name: true } }))?.name ?? null)
+      : null;
+    const result = await this.mail.sendAdminInvitation({
+      to: entity.email,
+      fullName: entity.fullName,
+      roleName,
+      schoolName,
+      setupToken,
+      expiresAt,
+    });
+    entity.inviteEmailSent = result.sent;
+  }
+
+  /** Sends the Google invitation email (students/staff/parents) when the mail transport is configured. */
+  private async deliverGoogleInvitation(
+    entity: UserEntity,
+    schoolId: string | null,
+    roleName: string | null,
+  ): Promise<void> {
+    if (!this.mail) return;
+    const schoolName = schoolId
+      ? ((await this.prisma.school.findUnique({ where: { id: schoolId }, select: { name: true } }))?.name ?? null)
+      : null;
+    const result = await this.mail.sendGoogleInvitation({
+      to: entity.email,
+      fullName: entity.fullName,
+      roleName,
+      schoolName,
+    });
+    entity.inviteEmailSent = result.sent;
+  }
 
   /**
    * GET /users (#38): search, filters, pagination and sorting, scoped to the admin's schools.
@@ -603,7 +647,19 @@ export class IdentityAndAccessService {
       }
       throw error;
     }
-    return UserMapper.toEntity(created);
+    const entity = UserMapper.toEntity(created);
+    if (isAdmin && setupToken && setupTokenExpiresAt) {
+      entity.setupToken = setupToken;
+      entity.setupTokenExpiresAt = setupTokenExpiresAt;
+      await this.deliverAdminInvitation(
+        entity,
+        setupToken,
+        setupTokenExpiresAt,
+        dto.schoolId ?? null,
+        role?.name ?? dto.role ?? null,
+      );
+    }
+    return entity;
   }
 
   /**
@@ -731,9 +787,18 @@ export class IdentityAndAccessService {
       });
 
       const entity = UserMapper.toEntity(created);
-      if (isAdmin && setupToken) {
+      if (isAdmin && setupToken && setupTokenExpiresAt) {
         entity.setupToken = setupToken;
         entity.setupTokenExpiresAt = setupTokenExpiresAt;
+        await this.deliverAdminInvitation(
+          entity,
+          setupToken,
+          setupTokenExpiresAt,
+          dto.schoolId ?? null,
+          role?.name ?? dto.role ?? null,
+        );
+      } else {
+        await this.deliverGoogleInvitation(entity, dto.schoolId ?? null, role?.name ?? dto.role ?? null);
       }
       return entity;
     } catch (error) {
@@ -744,6 +809,84 @@ export class IdentityAndAccessService {
     }
   }
 
+
+  /**
+   * POST /identity/users/:id/resend-invite: sends the invitation email again to an INVITED user.
+   *
+   * For an invited administrator (`authProvider: local`) a fresh 24-hour setup token is created,
+   * previous unused setup links are invalidated, and the new link is emailed. For a Google invitee
+   * the informational invitation email is sent again. The new setup token is returned to the caller
+   * (so the portal can still offer a copy link when automatic email is not configured).
+   */
+  async resendInvitation(
+    userId: string,
+    actor: AuthenticatedUser,
+    auditContext: AuditRequestContext = SYSTEM_AUDIT_CONTEXT,
+  ): Promise<UserEntity> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      include: {
+        assignments: {
+          where: { deletedAt: null },
+          include: { role: { select: { name: true } }, school: { select: { name: true } } },
+        },
+      },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.status !== 'INVITED') {
+      throw new ConflictException('Only invited users can receive a new invitation email');
+    }
+
+    const scope = schoolsWithPermission(actor, 'users:invite');
+    if (scope !== 'all') {
+      const allowed = new Set(scope);
+      const schoolIds = user.assignments.map((assignment) => assignment.schoolId);
+      if (schoolIds.length === 0 || schoolIds.some((schoolId) => !allowed.has(schoolId))) {
+        throw new ForbiddenException('You cannot invite this user');
+      }
+    }
+
+    const primary = user.assignments[0];
+    const roleName = primary?.role.name ?? null;
+    const schoolId = primary?.schoolId ?? null;
+    const entity = UserMapper.toEntity(user);
+
+    if (user.authProvider === 'local') {
+      const setupToken = randomBytes(32).toString('hex');
+      const setupTokenExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+      const tokenHash = createHash('sha256').update(setupToken).digest('hex');
+      await this.prisma.$transaction(async (tx) => {
+        // A new link replaces the previous ones that were never used.
+        await tx.passwordSetupToken.updateMany({
+          where: { userId: user.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        await tx.passwordSetupToken.create({
+          data: { userId: user.id, tokenHash, expiresAt: setupTokenExpiresAt },
+        });
+        await this.audit.record(
+          AuditEvents.userInvited(
+            {
+              invitedUserId: user.id,
+              email: user.email,
+              schoolId,
+              invitedBy: { userId: actor.id, role: actor.role, schoolId: actor.schoolId },
+            },
+            auditContext,
+          ),
+          tx,
+        );
+      });
+      entity.setupToken = setupToken;
+      entity.setupTokenExpiresAt = setupTokenExpiresAt;
+      await this.deliverAdminInvitation(entity, setupToken, setupTokenExpiresAt, schoolId, roleName);
+    } else {
+      await this.deliverGoogleInvitation(entity, schoolId, roleName);
+    }
+    return entity;
+  }
 
   /**
    * Role given to an invited user in `schoolId` (default STUDENT, the least-privileged school

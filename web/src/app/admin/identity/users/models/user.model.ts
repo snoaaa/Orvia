@@ -42,6 +42,8 @@ export interface UserEntity {
   status: UserStatus;
   setupToken?: string | null;
   setupTokenExpiresAt?: string | null;
+  /** True when the automatic invitation email was accepted by the mail provider. */
+  inviteEmailSent?: boolean;
   createdAt: string;
   updatedAt: string;
   assignments?: UserSchoolAssignment[];

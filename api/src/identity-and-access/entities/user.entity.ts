@@ -35,6 +35,13 @@ export class UserEntity {
   })
   setupTokenExpiresAt?: Date | null;
 
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      'Whether the automatic invitation email was accepted by the mail provider. Absent when automatic email delivery is not configured (the setup link stays copyable in the portal).',
+  })
+  inviteEmailSent?: boolean;
+
   @ApiProperty({ example: '2026-10-17T12:00:00.000Z', description: 'Creation timestamp' })
   createdAt: Date;
 

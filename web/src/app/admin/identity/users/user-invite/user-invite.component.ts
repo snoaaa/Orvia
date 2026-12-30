@@ -30,7 +30,7 @@ export interface BulkInviteRow {
   message: string | null;
 }
 
-/** What the invitation email will say, shown on the confirmation screen until the mail transport exists. */
+/** What the invitation email says, shown on the confirmation screen (sent copy + manual fallback link). */
 export interface InvitationSummary {
   fullName: string;
   email: string;
@@ -39,6 +39,8 @@ export interface InvitationSummary {
   groupName: string | null;
   setupLink: string | null;
   expiresAt: string | null;
+  /** True when the backend sent the invitation email through the mail provider. */
+  emailSent: boolean;
 }
 
 /** The columns of the CSV, with what each one holds: the page shows this next to the upload area. */
@@ -430,9 +432,9 @@ export class UserInviteComponent implements OnInit {
         next: (user: UserEntity) => {
           this.isSaving.set(false);
           const setupToken = user.setupToken?.trim();
-          // The invitation is delivered by email (the mail transport comes later, #58): until then the
-          // confirmation screen carries everything the email will say, including the setup link for an
-          // invited administrator, so the invitation can still be completed today.
+          // The backend sends the invitation email automatically when mail delivery is configured.
+          // The confirmation screen always carries the setup link (admin) so it can still be shared
+          // manually if the provider is not configured or the email does not arrive.
           this.invitation.set({
             fullName: user.fullName,
             email: user.email,
@@ -440,7 +442,8 @@ export class UserInviteComponent implements OnInit {
             schoolName: this.schoolLabel(schoolId),
             groupName: this.groupLabel(effectiveGroupId),
             setupLink: setupToken ? this.buildSetupLink(setupToken) : null,
-            expiresAt: user.setupTokenExpiresAt ?? null
+            expiresAt: user.setupTokenExpiresAt ?? null,
+            emailSent: user.inviteEmailSent === true
           });
           this.toast.success(isFr ? 'Invitation créée' : 'Invitation created', {
             description: isFr

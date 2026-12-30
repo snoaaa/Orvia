@@ -741,7 +741,9 @@ export const EN_TRANSLATIONS = {
   invite: {
     createdHeading: 'Invitation created',
     heading: 'Invite Users',
-    createdDesc: 'This is what the invitation email will say. Mail delivery is being wired up; everything below is ready to be sent.',
+    createdDesc:
+      'The automatic invitation email could not be sent (email delivery is not configured). Share the details below with the person.',
+    createdDescEmailSent: 'The invitation email was sent to {{email}}. A copy of what they received is below.',
     bulkDesc:
       'Invite a whole class at once: paste a CSV or a JSON list, check the preview, then send. Each row is invited on its own, so one bad line does not stop the others.',
     singleDesc: 'The person joins with their school email (Google sign-in) — no password is set here.',
@@ -761,10 +763,14 @@ export const EN_TRANSLATIONS = {
     validUntil: 'Valid until {{date}}',
     setupLinkAria: 'Setup link',
     adminInviteHelp:
-      'Google sign-in is refused for administrators, so they set their password through this link. Until the invitation email is sent automatically, share it with them.',
-    googleInviteHelpPrefix: 'They sign in on the login page with',
-    googleInviteHelpMid: 'using',
+      'Google sign-in is refused for administrators, so they set their password through this link. Automatic email delivery is not configured, so copy this link and send it to them.',
+    adminInviteEmailSent:
+      'The invitation email with this one-time setup link was sent to {{email}}. You can still copy the link below as a backup.',
+    googleInviteHelpPrefix: 'They sign in with',
+    googleInviteHelpMid: 'in the Orvia mobile app using',
     googleInviteHelpSuffix: 'No setup link is needed for this role.',
+    googleInviteEmailSent:
+      'The invitation email was sent to {{email}}. They sign in with Google in the Orvia mobile app using this address.',
     inviteAnother: 'Invite another',
     goToUserList: 'Go to the user list',
     whyNotActiveTitle: 'Why they are not active yet',

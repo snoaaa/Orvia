@@ -43,6 +43,30 @@ TLS: Let's Encrypt certificate `orvia-api.kelingumaaliasn2k.com` covering both h
 - Published demo AR fiche **Campus welcome point** in *Orvia Campus Guide* (marker `ar-3db1aa5fc3`,
   two steps with markers, evidence linked to *Orvia Institutional Handbook*).
 
+## Invitation emails (Resend)
+
+The backend sends invitation emails automatically when `RESEND_API_KEY` and `MAIL_FROM` are set
+(`api/src/mail/mail.service.ts`, HTTP call to Resend, no extra npm dependency):
+
+- invited administrator (`authProvider: local`): email with the one-time `/admin/set-first-password/<token>`
+  link (built from `WEB_APP_URL`, 24 h expiry), in English and French;
+- invited Google user (student/staff/parent): informational email asking them to sign in with Google
+  in the mobile app;
+- `POST /identity/users/:id/resend-invite` (`users:invite`, school-scoped) creates a fresh 24 h token
+  (invalidating older unused ones) and re-sends the email. A Google invitee gets the info email again.
+- When mail is not configured the API answers `inviteEmailSent: false`, logs a warning and the portal
+  keeps showing the copyable setup link (manual fallback). Provider errors are logged, never fail the invite.
+
+Resend setup:
+
+1. Create an account at https://resend.com and add the domain `kelingumaaliasn2k.com`.
+2. Add the DNS records Resend shows (DKIM `resend._domainkey` TXT and the `send` subdomain MX/SPF
+   records) in Cloudflare DNS; wait until the domain is Verified.
+3. Create an API key (Sending access) and put in `/opt/orvia-api/.env`:
+   `RESEND_API_KEY=re_...`, `MAIL_FROM="Orvia <no-reply@kelingumaaliasn2k.com>"`,
+   `WEB_APP_URL=https://orvia.kelingumaaliasn2k.com`, then
+   `cd /opt/orvia-api && sudo docker compose up -d --force-recreate orvia-api`.
+
 ## Mobile build
 
 - `mobile/eas.json` (preview + production) points to `https://orvia-api.kelingumaaliasn2k.com`

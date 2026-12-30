@@ -746,7 +746,9 @@ export const FR_TRANSLATIONS: TranslationDictionary = {
   invite: {
     createdHeading: 'Invitation créée',
     heading: 'Inviter des utilisateurs',
-    createdDesc: "Voici le contenu de l'invitation prête à être envoyée.",
+    createdDesc:
+      "L'e-mail d'invitation automatique n'a pas pu être envoyé (envoi d'e-mails non configuré). Transmettez les informations ci-dessous à la personne.",
+    createdDescEmailSent: "L'e-mail d'invitation a été envoyé à {{email}}. Une copie du contenu envoyé figure ci-dessous.",
     bulkDesc:
       'Invitez toute une classe en une fois : collez un CSV ou un JSON, vérifiez l’aperçu puis lancez l’envoi. Chaque ligne est indépendante.',
     singleDesc: 'La personne rejoint avec son e-mail (connexion Google) — aucun mot de passe requis ici.',
@@ -766,10 +768,14 @@ export const FR_TRANSLATIONS: TranslationDictionary = {
     validUntil: "Valable jusqu'au {{date}}",
     setupLinkAria: 'Lien de configuration',
     adminInviteHelp:
-      'La connexion Google est refusée aux administrateurs : ils définissent leur mot de passe via ce lien. Transmettez-leur ce lien.',
-    googleInviteHelpPrefix: 'Connexion sur la page de connexion avec',
-    googleInviteHelpMid: 'avec',
+      "La connexion Google est refusée aux administrateurs : ils définissent leur mot de passe via ce lien. L'envoi automatique d'e-mails n'est pas configuré : copiez ce lien et transmettez-leur.",
+    adminInviteEmailSent:
+      "L'e-mail d'invitation contenant ce lien de configuration unique a été envoyé à {{email}}. Vous pouvez toujours copier le lien ci-dessous par précaution.",
+    googleInviteHelpPrefix: 'Connexion avec',
+    googleInviteHelpMid: "dans l'application mobile Orvia avec",
     googleInviteHelpSuffix: 'Aucun lien de configuration requis pour ce rôle.',
+    googleInviteEmailSent:
+      "L'e-mail d'invitation a été envoyé à {{email}}. La personne se connecte avec Google dans l'application mobile Orvia avec cette adresse.",
     inviteAnother: 'Inviter une autre personne',
     goToUserList: 'Voir la liste des utilisateurs',
     whyNotActiveTitle: 'Pourquoi le compte est encore inactif',
