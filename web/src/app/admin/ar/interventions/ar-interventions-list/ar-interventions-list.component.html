@@ -1,0 +1,165 @@
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+          <h5 class="mb-1">{{ i18n.dict().ar.interventionsTitle }}</h5>
+          <p class="mb-0 text-muted text-sm">{{ i18n.dict().ar.interventionsSubtitle }}</p>
+        </div>
+        <form class="d-flex align-items-end gap-2" (ngSubmit)="applyFilters()">
+          <select
+            id="ar-interventions-status"
+            class="form-select form-select-sm"
+            [ngModel]="status()"
+            (ngModelChange)="status.set($event)"
+            name="status"
+          >
+            <option value="">{{ i18n.dict().ar.statusAll }}</option>
+            <option value="in_progress">{{ i18n.dict().ar.interventionInProgress }}</option>
+            <option value="completed">{{ i18n.dict().ar.interventionCompleted }}</option>
+            <option value="aborted">{{ i18n.dict().ar.interventionAborted }}</option>
+          </select>
+          <button type="submit" class="btn btn-sm btn-outline-primary" id="ar-interventions-filter-btn">
+            {{ i18n.dict().common.search }}
+          </button>
+        </form>
+      </div>
+      <div class="card-body">
+        @if (error()) {
+          <div class="alert alert-danger" role="alert">{{ error() }}</div>
+        }
+        @if (loading()) {
+          <div class="text-muted py-4 text-center">{{ i18n.dict().common.loading }}</div>
+        } @else if (items().length === 0) {
+          <div class="text-muted py-4 text-center">{{ i18n.dict().ar.interventionsEmpty }}</div>
+        } @else {
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="ar-interventions-table">
+              <thead>
+                <tr>
+                  <th>{{ i18n.dict().ar.columns.fiche }}</th>
+                  <th>{{ i18n.dict().ar.columns.school }}</th>
+                  <th>{{ i18n.dict().ar.columns.user }}</th>
+                  <th>{{ i18n.dict().ar.columns.status }}</th>
+                  <th>{{ i18n.dict().ar.columns.steps }}</th>
+                  <th>{{ i18n.dict().ar.columns.started }}</th>
+                  <th>{{ i18n.dict().ar.columns.photo }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of items(); track item.id) {
+                  <tr class="cursor-pointer" [id]="'ar-intervention-' + item.id" (click)="select(item)">
+                    <td>{{ item.ficheTitle }}</td>
+                    <td>{{ item.schoolName }}</td>
+                    <td>
+                      {{ item.userFullName || item.userEmail || item.userId }}
+                      @if (item.userEmail && item.userFullName) {
+                        <div class="text-muted text-sm">{{ item.userEmail }}</div>
+                      }
+                    </td>
+                    <td>
+                      <span
+                        class="badge border"
+                        [class.bg-light-success]="item.status === 'completed'"
+                        [class.border-success]="item.status === 'completed'"
+                        [class.text-success]="item.status === 'completed'"
+                        [class.bg-light-warning]="item.status === 'in_progress'"
+                        [class.border-warning]="item.status === 'in_progress'"
+                        [class.text-warning]="item.status === 'in_progress'"
+                        [class.bg-light-danger]="item.status === 'aborted'"
+                        [class.border-danger]="item.status === 'aborted'"
+                        [class.text-danger]="item.status === 'aborted'"
+                      >
+                        {{ statusLabel(item.status) }}
+                      </span>
+                    </td>
+                    <td>{{ item.confirmedSteps.length }}</td>
+                    <td>{{ item.startedAt | date: 'short':'':i18n.dateLocale() }}</td>
+                    <td>{{ item.photoUrl ? i18n.dict().common.yes : i18n.dict().common.no }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <div class="d-flex align-items-center justify-content-between mt-3">
+            <span class="text-muted text-sm">{{ pageSummary() }}</span>
+            <div class="btn-group">
+              <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="page() <= 1" (click)="previousPage()">
+                {{ i18n.dict().ar.previous }}
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="page() >= totalPages()"
+                (click)="nextPage()"
+              >
+                {{ i18n.dict().ar.next }}
+              </button>
+            </div>
+          </div>
+        }
+
+        @if (selected(); as item) {
+          <div class="border rounded p-3 mt-4" id="ar-intervention-detail">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+              <div>
+                <h6 class="mb-1">{{ item.ficheTitle }}</h6>
+                <div class="text-muted text-sm">
+                  {{ item.userFullName || item.userEmail }} · {{ item.startedAt | date: 'medium':'':i18n.dateLocale() }}
+                  @if (item.completedAt) {
+                    · {{ item.completedAt | date: 'medium':'':i18n.dateLocale() }}
+                  }
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" (click)="closeDetail()">
+                {{ i18n.dict().ar.close }}
+              </button>
+            </div>
+            <div class="row g-3">
+              <div class="col-lg-6">
+                <h6 class="text-sm text-uppercase text-muted">{{ i18n.dict().ar.confirmedSteps }}</h6>
+                @if (item.confirmedSteps.length === 0) {
+                  <p class="text-muted text-sm">{{ i18n.dict().ar.noConfirmedSteps }}</p>
+                } @else {
+                  <ol class="mb-0">
+                    @for (step of item.confirmedSteps; track step.stepId) {
+                      <li>
+                        {{ step.title }}
+                        <span class="text-muted text-sm">· {{ step.confirmedAt | date: 'shortTime':'':i18n.dateLocale() }}</span>
+                      </li>
+                    }
+                  </ol>
+                }
+                @if (item.note) {
+                  <h6 class="text-sm text-uppercase text-muted mt-3">{{ i18n.dict().ar.note }}</h6>
+                  <p class="mb-0">{{ item.note }}</p>
+                }
+              </div>
+              <div class="col-lg-6">
+                <h6 class="text-sm text-uppercase text-muted">{{ i18n.dict().ar.photo }}</h6>
+                @if (loadingPhoto()) {
+                  <p class="text-muted text-sm">{{ i18n.dict().common.loading }}</p>
+                } @else if (photoUrl(); as photo) {
+                  <div class="ar-photo-wrapper position-relative d-inline-block border rounded overflow-hidden">
+                    <img [src]="photo" [alt]="i18n.dict().ar.photo" style="max-width: 100%; display: block" />
+                    @for (annotation of item.photoAnnotations; track $index) {
+                      <span
+                        class="ar-photo-annotation badge bg-dark text-white position-absolute"
+                        [style.left]="annotationLeft(annotation.x)"
+                        [style.top]="annotationTop(annotation.y)"
+                      >
+                        {{ annotation.label || '•' }}
+                      </span>
+                    }
+                  </div>
+                } @else {
+                  <p class="text-muted text-sm">{{ i18n.dict().ar.noPhoto }}</p>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+</div>

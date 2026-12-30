@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orvia",
     "slug": "mobile",
-    "version": "1.0.0",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "orvia",
@@ -20,7 +20,7 @@
     },
     "android": {
       "package": "com.orvia.mobileapp",
-      "versionCode": 2,
+      "versionCode": 7,
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -81,6 +81,14 @@
           "microphonePermission": false,
           "cameraPermission": "Allow Orvia to capture photos of documents.",
           "photosPermission": "Allow Orvia to select document images from your photo library."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Orvia uses the camera for AR assistance (equipment recognition, step markers and annotated photos).",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "./plugins/with-jitpack-blurview.js",

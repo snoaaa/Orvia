@@ -1,4 +1,5 @@
 export * from "./api";
+export * from "./ar-service";
 export * from "./auth-service";
 export * from "./chat-service";
 export * from "./conversation-service";

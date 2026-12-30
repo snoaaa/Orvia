@@ -136,6 +136,20 @@ export class UserManagementService {
   }
 
   /**
+   * Re-sends the invitation email to an `INVITED` user (`POST /identity/users/:id/resend-invite`).
+   * For invited administrators this invalidates previous unused setup links and returns a fresh token.
+   */
+  resendInvitation(id: string): Observable<UserEntity> {
+    return this.http
+      .post<UserEntity>(`${this.apiUrl}/identity/users/${encodeURIComponent(id)}/resend-invite`, {})
+      .pipe(
+        catchError((error) => {
+          return throwError(() => error);
+        })
+      );
+  }
+
+  /**
    * Fetches all schools visible to the current administrator (across pages).
    */
   getSchools(): Observable<SchoolSummaryOption[]> {

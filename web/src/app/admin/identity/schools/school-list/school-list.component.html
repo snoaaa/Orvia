@@ -173,45 +173,43 @@
                     }
                   </td>
                   <td class="text-end text-nowrap pe-4">
-                    @if (canEditSchool(school.id) || canChangeStatus()) {
-                      <div class="d-inline-block" ngbDropdown container="body" placement="bottom-end">
-                        <button
-                          type="button"
-                          class="btn btn-icon btn-link-secondary dropdown-toggle arrow-none"
-                          ngbDropdownToggle
-                          [title]="i18n.dict().schools.actionsTitle"
-                          [attr.aria-label]="i18n.dict().schools.actionsAria"
-                        >
-                          <i class="ti ti-dots-vertical f-18"></i>
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-end shadow" ngbDropdownMenu>
-                          @if (canEditSchool(school.id)) {
-                            <a class="dropdown-item" [routerLink]="['/admin/schools', school.id, 'edit']" ngbDropdownItem>
-                              <i class="ti ti-edit text-primary me-2 f-15"></i>
-                              <span>{{ i18n.dict().schools.editSchool }}</span>
-                            </a>
+                    <div class="d-inline-block" ngbDropdown container="body" placement="bottom-end">
+                      <button
+                        type="button"
+                        class="btn btn-icon btn-link-secondary dropdown-toggle arrow-none"
+                        ngbDropdownToggle
+                        [title]="i18n.dict().schools.actionsTitle"
+                        [attr.aria-label]="i18n.dict().schools.actionsAria"
+                      >
+                        <i class="ti ti-dots-vertical f-18"></i>
+                      </button>
+                      <div class="dropdown-menu dropdown-menu-end shadow" ngbDropdownMenu>
+                        <a class="dropdown-item" [routerLink]="['/admin/schools', school.id]" ngbDropdownItem>
+                          <i class="ti ti-eye text-primary me-2 f-15"></i>
+                          <span>{{ i18n.dict().schools.viewDetails }}</span>
+                        </a>
+                        @if (canEditSchool(school.id)) {
+                          <a class="dropdown-item" [routerLink]="['/admin/schools', school.id, 'edit']" ngbDropdownItem>
+                            <i class="ti ti-edit text-primary me-2 f-15"></i>
+                            <span>{{ i18n.dict().schools.editSchool }}</span>
+                          </a>
+                        }
+                        @if (canChangeStatus()) {
+                          <div class="dropdown-divider my-1"></div>
+                          @if (isDeactivated(school)) {
+                            <button type="button" class="dropdown-item text-success" (click)="openReactivateModal(school, $event)" ngbDropdownItem>
+                              <i class="ti ti-check text-success me-2 f-15"></i>
+                              <span>{{ i18n.dict().schools.reactivateSchool }}</span>
+                            </button>
+                          } @else {
+                            <button type="button" class="dropdown-item text-danger" (click)="openDeactivateModal(school, $event)" ngbDropdownItem>
+                              <i class="ti ti-ban text-danger me-2 f-15"></i>
+                              <span>{{ i18n.dict().schools.deactivateSchool }}</span>
+                            </button>
                           }
-                          @if (canChangeStatus()) {
-                            @if (canEditSchool(school.id)) {
-                              <div class="dropdown-divider my-1"></div>
-                            }
-                            @if (isDeactivated(school)) {
-                              <button type="button" class="dropdown-item text-success" (click)="openReactivateModal(school, $event)" ngbDropdownItem>
-                                <i class="ti ti-check text-success me-2 f-15"></i>
-                                <span>{{ i18n.dict().schools.reactivateSchool }}</span>
-                              </button>
-                            } @else {
-                              <button type="button" class="dropdown-item text-danger" (click)="openDeactivateModal(school, $event)" ngbDropdownItem>
-                                <i class="ti ti-ban text-danger me-2 f-15"></i>
-                                <span>{{ i18n.dict().schools.deactivateSchool }}</span>
-                              </button>
-                            }
-                          }
-                        </div>
+                        }
                       </div>
-                    } @else {
-                      <span class="text-muted text-sm">{{ i18n.dict().common.readOnly }}</span>
-                    }
+                    </div>
                   </td>
                 </tr>
               }

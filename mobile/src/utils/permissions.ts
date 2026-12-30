@@ -23,6 +23,7 @@ export const PERMISSIONS = {
   DEVICES_MANAGE: "devices:manage",
   SYNC_EXECUTE: "sync:execute",
   OFFLINE_SELECT: "offline:select",
+  AR_USE: "ar:use",
 } as const;
 
 export type PermissionCode = (typeof PERMISSIONS)[keyof typeof PERMISSIONS] | (string & {});
@@ -125,4 +126,9 @@ export function canReportAnswers(user: AuthenticatedUser | null | undefined): bo
 
 export function canUseOfflineSync(user: AuthenticatedUser | null | undefined): boolean {
   return hasAnyPermission(user, [PERMISSIONS.SYNC_EXECUTE, PERMISSIONS.OFFLINE_SELECT]);
+}
+
+/** AR assistance (spec §8): requires `ar:use`. Document visibility still applies to the published fiches. */
+export function canUseAr(user: AuthenticatedUser | null | undefined): boolean {
+  return hasPermission(user, PERMISSIONS.AR_USE);
 }

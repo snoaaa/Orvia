@@ -54,7 +54,11 @@
             <div>
               <h5 class="mb-1">{{ 'invite.readyHeading' | t: { email: sent.email } }}</h5>
               <p class="mb-0 text-muted text-sm">
-                {{ 'invite.readySubtitle' | t }}
+                @if (sent.emailSent) {
+                  {{ 'invite.createdDescEmailSent' | t: { email: sent.email } }}
+                } @else {
+                  {{ 'invite.createdDesc' | t }}
+                }
               </p>
             </div>
           </div>
@@ -91,15 +95,26 @@
                 </button>
               </div>
               <div class="form-text mt-2">
-                {{ 'invite.adminInviteHelp' | t }}
+                @if (sent.emailSent) {
+                  {{ 'invite.adminInviteEmailSent' | t: { email: sent.email } }}
+                } @else {
+                  {{ 'invite.adminInviteHelp' | t }}
+                }
               </div>
             </div>
           } @else {
-            <div class="alert alert-light border">
-              <i class="ti ti-info-circle me-1"></i>
-              {{ 'invite.googleInviteHelpPrefix' | t }} <strong>{{ 'auth.googleButton' | t }}</strong> {{ 'invite.googleInviteHelpMid' | t }}
-              <strong>{{ sent.email }}</strong>. {{ 'invite.googleInviteHelpSuffix' | t }}
-            </div>
+            @if (sent.emailSent) {
+              <div class="alert alert-success">
+                <i class="ti ti-mail-check me-1"></i>
+                {{ 'invite.googleInviteEmailSent' | t: { email: sent.email } }}
+              </div>
+            } @else {
+              <div class="alert alert-light border">
+                <i class="ti ti-info-circle me-1"></i>
+                {{ 'invite.googleInviteHelpPrefix' | t }} <strong>{{ 'auth.googleButton' | t }}</strong> {{ 'invite.googleInviteHelpMid' | t }}
+                <strong>{{ sent.email }}</strong>. {{ 'invite.googleInviteHelpSuffix' | t }}
+              </div>
+            }
           }
 
           <div class="d-flex align-items-center gap-2 flex-wrap">

@@ -14,6 +14,7 @@ import { GroupOption } from '../../assignments/models/assignment.model';
 import { PortalSessionService } from '../../services/portal-session.service';
 import { AssignableRoleOption, SchoolSummaryOption, UserEntity } from '../models/user.model';
 import { UserManagementService } from '../services/user-management.service';
+import { buildAdminSetupLink, copyTextToClipboard } from '../utils/invite-link.util';
 
 /** One line of a bulk invitation, as parsed from the CSV or the JSON (single mode does not use it). */
 export interface BulkInviteRow {
@@ -30,7 +31,7 @@ export interface BulkInviteRow {
   message: string | null;
 }
 
-/** What the invitation email will say, shown on the confirmation screen until the mail transport exists. */
+/** What the invitation email says, shown on the confirmation screen (sent copy + manual fallback link). */
 export interface InvitationSummary {
   fullName: string;
   email: string;
@@ -39,6 +40,8 @@ export interface InvitationSummary {
   groupName: string | null;
   setupLink: string | null;
   expiresAt: string | null;
+  /** True when the backend sent the invitation email through the mail provider. */
+  emailSent: boolean;
 }
 
 /** The columns of the CSV, with what each one holds: the page shows this next to the upload area. */
@@ -430,9 +433,9 @@ export class UserInviteComponent implements OnInit {
         next: (user: UserEntity) => {
           this.isSaving.set(false);
           const setupToken = user.setupToken?.trim();
-          // The invitation is delivered by email (the mail transport comes later, #58): until then the
-          // confirmation screen carries everything the email will say, including the setup link for an
-          // invited administrator, so the invitation can still be completed today.
+          // The backend sends the invitation email automatically when mail delivery is configured.
+          // The confirmation screen always carries the setup link (admin) so it can still be shared
+          // manually if the provider is not configured or the email does not arrive.
           this.invitation.set({
             fullName: user.fullName,
             email: user.email,
@@ -440,7 +443,8 @@ export class UserInviteComponent implements OnInit {
             schoolName: this.schoolLabel(schoolId),
             groupName: this.groupLabel(effectiveGroupId),
             setupLink: setupToken ? this.buildSetupLink(setupToken) : null,
-            expiresAt: user.setupTokenExpiresAt ?? null
+            expiresAt: user.setupTokenExpiresAt ?? null,
+            emailSent: user.inviteEmailSent === true
           });
           this.toast.success(isFr ? 'Invitation créée' : 'Invitation created', {
             description: isFr
@@ -484,21 +488,12 @@ export class UserInviteComponent implements OnInit {
 
   /** The setup page of an invited administrator, as the email will link to it (#58, #26). */
   buildSetupLink(token: string): string {
-    const origin = typeof window !== 'undefined' && window.location ? window.location.origin : '';
-    return `${origin}/admin/set-first-password/${token}`;
+    return buildAdminSetupLink(token);
   }
 
   /** Copies the setup link, so it can be shared by hand until the mail transport exists. */
   copySetupLink(): void {
-    const link = this.invitation()?.setupLink;
-    if (!link) return;
-    const clipboard = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
-    if (clipboard?.writeText) {
-      clipboard.writeText(link).then(
-        () => this.copied.set(true),
-        () => this.copied.set(false)
-      );
-    }
+    copyTextToClipboard(this.invitation()?.setupLink ?? undefined, (copied) => this.copied.set(copied));
   }
 
   /** Starts a fresh invitation without leaving the page. */

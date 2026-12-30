@@ -11,6 +11,7 @@ import { CardComponent } from '../../../theme/shared/components/card/card.compon
 import { GroupOption, UpdateAssignmentPayload } from '../../assignments/models/assignment.model';
 import { AssignmentService } from '../../assignments/services/assignment.service';
 import { PortalSessionService } from '../../services/portal-session.service';
+import { sessionGrantsInSchool } from '../../../documents/shared/api-permissions.util';
 import { ConfirmationModalComponent } from '../components/confirmation-modal/confirmation-modal.component';
 import {
   ActiveSession,
@@ -20,6 +21,11 @@ import {
   UserSchoolAssignment
 } from '../models/user.model';
 import { UserManagementService } from '../services/user-management.service';
+import {
+  buildResentSetupLink,
+  copyTextToClipboard,
+  formatResendInviteDescription
+} from '../utils/invite-link.util';
 
 @Component({
   selector: 'app-user-edit',
@@ -53,6 +59,9 @@ export class UserEditComponent implements OnInit {
   readonly isSaving = signal<boolean>(false);
   readonly isSessionsLoading = signal<boolean>(false);
   readonly copiedId = signal<boolean>(false);
+  readonly isResendingInvite = signal<boolean>(false);
+  readonly resentSetupLink = signal<{ email: string; link: string } | null>(null);
+  readonly copiedSetupLink = signal<boolean>(false);
 
   // Role assignment & document management state (#94)
   readonly rawRoles = signal<AssignableRoleOption[]>([]);
@@ -383,6 +392,58 @@ export class UserEditComponent implements OnInit {
     const currentUserId = this.session.user()?.id;
     if (currentUserId && target.id === currentUserId) return false;
     return this.session.hasPermission('users:suspend');
+  }
+
+  /**
+   * True when the signed-in administrator may resend the invitation email to this `INVITED` user.
+   */
+  canResendInvitation(): boolean {
+    const target = this.user();
+    if (!target || target.status !== 'INVITED' || !this.canTouchCurrentUser()) return false;
+    if (this.session.isPlatformAdmin()) return this.session.hasPermission('users:invite');
+    const assignments = target.assignments ?? [];
+    if (assignments.length === 0) return this.session.hasPermission('users:invite');
+    return assignments.every((a) => sessionGrantsInSchool(this.session, a.schoolId, 'users:invite'));
+  }
+
+  resendInvitation(): void {
+    const target = this.user();
+    if (!target || !this.canResendInvitation() || this.isResendingInvite()) return;
+    this.isResendingInvite.set(true);
+    this.errorMessage.set('');
+    this.resentSetupLink.set(null);
+    this.copiedSetupLink.set(false);
+    const t = this.i18n.dict().users;
+
+    this.userService.resendInvitation(this.userId()).subscribe({
+      next: (updatedUser) => {
+        this.isResendingInvite.set(false);
+        this.user.update((prev) => ({
+          ...prev,
+          ...updatedUser,
+          assignments: updatedUser.assignments ?? prev?.assignments
+        }));
+        this.resentSetupLink.set(buildResentSetupLink(updatedUser));
+        this.toast.success(t.resendInviteSuccessTitle, {
+          description: formatResendInviteDescription(updatedUser, this.i18n)
+        });
+      },
+      error: (error) => {
+        this.isResendingInvite.set(false);
+        const msg = this.userService.extractErrorMessage(error, t.resendInviteErrorTitle);
+        this.errorMessage.set(msg);
+        this.toast.error(t.resendInviteErrorTitle, { description: msg });
+      }
+    });
+  }
+
+  copyResentSetupLink(): void {
+    copyTextToClipboard(this.resentSetupLink()?.link, (copied) => this.copiedSetupLink.set(copied));
+  }
+
+  dismissResentSetupLink(): void {
+    this.resentSetupLink.set(null);
+    this.copiedSetupLink.set(false);
   }
 
   /**

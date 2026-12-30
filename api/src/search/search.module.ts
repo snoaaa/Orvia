@@ -8,5 +8,7 @@ import { SearchService } from './services/search.service.js';
   imports: [ConversationsModule],
   controllers: [SearchController],
   providers: [SearchService],
+  // AR evidence lookup reuses the corpus search (same access rules and RAG search, #291+ AR).
+  exports: [SearchService],
 })
 export class SearchModule {}

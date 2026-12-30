@@ -84,6 +84,20 @@ export const adminRoutes: Routes = [
           )
       },
       {
+        // Read-only school details (`GET /schools/{id}`, needs `schools:read`).
+        path: 'schools/:id',
+        canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['schools'])],
+        data: {
+          sectionId: 'schools',
+          title: 'School details',
+          description: 'Read-only overview of an institution, its domains, limits and capabilities.'
+        },
+        loadComponent: () =>
+          import('./identity/schools/school-detail/school-detail.component').then(
+            (c) => c.SchoolDetailComponent
+          )
+      },
+      {
         path: 'users',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['users'])],
         loadComponent: () =>
@@ -240,6 +254,59 @@ export const adminRoutes: Routes = [
         loadComponent: () =>
           import('./documents/search/document-search/document-search.component').then(
             (c) => c.DocumentSearchComponent
+          )
+      },
+      {
+        path: 'ar/fiches',
+        // AR assistance (spec §8): fiche/step management for ar:manage holders.
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'AR fiches',
+          description: 'Manage AR fiches, steps, markers and reference images.'
+        },
+        loadComponent: () =>
+          import('./ar/fiches/ar-fiches-list/ar-fiches-list.component').then(
+            (c) => c.ArFichesListComponent
+          )
+      },
+      {
+        path: 'ar/fiches/new',
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'New AR fiche',
+          description: 'Create an AR fiche with its ordered steps.'
+        },
+        loadComponent: () =>
+          import('./ar/fiches/ar-fiche-edit/ar-fiche-edit.component').then(
+            (c) => c.ArFicheEditComponent
+          )
+      },
+      {
+        path: 'ar/fiches/:id',
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'Edit AR fiche',
+          description: 'Edit the fiche, its steps, marker and reference image.'
+        },
+        loadComponent: () =>
+          import('./ar/fiches/ar-fiche-edit/ar-fiche-edit.component').then(
+            (c) => c.ArFicheEditComponent
+          )
+      },
+      {
+        path: 'ar/interventions',
+        canActivate: [apiPermissionGuard('ar:manage')],
+        data: {
+          sectionId: 'ar',
+          title: 'AR interventions',
+          description: 'Field interventions recorded from the AR mode, with confirmed steps and photos.'
+        },
+        loadComponent: () =>
+          import('./ar/interventions/ar-interventions-list/ar-interventions-list.component').then(
+            (c) => c.ArInterventionsListComponent
           )
       },
       {

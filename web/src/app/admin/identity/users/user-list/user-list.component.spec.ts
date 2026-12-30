@@ -57,6 +57,7 @@ describe('UserListComponent', () => {
       }),
       suspendUser: vi.fn().mockReturnValue(of({ ...mockUsers[0], status: 'SUSPENDED' })),
       reactivateUser: vi.fn().mockReturnValue(of({ ...mockUsers[1], status: 'ACTIVE' })),
+      resendInvitation: vi.fn().mockReturnValue(of({ ...mockUsers[0], status: 'INVITED', inviteEmailSent: true })),
       getAssignableRoles: vi.fn().mockReturnValue(
         of([
           { id: 'r-pa', name: 'PLATFORM_ADMIN', scope: 'platform', level: 3 },
@@ -332,5 +333,52 @@ describe('UserListComponent', () => {
 
     component.selectedSchoolId.set('school-b');
     expect(component.getUserSchoolNames(multiSchoolUser)).toBe('Beta High, Alpha Academy');
+  });
+
+  it('enforces INVITED status and school scope when resending invitations and surfaces setup links', () => {
+    session.setUser({
+      id: 'sa-1',
+      email: 'sa@school-a.edu',
+      fullName: 'SA',
+      status: 'ACTIVE',
+      role: 'SCHOOL_ADMIN',
+      permissions: ['users:read', 'users:invite'],
+      schoolIds: ['school-a'],
+      isPlatformAdmin: false,
+      assignments: [
+        {
+          role: 'SCHOOL_ADMIN',
+          scope: 'school',
+          schoolId: 'school-a',
+          groupId: null,
+          permissions: ['users:read', 'users:invite']
+        }
+      ]
+    });
+
+    const invitedInA: UserEntity = {
+      ...mockUsers[0],
+      id: 'inv-a',
+      email: 'inv@school-a.edu',
+      status: 'INVITED',
+      assignments: [{ schoolId: 'school-a', role: 'SCHOOL_ADMIN', roleScope: 'school' }]
+    };
+    const invitedInB: UserEntity = {
+      ...mockUsers[0],
+      id: 'inv-b',
+      status: 'INVITED',
+      assignments: [{ schoolId: 'school-b', role: 'STUDENT', roleScope: 'group' }]
+    };
+
+    expect(component.canResendInvitation(invitedInA)).toBe(true);
+    expect(component.canResendInvitation(invitedInB)).toBe(false);
+    expect(component.canResendInvitation({ ...invitedInA, status: 'ACTIVE' })).toBe(false);
+
+    mockUserService.resendInvitation.mockReturnValueOnce(
+      of({ ...invitedInA, setupToken: 'list-tok-999', inviteEmailSent: false })
+    );
+    component.resendInvitation(invitedInA, new Event('click'));
+    expect(mockUserService.resendInvitation).toHaveBeenCalledWith('inv-a');
+    expect(component.resentSetupLink()?.link).toContain('/admin/set-first-password/list-tok-999');
   });
 });

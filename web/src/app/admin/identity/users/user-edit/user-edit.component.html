@@ -29,6 +29,18 @@
               <i class="badge-circle {{ getStatusBadgeClass(user()?.status) }} me-2"></i>
               <span class="f-w-600 f-14">{{ getStatusLabel(user()?.status) }}</span>
             </span>
+            @if (canResendInvitation()) {
+              <button
+                type="button"
+                id="btn-resend-invite"
+                class="btn btn-sm btn-light-primary d-inline-flex align-items-center gap-1"
+                [disabled]="isResendingInvite()"
+                (click)="resendInvitation()"
+              >
+                <i class="ti ti-mail-forward f-14"></i>
+                <span>{{ isResendingInvite() ? ('users.resendingInvite' | t) : ('users.resendInvite' | t) }}</span>
+              </button>
+            }
             @if (canChangeCurrentUserStatus()) {
               @if (user()?.status === 'ACTIVE' || user()?.status === 'INVITED') {
                 <button
@@ -54,6 +66,26 @@
             }
           </div>
         </div>
+
+        @if (resentSetupLink(); as setup) {
+          <div class="alert alert-warning mb-3" id="resent-setup-link-alert" role="status">
+            <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+              <strong class="text-sm">{{ 'users.resendInviteSetupLinkTitle' | t: { email: setup.email } }}</strong>
+              <button
+                type="button"
+                class="btn-close btn-sm"
+                [attr.aria-label]="'common.cancel' | t"
+                (click)="dismissResentSetupLink()"
+              ></button>
+            </div>
+            <div class="input-group input-group-sm">
+              <input type="text" class="form-control font-monospace" [value]="setup.link" readonly />
+              <button type="button" class="btn btn-outline-secondary" (click)="copyResentSetupLink()">
+                {{ copiedSetupLink() ? ('common.copied' | t) : ('common.copy' | t) }}
+              </button>
+            </div>
+          </div>
+        }
 
         <!-- Edit Form -->
         <form [formGroup]="editForm" (ngSubmit)="saveProfile()">

@@ -71,6 +71,9 @@ export const PERMISSION_MENU_MAP: Readonly<Record<string, string>> = {
   documents: 'documents:manage',
   // Corpus search (#282): the people who manage documents.
   search: 'documents:manage',
+  // AR assistance (spec §8): fiche/step management and field interventions (ar:manage).
+  'ar-fiches': 'ar:manage',
+  'ar-interventions': 'ar:manage',
   conversations: 'metrics:view',
   metrics: 'metrics:view',
   audit: 'audit:read',
@@ -213,6 +216,28 @@ export const NavigationItems: NavigationItem[] = [
         url: '/admin/search',
         icon: 'ti ti-search',
         permission: PERMISSION_MENU_MAP['search'],
+        state: 'live'
+      },
+      {
+        id: 'ar-fiches',
+        title: 'AR fiches',
+        translate: 'nav.items.arFiches',
+        type: 'item',
+        classes: 'nav-item',
+        url: '/admin/ar/fiches',
+        icon: 'ti ti-augmented-reality',
+        permission: PERMISSION_MENU_MAP['ar-fiches'],
+        state: 'live'
+      },
+      {
+        id: 'ar-interventions',
+        title: 'AR interventions',
+        translate: 'nav.items.arInterventions',
+        type: 'item',
+        classes: 'nav-item',
+        url: '/admin/ar/interventions',
+        icon: 'ti ti-clipboard-list',
+        permission: PERMISSION_MENU_MAP['ar-interventions'],
         state: 'live'
       }
     ]

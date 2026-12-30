@@ -7,6 +7,7 @@ export const AuditCategory = {
   IDENTITY_ACCESS: 'identity_access',
   SECURITY: 'security',
   DOCUMENTS: 'documents',
+  AR: 'ar',
 } as const;
 export type AuditCategory = (typeof AuditCategory)[keyof typeof AuditCategory];
 
@@ -55,6 +56,13 @@ export const AuditAction = {
   SPACE_CREATED: 'space_created',
   SPACE_UPDATED: 'space_updated',
   SPACE_DELETED: 'space_deleted',
+  // augmented reality (spec §8)
+  AR_FICHE_CREATED: 'ar_fiche_created',
+  AR_FICHE_UPDATED: 'ar_fiche_updated',
+  AR_FICHE_PUBLISHED: 'ar_fiche_published',
+  AR_FICHE_DELETED: 'ar_fiche_deleted',
+  AR_FICHE_IMAGE_UPDATED: 'ar_fiche_image_updated',
+  AR_INTERVENTION_RECORDED: 'ar_intervention_recorded',
 } as const;
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
 
@@ -100,6 +108,12 @@ export const AUDIT_ACTION_CATEGORY: Record<AuditAction, AuditCategory> = {
   [AuditAction.SPACE_CREATED]: AuditCategory.DOCUMENTS,
   [AuditAction.SPACE_UPDATED]: AuditCategory.DOCUMENTS,
   [AuditAction.SPACE_DELETED]: AuditCategory.DOCUMENTS,
+  [AuditAction.AR_FICHE_CREATED]: AuditCategory.AR,
+  [AuditAction.AR_FICHE_UPDATED]: AuditCategory.AR,
+  [AuditAction.AR_FICHE_PUBLISHED]: AuditCategory.AR,
+  [AuditAction.AR_FICHE_DELETED]: AuditCategory.AR,
+  [AuditAction.AR_FICHE_IMAGE_UPDATED]: AuditCategory.AR,
+  [AuditAction.AR_INTERVENTION_RECORDED]: AuditCategory.AR,
 };
 
 /** Primary key of the single audit_chain_head row. */

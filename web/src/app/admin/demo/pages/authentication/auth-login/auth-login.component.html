@@ -66,28 +66,11 @@
             <button
               type="button"
               class="btn btn-primary"
-              [disabled]="loading() || googleLoading()"
+              [disabled]="loading()"
               (click)="signIn(email.value, password.value)"
             >
               {{ loading() ? i18n.dict().auth.signingIn : i18n.dict().auth.loginButton }}
             </button>
-          </div>
-          <div class="saprator mt-3">
-            <span>{{ i18n.dict().auth.loginWithDivider }}</span>
-          </div>
-          <div class="d-grid mt-2">
-            @for (item of SignInOptions; track item) {
-              <button
-                type="button"
-                id="google-signin-btn"
-                class="btn mt-2 btn-light-primary bg-light text-muted d-flex align-items-center justify-content-center"
-                [disabled]="loading() || googleLoading()"
-                (click)="signInWithGoogle()"
-              >
-                <img src="{{ item.image }}" alt="Google" />
-                <span>{{ googleLoading() ? i18n.dict().auth.signingInWithGoogle : i18n.dict().auth.googleButton }}</span>
-              </button>
-            }
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { auditContextFromRequest } from '../../audit/utils/audit-request-context.util.js';
@@ -80,6 +80,31 @@ export class IdentityAndAccessController {
     @Req() req: Request,
   ): Promise<UserEntity> {
     return this.identityService.createUser(dto, actor, auditContextFromRequest(req));
+  }
+
+  @Post('users/:id/resend-invite')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('users:invite')
+  @ApiOperation({
+    summary: 'Resend the invitation email to an INVITED user',
+    description:
+      'Generates a fresh 24-hour password setup link for an invited administrator (previous unused links are invalidated) ' +
+      'or resends the Google invitation email for a Google invitee, through the configured mail transport (Resend). ' +
+      'The response also carries the fresh setupToken and `inviteEmailSent` (false when automatic email delivery is ' +
+      'not configured), so the portal can still show a copyable link.',
+  })
+  @ApiParam({ name: 'id', description: 'User UUID' })
+  @ApiResponse({ status: 200, description: 'Invitation resent', type: UserEntity })
+  @ApiResponse({ status: 400, description: 'id is not a valid UUID' })
+  @ApiResponse({ status: 403, description: 'Missing permission or not authorized for this user' })
+  @ApiResponse({ status: 404, description: 'User not found' })
+  @ApiResponse({ status: 409, description: 'The user is not INVITED' })
+  async resendInvitation(
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Req() req: Request,
+  ): Promise<UserEntity> {
+    return this.identityService.resendInvitation(id, actor, auditContextFromRequest(req));
   }
 
   @Patch('users/:id')

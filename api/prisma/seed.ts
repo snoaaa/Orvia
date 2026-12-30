@@ -74,6 +74,10 @@ export const BASE_PERMISSIONS = [
   { code: 'devices:manage', description: 'View and revoke registered mobile devices' },
   { code: 'sync:execute', description: 'Perform delta sync between mobile and cloud' },
   { code: 'offline:select', description: 'Mark documents and spaces for offline caching' },
+
+  // Augmented reality assistance (§8)
+  { code: 'ar:use', description: 'Use AR assistance on the mobile app (fiches, evidence, interventions)' },
+  { code: 'ar:manage', description: 'Manage AR fiches, steps, markers and view field interventions' },
 ] as const;
 
 export const ROLE_PERMISSIONS_MATRIX: Record<string, string[]> = {
@@ -119,6 +123,8 @@ export const ROLE_PERMISSIONS_MATRIX: Record<string, string[]> = {
     'devices:manage',
     'sync:execute',
     'offline:select',
+    'ar:use',
+    'ar:manage',
     'audit:read',
     'metrics:view',
   ],
@@ -147,6 +153,8 @@ export const ROLE_PERMISSIONS_MATRIX: Record<string, string[]> = {
     'devices:register',
     'sync:execute',
     'offline:select',
+    'ar:use',
+    'ar:manage',
   ],
   STAFF: [
     'spaces:read',
@@ -163,6 +171,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<string, string[]> = {
     'devices:manage',
     'sync:execute',
     'offline:select',
+    'ar:use',
   ],
   STUDENT: [
     'spaces:read',
@@ -178,6 +187,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<string, string[]> = {
     'devices:register',
     'sync:execute',
     'offline:select',
+    'ar:use',
   ],
   PARENT_GUEST: [
     'spaces:read',
@@ -186,6 +196,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<string, string[]> = {
     'conversations:read',
     'messages:send',
     'rag:query',
+    'ar:use',
   ],
 };
 

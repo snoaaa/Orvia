@@ -1,6 +1,7 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 import { isSuspendedAccountMessage } from "@/utils/account-status";
 import { isHealthHttpStatusReachable } from "@/utils/network-state";
+import { shouldNotifyUnauthorized, type TokenRefreshResult } from "@/utils/session-restore";
 import { createSseParser, type SseEvent } from "@/utils/sse-parser";
 import { fetch as expoFetch } from "expo/fetch";
 
@@ -55,9 +56,9 @@ export function registerSuspendedAccountHandler(handler: SuspendedAccountHandler
   onSuspendedAccountCallback = handler;
 }
 
-type TokenRefresher = () => Promise<boolean>;
+type TokenRefresher = () => Promise<boolean | TokenRefreshResult>;
 let tokenRefresher: TokenRefresher | null = null;
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<TokenRefreshResult> | null = null;
 
 /**
  * Registers the function that exchanges the stored refresh token for a new access token (#132).
@@ -68,16 +69,21 @@ export function registerTokenRefresher(refresher: TokenRefresher | null): void {
 }
 
 /** Single-flight refresh so concurrent 401s trigger only one `/auth/refresh` call. */
-function refreshAccessTokenOnce(): Promise<boolean> {
-  if (!tokenRefresher) return Promise.resolve(false);
-  if (!refreshInFlight) {
-    refreshInFlight = tokenRefresher()
-      .catch(() => false)
-      .finally(() => {
-        refreshInFlight = null;
-      });
-  }
-  return refreshInFlight;
+function refreshAccessTokenOnce(): Promise<TokenRefreshResult> {
+  if (!tokenRefresher) return Promise.resolve("rejected");
+  if (refreshInFlight) return refreshInFlight;
+  const pending: Promise<TokenRefreshResult> = tokenRefresher()
+    .then((outcome): TokenRefreshResult => {
+      if (outcome === true || outcome === "refreshed") return "refreshed";
+      if (outcome === "unavailable") return "unavailable";
+      return "rejected";
+    })
+    .catch((): TokenRefreshResult => "unavailable")
+    .finally(() => {
+      refreshInFlight = null;
+    });
+  refreshInFlight = pending;
+  return pending;
 }
 
 /** Auth routes that must never trigger a token refresh on 401 (prevents loops / logout races). */
@@ -237,9 +243,10 @@ async function attemptRequest<T>(
     reportReachable();
 
     // Access token expired or revoked? Refresh once, then replay the request once (#132).
+    let refreshResult: TokenRefreshResult | "skipped" = "skipped";
     if (response.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
-      const refreshed = await refreshAccessTokenOnce();
-      if (refreshed) {
+      refreshResult = await refreshAccessTokenOnce();
+      if (refreshResult === "refreshed") {
         try {
           response = await send();
         } catch {
@@ -273,7 +280,11 @@ async function attemptRequest<T>(
       const normalizedMsg = Array.isArray(msg) ? msg.join(", ") : msg;
       const code = (parsed as { code?: string })?.code;
 
-      if (response.status === 401 && onUnauthorizedCallback && normalizedPath !== "/auth/logout") {
+      if (
+        shouldNotifyUnauthorized(response.status, refreshResult) &&
+        onUnauthorizedCallback &&
+        normalizedPath !== "/auth/logout"
+      ) {
         onUnauthorizedCallback(response.status, normalizedMsg);
       }
       if (
@@ -288,7 +299,11 @@ async function attemptRequest<T>(
       return {
         ok: false,
         retryable: false,
-        error: new ApiError(normalizedMsg, { status: response.status, code }),
+        error: new ApiError(normalizedMsg, {
+          status: response.status,
+          code,
+          isNetworkError: response.status === 401 && refreshResult === "unavailable",
+        }),
       };
     }
 
@@ -477,8 +492,10 @@ export async function apiUpload<T>(
     );
   }
 
+  let refreshResult: TokenRefreshResult | "skipped" = "skipped";
   if (result.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
-    if (await refreshAccessTokenOnce()) {
+    refreshResult = await refreshAccessTokenOnce();
+    if (refreshResult === "refreshed") {
       result = await sendUpload(respondedBaseUrl, normalizedPath, body, options);
     }
   }
@@ -487,13 +504,17 @@ export async function apiUpload<T>(
   if (status >= 200 && status < 300) return parsed as T;
 
   const message = extractErrorMessage(parsed, status);
-  if (status === 401 && onUnauthorizedCallback) {
+  if (shouldNotifyUnauthorized(status, refreshResult) && onUnauthorizedCallback) {
     onUnauthorizedCallback(status, message);
   }
   if (status === 403 && onSuspendedAccountCallback && isSuspendedAccountMessage(message)) {
     onSuspendedAccountCallback();
   }
-  throw new ApiError(message, { status, code: (parsed as { code?: string } | null)?.code });
+  throw new ApiError(message, {
+    status,
+    code: (parsed as { code?: string } | null)?.code,
+    isNetworkError: status === 401 && refreshResult === "unavailable",
+  });
 }
 
 /** Code of the `ApiError` thrown when this platform cannot read a streamed response (#259). */
@@ -520,9 +541,13 @@ function streamUnsupported(reason: string): ApiError {
   return new ApiError(`Streaming is not available here: ${reason}`, { code: STREAM_UNSUPPORTED_CODE });
 }
 
-/** Same side effects as a failed `apiRequest`: sign-out on 401, suspended-account flow on 403. */
-function reportHttpFailure(status: number, message: string): void {
-  if (status === 401 && onUnauthorizedCallback) {
+/** Same side effects as a failed `apiRequest`: sign-out on definitive 401, suspended-account flow on 403. */
+function reportHttpFailure(
+  status: number,
+  message: string,
+  refreshOutcome: TokenRefreshResult | "skipped",
+): void {
+  if (shouldNotifyUnauthorized(status, refreshOutcome) && onUnauthorizedCallback) {
     onUnauthorizedCallback(status, message);
   }
   if (status === 403 && onSuspendedAccountCallback && isSuspendedAccountMessage(message)) {
@@ -531,7 +556,10 @@ function reportHttpFailure(status: number, message: string): void {
 }
 
 /** Reads the JSON error body of a non-2xx answer (400/401/403/404/429 come as JSON before the stream starts). */
-async function toStreamHttpError(response: { status: number; text(): Promise<string> }): Promise<ApiError> {
+async function toStreamHttpError(
+  response: { status: number; text(): Promise<string> },
+  refreshOutcome: TokenRefreshResult | "skipped",
+): Promise<ApiError> {
   let parsed: unknown = null;
   try {
     const text = await response.text();
@@ -540,8 +568,12 @@ async function toStreamHttpError(response: { status: number; text(): Promise<str
     parsed = null;
   }
   const message = extractErrorMessage(parsed, response.status);
-  reportHttpFailure(response.status, message);
-  return new ApiError(message, { status: response.status, code: (parsed as { code?: string } | null)?.code });
+  reportHttpFailure(response.status, message, refreshOutcome);
+  return new ApiError(message, {
+    status: response.status,
+    code: (parsed as { code?: string } | null)?.code,
+    isNetworkError: response.status === 401 && refreshOutcome === "unavailable",
+  });
 }
 
 /**
@@ -614,6 +646,7 @@ export async function* apiStream(
     let response: Awaited<ReturnType<typeof expoFetch>> | null = null;
     let streamController: AbortController | null = null;
     let lastError: ApiError | null = null;
+    let refreshResult: TokenRefreshResult | "skipped" = "skipped";
 
     for (let index = 0; index < candidates.length && !response; index++) {
       const baseUrl = candidates[index];
@@ -633,7 +666,8 @@ export async function* apiStream(
         preferredBaseUrl = baseUrl;
         reportReachable();
         if (attempt.status === 401 && tokenRefresher && !NO_REFRESH_PATHS.has(normalizedPath)) {
-          if (await refreshAccessTokenOnce()) {
+          refreshResult = await refreshAccessTokenOnce();
+          if (refreshResult === "refreshed") {
             connectTimedOut = false;
             armConnectTimer(attemptController, () => {
               connectTimedOut = true;
@@ -674,7 +708,7 @@ export async function* apiStream(
       );
     }
 
-    if (!response.ok) throw await toStreamHttpError(response);
+    if (!response.ok) throw await toStreamHttpError(response, refreshResult);
 
     const contentType = response.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().includes("text/event-stream")) {
