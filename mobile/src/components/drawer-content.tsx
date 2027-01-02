@@ -170,12 +170,7 @@ export function DrawerContent({
         ) : null}
         <DrawerNavItem
           label={translations.nav.settings}
-          onPress={() => {
-            if (process.env.EXPO_OS === "android") {
-              onNavigate("/(settings)/settings");
-            }
-            onOpenModal("/(settings)/settings");
-          }}
+          onPress={() => onOpenModal("/(settings)/settings")}
         />
 
         {/* Recents */}
@@ -214,7 +209,9 @@ export function DrawerContent({
         style={{ borderTopWidth: StyleSheet.hairlineWidth }}
       >
         <TouchableGlass
-          onPress={() => onOpenModal("/(settings)/settings")}
+          onPress={() => onOpenModal("/(settings)/profile")}
+          accessibilityLabel={translations.nav.profile}
+          accessibilityRole="button"
           className="rounded-full p-2 flex-row items-center gap-2.5 active:opacity-60"
         >
           <View className="w-8 h-8 rounded-full bg-muted items-center justify-center">

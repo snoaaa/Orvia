@@ -261,6 +261,8 @@ export const fr = {
     consumerTerms: "Conditions d'utilisation",
     privacyPolicy: "Politique de confidentialité",
     helpSupport: "Aide & Support",
+    about: "À propos de l'application",
+    close: "Fermer",
     defaultEmail: "non-connecte@orvia.app",
     profile: "Profil",
     billing: "Facturation",
@@ -602,6 +604,8 @@ export const fr = {
       "Seuls les documents PDF et les images peuvent être affichés ici.",
     errorTitle: "Impossible d'ouvrir le document",
     errorDescription: "Vérifiez votre connexion et réessayez.",
+    displayDescription:
+      "Le document a bien été reçu, mais le téléphone n'a pas pu l'afficher. Réessayez, puis mettez à jour « Android System WebView » et Chrome si le problème continue.",
     zoomReset: "Réinitialiser",
     versionBadge: "v{{version}}",
   },

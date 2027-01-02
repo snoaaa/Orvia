@@ -11,6 +11,12 @@ import {
   parseCitationZone,
   parsePageNumber,
 } from "@/utils/document-citation";
+import {
+  logViewerFailure,
+  viewerFailure,
+  viewerStatusForStage,
+  type ViewerFailure,
+} from "@/utils/viewer-errors";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppSession } from "./app-session-context";
 
@@ -84,7 +90,10 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
     key: targetKey,
     expanded: Boolean(excerpt),
   });
-  const [renderErrorKey, setRenderErrorKey] = useState<string | null>(null);
+  const [renderError, setRenderError] = useState<{
+    key: string;
+    status: DocumentViewerStatus;
+  } | null>(null);
 
   const blockedByPermissions =
     isAuthenticated && !canReadDocuments && !hasExplicitVersion;
@@ -122,6 +131,12 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
         if (!active) return;
         const nextStatus: DocumentViewerStatus =
           err instanceof DocumentViewerError ? err.code : "error";
+        if (nextStatus === "error" || nextStatus === "display") {
+          logViewerFailure(
+            params.id,
+            viewerFailure(nextStatus === "display" ? "read_file" : "download", err),
+          );
+        }
         setLoadState({
           key: requestKey,
           status: nextStatus,
@@ -150,8 +165,8 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
     ? "not_found"
     : blockedByPermissions
       ? "forbidden"
-      : renderErrorKey === requestKey
-        ? "error"
+      : renderError?.key === requestKey
+        ? renderError.status
         : !isSessionReady
           ? "loading"
           : activeLoad
@@ -257,18 +272,27 @@ export function useDocumentViewerViewModel(params: DocumentViewerParams) {
   }, [targetKey, excerptExpanded]);
 
   const retry = useCallback(() => {
-    setRenderErrorKey(null);
+    setRenderError(null);
     void refreshSession().finally(() => {
       setReloadNonce((n) => n + 1);
     });
   }, [refreshSession]);
 
-  const onRenderError = useCallback(() => {
-    setRenderErrorKey(requestKey);
-  }, [requestKey]);
+  const onRenderError = useCallback(
+    (failure: ViewerFailure) => {
+      logViewerFailure(params.id, failure);
+      setRenderError({
+        key: requestKey,
+        status: viewerStatusForStage(failure.stage),
+      });
+    },
+    [params.id, requestKey],
+  );
 
-  const title = payload?.title ?? params.title ?? translations.viewer.titleFallback;
-  const versionNumber = payload?.versionNumber ?? parsedVersionNo;
+  // Kept from the loaded document when only its display failed, so the header still says which one it is.
+  const loaded = activeLoad?.payload ?? null;
+  const title = loaded?.title ?? params.title ?? translations.viewer.titleFallback;
+  const versionNumber = loaded?.versionNumber ?? parsedVersionNo;
 
   const activeZone =
     zone && (payload?.sourceKind === "image" || citedPage === null || currentPage === citedPage)

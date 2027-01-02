@@ -102,7 +102,8 @@ function RootDrawer() {
           }}
           onOpenModal={(path) => {
             closeDrawer();
-            router.push(path);
+            // The settings group has its own anchor: its profile opens above Settings.
+            router.push(path, { withAnchor: path === "/(settings)/profile" });
           }}
         />
       }

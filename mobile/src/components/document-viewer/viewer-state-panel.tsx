@@ -60,6 +60,9 @@ export function ViewerStatePanel({
     title = translations.viewer.unsupportedTitle;
     description = translations.viewer.unsupportedDescription;
     showRetry = false;
+  } else if (status === "display") {
+    icon = FileWarning;
+    description = translations.viewer.displayDescription;
   }
 
   return (

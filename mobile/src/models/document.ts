@@ -54,6 +54,8 @@ export type DocumentViewerStatus =
   | "not_found"
   | "unauthorized"
   | "unsupported"
+  /** The file arrived, but the phone could not show it. */
+  | "display"
   | "error";
 
 export type DocumentViewerErrorCode = Exclude<
