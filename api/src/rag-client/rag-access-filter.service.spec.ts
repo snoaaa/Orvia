@@ -43,6 +43,34 @@ describe('RagAccessFilterService & Server-Side Access Context (#219)', () => {
     vi.restoreAllMocks();
   });
 
+  it.each([
+    ['fr', 'en', 'fr'],
+    ['en', 'fr', 'en'],
+    [null, 'en', 'en'],
+    [null, null, 'fr'],
+  ] as const)('answers a user in %s, in a space in %s, in %s (#305)', async (userLanguage, spaceLanguage, expected) => {
+    const actor = makeActor();
+    const spaceId = randomUUID();
+    const service = new RagAccessFilterService({
+      group: { findMany: vi.fn().mockResolvedValue([]) },
+      space: {
+        findMany: vi.fn().mockResolvedValue([{ id: spaceId, schoolId: actor.schoolIds[0], language: spaceLanguage }]),
+      },
+      message: { findMany: vi.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService);
+
+    const ctx = await service.buildUserQueryContext({
+      actor,
+      conversationId: randomUUID(),
+      conversationSpaceId: spaceId,
+      messageId: randomUUID(),
+      question: 'When are the exams?',
+      userLanguage,
+    });
+    expect(ctx.language).toBe(expected);
+    expect(ctx.queryRequest?.language).toBe(expected);
+  });
+
   it('derives server-side schools, roles, active groups, intersected spaces, language, turns, and summary while logging only filter hash', async () => {
     const actor = makeActor();
     const schoolA = actor.schoolIds[0];

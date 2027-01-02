@@ -13,7 +13,7 @@ import {
   accessSentence
 } from '../../document-access/models/access-sentence.util';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
-import { localizedDocType } from '../../shared/doc-i18n.util';
+import { localizedDocType, localizedFailureReason } from '../../shared/doc-i18n.util';
 import {
   DOCUMENT_SEARCH_MAX_LENGTH,
   DocumentStatus,
@@ -75,6 +75,7 @@ export class ProcessingOverviewComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
   readonly i18n = inject(I18nService);
+  readonly failureReason = (reason: string | null | undefined) => localizedFailureReason(this.i18n, reason);
 
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
   readonly maxAccessTargets = ACCESS_SENTENCE_MAX_TARGETS;

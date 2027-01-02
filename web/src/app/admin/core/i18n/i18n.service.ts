@@ -41,18 +41,29 @@ export function resolveInitialLocale(): AppLocale {
       }
     }
   } catch {
-    // Fall back to English when navigator is unavailable.
+    // Fall back to French when navigator is unavailable.
   }
 
-  return 'en';
+  return 'fr';
 }
 
+/** French counts 0 and 1 as singular, English only 1. A text such as "1 234" is a plural. */
+function isSingular(value: string | number | undefined, locale: AppLocale): boolean {
+  const count = Number(value);
+  return locale === 'fr' ? Math.abs(count) < 2 : count === 1;
+}
+
+/** Fills `{{name}}` with a value, and `{{name|singular|plural}}` with the form that fits the value. */
 export function interpolate(
   template: string,
-  params?: Readonly<Record<string, string | number>>
+  params?: Readonly<Record<string, string | number>>,
+  locale: AppLocale = 'en'
 ): string {
   if (!params) return template;
-  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
+  const chosen = template.replace(/\{\{(\w+)\|([^|}]*)\|([^|}]*)\}\}/g, (_, key: string, one: string, many: string) =>
+    isSingular(params[key], locale) ? one : many
+  );
+  return chosen.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
     params[key] !== undefined ? String(params[key]) : `{{${key}}}`
   );
 }
@@ -105,10 +116,10 @@ export class I18nService {
         return key;
       }
     }
-    return typeof current === 'string' ? interpolate(current, params) : key;
+    return typeof current === 'string' ? interpolate(current, params, this.locale()) : key;
   }
 
   format(template: string, params?: Readonly<Record<string, string | number>>): string {
-    return interpolate(template, params);
+    return interpolate(template, params, this.locale());
   }
 }

@@ -1,5 +1,7 @@
 import type { AppLocale } from "@/models/preferences";
 import { loadSavedLocale, saveLocale } from "@/services";
+import { interpolate } from "@/utils/interpolate";
+import { pickSupportedLocale, setRequestLocale } from "@/utils/request-locale";
 import * as Localization from "expo-localization";
 import React, { createContext, use, useCallback, useEffect, useMemo, useState } from "react";
 import { en } from "./en";
@@ -19,28 +21,16 @@ const DICTIONARIES: Record<AppLocale, AppTranslations> = {
 };
 
 /**
- * French is the primary language (§6 / #131). Device locales starting with `fr`
- * resolve to French, and unsupported locales fall back to French until changed in settings.
+ * French is the primary language (§6 / #131): a phone in French or English opens the app in its language, any
+ * other one in French, until changed in settings.
  */
 export function resolveDefaultLocale(): AppLocale {
   try {
-    const locales = Localization.getLocales();
-    const first = locales[0]?.languageCode?.toLowerCase();
-    if (first === "fr") return "fr";
+    return pickSupportedLocale(Localization.getLocales().map((item) => item.languageCode));
   } catch {
     // Default to French when locale detection is unavailable.
+    return "fr";
   }
-  return "fr";
-}
-
-export function interpolate(
-  template: string,
-  params?: Record<string, string | number>,
-): string {
-  if (!params) return template;
-  return template.replace(/\{\{(\w+)\}\}/g, (_, key: string) =>
-    params[key] !== undefined ? String(params[key]) : `{{${key}}}`,
-  );
 }
 
 interface I18nContextValue {
@@ -54,13 +44,19 @@ interface I18nContextValue {
 const I18nContext = createContext<I18nContextValue | null>(null);
 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<AppLocale>(() => resolveDefaultLocale());
+  const [locale, setLocaleState] = useState<AppLocale>(() => {
+    const initial = resolveDefaultLocale();
+    // Set before the first screen mounts, so its very first request already carries the language.
+    setRequestLocale(initial);
+    return initial;
+  });
 
   useEffect(() => {
     let active = true;
     loadSavedLocale()
       .then((saved) => {
         if (active && saved) {
+          setRequestLocale(saved);
           setLocaleState(saved);
         }
       })
@@ -71,6 +67,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setLocale = useCallback(async (next: AppLocale) => {
+    setRequestLocale(next);
     setLocaleState(next);
     await saveLocale(next);
   }, []);
@@ -85,7 +82,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       translations: DICTIONARIES[locale],
       setLocale,
       toggleLocale,
-      format: interpolate,
+      format: (template, params) => interpolate(template, params, locale),
     }),
     [locale, setLocale, toggleLocale],
   );

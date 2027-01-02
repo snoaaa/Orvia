@@ -1,4 +1,5 @@
 import { ChatMarkdown } from "@/components/markdown";
+import { useI18n } from "@/i18n";
 import type { MessageCitation } from "@/models/chat";
 import type { ReactNode } from "react";
 import { Text, View } from "react-native";
@@ -13,6 +14,7 @@ export function Message({
   from: "user" | "assistant";
   children: ReactNode;
 }) {
+  const { translations } = useI18n();
   if (from === "user") {
     return (
       <View className="flex flex-col items-end gap-2 animate-fade-up">
@@ -36,7 +38,7 @@ export function Message({
     <View className="flex flex-row items-start gap-3">
       <View className="flex h-5.25 shrink-0 items-center">
         <View className="flex h-7 w-7 items-center justify-center rounded-lg bg-muted/60 text-muted-foreground ring-1 ring-border/50">
-          <Text className="text-[11px] text-muted-foreground">AI</Text>
+          <Text className="text-[11px] text-muted-foreground">{translations.chat.assistantShort}</Text>
         </View>
       </View>
       <View className="flex min-w-0 flex-1 flex-col gap-2">{children}</View>

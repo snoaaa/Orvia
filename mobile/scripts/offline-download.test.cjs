@@ -64,6 +64,12 @@ describe("formatBytes", () => {
     assert.equal(formatBytes(250 * 1024 * 1024), "250 MB");
     assert.equal(formatBytes(3 * 1024 ** 3), "3.00 GB");
   });
+
+  it("uses the French units and decimal comma (#305)", () => {
+    assert.equal(formatBytes(0, "fr"), "0 o");
+    assert.equal(formatBytes(1536, "fr"), "1,50 Ko");
+    assert.equal(formatBytes(250 * 1024 * 1024, "fr"), "250 Mo");
+  });
 });
 
 describe("disk space check", () => {

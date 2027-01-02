@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { apiErrorMessages, apiErrorStatus, splitFieldMessages } from '../../shared/api-error.util';
 import {
   CreateSpacePayload,
@@ -31,6 +32,7 @@ const SCHOOLS_PAGE_SIZE = 100;
 })
 export class SpaceManagementService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/documents/spaces`;
 
   /** The spaces the caller may see, alphabetical, one page at a time. */
@@ -91,7 +93,7 @@ export class SpaceManagementService {
 
     if (status === 409) {
       return {
-        fields: { name: messages[0] ?? 'A space with this name already exists in this school.' },
+        fields: { name: messages[0] ?? this.i18n.t('errors.spaceNameTaken') },
         general: null
       };
     }
@@ -99,7 +101,7 @@ export class SpaceManagementService {
       const { fields, unmatched } = splitFieldMessages(messages, FORM_FIELDS);
       return { fields, general: unmatched.length > 0 ? unmatched.join('. ') : null };
     }
-    return { fields: {}, general: this.errorMessage(error, 'The space could not be saved.') };
+    return { fields: {}, general: this.errorMessage(error, this.i18n.t('errors.spaceSaveFailed')) };
   }
 
   /** A readable message for an error of any spaces call. */
@@ -108,13 +110,13 @@ export class SpaceManagementService {
       case null:
         return fallback;
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You can only manage the spaces of your own school(s).';
+        return this.i18n.t('errors.spacesForbidden');
       case 404:
-        return 'This space no longer exists. It may have been deleted.';
+        return this.i18n.t('errors.spaceDeleted');
     }
     const messages = apiErrorMessages(error);
     return messages.length > 0 ? messages.join('. ') : fallback;

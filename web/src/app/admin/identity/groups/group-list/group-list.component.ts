@@ -121,9 +121,9 @@ export class GroupListComponent implements OnInit {
               catchError((error) => {
                 this.isInitialLoading.set(false);
                 this.isUpdating.set(false);
-                const message = this.groupService.extractErrorMessage(error, 'Failed to retrieve groups.');
+                const message = this.groupService.extractErrorMessage(error, this.i18n.t('errors.groupsLoadFailed'));
                 this.errorMessage.set(message);
-                this.toast.error('Failed to load groups', { description: message });
+                this.toast.error(this.i18n.t('toasts.groupsLoadFailed'), { description: message });
                 return EMPTY;
               })
             );
@@ -304,15 +304,17 @@ export class GroupListComponent implements OnInit {
         next: () => {
           this.isDeleting.set(false);
           this.groupToDelete.set(null);
-          this.toast.success('Group deleted', { description: `${group.name} and its memberships were removed.` });
+          this.toast.success(this.i18n.t('toasts.groupDeleted'), {
+            description: this.i18n.t('toasts.groupDeletedDesc', { name: group.name })
+          });
           this.loadGroups();
         },
         error: (error) => {
           this.isDeleting.set(false);
           this.groupToDelete.set(null);
-          const message = this.groupService.extractErrorMessage(error, 'The group could not be deleted.');
+          const message = this.groupService.extractErrorMessage(error, this.i18n.t('errors.groupDeleteFailed'));
           this.errorMessage.set(message);
-          this.toast.error('Delete failed', { description: message });
+          this.toast.error(this.i18n.t('toasts.deleteFailed'), { description: message });
         }
       });
   }

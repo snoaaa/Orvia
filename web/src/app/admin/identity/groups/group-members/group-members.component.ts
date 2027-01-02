@@ -116,7 +116,7 @@ export class GroupMembersComponent implements OnInit {
           this.loadError.set('');
           return this.groupService.getGroup(id).pipe(
             catchError((error) => {
-              this.loadError.set(this.groupService.extractErrorMessage(error, 'Failed to load this group.'));
+              this.loadError.set(this.groupService.extractErrorMessage(error, this.i18n.t('errors.groupLoadFailed')));
               this.isLoading.set(false);
               return EMPTY;
             })
@@ -152,7 +152,7 @@ export class GroupMembersComponent implements OnInit {
                 this.isLoading.set(false);
                 this.isRosterLoading.set(false);
                 this.rosterError.set(
-                  this.groupService.extractErrorMessage(error, 'Failed to load the members.')
+                  this.groupService.extractErrorMessage(error, this.i18n.t('errors.membersLoadFailed'))
                 );
                 return EMPTY;
               })
@@ -198,7 +198,7 @@ export class GroupMembersComponent implements OnInit {
             })
             .pipe(
               catchError((error) => {
-                this.pickerError.set(this.groupService.extractErrorMessage(error, 'Failed to load users.'));
+                this.pickerError.set(this.groupService.extractErrorMessage(error, this.i18n.t('errors.usersLoadFailed')));
                 this.isCandidatesLoading.set(false);
                 return EMPTY;
               })
@@ -255,7 +255,7 @@ export class GroupMembersComponent implements OnInit {
       this.isAdjustingPage = false;
 
       if (!id) {
-        this.loadError.set('No group was selected.');
+        this.loadError.set(this.i18n.t('errors.noGroupSelected'));
         this.isLoading.set(false);
         return;
       }
@@ -380,15 +380,20 @@ export class GroupMembersComponent implements OnInit {
           this.isAdding.set(false);
           this.isPickerOpen.set(false);
           this.selectedUserIds.set(new Set());
-          const skipped = res.alreadyMembers.length > 0 ? ` ${res.alreadyMembers.length} already were members.` : '';
-          this.toast.success('Members added', {
-            description: `${res.added.length} added to ${this.group()?.name ?? 'the group'}.${skipped}`
+          const added = this.i18n.t('toasts.membersAddedDesc', {
+            count: res.added.length,
+            group: this.group()?.name ?? this.i18n.t('toasts.theGroup')
           });
+          const skipped =
+            res.alreadyMembers.length > 0
+              ? ` ${this.i18n.t('toasts.membersSkipped', { count: res.alreadyMembers.length })}`
+              : '';
+          this.toast.success(this.i18n.t('toasts.membersAdded'), { description: `${added}${skipped}` });
           this.loadMembers();
         },
         error: (error) => {
           this.isAdding.set(false);
-          this.pickerError.set(this.groupService.extractErrorMessage(error, 'The members could not be added.'));
+          this.pickerError.set(this.groupService.extractErrorMessage(error, this.i18n.t('errors.membersAddFailed')));
         }
       });
   }
@@ -417,8 +422,8 @@ export class GroupMembersComponent implements OnInit {
         next: () => {
           this.isRemoving.set(false);
           this.memberToRemove.set(null);
-          this.toast.success('Member removed', {
-            description: `${member.fullName} lost the access that came from this group.`
+          this.toast.success(this.i18n.t('toasts.memberRemoved'), {
+            description: this.i18n.t('toasts.memberRemovedDesc', { name: member.fullName })
           });
           // Removing the last row of the last page would leave an empty page, so step back first.
           if (this.members().length === 1 && this.currentPage() > 1) {
@@ -429,9 +434,9 @@ export class GroupMembersComponent implements OnInit {
         error: (error) => {
           this.isRemoving.set(false);
           this.memberToRemove.set(null);
-          const message = this.groupService.extractErrorMessage(error, 'The member could not be removed.');
+          const message = this.groupService.extractErrorMessage(error, this.i18n.t('errors.memberRemoveFailed'));
           this.rosterError.set(message);
-          this.toast.error('Remove failed', { description: message });
+          this.toast.error(this.i18n.t('toasts.removeFailed'), { description: message });
         }
       });
   }

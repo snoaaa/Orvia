@@ -5,9 +5,9 @@ import { environment } from 'src/environments/environment';
 import {
   UploadEvent,
   defaultTitle,
-  formatFileSize,
   uploadKindOf
 } from '../models/upload.model';
+import { formatFileSize } from '../../../core/i18n/format.util';
 import { DocumentUploadService } from './document-upload.service';
 
 describe('DocumentUploadService', () => {

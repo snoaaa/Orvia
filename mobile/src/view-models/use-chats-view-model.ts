@@ -1,3 +1,4 @@
+import { chatActionErrorText } from "@/utils/chat-error-text";
 import { useI18n } from "@/i18n";
 import type { ChatSummary } from "@/models/chat";
 import type { Space } from "@/models/space";
@@ -274,7 +275,7 @@ export function useChatsViewModel() {
         if (controller.signal.aborted) return;
         const mappedErr = mapChatApiError(err);
         if (mappedErr.code === "aborted") return;
-        setActionError(mappedErr.message || translations.chats.errorDescription);
+        setActionError(chatActionErrorText(mappedErr, translations.chat, translations.chats.errorDescription));
       })
       .finally(() => {
         if (loadMoreAbortRef.current === controller) {
@@ -289,6 +290,7 @@ export function useChatsViewModel() {
     selectedSpaceId,
     debouncedSearch,
     translations.chats.errorDescription,
+    translations.chat,
   ]);
 
   const renameChat = useCallback(
@@ -330,7 +332,7 @@ export function useChatsViewModel() {
         const mappedErr =
           err instanceof ChatServiceError ? err : mapChatApiError(err);
         setActionError(
-          mappedErr.message || translations.chats.renameActionError,
+          chatActionErrorText(mappedErr, translations.chat, translations.chats.renameActionError),
         );
         return false;
       } finally {
@@ -344,6 +346,7 @@ export function useChatsViewModel() {
       notifyConversationsChanged,
       translations.chats.renameEmptyError,
       translations.chats.renameActionError,
+      translations.chat,
     ],
   );
 
@@ -373,7 +376,7 @@ export function useChatsViewModel() {
         const mappedErr =
           err instanceof ChatServiceError ? err : mapChatApiError(err);
         setActionError(
-          mappedErr.message || translations.chats.deleteActionError,
+          chatActionErrorText(mappedErr, translations.chat, translations.chats.deleteActionError),
         );
         return false;
       } finally {
@@ -387,6 +390,7 @@ export function useChatsViewModel() {
       triggerNewChat,
       notifyConversationsChanged,
       translations.chats.deleteActionError,
+      translations.chat,
     ],
   );
 

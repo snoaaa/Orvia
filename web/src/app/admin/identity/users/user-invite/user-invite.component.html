@@ -425,7 +425,7 @@
               class="form-control"
               [class.is-invalid]="fieldError('fullName')"
               formControlName="fullName"
-              placeholder="Jane Doe"
+              [placeholder]="i18n.dict().invite.fullNamePlaceholder"
               autocomplete="name"
             />
             @if (fieldError('fullName')) {

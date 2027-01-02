@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import {
   CreateGroupPayload,
   GROUP_TYPE_ALL,
@@ -26,6 +27,7 @@ import {
 })
 export class GroupManagementService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
 
   /** `GET /groups?page&limit&search&type&schoolId`. */
@@ -109,7 +111,7 @@ export class GroupManagementService {
   }
 
   /** Message of an API error, so the pages can show what the backend said. */
-  extractErrorMessage(error: unknown, fallback = 'An unexpected error occurred'): string {
+  extractErrorMessage(error: unknown, fallback = this.i18n.t('errors.unexpected')): string {
     if (error instanceof HttpErrorResponse) {
       if (error.error && typeof error.error === 'object') {
         const body = error.error as { message?: string | string[]; error?: string };
@@ -117,9 +119,9 @@ export class GroupManagementService {
         if (typeof body.message === 'string') return body.message;
         if (typeof body.error === 'string') return body.error;
       }
-      if (error.status === 401) return 'Authentication required. Please sign in again.';
-      if (error.status === 403) return 'Permission denied: you cannot access this group.';
-      if (error.status === 0) return 'The API is unreachable. Check that the backend is running.';
+      if (error.status === 401) return this.i18n.t('errors.signInRequired');
+      if (error.status === 403) return this.i18n.t('errors.groupForbidden');
+      if (error.status === 0) return this.i18n.t('errors.unreachable');
     }
     return fallback;
   }

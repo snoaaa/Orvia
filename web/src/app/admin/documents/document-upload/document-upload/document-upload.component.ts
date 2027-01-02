@@ -16,6 +16,7 @@ import { GoeyToastService } from 'goey-toast-angular';
 import { Subject, Subscription, catchError, of, switchMap, tap } from 'rxjs';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { formatFileSize } from '../../../core/i18n/format.util';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { LiveDocumentStatusComponent } from '../../processing/live-document-status/live-document-status.component';
@@ -33,7 +34,6 @@ import {
   UploadSpace,
   UploadedDocument,
   defaultTitle,
-  formatFileSize,
   metadataValidationError
 } from '../models/upload.model';
 import { DocumentUploadService } from '../services/document-upload.service';
@@ -71,7 +71,7 @@ export class DocumentUploadComponent implements OnInit {
   readonly tagsMax = UPLOAD_TAGS_MAX_LENGTH;
   readonly maxTags = UPLOAD_MAX_TAGS;
   readonly spaceLimit = UPLOAD_SPACE_LIMIT;
-  readonly formatFileSize = formatFileSize;
+  readonly formatFileSize = (bytes: number) => formatFileSize(bytes, this.i18n.locale());
   readonly defaultTitle = defaultTitle;
   rowValidationError(item: UploadMetadata): string | null {
     return metadataValidationError(item, this.i18n.locale());
@@ -351,14 +351,10 @@ export class DocumentUploadComponent implements OnInit {
       );
     } else {
       this.toast?.error(
-        isFr ? `${failed} fichier(s) n’ont pas pu être importés` : `${failed} file(s) could not be uploaded`,
+        this.i18n.t('toasts.uploadFailed', { count: failed }),
         {
           description:
-            done > 0
-              ? isFr
-                ? `${done} importé(s) avec succès.`
-                : `${done} uploaded successfully.`
-              : undefined
+            done > 0 ? this.i18n.t('toasts.uploadDone', { count: done }) : undefined
         }
       );
     }

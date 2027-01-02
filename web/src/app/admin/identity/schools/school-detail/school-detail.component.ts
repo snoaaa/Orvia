@@ -151,12 +151,12 @@ export class SchoolDetailComponent implements OnInit {
 
   featureLabel(key: string): string {
     const option = this.featureOptions.find((entry) => entry.key === key);
-    return option ? option.label : key;
+    return option ? this.i18n.dict().schoolFeatures[option.key].label : key;
   }
 
   featureDescription(key: string): string {
     const option = this.featureOptions.find((entry) => entry.key === key);
-    return option ? option.description : '';
+    return option ? this.i18n.dict().schoolFeatures[option.key].description : '';
   }
 
   private formatSettingValue(value: unknown): string {

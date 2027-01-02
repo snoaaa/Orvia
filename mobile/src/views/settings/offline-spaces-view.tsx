@@ -5,13 +5,13 @@ import { useOfflineSpacesViewModel, type OfflineSpaceRow } from "@/view-models";
 import { formatBytes } from "@/utils/offline-download";
 import { ActivityIndicator, Alert, Pressable, ScrollView, Switch, Text, View } from "react-native";
 
-function sizeLabel(row: OfflineSpaceRow, translations: ReturnType<typeof useI18n>["translations"]): string {
+function sizeLabel(row: OfflineSpaceRow, { translations, locale }: ReturnType<typeof useI18n>): string {
   if (row.documentCount === 0) return translations.offline.nothingToKeep;
   const count =
     row.documentCount === 1
       ? translations.offline.document
       : translations.offline.documents.replace("{count}", String(row.documentCount));
-  const size = formatBytes(row.sizeBytes);
+  const size = formatBytes(row.sizeBytes, locale);
   return `${count} · ${row.unknownSizeCount > 0 ? translations.offline.atLeast.replace("{size}", size) : size}`;
 }
 
@@ -51,7 +51,8 @@ function SpaceRow({
   row: OfflineSpaceRow;
   vm: ReturnType<typeof useOfflineSpacesViewModel>;
 }) {
-  const { translations } = useI18n();
+  const i18n = useI18n();
+  const { translations, locale } = i18n;
   const t = translations.offline;
   const active = row.state === "downloading" || row.state === "paused";
   const fraction = row.totalBytes > 0 ? Math.min(1, row.downloadedBytes / row.totalBytes) : 0;
@@ -78,7 +79,7 @@ function SpaceRow({
           <Text className="text-[17px] text-foreground" numberOfLines={1}>
             {row.spaceName}
           </Text>
-          <Text className="mt-0.5 text-[13px] text-muted-foreground">{sizeLabel(row, translations)}</Text>
+          <Text className="mt-0.5 text-[13px] text-muted-foreground">{sizeLabel(row, i18n)}</Text>
         </View>
         <Switch
           accessibilityLabel={t.switchLabel.replace("{name}", row.spaceName)}
@@ -95,8 +96,8 @@ function SpaceRow({
             {row.totalBytes === 0
               ? t.statePreparing
               : (row.state === "paused" ? t.statePaused : t.stateDownloading)
-                  .replace("{done}", formatBytes(row.downloadedBytes))
-                  .replace("{total}", formatBytes(row.totalBytes))}
+                  .replace("{done}", formatBytes(row.downloadedBytes, locale))
+                  .replace("{total}", formatBytes(row.totalBytes, locale))}
           </Text>
           <View className="mt-2 flex-row gap-2">
             {row.state === "paused" ? (
@@ -112,7 +113,7 @@ function SpaceRow({
       {row.state === "ready" ? (
         <View className="mt-1 flex-row items-center justify-between">
           <Text className="text-[13px] text-muted-foreground">
-            {t.stateReady.replace("{size}", formatBytes(row.downloadedBytes || row.totalBytes))}
+            {t.stateReady.replace("{size}", formatBytes(row.downloadedBytes || row.totalBytes, locale))}
           </Text>
           <ActionButton label={t.removeData} onPress={confirmRemove} />
         </View>

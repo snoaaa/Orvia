@@ -26,7 +26,6 @@ export class NavContentComponent implements OnInit {
   NavCollapsedMob = output();
 
   // version
-  title = 'Demo application for version numbering';
   currentApplicationVersion = environment.appVersion;
 
   navigation = NavigationItems;

@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { AccessOptions, AccessRule, AccessTarget } from '../models/document-access.model';
 import { apiErrorMessages } from '../../shared/api-error.util';
 
@@ -17,6 +18,7 @@ export type AccessAction = 'load' | 'add' | 'remove';
 })
 export class DocumentAccessService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/documents`;
 
   /** The rules of the document, oldest first. */
@@ -48,13 +50,13 @@ export class DocumentAccessService {
 
     switch (error.status) {
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You can only manage the access of the documents of your own school(s).';
+        return this.i18n.t('errors.accessForbidden');
       case 404:
-        return 'This document or rule no longer exists.';
+        return this.i18n.t('errors.accessNotFound');
     }
     return this.fallback(action);
   }
@@ -62,11 +64,11 @@ export class DocumentAccessService {
   private fallback(action: AccessAction): string {
     switch (action) {
       case 'load':
-        return 'The access rules could not be loaded.';
+        return this.i18n.t('errors.accessLoadFailed');
       case 'add':
-        return 'The rule could not be added.';
+        return this.i18n.t('errors.accessAddFailed');
       case 'remove':
-        return 'The rule could not be removed.';
+        return this.i18n.t('errors.accessRemoveFailed');
     }
   }
 

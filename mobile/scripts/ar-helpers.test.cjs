@@ -6,7 +6,6 @@ const assert = require("node:assert/strict");
 const {
   buildArOverlayMarkers,
   buildArPhotoAnnotations,
-  fillArTemplate,
   parseArMarkerPayload,
   toPercent,
 } = require("../src/utils/ar-helpers.ts");
@@ -113,10 +112,5 @@ describe("AR template helpers", () => {
     assert.equal(toPercent(0.25), "25.00%");
     assert.equal(toPercent(1.4), "100.00%");
     assert.equal(toPercent(Number.NaN), "0.00%");
-  });
-
-  it("fills {tokens} of translated strings", () => {
-    assert.equal(fillArTemplate("Step {n}: {title}", { n: 2, title: "Switch off" }), "Step 2: Switch off");
-    assert.equal(fillArTemplate("Step {n} / {total}", { n: 1 }), "Step 1 / {total}");
   });
 });

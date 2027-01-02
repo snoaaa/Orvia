@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { AvatarUpdateResult, UpdateMyProfilePayload, UserProfile } from '../models/profile.model';
 
 @Injectable({
@@ -9,6 +10,7 @@ import { AvatarUpdateResult, UpdateMyProfilePayload, UserProfile } from '../mode
 })
 export class ProfileService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
 
   /** Fetches the signed-in user's full profile and user-type-specific summary (`GET /profile`). */
@@ -48,7 +50,7 @@ export class ProfileService {
       .pipe(catchError((error) => throwError(() => error)));
   }
 
-  extractErrorMessage(error: unknown, fallback = 'An unexpected error occurred.'): string {
+  extractErrorMessage(error: unknown, fallback = this.i18n.t('errors.unexpected')): string {
     if (error instanceof HttpErrorResponse) {
       if (error.error && typeof error.error === 'object') {
         const body = error.error as { message?: string | string[]; error?: string };
@@ -63,10 +65,10 @@ export class ProfileService {
         }
       }
       if (error.status === 0) {
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       }
       if (error.status === 413) {
-        return 'The selected image exceeds the 5 MB maximum upload size.';
+        return this.i18n.t('errors.avatarTooLarge');
       }
     }
     return fallback;

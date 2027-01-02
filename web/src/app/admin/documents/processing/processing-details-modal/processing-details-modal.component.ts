@@ -17,7 +17,7 @@ import { Subscription } from 'rxjs';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
 import { apiErrorStatus } from '../../shared/api-error.util';
-import { localizedJobStatus, localizedProcessingStep } from '../../shared/doc-i18n.util';
+import { localizedFailureReason, localizedJobStatus, localizedProcessingStep } from '../../shared/doc-i18n.util';
 import { PROCESSING_STATUSES } from '../../space-documents/models/document.model';
 import { DocumentStatusBadgeComponent } from '../document-status-badge/document-status-badge.component';
 import {
@@ -61,7 +61,8 @@ export class ProcessingDetailsModalComponent implements OnChanges {
   @Output() closed = new EventEmitter<void>();
   @Output() changed = new EventEmitter<void>();
 
-  readonly duration = formatDuration;
+  readonly failureReason = (reason: string | null | undefined) => localizedFailureReason(this.i18n, reason);
+  readonly duration = (ms: number | null | undefined) => formatDuration(ms, this.i18n.locale());
 
   stepLabel(step: string): string {
     return localizedProcessingStep(this.i18n, step);

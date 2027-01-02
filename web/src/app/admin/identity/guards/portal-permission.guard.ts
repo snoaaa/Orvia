@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { GoeyToastService } from 'goey-toast-angular';
+import { I18nService } from 'src/app/admin/core/i18n/i18n.service';
 import { map } from 'rxjs';
 import { PortalSessionService } from '../services/portal-session.service';
 
@@ -15,6 +16,7 @@ export function portalPermissionGuard(required: string | readonly string[]): Can
     const session = inject(PortalSessionService);
     const router = inject(Router);
     const toast = inject(GoeyToastService, { optional: true });
+    const i18n = inject(I18nService);
 
     return session.ensureLoaded().pipe(
       map(() => {
@@ -22,8 +24,8 @@ export function portalPermissionGuard(required: string | readonly string[]): Can
           return true;
         }
 
-        toast?.error('Access Not Allowed', {
-          description: 'You do not have permission to open this page.'
+        toast?.error(i18n.t('errors.pageForbiddenTitle'), {
+          description: i18n.t('errors.pageForbidden')
         });
         void router.navigate(['/admin/forbidden'], {
           queryParams: { blocked: state.url }

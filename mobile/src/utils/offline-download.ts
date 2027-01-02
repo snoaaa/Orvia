@@ -83,9 +83,12 @@ export function summarizeDownloadable(documents: readonly OfflineEstimateDocumen
   return { documentCount, totalBytes, unknownSizeCount };
 }
 
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
+const BYTE_UNITS = { en: ["B", "KB", "MB", "GB", "TB"], fr: ["o", "Ko", "Mo", "Go", "To"] } as const;
+
+/** "1.50 KB" in English, "1,50 Ko" in French. */
+export function formatBytes(bytes: number, locale: "fr" | "en" = "en"): string {
+  const units = BYTE_UNITS[locale];
+  if (!Number.isFinite(bytes) || bytes <= 0) return `0 ${units[0]}`;
   let value = bytes;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -93,7 +96,8 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
-  return `${value.toFixed(digits)} ${units[unit]}`;
+  const number = value.toFixed(digits);
+  return `${locale === "fr" ? number.replace(".", ",") : number} ${units[unit]}`;
 }
 
 const SAFETY_MARGIN_BYTES = 20 * 1024 * 1024;

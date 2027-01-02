@@ -203,7 +203,7 @@ export class UserProfileComponent implements OnInit {
     const validation = validateAvatarFile(file);
     if (!validation.valid) {
       const h = this.i18n.dict().header;
-      const msg = validation.error ?? h.invalidImageBody;
+      const msg = validation.error ? this.i18n.t(validation.error) : h.invalidImageBody;
       this.avatarError.set(msg);
       this.toast?.error(h.invalidImageTitle, { description: msg });
       return;

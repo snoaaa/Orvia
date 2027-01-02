@@ -85,10 +85,10 @@ describe('I18nService, TranslatePipe & LanguageSwitcherComponent', () => {
     expect(resolveInitialLocale()).toBe('fr');
   });
 
-  it('falls back to English when navigator has unsupported locales', () => {
+  it('falls back to French when navigator has unsupported locales', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['de-DE']);
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('de');
-    expect(resolveInitialLocale()).toBe('en');
+    expect(resolveInitialLocale()).toBe('fr');
   });
 
   it('switches locale, updates html lang, dateLocale, localStorage, and interpolates keys', async () => {

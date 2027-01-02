@@ -106,13 +106,13 @@
                       <span
                         class="badge"
                         [ngClass]="statusDisplay(version.status).badgeClass"
-                        [attr.title]="version.statusError || null"
+                        [attr.title]="failureReason(version.statusError)"
                       >
                         {{ statusLabel(version.status) }}
                       </span>
                       @if (version.status === 'error' && version.statusError) {
                         <small class="text-danger d-block mt-1 version-status-error">
-                          {{ version.statusError }}
+                          {{ failureReason(version.statusError) }}
                         </small>
                       }
                       @if (version.status === 'error' && version.isCurrent) {

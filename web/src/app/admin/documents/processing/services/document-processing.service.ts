@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { apiErrorMessages, apiErrorStatus } from '../../shared/api-error.util';
 import { DocumentProcessingStatus, RetryResult } from '../models/processing.model';
 
@@ -11,6 +12,7 @@ import { DocumentProcessingStatus, RetryResult } from '../models/processing.mode
 })
 export class DocumentProcessingService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/documents`;
 
   /** Status, failure reason and processing steps of the current version (#112). */
@@ -34,15 +36,15 @@ export class DocumentProcessingService {
       case null:
         return fallback;
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You can only manage the documents of your own school(s).';
+        return this.i18n.t('errors.documentsForbidden');
       case 404:
-        return 'This document no longer exists. It may have been deleted.';
+        return this.i18n.t('errors.documentGone');
       case 409:
-        return 'This document is no longer in error: it may already have been retried.';
+        return this.i18n.t('errors.documentNotInError');
     }
     const messages = apiErrorMessages(error);
     return messages.length > 0 ? messages.join('. ') : fallback;

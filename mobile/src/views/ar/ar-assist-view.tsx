@@ -3,7 +3,8 @@ import { SafeAreaView } from "@/components/tw";
 import { useI18n } from "@/i18n";
 import type { ArEvidencePassage } from "@/services/ar-service";
 import { getAccessToken, getCurrentBaseUrl } from "@/services/api";
-import { fillArTemplate, toPercent } from "@/utils/ar-helpers";
+import { toPercent } from "@/utils/ar-helpers";
+import { formatDateTime } from "@/utils/date-time";
 import { canUseAr } from "@/utils/permissions";
 import { useAppSession, useArViewModel, useDrawer } from "@/view-models";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -109,7 +110,7 @@ export function ArAssistView() {
   const { user } = useAppSession();
   const allowed = canUseAr(user);
   const vm = useArViewModel();
-  const { translations } = useI18n();
+  const { translations, format, locale } = useI18n();
   const t = translations.ar;
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraViewType | null>(null);
@@ -301,7 +302,7 @@ export function ArAssistView() {
               >
                 <Text className="text-base font-semibold text-foreground">{item.title}</Text>
                 <Text className="mt-0.5 text-xs text-muted-foreground">
-                  {item.spaceName} · {fillArTemplate(t.stepCount, { count: item.stepCount })}
+                  {item.spaceName} · {format(t.stepCount, { count: item.stepCount })}
                 </Text>
                 {item.description ? (
                   <Text className="mt-1 text-sm text-muted-foreground" numberOfLines={2}>
@@ -413,7 +414,7 @@ export function ArAssistView() {
 
           <View className="absolute bottom-0 left-0 right-0 rounded-t-2xl bg-background p-4">
             <Text className="text-xs font-semibold text-muted-foreground">
-              {fillArTemplate(t.stepOf, {
+              {format(t.stepOf, {
                 n: vm.fiche.steps.length > 0 ? vm.activeStepIndex + 1 : 0,
                 total: vm.fiche.steps.length,
               })}
@@ -555,8 +556,8 @@ export function ArAssistView() {
                   <Text className="text-xs text-muted-foreground">{statusLabel(item.status)}</Text>
                 </View>
                 <Text className="mt-1 text-xs text-muted-foreground">
-                  {new Date(item.startedAt).toLocaleString()} ·{" "}
-                  {fillArTemplate(t.confirmedCount, { count: item.confirmedSteps.length })}
+                  {formatDateTime(item.startedAt, locale)} ·{" "}
+                  {format(t.confirmedCount, { count: item.confirmedSteps.length })}
                   {item.photoUrl ? ` · ${t.photo}` : ""}
                 </Text>
               </Pressable>
@@ -579,7 +580,7 @@ export function ArAssistView() {
             </Pressable>
           </View>
           <Text className="mt-1 text-xs text-muted-foreground">
-            {statusLabel(vm.historyDetail.status)} · {new Date(vm.historyDetail.startedAt).toLocaleString()}
+            {statusLabel(vm.historyDetail.status)} · {formatDateTime(vm.historyDetail.startedAt, locale)}
           </Text>
 
           <Text className="mt-4 text-sm font-semibold text-foreground">{t.confirmedStepsTitle}</Text>

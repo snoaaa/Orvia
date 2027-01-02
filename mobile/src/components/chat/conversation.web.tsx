@@ -178,10 +178,10 @@ export function ConversationScrollButton() {
 }
 
 export function ConversationEmptyState({
-  title = "How can I help you today?",
+  title,
   description,
 }: {
-  title?: string;
+  title: string;
   description?: string;
   icon?: string;
 }) {

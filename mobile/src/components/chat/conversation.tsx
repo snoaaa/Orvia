@@ -315,11 +315,11 @@ export function ConversationScrollButton() {
 }
 
 export function ConversationEmptyState({
-  title = "Ready",
+  title,
   description,
   icon = "bubble.left.and.bubble.right",
 }: {
-  title?: string;
+  title: string;
   description?: string;
   icon?: string;
 }) {

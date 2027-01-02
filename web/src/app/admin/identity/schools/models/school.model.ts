@@ -45,23 +45,12 @@ export const SCHOOL_SETTING_FEATURES = 'features';
  *
  * These are the documented values of the field; any other key already stored on a school is preserved
  * untouched by the form, so an older or hand-made setting is never silently dropped.
+ * Their texts are in the `schoolFeatures` translations.
  */
 export const SCHOOL_FEATURE_OPTIONS = [
-  {
-    key: 'rag',
-    label: 'RAG answers',
-    description: 'Answers are generated from the school’s own documents.'
-  },
-  {
-    key: 'offline',
-    label: 'Offline access',
-    description: 'Members can sync documents to the mobile app and ask while offline.'
-  },
-  {
-    key: 'images',
-    label: 'Image attachments',
-    description: 'Documents may include images in the viewer.'
-  }
+  { key: 'rag' },
+  { key: 'offline' },
+  { key: 'images' }
 ] as const;
 
 export type SchoolFeatureKey = (typeof SCHOOL_FEATURE_OPTIONS)[number]['key'];

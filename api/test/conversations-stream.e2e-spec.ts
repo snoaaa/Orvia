@@ -40,10 +40,10 @@ describe('Answer stream (e2e, #258)', () => {
   }
 
   /** Reads the whole stream of one request, like an app would. */
-  async function streamQuestion(as: string, conversation: string, body: object) {
+  async function streamQuestion(as: string, conversation: string, body: object, headers: Record<string, string> = {}) {
     const res = await fetch(`${baseUrl}/conversations/${conversation}/messages/stream`, {
       method: 'POST',
-      headers: { Authorization: await bearer(as), 'Content-Type': 'application/json' },
+      headers: { Authorization: await bearer(as), 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     });
     const frames: Frame[] = [];
@@ -273,6 +273,30 @@ describe('Answer stream (e2e, #258)', () => {
 
     const failed = await waitForStatus(ids.Student, conversationId, frames[0].data.messageId, 'failed');
     expect(failed.answer).toBeNull();
+  });
+
+  it('answers in the language of the user, whatever the language of the space (#305)', async () => {
+    const { RagContractError } = await import('../src/rag-client/index.js');
+    const ask = vi.spyOn(ragService, 'queryStream' as never);
+    for (const [language, error] of [
+      ['fr', 'La réponse a pris trop de temps. Réessayez.'],
+      ['en', 'The answer took too long to generate. Please try again.'],
+    ]) {
+      ask.mockClear();
+      await streamQuestion(ids.Student, conversationId, { question: 'When are the exams?' }, { 'Accept-Language': language });
+      expect(ask.mock.calls[0]?.[0]).toMatchObject({ language });
+
+      ask.mockImplementationOnce((() => {
+        throw new RagContractError({ errorCode: 'RAG_TIMEOUT', message: 'internal', retryable: true });
+      }) as never);
+      const failed = await streamQuestion(
+        ids.Student,
+        conversationId,
+        { question: 'Will it time out?' },
+        { 'Accept-Language': language },
+      );
+      expect(failed.frames.at(-1)).toMatchObject({ event: 'error', data: { code: 'RAG_TIMEOUT', message: error } });
+    }
   });
 
   it('answers 404 for another user conversation, an unknown one, or a deleted one, and stores nothing', async () => {

@@ -28,9 +28,15 @@ export function splitFieldMessages<F extends string>(
     const lower = message.toLowerCase();
     const field = fields.find((f) => lower.startsWith(`${f.toLowerCase()} `));
     if (!field) unmatched.push(message);
-    else if (!byField[field]) byField[field] = message;
+    else if (!byField[field]) byField[field] = withoutFieldName(message, field);
   }
   return { fields: byField, unmatched };
+}
+
+/** "title : ce champ est obligatoire" is shown under the field itself: its technical name adds nothing there. */
+function withoutFieldName(message: string, field: string): string {
+  const rest = message.slice(field.length);
+  return rest.startsWith(' : ') ? capitalize(rest.slice(3)) : message;
 }
 
 export function capitalize(text: string): string {

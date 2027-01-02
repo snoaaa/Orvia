@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { apiErrorMessages, apiErrorStatus } from '../../shared/api-error.util';
 import { PaginatedSearchResults, SearchQuery } from '../models/search.model';
 
@@ -11,6 +12,7 @@ import { PaginatedSearchResults, SearchQuery } from '../models/search.model';
 })
 export class DocumentSearchService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
 
   /** Documents with their best passages; the API limits them to what the user may read. */
   search(query: SearchQuery): Observable<PaginatedSearchResults> {
@@ -31,35 +33,35 @@ export class DocumentSearchService {
   searchError(error: unknown): string {
     switch (apiErrorStatus(error)) {
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 400: {
         const messages = apiErrorMessages(error);
-        return messages.length > 0 ? messages.join('. ') : 'This search is not valid.';
+        return messages.length > 0 ? messages.join('. ') : this.i18n.t('errors.searchInvalid');
       }
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You are not allowed to search the documents.';
+        return this.i18n.t('errors.searchForbidden');
       case 429:
-        return 'Too many searches in a short time. Wait a moment and try again.';
+        return this.i18n.t('errors.searchTooMany');
       case 503:
       case 504:
-        return 'The search service is not available right now. Try again in a moment.';
+        return this.i18n.t('errors.searchUnavailable');
     }
-    return 'The search failed. Try again.';
+    return this.i18n.t('errors.searchFailed');
   }
 
   /** A readable message for a file that did not open. */
   openError(error: unknown): string {
     switch (apiErrorStatus(error)) {
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
       case 404:
-        return 'This document is no longer available. Search again to refresh the results.';
+        return this.i18n.t('errors.searchResultGone');
     }
-    return 'The file could not be loaded.';
+    return this.i18n.t('errors.fileLoadFailed');
   }
 }

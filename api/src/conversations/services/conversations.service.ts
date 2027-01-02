@@ -17,9 +17,11 @@ import { schoolsWithPermission } from '../../auth/utils/school-scope.util.js';
 import {
   emitStructuredStageLog,
   getRequestId,
+  getRequestLocale,
   runWithRequestContext,
   summarizeTextForLog,
 } from '../../common/observability/index.js';
+import { translateMessage } from '../../common/i18n/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import {
   grantedDocumentIds,
@@ -705,12 +707,12 @@ export class ConversationsService implements OnModuleDestroy {
           if (status.status === 'failed') {
             const code = status.errorCode ?? 'RAG_INTERNAL_ERROR';
             const known = ANSWER_STREAM_ERRORS[code] ?? ANSWER_STREAM_ERRORS.default;
-            params.channel.push({ type: 'error', code, message: known.message, retryable: known.retryable });
+            params.channel.push({ type: 'error', code, message: translateMessage(known.message, getRequestLocale()), retryable: known.retryable });
             return;
           }
           if (Date.now() >= deadline) {
             const known = ANSWER_STREAM_ERRORS.RAG_TIMEOUT;
-            params.channel.push({ type: 'error', code: 'RAG_TIMEOUT', message: known.message, retryable: known.retryable });
+            params.channel.push({ type: 'error', code: 'RAG_TIMEOUT', message: translateMessage(known.message, getRequestLocale()), retryable: known.retryable });
             return;
           }
           await new Promise((resolve) => setTimeout(resolve, 100));
@@ -789,7 +791,7 @@ export class ConversationsService implements OnModuleDestroy {
     if (status.status !== 'done' || !message) {
       const code = status.errorCode ?? 'RAG_INTERNAL_ERROR';
       const known = ANSWER_STREAM_ERRORS[code] ?? ANSWER_STREAM_ERRORS.default;
-      channel.push({ type: 'error', code, message: known.message, retryable: known.retryable });
+      channel.push({ type: 'error', code, message: translateMessage(known.message, getRequestLocale()), retryable: known.retryable });
       return;
     }
     if (streamed.length === 0 && message.content) {
@@ -809,7 +811,7 @@ export class ConversationsService implements OnModuleDestroy {
     return {
       type: 'error',
       code,
-      message: known.message,
+      message: translateMessage(known.message, getRequestLocale()),
       retryable: err instanceof RagContractError ? err.retryable : known.retryable,
     };
   }
@@ -1063,6 +1065,7 @@ export class ConversationsService implements OnModuleDestroy {
       requestedSpaceIds: dto.spaceIds,
       requestId: getRequestId(),
       preferredDocumentIds: preferredDocs,
+      userLanguage: getRequestLocale(),
       fallbackLanguage: conversation.space?.language === 'en' ? 'en' : 'fr',
       excludeMessageIds: options?.excludeMessageIds,
       trace: options?.trace,

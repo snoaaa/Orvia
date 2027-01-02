@@ -5,7 +5,7 @@ import {
   type ChatMessage,
   type ChatSpaceFilterState,
 } from "@/components/chat";
-import { useI18n, type AppTranslations } from "@/i18n";
+import { useI18n } from "@/i18n";
 import type { ConversationMessage, ReportReason } from "@/models/chat";
 import type { Space } from "@/models/space";
 import {
@@ -16,6 +16,7 @@ import {
   mapChatApiError,
   normalizeQuestionInput,
 } from "@/services";
+import { chatErrorText } from "@/utils/chat-error-text";
 import {
   buildAllSpacesFilter,
   formatAnswerForCopy,
@@ -52,30 +53,6 @@ function triggerHaptic(type: "send" | "success" | "error") {
       return Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     })
     .catch(() => {});
-}
-
-function formatChatErrorMessage(
-  err: ChatServiceError,
-  translations: AppTranslations,
-): string {
-  switch (err.code) {
-    case "unauthorized":
-      return translations.chat.errorUnauthorized;
-    case "forbidden":
-      return translations.chat.errorForbidden;
-    case "not_found":
-      return translations.chat.errorNotFound;
-    case "timeout":
-      return translations.chat.errorTimeout;
-    case "network":
-      return translations.chat.errorNetwork;
-    case "validation":
-      return translations.chat.errorValidation;
-    case "generation_failed":
-      return translations.chat.errorGeneration;
-    default:
-      return err.message || translations.chat.errorGeneration;
-  }
 }
 
 function mapConversationMessageToChatMessage(
@@ -548,7 +525,7 @@ export function useOrviaChatViewModel(
         const errMessage =
           !historyLoaded && mapped.code === "server" && mapped.status === undefined
             ? translations.chat.errorLoadConversation
-            : formatChatErrorMessage(mapped, translations);
+            : chatErrorText(mapped, translations.chat);
         if (historyLoaded && pendingAssistantId) {
           setMessages((prev) =>
             prev.map((m) =>
@@ -1023,7 +1000,7 @@ export function useOrviaChatViewModel(
           conversationIdRef.current = null;
           setActiveConversationId(null);
         }
-        const message = formatChatErrorMessage(mapped, translations);
+        const message = chatErrorText(mapped, translations.chat);
         setMessages((prev) =>
           prev.map((m) =>
             m.id === assistantId
@@ -1140,7 +1117,7 @@ export function useOrviaChatViewModel(
           if (epoch !== sessionEpochRef.current || controller.signal.aborted) return;
           const mapped = mapChatApiError(err);
           if (mapped.code === "aborted") return;
-          const message = formatChatErrorMessage(mapped, translations);
+          const message = chatErrorText(mapped, translations.chat);
           setMessages((prev) =>
             prev.map((m) =>
               m.id === messageId ? { ...m, status: "failed", errorMessage: message } : m,
@@ -1277,7 +1254,7 @@ export function useOrviaChatViewModel(
         .catch((err) => {
           if (epoch !== sessionEpochRef.current) return;
           const mapped = mapChatApiError(err);
-          setError(new Error(formatChatErrorMessage(mapped, translations)));
+          setError(new Error(chatErrorText(mapped, translations.chat)));
           triggerHaptic("error");
         })
         .finally(() => {
@@ -1350,7 +1327,7 @@ export function useOrviaChatViewModel(
           const msg =
             mapped.code === "server" && mapped.status === undefined
               ? translations.chat.shareFailed
-              : formatChatErrorMessage(mapped, translations);
+              : chatErrorText(mapped, translations.chat);
           setError(new Error(msg));
           triggerHaptic("error");
         })
@@ -1416,7 +1393,7 @@ export function useOrviaChatViewModel(
         triggerHaptic("error");
         return {
           ok: false,
-          error: formatChatErrorMessage(mapped, translations),
+          error: chatErrorText(mapped, translations.chat),
         };
       }
     },

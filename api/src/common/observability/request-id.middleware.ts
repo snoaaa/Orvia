@@ -1,5 +1,6 @@
 import { Injectable, Logger, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
+import { resolveRequestLocale } from '../i18n/request-locale.util.js';
 import { REQUEST_ID_HEADER, runWithRequestContext, sanitizeRequestId } from './request-context.js';
 import { emitStructuredStageLog } from './structured-logger.service.js';
 
@@ -43,8 +44,12 @@ export class RequestIdMiddleware implements NestMiddleware {
       }
     });
 
-    runWithRequestContext(requestId, () => {
-      next();
-    });
+    runWithRequestContext(
+      requestId,
+      () => {
+        next();
+      },
+      resolveRequestLocale(req.header('accept-language')),
+    );
   }
 }

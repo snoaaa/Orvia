@@ -16,6 +16,17 @@ describe("suspended account message detection (#134)", () => {
     );
   });
 
+  it("recognises it in French too (#305)", () => {
+    for (const message of [
+      "Compte suspendu",
+      "Le compte est suspendu",
+      "Votre compte a été suspendu. Contactez l'administrateur de votre établissement.",
+    ]) {
+      assert.equal(isSuspendedAccountMessage(message), true, message);
+    }
+    assert.equal(isSuspendedAccountMessage("Compte non activé"), false);
+  });
+
   it("ignores unrelated API errors and non-strings", () => {
     assert.equal(isSuspendedAccountMessage("Invalid credentials"), false);
     assert.equal(isSuspendedAccountMessage("Account not activated"), false);

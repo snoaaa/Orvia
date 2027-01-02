@@ -34,22 +34,14 @@ export const adminRoutes: Routes = [
       {
         path: 'profile',
         canActivate: [portalProfileGuard],
-        data: {
-          sectionId: 'profile',
-          title: 'My Profile',
-          description: 'Manage your name and profile picture, and view your role-specific details.'
-        },
+        data: { sectionId: 'profile' },
         loadComponent: () =>
           import('./identity/profile/user-profile.component').then((c) => c.UserProfileComponent)
       },
       {
         path: 'schools',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['schools'])],
-        data: {
-          sectionId: 'schools',
-          title: 'Schools',
-          description: 'Manage institutions and their allowed email domains.'
-        },
+        data: { sectionId: 'schools' },
         loadComponent: () =>
           import('./identity/schools/school-list/school-list.component').then(
             (c) => c.SchoolListComponent
@@ -59,11 +51,7 @@ export const adminRoutes: Routes = [
         // #54: creating a school is platform-only (`POST /schools` needs `schools:create`).
         path: 'schools/new',
         canActivate: [apiPermissionGuard('schools:create')],
-        data: {
-          sectionId: 'schools',
-          title: 'New School',
-          description: 'Register an institution and the email domains it allows.'
-        },
+        data: { sectionId: 'schools' },
         loadComponent: () =>
           import('./identity/schools/school-edit/school-edit.component').then(
             (c) => c.SchoolEditComponent
@@ -73,11 +61,7 @@ export const adminRoutes: Routes = [
         // #54: a school admin may edit their own school (`PATCH /schools/{id}` needs `schools:update`).
         path: 'schools/:id/edit',
         canActivate: [apiPermissionGuard('schools:update')],
-        data: {
-          sectionId: 'schools',
-          title: 'Edit School',
-          description: 'Update an institution and its allowed email domains.'
-        },
+        data: { sectionId: 'schools' },
         loadComponent: () =>
           import('./identity/schools/school-edit/school-edit.component').then(
             (c) => c.SchoolEditComponent
@@ -87,11 +71,7 @@ export const adminRoutes: Routes = [
         // Read-only school details (`GET /schools/{id}`, needs `schools:read`).
         path: 'schools/:id',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['schools'])],
-        data: {
-          sectionId: 'schools',
-          title: 'School details',
-          description: 'Read-only overview of an institution, its domains, limits and capabilities.'
-        },
+        data: { sectionId: 'schools' },
         loadComponent: () =>
           import('./identity/schools/school-detail/school-detail.component').then(
             (c) => c.SchoolDetailComponent
@@ -107,11 +87,7 @@ export const adminRoutes: Routes = [
         // #58: how a new person joins the application (needs users:invite).
         path: 'users/invite',
         canActivate: [apiPermissionGuard('users:invite')],
-        data: {
-          sectionId: 'users',
-          title: 'Invite a User',
-          description: 'Invite a person into a school, with a role and an optional group.'
-        },
+        data: { sectionId: 'users' },
         loadComponent: () =>
           import('./identity/users/user-invite/user-invite.component').then((c) => c.UserInviteComponent)
       },
@@ -155,11 +131,7 @@ export const adminRoutes: Routes = [
         // #56: groups (classes, departments, teams) with their rosters and creator.
         path: 'groups',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['groups'])],
-        data: {
-          sectionId: 'groups',
-          title: 'Groups',
-          description: 'Classes, departments and teams, their members and who created them.'
-        },
+        data: { sectionId: 'groups' },
         loadComponent: () =>
           import('./identity/groups/group-list/group-list.component').then(
             (c) => c.GroupListComponent
@@ -168,11 +140,7 @@ export const adminRoutes: Routes = [
       {
         path: 'groups/new',
         canActivate: [apiPermissionGuard('groups:create')],
-        data: {
-          sectionId: 'groups',
-          title: 'New Group',
-          description: 'Create a class, a department or a team.'
-        },
+        data: { sectionId: 'groups' },
         loadComponent: () =>
           import('./identity/groups/group-edit/group-edit.component').then(
             (c) => c.GroupEditComponent
@@ -181,11 +149,7 @@ export const adminRoutes: Routes = [
       {
         path: 'groups/:id/edit',
         canActivate: [apiPermissionGuard('groups:update')],
-        data: {
-          sectionId: 'groups',
-          title: 'Edit Group',
-          description: 'Rename a group or change its type.'
-        },
+        data: { sectionId: 'groups' },
         loadComponent: () =>
           import('./identity/groups/group-edit/group-edit.component').then(
             (c) => c.GroupEditComponent
@@ -194,11 +158,7 @@ export const adminRoutes: Routes = [
       {
         path: 'groups/:id/members',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['groups'])],
-        data: {
-          sectionId: 'groups',
-          title: 'Group Members',
-          description: 'The roster of a group: who is in it, and since when.'
-        },
+        data: { sectionId: 'groups' },
         loadComponent: () =>
           import('./identity/groups/group-members/group-members.component').then(
             (c) => c.GroupMembersComponent
@@ -260,11 +220,7 @@ export const adminRoutes: Routes = [
         path: 'ar/fiches',
         // AR assistance (spec §8): fiche/step management for ar:manage holders.
         canActivate: [apiPermissionGuard('ar:manage')],
-        data: {
-          sectionId: 'ar',
-          title: 'AR fiches',
-          description: 'Manage AR fiches, steps, markers and reference images.'
-        },
+        data: { sectionId: 'ar' },
         loadComponent: () =>
           import('./ar/fiches/ar-fiches-list/ar-fiches-list.component').then(
             (c) => c.ArFichesListComponent
@@ -273,11 +229,7 @@ export const adminRoutes: Routes = [
       {
         path: 'ar/fiches/new',
         canActivate: [apiPermissionGuard('ar:manage')],
-        data: {
-          sectionId: 'ar',
-          title: 'New AR fiche',
-          description: 'Create an AR fiche with its ordered steps.'
-        },
+        data: { sectionId: 'ar' },
         loadComponent: () =>
           import('./ar/fiches/ar-fiche-edit/ar-fiche-edit.component').then(
             (c) => c.ArFicheEditComponent
@@ -286,11 +238,7 @@ export const adminRoutes: Routes = [
       {
         path: 'ar/fiches/:id',
         canActivate: [apiPermissionGuard('ar:manage')],
-        data: {
-          sectionId: 'ar',
-          title: 'Edit AR fiche',
-          description: 'Edit the fiche, its steps, marker and reference image.'
-        },
+        data: { sectionId: 'ar' },
         loadComponent: () =>
           import('./ar/fiches/ar-fiche-edit/ar-fiche-edit.component').then(
             (c) => c.ArFicheEditComponent
@@ -299,11 +247,7 @@ export const adminRoutes: Routes = [
       {
         path: 'ar/interventions',
         canActivate: [apiPermissionGuard('ar:manage')],
-        data: {
-          sectionId: 'ar',
-          title: 'AR interventions',
-          description: 'Field interventions recorded from the AR mode, with confirmed steps and photos.'
-        },
+        data: { sectionId: 'ar' },
         loadComponent: () =>
           import('./ar/interventions/ar-interventions-list/ar-interventions-list.component').then(
             (c) => c.ArInterventionsListComponent
@@ -353,11 +297,7 @@ export const adminRoutes: Routes = [
       {
         path: 'metrics',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['metrics'])],
-        data: {
-          sectionId: 'metrics',
-          title: 'Metrics',
-          description: 'Track RAG latency, requests, and quality telemetry.'
-        },
+        data: { sectionId: 'metrics' },
         loadComponent: () =>
           import('./identity/components/portal-section/portal-section.component').then(
             (c) => c.PortalSectionComponent
@@ -366,11 +306,7 @@ export const adminRoutes: Routes = [
       {
         path: 'audit',
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['audit'])],
-        data: {
-          sectionId: 'audit',
-          title: 'Audit',
-          description: 'Inspect tamper-evident security and administrative events.'
-        },
+        data: { sectionId: 'audit' },
         loadComponent: () =>
           import('./identity/audit/audit-list/audit-list.component').then(
             (c) => c.AuditListComponent
@@ -380,11 +316,7 @@ export const adminRoutes: Routes = [
         path: 'system',
         // #54: `system:manage` is platform-scoped, so no school-scoped role can open this page.
         canActivate: [portalPermissionGuard(PERMISSION_MENU_MAP['system'])],
-        data: {
-          sectionId: 'system',
-          title: 'Servers & Database',
-          description: 'Live state of the API and the MySQL server, with platform statistics.'
-        },
+        data: { sectionId: 'system' },
         loadComponent: () =>
           import('./system/system-status/system-status.component').then(
             (c) => c.SystemStatusComponent

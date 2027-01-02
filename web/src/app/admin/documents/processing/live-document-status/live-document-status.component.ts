@@ -2,6 +2,7 @@ import { DOCUMENT } from '@angular/common';
 import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { I18nService } from '../../../core/i18n/i18n.service';
+import { localizedFailureReason } from '../../shared/doc-i18n.util';
 import { apiErrorStatus } from '../../shared/api-error.util';
 import { PROCESSING_STATUSES } from '../../space-documents/models/document.model';
 import { DocumentStatusBadgeComponent } from '../document-status-badge/document-status-badge.component';
@@ -35,7 +36,7 @@ export const LIVE_STATUS_REFRESH_MS = 5000;
       </div>
       @if (v.status === 'error') {
         <div class="text-danger text-sm mt-1 live-status-error">
-          {{ v.statusError || (i18n.locale() === 'fr' ? 'Le traitement a échoué.' : 'Processing failed.') }}
+          {{ failureReason(v.statusError) || (i18n.locale() === 'fr' ? 'Le traitement a échoué.' : 'Processing failed.') }}
         </div>
       }
     } @else {
@@ -47,6 +48,7 @@ export class LiveDocumentStatusComponent implements OnInit {
   private readonly processingService = inject(DocumentProcessingService);
   private readonly browserDocument = inject(DOCUMENT);
   readonly i18n = inject(I18nService);
+  readonly failureReason = (reason: string | null | undefined) => localizedFailureReason(this.i18n, reason);
 
   readonly documentId = input.required<string>();
   readonly documentTitle = input('');

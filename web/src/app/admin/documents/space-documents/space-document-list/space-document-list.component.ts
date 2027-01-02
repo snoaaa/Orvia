@@ -19,7 +19,8 @@ import { sessionGrantsInSchool } from '../../shared/api-permissions.util';
 import {
   localizedDocStatus,
   localizedDocType,
-  localizedDocTypeByValue
+  localizedDocTypeByValue,
+  localizedFailureReason
 } from '../../shared/doc-i18n.util';
 import { DocumentStatusBadgeComponent } from '../../processing/document-status-badge/document-status-badge.component';
 import {
@@ -83,6 +84,7 @@ export class SpaceDocumentListComponent {
   private readonly destroyRef = inject(DestroyRef);
   readonly session = inject(PortalSessionService);
   readonly i18n = inject(I18nService);
+  readonly failureReason = (reason: string | null | undefined) => localizedFailureReason(this.i18n, reason);
 
   readonly searchMaxLength = DOCUMENT_SEARCH_MAX_LENGTH;
   readonly statusOptions = DOCUMENT_STATUS_OPTIONS;

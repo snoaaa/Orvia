@@ -79,7 +79,7 @@
                 <div class="alert alert-danger" role="alert" id="processing-details-reason">
                   <div class="f-w-600 mb-1">{{ 'docs.whyFailed' | t }}</div>
                   <div class="reason-text">
-                    {{ version.statusError || ('docs.noReasonRecorded' | t) }}
+                    {{ failureReason(version.statusError) || ('docs.noReasonRecorded' | t) }}
                   </div>
                 </div>
 
@@ -134,7 +134,7 @@
                             <div>{{ stepLabel(step.step) }}</div>
                             @if (step.error) {
                               <small class="text-danger d-block reason-text">{{
-                                step.error
+                                failureReason(step.error)
                               }}</small>
                             }
                           </td>

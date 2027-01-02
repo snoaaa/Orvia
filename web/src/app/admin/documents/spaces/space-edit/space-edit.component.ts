@@ -103,7 +103,7 @@ export class SpaceEditComponent {
     schoolId: ['', Validators.required],
     name: ['', [notBlank, trimmedMaxLength(SPACE_NAME_MAX_LENGTH)]],
     description: ['', trimmedMaxLength(SPACE_DESCRIPTION_MAX_LENGTH)],
-    language: [DEFAULT_SPACE_LANGUAGE as SpaceLanguage, Validators.required],
+    language: [this.i18n.locale() as SpaceLanguage, Validators.required],
     privacy: [DEFAULT_SPACE_PRIVACY as SpacePrivacy, Validators.required]
   });
 

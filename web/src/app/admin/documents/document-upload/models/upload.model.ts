@@ -105,13 +105,6 @@ export function uploadKindOf(file: { name: string; type?: string }): UploadKind 
   return file.type?.startsWith('image/') ? 'image' : 'document';
 }
 
-/** `1.5 MB`-style size for the file list. */
-export function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 /** Default title: the file name without its extension (what the API does when no title is sent). */
 export function defaultTitle(name: string): string {
   const dot = name.lastIndexOf('.');

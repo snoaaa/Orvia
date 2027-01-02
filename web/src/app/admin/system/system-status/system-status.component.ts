@@ -140,11 +140,11 @@ export class SystemStatusComponent implements OnInit {
 
   /** `1.2 MB` style, with the unit the API already used. */
   formatMb(value: number | null): string {
-    return value === null || value === undefined ? '—' : `${value} MB`;
+    return value === null || value === undefined ? '—' : this.i18n.t('system.megabytes', { value: value.toLocaleString(this.i18n.dateLocale()) });
   }
 
   formatNumber(value: number | null): string {
-    return value === null || value === undefined ? '—' : value.toLocaleString();
+    return value === null || value === undefined ? '—' : value.toLocaleString(this.i18n.dateLocale());
   }
 
   statusBadgeClass(live: boolean): string {

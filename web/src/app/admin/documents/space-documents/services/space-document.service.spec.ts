@@ -102,7 +102,7 @@ describe('SpaceDocumentService', () => {
 
     it('gives a form message for other errors', () => {
       expect(service.formErrors(httpError(403)).general).toBe(
-        'You can only manage the documents of your own school(s).'
+        'You can only manage the documents of your own schools.'
       );
       expect(service.formErrors(httpError(404)).general).toContain('no longer exists');
       expect(service.formErrors(httpError(500, 'database down')).general).toBe('Database down');

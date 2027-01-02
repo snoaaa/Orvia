@@ -26,7 +26,7 @@ export interface OfflineSpaceRow {
 
 /** Offline spaces screen (#287): sizes from the API, choice and progress from the device. */
 export function useOfflineSpacesViewModel() {
-  const { translations } = useI18n();
+  const { translations, locale } = useI18n();
   const { user, hasPermission } = useAppSession();
   const userId = user?.id ?? null;
   const allowed = hasPermission(PERMISSIONS.OFFLINE_SELECT);
@@ -182,7 +182,7 @@ export function useOfflineSpacesViewModel() {
   );
 
   const freeSpaceLabel =
-    freeSpace === null ? null : translations.offline.freeSpace.replace("{size}", formatBytes(freeSpace));
+    freeSpace === null ? null : translations.offline.freeSpace.replace("{size}", formatBytes(freeSpace, locale));
 
   return {
     allowed,

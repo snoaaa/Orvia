@@ -1,6 +1,7 @@
 import { getApiBaseUrl, getApiBaseUrls, getEnvAccessToken, getEnvDevEmail } from "@/config/env";
 import { isSuspendedAccountMessage } from "@/utils/account-status";
 import { isHealthHttpStatusReachable } from "@/utils/network-state";
+import { getRequestLocale } from "@/utils/request-locale";
 import { shouldNotifyUnauthorized, type TokenRefreshResult } from "@/utils/session-restore";
 import { createSseParser, type SseEvent } from "@/utils/sse-parser";
 import { fetch as expoFetch } from "expo/fetch";
@@ -200,6 +201,7 @@ async function attemptRequest<T>(
     if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
       headers.set("Content-Type", "application/json");
     }
+    headers.set("Accept-Language", getRequestLocale());
     if (inMemoryAccessToken && !headers.has("Authorization")) {
       headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
     }
@@ -351,6 +353,7 @@ function sendUpload(
     xhr.open("POST", url);
     xhr.timeout = UPLOAD_TIMEOUT_MS;
     xhr.setRequestHeader("Accept", "application/json");
+    xhr.setRequestHeader("Accept-Language", getRequestLocale());
     if (inMemoryAccessToken) {
       xhr.setRequestHeader("Authorization", `Bearer ${inMemoryAccessToken}`);
     }
@@ -602,7 +605,7 @@ export async function* apiStream(
   const body = options.body !== undefined ? JSON.stringify(options.body) : undefined;
   // Rebuilt for each attempt so a refreshed access token is picked up.
   const send = (baseUrl: string, signal: AbortSignal) => {
-    const headers = new Headers({ Accept: "text/event-stream" });
+    const headers = new Headers({ Accept: "text/event-stream", "Accept-Language": getRequestLocale() });
     if (body !== undefined) headers.set("Content-Type", "application/json");
     if (inMemoryAccessToken) headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
     return expoFetch(`${baseUrl}${normalizedPath}`, {

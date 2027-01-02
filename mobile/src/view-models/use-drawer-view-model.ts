@@ -1,3 +1,4 @@
+import { chatActionErrorText } from "@/utils/chat-error-text";
 import { useI18n } from "@/i18n";
 import type { ChatSummary } from "@/models/chat";
 import {
@@ -116,7 +117,7 @@ export function useDrawerViewModel() {
         const mappedErr =
           err instanceof ChatServiceError ? err : mapChatApiError(err);
         setActionError(
-          mappedErr.message || translations.chats.renameActionError,
+          chatActionErrorText(mappedErr, translations.chat, translations.chats.renameActionError),
         );
         return false;
       } finally {
@@ -129,6 +130,7 @@ export function useDrawerViewModel() {
       notifyConversationsChanged,
       translations.chats.renameEmptyError,
       translations.chats.renameActionError,
+      translations.chat,
     ],
   );
 
@@ -158,7 +160,7 @@ export function useDrawerViewModel() {
         const mappedErr =
           err instanceof ChatServiceError ? err : mapChatApiError(err);
         setActionError(
-          mappedErr.message || translations.chats.deleteActionError,
+          chatActionErrorText(mappedErr, translations.chat, translations.chats.deleteActionError),
         );
         return false;
       } finally {
@@ -172,6 +174,7 @@ export function useDrawerViewModel() {
       triggerNewChat,
       notifyConversationsChanged,
       translations.chats.deleteActionError,
+      translations.chat,
     ],
   );
 
