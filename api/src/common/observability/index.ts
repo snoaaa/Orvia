@@ -9,6 +9,7 @@ export {
 export {
   getCorrelationHeaders,
   getRequestId,
+  getRequestLocale,
   REQUEST_ID_HEADER,
   type RequestContextStore,
   runWithRequestContext,

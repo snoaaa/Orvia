@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { I18nService } from '../../../core/i18n/i18n.service';
-import { localizedDocStatus } from '../../shared/doc-i18n.util';
+import { localizedDocStatus, localizedFailureReason } from '../../shared/doc-i18n.util';
 import {
   PROCESSING_STATUSES,
   documentStatusOption
@@ -103,7 +103,7 @@ export class DocumentStatusBadgeComponent {
 
   /** The failure reason, shown only for failed documents. */
   get reason(): string | null {
-    return this.status === 'error' && this.statusError ? this.statusError : null;
+    return this.status === 'error' ? localizedFailureReason(this.i18n, this.statusError) : null;
   }
 
   get title(): string | null {

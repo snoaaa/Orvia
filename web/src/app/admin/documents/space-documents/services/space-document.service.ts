@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { apiErrorMessages, apiErrorStatus, splitFieldMessages } from '../../shared/api-error.util';
 import {
   DocumentFormErrors,
@@ -20,6 +21,7 @@ const FORM_FIELDS: readonly DocumentFormField[] = ['title', 'author', 'tags'];
 })
 export class SpaceDocumentService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/documents`;
 
   /**
@@ -66,13 +68,13 @@ export class SpaceDocumentService {
       const { fields, unmatched } = splitFieldMessages(apiErrorMessages(error), FORM_FIELDS);
       // "Document title cannot be empty" (the service's own check) is about the title too.
       const rest = unmatched.filter((m) => {
-        if (fields.title || !/\btitle\b/i.test(m)) return true;
+        if (fields.title || !/\btit(le|re)\b/i.test(m)) return true;
         fields.title = m;
         return false;
       });
       return { fields, general: rest.length > 0 ? rest.join('. ') : null };
     }
-    return { fields: {}, general: this.errorMessage(error, 'The document could not be saved.') };
+    return { fields: {}, general: this.errorMessage(error, this.i18n.t('errors.documentSaveFailed')) };
   }
 
   /** A readable message for an error of any documents call. */
@@ -81,13 +83,13 @@ export class SpaceDocumentService {
       case null:
         return fallback;
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You can only manage the documents of your own school(s).';
+        return this.i18n.t('errors.documentsForbidden');
       case 404:
-        return 'This document no longer exists. It may have been deleted.';
+        return this.i18n.t('errors.documentGone');
     }
     const messages = apiErrorMessages(error);
     return messages.length > 0 ? messages.join('. ') : fallback;

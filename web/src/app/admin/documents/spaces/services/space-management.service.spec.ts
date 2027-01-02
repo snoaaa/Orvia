@@ -138,7 +138,7 @@ describe('SpaceManagementService', () => {
 
     it('gives a form message for scope and missing-space errors', () => {
       expect(service.formErrors(httpError(403, 'Forbidden')).general).toBe(
-        'You can only manage the spaces of your own school(s).'
+        'You can only manage the spaces of your own schools.'
       );
       expect(service.formErrors(httpError(404)).general).toContain('no longer exists');
       expect(service.formErrors(httpError(0)).general).toContain('Unable to reach the API server');

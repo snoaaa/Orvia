@@ -196,7 +196,7 @@
           <div class="mb-3">
             <div class="d-flex justify-content-between flex-wrap gap-1 mb-1">
               <span class="text-muted text-sm">{{ i18n.dict().system.heapMemory }}</span>
-              <span class="text-sm">{{ snapshot.server.memory.heapUsedMb }} / {{ snapshot.server.memory.heapTotalMb }} MB</span>
+              <span class="text-sm">{{ snapshot.server.memory.heapUsedMb }} / {{ formatMb(snapshot.server.memory.heapTotalMb) }}</span>
             </div>
             <div class="progress" style="height: 6px;">
               <div

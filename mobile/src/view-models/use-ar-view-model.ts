@@ -57,10 +57,14 @@ export function useArViewModel() {
 
   const errorText = useCallback(
     (err: unknown): string => {
-      if (err instanceof ApiError && err.message) return err.message;
+      if (err instanceof ApiError) {
+        if (err.isNetworkError) return translations.chat.errorNetwork;
+        // The API explains a refused request in the language of the app.
+        if (err.status >= 400 && err.status < 500 && err.message) return err.message;
+      }
       return t.genericError;
     },
-    [t.genericError],
+    [t.genericError, translations.chat.errorNetwork],
   );
 
   const loadFiches = useCallback(async (spaceId: string | null) => {

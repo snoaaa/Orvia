@@ -77,13 +77,11 @@ export class PortalSectionComponent {
   }
 
   get sectionTitle(): string {
-    return (this.route?.snapshot?.data?.['title'] as string) || this.i18n.dict().nav.items.spaces;
+    const items: Readonly<Record<string, string>> = this.i18n.dict().nav.items;
+    return items[this.sectionId] ?? items['spaces'];
   }
 
   get sectionDescription(): string {
-    return (
-      (this.route?.snapshot?.data?.['description'] as string) ||
-      this.i18n.dict().notAllowed.portalSectionFallbackDesc
-    );
+    return this.i18n.dict().notAllowed.portalSectionFallbackDesc;
   }
 }

@@ -129,10 +129,3 @@ export function buildArPhotoAnnotations(steps: readonly ArStep[]): ArPhotoAnnota
 export function toPercent(value: number): string {
   return `${(clamp01(Number.isFinite(value) ? value : 0) * 100).toFixed(2)}%`;
 }
-
-/** Replaces a `{token}` in a translated AR string. */
-export function fillArTemplate(template: string, params: Readonly<Record<string, string | number>>): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
-    params[key] !== undefined ? String(params[key]) : match,
-  );
-}

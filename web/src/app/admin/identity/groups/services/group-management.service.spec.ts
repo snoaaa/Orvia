@@ -105,7 +105,7 @@ describe('GroupManagementService (#56)', () => {
     ).toBe("A group named 'X' already exists");
     expect(service.extractErrorMessage(new HttpErrorResponse({ error: { message: ['a', 'b'] } }))).toBe('a. b');
     expect(service.extractErrorMessage(new HttpErrorResponse({ status: 403 }), 'fallback')).toContain('Permission denied');
-    expect(service.extractErrorMessage(new HttpErrorResponse({ status: 0 }), 'fallback')).toContain('unreachable');
+    expect(service.extractErrorMessage(new HttpErrorResponse({ status: 0 }), 'fallback')).toContain('Unable to reach the API server');
     expect(service.extractErrorMessage({}, 'fallback')).toBe('fallback');
   });
 });

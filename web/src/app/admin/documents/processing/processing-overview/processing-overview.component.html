@@ -164,9 +164,9 @@
                     ) {
                       <small
                         class="text-danger d-block text-truncate"
-                        [title]="doc.currentVersion?.statusError"
+                        [title]="failureReason(doc.currentVersion?.statusError)"
                       >
-                        {{ doc.currentVersion?.statusError }}
+                        {{ failureReason(doc.currentVersion?.statusError) }}
                       </small>
                     }
                     @if (doc.accessSummary; as summary) {

@@ -1,3 +1,5 @@
+import { formatDecimal } from '../../../core/i18n/format.util';
+import type { AppLocale } from '../../../core/i18n/i18n.types';
 import { DocumentStatus } from '../../space-documents/models/document.model';
 
 /**
@@ -78,10 +80,10 @@ export function jobStatusOption(status: string): { label: string; badgeClass: st
 }
 
 /** "850 ms", "3.4 s", "2 min 5 s". */
-export function formatDuration(ms: number | null | undefined): string {
+export function formatDuration(ms: number | null | undefined, locale: AppLocale = 'en'): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms) || ms <= 0) return '—';
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  if (ms < 60_000) return `${formatDecimal(ms / 1000, locale)} s`;
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.round((ms % 60_000) / 1000);
   return seconds > 0 ? `${minutes} min ${seconds} s` : `${minutes} min`;

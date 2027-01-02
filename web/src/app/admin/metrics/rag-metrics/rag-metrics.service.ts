@@ -2,6 +2,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { formatDecimal } from '../../core/i18n/format.util';
+import type { AppLocale } from '../../core/i18n/i18n.types';
 import { apiErrorMessages, apiErrorStatus } from '../../documents/shared/api-error.util';
 
 /** Periods of the dashboard: the last 7 or 30 days (one point per day) or 12 months (one per month). */
@@ -71,16 +73,17 @@ export class RagMetricsService {
 }
 
 /** "1.2 s", "850 ms", or "—" when there is no value. */
-export function formatLatency(ms: number | null): string {
+export function formatLatency(ms: number | null, locale: AppLocale = 'en'): string {
   if (ms === null) return '—';
-  return ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms)} ms`;
+  return ms >= 1000 ? `${formatDecimal(ms / 1000, locale)} s` : `${Math.round(ms)} ms`;
 }
 
 /** 0.025 → "2.5%", 0.2 → "20%", null → "—". */
-export function formatRate(rate: number | null): string {
+export function formatRate(rate: number | null, locale: AppLocale = 'en'): string {
   if (rate === null) return '—';
   const percent = rate * 100;
-  return `${Number.isInteger(percent) ? percent : percent.toFixed(1)}%`;
+  const value = Number.isInteger(percent) ? String(percent) : formatDecimal(percent, locale);
+  return locale === 'fr' ? `${value} %` : `${value}%`;
 }
 
 /** Axis label of a bucket: "Dec 8" for a day, "Dec 2026" for a month (UTC, like the API). */

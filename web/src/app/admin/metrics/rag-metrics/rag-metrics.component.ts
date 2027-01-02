@@ -49,8 +49,8 @@ export class RagMetricsComponent {
       { value: '12m' as RagRange, label: m.range12m }
     ];
   });
-  readonly latency = formatLatency;
-  readonly rate = formatRate;
+  readonly latency = (ms: number | null) => formatLatency(ms, this.i18n.locale());
+  readonly rate = (value: number | null) => formatRate(value, this.i18n.locale());
 
   readonly range = signal<RagRange>('7d');
   readonly schoolId = signal('');
@@ -98,8 +98,8 @@ export class RagMetricsComponent {
       // Days without requests have no latency: a gap, not a zero.
       series: [{ name: m.seriesLatency, data: series.map((p) => p.avgLatencyMs) }],
       xaxis: xAxis(series, this.i18n.dateLocale()),
-      yaxis: { min: 0, labels: { formatter: (v: number) => formatLatency(v) } },
-      tooltip: { y: { formatter: (v: number) => formatLatency(v) } }
+      yaxis: { min: 0, labels: { formatter: (v: number) => this.latency(v) } },
+      tooltip: { y: { formatter: (v: number) => this.latency(v) } }
     };
   });
 

@@ -29,7 +29,7 @@ export function validateAvatarFile(file: File): AvatarFileValidationResult {
     return {
       valid: false,
       isHeic,
-      error: 'Unsupported image format. Please choose a JPEG, PNG, WebP, or HEIC image.',
+      error: 'errors.avatarFormat',
     };
   }
 
@@ -37,7 +37,7 @@ export function validateAvatarFile(file: File): AvatarFileValidationResult {
     return {
       valid: false,
       isHeic,
-      error: 'The selected image file is empty.',
+      error: 'errors.avatarEmpty',
     };
   }
 
@@ -45,7 +45,7 @@ export function validateAvatarFile(file: File): AvatarFileValidationResult {
     return {
       valid: false,
       isHeic,
-      error: 'Profile picture must be 5 MB or smaller.',
+      error: 'errors.avatarTooLarge',
     };
   }
 

@@ -1,6 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "Orvia a besoin de la caméra pour photographier des documents.",
+    "NSCameraUsageDescription": "Orvia utilise la caméra pour photographier des documents et pour l'assistance AR.",
     "NSPhotoLibraryUsageDescription": "Orvia a besoin d'accéder à vos photos pour importer des documents."
   }
 }

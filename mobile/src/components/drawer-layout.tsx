@@ -5,6 +5,7 @@
  * Only supports "back" type (drawer behind content), left-side, LTR.
  */
 
+import { useI18n } from "@/i18n";
 import * as Haptics from "expo-haptics";
 import * as React from "react";
 import {
@@ -299,6 +300,7 @@ function Overlay({
   progress: ReturnType<typeof useDerivedValue<number>>;
   onPress: () => void;
 }) {
+  const { translations } = useI18n();
   const animatedStyle = useAnimatedStyle(
     () => ({
       opacity: progress.value,
@@ -324,7 +326,7 @@ function Overlay({
         onPress={onPress}
         className="flex flex-1 pointer-events-auto"
         role="button"
-        aria-label="Close drawer"
+        aria-label={translations.nav.closeSidebar}
         accessible
       />
     </Animated.View>

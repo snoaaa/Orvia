@@ -62,6 +62,14 @@ const TARGET_TYPE_FR: Readonly<Record<AccessTargetType, string>> = {
   user: 'Utilisateur'
 };
 
+const UNKNOWN_TARGET_FR: Readonly<Record<AccessTargetType, string>> = {
+  school: 'école inconnue',
+  role: 'rôle inconnu',
+  class: 'classe inconnue',
+  group: 'groupe inconnu',
+  user: 'utilisateur inconnu'
+};
+
 /** Localized label for a space's language code ('en' | 'fr'). */
 export function localizedSpaceLanguage(i18n: I18nService, language: string): string {
   if (language === 'en') return i18n.t('spaces.langEnglish');
@@ -133,5 +141,30 @@ export function localizedRuleLabel(
 ): string {
   if (targetName) return targetName;
   const label = localizedAccessTargetType(i18n, type).toLowerCase();
-  return i18n.locale() === 'fr' ? `${label} inconnu(e)` : `Unknown ${label}`;
+  return i18n.locale() === 'fr' ? UNKNOWN_TARGET_FR[type] : `Unknown ${label}`;
+}
+
+const FAILURE_FR: Readonly<Record<string, string>> = {
+  RAG_PDF_ENCRYPTED: 'Ce PDF est protégé par un mot de passe.',
+  RAG_PDF_CORRUPTED: 'Ce PDF est endommagé et ne peut pas être ouvert.',
+  RAG_DOCUMENT_CORRUPTED: 'Ce document est endommagé et ne peut pas être ouvert.',
+  RAG_IMAGE_CORRUPTED: 'Cette image est endommagée et ne peut pas être ouverte.',
+  RAG_CHECKSUM_MISMATCH: 'Le fichier enregistré est différent du fichier envoyé.',
+  RAG_NO_EXTRACTABLE_TEXT: 'Aucun texte n’a pu être lu dans ce fichier.',
+  RAG_EMPTY_DOCUMENT: 'Ce document est vide.',
+  RAG_UNSUPPORTED_DOCUMENT_FORMAT: 'Ce type de fichier ne peut pas être traité.',
+  RAG_DOCUMENT_SIZE_INVALID: 'Ce fichier est vide ou trop volumineux.',
+  RAG_MALWARE_DETECTED: 'Ce fichier a été refusé, car il peut contenir un virus.',
+  RAG_OBJECT_NOT_FOUND: 'Le fichier est introuvable sur le serveur.',
+  RAG_INDEXING_TIMEOUT: 'L’indexation a pris trop de temps.'
+};
+
+/**
+ * Why a document failed. The indexing service explains it in English after a code ("[RAG_PDF_ENCRYPTED] ..."): in
+ * French the code gives the sentence, and stays visible for the support. A reason without a code is kept as it is.
+ */
+export function localizedFailureReason(i18n: I18nService, reason: string | null | undefined): string | null {
+  const code = reason?.match(/\bRAG_[A-Z0-9_]+\b/)?.[0];
+  if (!reason || !code || i18n.locale() !== 'fr') return reason || null;
+  return `${FAILURE_FR[code] ?? 'Le traitement s’est arrêté à cause d’un problème technique.'} (${code})`;
 }

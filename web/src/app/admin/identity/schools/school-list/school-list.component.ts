@@ -88,7 +88,7 @@ export class SchoolListComponent implements OnInit {
     if (this.session.isPlatformAdmin()) return null;
     const schools = this.session.schools();
     if (schools.length > 1) {
-      return `All assigned schools (${schools.length})`;
+      return this.i18n.t('toasts.allAssignedSchools', { count: schools.length });
     }
     return this.session.activeSchoolName();
   });
@@ -123,9 +123,9 @@ export class SchoolListComponent implements OnInit {
               catchError((error) => {
                 this.isInitialLoading.set(false);
                 this.isUpdating.set(false);
-                const msg = this.schoolService.extractErrorMessage(error, 'Failed to retrieve schools.');
+                const msg = this.schoolService.extractErrorMessage(error, this.i18n.t('errors.schoolsLoadFailed'));
                 this.errorMessage.set(msg);
-                this.toast.error('Failed to load schools', { description: msg });
+                this.toast.error(this.i18n.t('toasts.schoolsLoadFailed'), { description: msg });
                 return EMPTY;
               })
             );
@@ -301,11 +301,12 @@ export class SchoolListComponent implements OnInit {
         this.schools.update((list) => list.map((s) => (s.id === updated.id ? { ...s, ...updated } : s)));
         this.modalLoading.set(false);
         this.closeModal();
-        this.toast.success(action === 'deactivate' ? 'School deactivated' : 'School reactivated', {
+        this.toast.success(this.i18n.t(action === 'deactivate' ? 'toasts.schoolDeactivated' : 'toasts.schoolReactivated'), {
           description:
-            action === 'deactivate'
-              ? `${school.name} can no longer sign in. Its data is kept.`
-              : `${school.name} can sign in and refresh again.`
+            this.i18n.t(
+              action === 'deactivate' ? 'toasts.schoolDeactivatedDesc' : 'toasts.schoolReactivatedDesc',
+              { name: school.name }
+            )
         });
         this.loadCounters();
         if (this.selectedStatus() !== SCHOOL_STATUS_ALL) {
@@ -315,9 +316,9 @@ export class SchoolListComponent implements OnInit {
       error: (error) => {
         this.modalLoading.set(false);
         this.closeModal();
-        const msg = this.schoolService.extractErrorMessage(error, 'Failed to change the school status.');
+        const msg = this.schoolService.extractErrorMessage(error, this.i18n.t('errors.schoolStatusFailed'));
         this.errorMessage.set(msg);
-        this.toast.error('Action failed', { description: msg });
+        this.toast.error(this.i18n.t('toasts.actionFailed'), { description: msg });
       }
     });
   }

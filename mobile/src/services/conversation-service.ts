@@ -38,7 +38,10 @@ import {
   shouldFallbackToCache,
 } from "@/utils/offline-mappers";
 import { spacesCacheCompleteKey } from "@/utils/local-search";
+import { getRequestLocale } from "@/utils/request-locale";
 import { getOfflineOwner, localStorage } from "./storage";
+
+const UNTITLED = { fr: "Nouvelle discussion", en: "New conversation" } as const;
 
 /** How a streamed answer ended (#259); see `conversationService.askQuestionStream`. */
 export type AnswerStreamOutcome =
@@ -169,7 +172,7 @@ export const conversationService = {
     clientRequestId?: string;
     signal?: AbortSignal;
   }): Promise<Conversation> {
-    const cleanTitle = normalizeConversationTitle(input.title) || "New conversation";
+    const cleanTitle = normalizeConversationTitle(input.title) || UNTITLED[getRequestLocale()];
     try {
       const created = await apiClient.post<Conversation>(
         "/conversations",

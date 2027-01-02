@@ -1016,12 +1016,10 @@ export class UserEditComponent implements OnInit {
         this.closeModal();
         const count = res.revoked || 0;
         this.sessionSuccessMessage.set(
-          isFr
-            ? `Toutes les sessions actives ont été révoquées (${count} session(s) fermée(s)).`
-            : `All active sessions revoked (${count} session(s) closed).`
+          this.i18n.t('toasts.sessionsRevoked', { count })
         );
         this.toast.success(isFr ? 'Toutes les sessions révoquées' : 'All Sessions Revoked', {
-          description: isFr ? `${count} session(s) active(s) fermée(s).` : `${count} active session(s) terminated.`
+          description: this.i18n.t('toasts.sessionsRevokedDesc', { count })
         });
         this.loadUserSessions(this.userId());
         setTimeout(() => this.sessionSuccessMessage.set(''), 4000);

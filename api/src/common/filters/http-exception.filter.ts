@@ -11,6 +11,7 @@ import { AuditEvents } from '../../audit/builders/audit-events.builder.js';
 import type { AuditActor } from '../../audit/dto/record-audit-event.input.js';
 import type { AuditService } from '../../audit/services/audit.service.js';
 import { auditContextFromRequest, isRequestAudited } from '../../audit/utils/audit-request-context.util.js';
+import { resolveRequestLocale, translateErrorBody } from '../i18n/index.js';
 import {
   getRequestId,
   redactSensitiveText,
@@ -61,13 +62,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
       await this.auditAccessDenied(request, message);
     }
 
+    // Translated last: the logs and the audit trail above keep the English text.
+    const locale = resolveRequestLocale(request.header('accept-language'));
+
     response.status(status).json({
       statusCode: status,
       timestamp: new Date().toISOString(),
       path: request.url,
       method: request.method,
       error: errorType,
-      message,
+      message: translateErrorBody(message, locale),
       requestId,
     });
   }

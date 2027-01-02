@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { UploadEvent, UploadedDocument } from '../../document-upload/models/upload.model';
 import { toUploadEvents } from '../../document-upload/services/upload-events';
 import { apiErrorMessages } from '../../shared/api-error.util';
@@ -15,6 +16,7 @@ export type VersionAction = 'load' | 'download' | 'replace';
 })
 export class DocumentVersionService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/documents`;
 
   /** The versions of a document, newest first. */
@@ -76,15 +78,15 @@ export class DocumentVersionService {
 
     switch (error.status) {
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You can only manage the documents of your own school(s).';
+        return this.i18n.t('errors.documentsForbidden');
       case 404:
-        return 'This document or version no longer exists.';
+        return this.i18n.t('errors.versionGone');
       case 413:
-        return 'The file exceeds the maximum allowed size.';
+        return this.i18n.t('errors.fileTooLarge');
     }
     return this.fallback(action);
   }
@@ -92,11 +94,11 @@ export class DocumentVersionService {
   private fallback(action: VersionAction): string {
     switch (action) {
       case 'load':
-        return 'The version history could not be loaded.';
+        return this.i18n.t('errors.versionsLoadFailed');
       case 'download':
-        return 'The file could not be downloaded.';
+        return this.i18n.t('errors.fileDownloadFailed');
       case 'replace':
-        return 'The file could not be uploaded.';
+        return this.i18n.t('errors.fileUploadFailed');
     }
   }
 

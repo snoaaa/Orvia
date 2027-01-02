@@ -2,6 +2,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
+import type { TranslationDictionary } from '../../../core/i18n/translations.fr';
 import {
   CreateRolePayload,
   GroupedPermissionCategory,
@@ -13,63 +15,63 @@ import {
 
 export const FALLBACK_PERMISSIONS: PermissionEntity[] = [
   // System & Administration
-  { code: 'system:manage', description: 'Full system administration and configuration' },
-  { code: 'audit:read', description: 'View audit logs and trail events' },
-  { code: 'audit:export', description: 'Export tamper-evident audit records' },
-  { code: 'metrics:view', description: 'View system-wide RAG performance and telemetry metrics' },
+  { code: 'system:manage', description: null },
+  { code: 'audit:read', description: null },
+  { code: 'audit:export', description: null },
+  { code: 'metrics:view', description: null },
 
   // Schools & Multi-tenancy
-  { code: 'schools:create', description: 'Create and register new educational institutions' },
-  { code: 'schools:read', description: 'View institution profiles and configurations' },
-  { code: 'schools:update', description: 'Update institution details and allowed domains' },
-  { code: 'schools:delete', description: 'Deactivate or delete institutions' },
+  { code: 'schools:create', description: null },
+  { code: 'schools:read', description: null },
+  { code: 'schools:update', description: null },
+  { code: 'schools:delete', description: null },
 
   // Users & Membership
-  { code: 'users:invite', description: 'Send invitations to new users' },
-  { code: 'users:create', description: 'Create user accounts manually' },
-  { code: 'users:read', description: 'View user profile information' },
-  { code: 'users:update', description: 'Update user profiles, email, and status' },
-  { code: 'users:suspend', description: 'Suspend or reactivate user accounts' },
-  { code: 'users:assign_role', description: 'Assign roles and scopes to users' },
+  { code: 'users:invite', description: null },
+  { code: 'users:create', description: null },
+  { code: 'users:read', description: null },
+  { code: 'users:update', description: null },
+  { code: 'users:suspend', description: null },
+  { code: 'users:assign_role', description: null },
 
   // Academic Groups & Classes
-  { code: 'groups:create', description: 'Create student cohorts, classes, and research groups' },
-  { code: 'groups:read', description: 'View group details and roster' },
-  { code: 'groups:update', description: 'Edit group details and settings' },
-  { code: 'groups:delete', description: 'Archive or remove groups' },
-  { code: 'groups:manage_members', description: 'Add or remove members from groups' },
+  { code: 'groups:create', description: null },
+  { code: 'groups:read', description: null },
+  { code: 'groups:update', description: null },
+  { code: 'groups:delete', description: null },
+  { code: 'groups:manage_members', description: null },
 
   // Knowledge Spaces & Repositories
-  { code: 'spaces:create', description: 'Create academic knowledge spaces' },
-  { code: 'spaces:read', description: 'Browse and view knowledge spaces' },
-  { code: 'spaces:update', description: 'Modify space settings and access rules' },
-  { code: 'spaces:delete', description: 'Delete or archive knowledge spaces' },
+  { code: 'spaces:create', description: null },
+  { code: 'spaces:read', description: null },
+  { code: 'spaces:update', description: null },
+  { code: 'spaces:delete', description: null },
 
   // Documents & Processing
-  { code: 'documents:manage', description: 'Manage spaces, documents, and access rules in assigned schools' },
-  { code: 'documents:create', description: 'Upload and register new documents' },
-  { code: 'documents:read', description: 'Read and download document content' },
-  { code: 'documents:update', description: 'Edit document metadata, tags, and titles' },
-  { code: 'documents:delete', description: 'Soft-delete or purge documents' },
-  { code: 'documents:publish', description: 'Publish documents to broader audiences' },
-  { code: 'documents:manage_access', description: 'Configure granular document access rights' },
-  { code: 'documents:process', description: 'Trigger OCR, chunking, and embedding pipelines' },
+  { code: 'documents:manage', description: null },
+  { code: 'documents:create', description: null },
+  { code: 'documents:read', description: null },
+  { code: 'documents:update', description: null },
+  { code: 'documents:delete', description: null },
+  { code: 'documents:publish', description: null },
+  { code: 'documents:manage_access', description: null },
+  { code: 'documents:process', description: null },
 
   // Conversations & RAG
-  { code: 'conversations:create', description: 'Start new RAG query conversations' },
-  { code: 'conversations:read', description: 'View own conversation history and messages' },
-  { code: 'conversations:update', description: 'Rename or edit conversation sessions' },
-  { code: 'conversations:delete', description: 'Delete or archive conversations' },
-  { code: 'messages:send', description: 'Submit questions and messages to RAG assistant' },
-  { code: 'rag:query', description: 'Perform retrieval-augmented generation search' },
-  { code: 'answers:save', description: 'Bookmark and save high-value answers' },
-  { code: 'answers:report', description: 'Report inaccurate or harmful RAG responses' },
+  { code: 'conversations:create', description: null },
+  { code: 'conversations:read', description: null },
+  { code: 'conversations:update', description: null },
+  { code: 'conversations:delete', description: null },
+  { code: 'messages:send', description: null },
+  { code: 'rag:query', description: null },
+  { code: 'answers:save', description: null },
+  { code: 'answers:report', description: null },
 
   // Mobile & Synchronization
-  { code: 'devices:register', description: 'Register mobile client devices for synchronization' },
-  { code: 'devices:manage', description: 'View and revoke registered mobile devices' },
-  { code: 'sync:execute', description: 'Perform delta sync between mobile and cloud' },
-  { code: 'offline:select', description: 'Mark documents and spaces for offline caching' }
+  { code: 'devices:register', description: null },
+  { code: 'devices:manage', description: null },
+  { code: 'sync:execute', description: null },
+  { code: 'offline:select', description: null }
 ];
 
 @Injectable({
@@ -77,6 +79,7 @@ export const FALLBACK_PERMISSIONS: PermissionEntity[] = [
 })
 export class RoleManagementService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
 
   /**
@@ -156,78 +159,65 @@ export class RoleManagementService {
    * Groups a list of permissions into standardized domain categories for UI selection.
    */
   groupPermissions(permissions: PermissionEntity[]): GroupedPermissionCategory[] {
-    const list = permissions.length > 0 ? permissions : FALLBACK_PERMISSIONS;
+    const descriptions: Readonly<Record<string, string>> = this.i18n.dict().permissions;
+    const list = (permissions.length > 0 ? permissions : FALLBACK_PERMISSIONS).map((p) => ({
+      ...p,
+      description: descriptions[p.code] ?? p.description
+    }));
 
     const categories: Array<{
-      key: string;
-      title: string;
+      key: keyof TranslationDictionary['permissionCategories'];
       icon: string;
-      description: string;
       prefixes: string[];
     }> = [
       {
         key: 'system',
-        title: 'System & Platform Administration',
         icon: 'ti ti-settings',
-        description: 'Global configuration, metrics telemetry, and audit trail export',
         prefixes: ['system', 'audit', 'metrics']
       },
       {
         key: 'schools',
-        title: 'Schools & Multi-Tenancy',
         icon: 'ti ti-school',
-        description: 'Institution profiles, allowed email domains, and lifecycle',
         prefixes: ['schools']
       },
       {
         key: 'users',
-        title: 'Users & Membership',
         icon: 'ti ti-users',
-        description: 'User invitations, account edits, suspensions, and role assignments',
         prefixes: ['users']
       },
       {
         key: 'groups',
-        title: 'Academic Groups & Classes',
         icon: 'ti ti-sitemap',
-        description: 'Student cohorts, academic classes, and roster management',
         prefixes: ['groups']
       },
       {
         key: 'spaces',
-        title: 'Knowledge Spaces',
         icon: 'ti ti-folder',
-        description: 'Document repositories, course spaces, and access restrictions',
         prefixes: ['spaces']
       },
       {
         key: 'documents',
-        title: 'Documents & Processing',
         icon: 'ti ti-file-text',
-        description: 'Document ingestion, publishing, OCR extraction, and embedding',
         prefixes: ['documents']
       },
       {
         key: 'conversations',
-        title: 'Conversations & RAG Retrieval',
         icon: 'ti ti-messages',
-        description: 'AI questions, semantic search queries, citations, and reporting',
         prefixes: ['conversations', 'messages', 'rag', 'answers']
       },
       {
         key: 'mobile',
-        title: 'Mobile Client & Sync',
         icon: 'ti ti-device-mobile',
-        description: 'Device registration, delta synchronization, and offline cache selection',
         prefixes: ['devices', 'sync', 'offline']
       }
     ];
 
+    const texts = this.i18n.dict().permissionCategories;
     return categories.map((cat) => ({
       key: cat.key,
-      title: cat.title,
+      title: texts[cat.key].title,
       icon: cat.icon,
-      description: cat.description,
+      description: texts[cat.key].description,
       permissions: list.filter((p) => {
         const prefix = p.code.split(':')[0];
         return cat.prefixes.includes(prefix);
@@ -245,7 +235,7 @@ export class RoleManagementService {
   /**
    * Extracts clean, human-readable error messages from NestJS backend responses.
    */
-  extractErrorMessage(error: unknown, fallback: string = 'An unexpected error occurred'): string {
+  extractErrorMessage(error: unknown, fallback: string = this.i18n.t('errors.unexpected')): string {
     if (error instanceof HttpErrorResponse) {
       if (error.error && typeof error.error === 'object') {
         const body = error.error as { message?: string | string[]; error?: string };
@@ -260,22 +250,22 @@ export class RoleManagementService {
         }
       }
       if (error.status === 400) {
-        return 'Invalid request: Please check that all required fields are filled correctly.';
+        return this.i18n.t('errors.roleInvalid');
       }
       if (error.status === 401) {
-        return 'Authentication required. Please sign in to access role management.';
+        return this.i18n.t('errors.signInRequired');
       }
       if (error.status === 403) {
-        return 'Access denied: Role management is restricted to platform administrators.';
+        return this.i18n.t('errors.rolesForbidden');
       }
       if (error.status === 404) {
-        return 'The requested role was not found.';
+        return this.i18n.t('errors.roleNotFound');
       }
       if (error.status === 409) {
-        return 'A role with this name already exists. Please choose a different name.';
+        return this.i18n.t('errors.roleNameTaken');
       }
       if (error.status === 0) {
-        return 'Unable to reach the API server. Please verify the backend is running.';
+        return this.i18n.t('errors.unreachable');
       }
     }
     return fallback;

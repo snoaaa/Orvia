@@ -69,6 +69,12 @@ describe('Question input and chat rate limit (e2e, #266)', () => {
     expect(res.body.message).toEqual([message]);
   });
 
+  it('explains the refusal in the language of the user (#305)', async () => {
+    const refused = (language: string) => ask('Cleaner', { question: '' }).set('Accept-Language', language).expect(400);
+    expect((await refused('fr')).body.message).toEqual(['La question est vide']);
+    expect((await refused('en-GB,fr;q=0.5')).body.message).toEqual(['The question is empty']);
+  });
+
   it('refuses a body that is too large or is not JSON', async () => {
     await ask('Cleaner', { question: 'x'.repeat(200_000) }).expect(413);
     await http()

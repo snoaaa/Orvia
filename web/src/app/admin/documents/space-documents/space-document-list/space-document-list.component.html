@@ -182,9 +182,9 @@
                       ) {
                         <small
                           class="text-danger d-block text-truncate document-status-error"
-                          [title]="doc.currentVersion?.statusError"
+                          [title]="failureReason(doc.currentVersion?.statusError)"
                         >
-                          {{ doc.currentVersion?.statusError }}
+                          {{ failureReason(doc.currentVersion?.statusError) }}
                         </small>
                       }
                       @if (tagsOf(doc.tags).length > 0) {

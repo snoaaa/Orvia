@@ -39,6 +39,8 @@ export interface BuildUserRagQueryInput {
   requestId?: string | null;
   contractVersion?: string;
   preferredDocumentIds?: readonly string[];
+  /** Language of the person asking (#305): it wins over the language of the space. */
+  userLanguage?: RagLanguage | null;
   fallbackLanguage?: RagLanguage;
   rollingSummary?: string | null;
   excludeMessageIds?: readonly string[];
@@ -245,7 +247,8 @@ export class RagAccessFilterService {
     const startedAt = performance.now();
     const requestId = sanitizeRequestId(input.requestId ?? getRequestId());
     const contractVersion = input.contractVersion ?? '1.0';
-    const fallbackLanguage: RagLanguage = normalizeLanguageHint(input.fallbackLanguage) ?? 'fr';
+    const userLanguage = normalizeLanguageHint(input.userLanguage);
+    const fallbackLanguage: RagLanguage = userLanguage ?? normalizeLanguageHint(input.fallbackLanguage) ?? 'fr';
     const ctx = buildVisibilityContext(input.actor);
 
     const candidateSpaces = this.resolveCandidateSpaceIds(input.requestedSpaceIds, input.conversationSpaceId);
@@ -344,7 +347,7 @@ export class RagAccessFilterService {
     const primarySpace =
       authorizedSpaces.find((s) => s.id.toLowerCase() === input.conversationSpaceId?.trim().toLowerCase()) ??
       authorizedSpaces[0];
-    const language: RagLanguage = normalizeLanguageHint(primarySpace?.language) ?? fallbackLanguage;
+    const language: RagLanguage = userLanguage ?? normalizeLanguageHint(primarySpace?.language) ?? fallbackLanguage;
 
     const { recentTurns, rollingSummary } = await this.loadConversationHistoryContext({
       conversationId: input.conversationId,

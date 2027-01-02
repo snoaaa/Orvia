@@ -122,7 +122,7 @@ describe('SchoolManagementService (#53)', () => {
     expect(service.extractErrorMessage(new HttpErrorResponse({ status: 403 }), 'fallback')).toContain(
       'Permission denied'
     );
-    expect(service.extractErrorMessage(new HttpErrorResponse({ status: 0 }), 'fallback')).toContain('unreachable');
+    expect(service.extractErrorMessage(new HttpErrorResponse({ status: 0 }), 'fallback')).toContain('Unable to reach the API server');
     expect(service.extractErrorMessage({}, 'fallback')).toBe('fallback');
   });
 });

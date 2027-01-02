@@ -137,7 +137,7 @@ describe('RagMetricsComponent', () => {
     expect(card('latency')).toContain('2.1 s');
     expect(card('latency')).toContain('within 4.0 s');
     expect(card('errors')).toContain('20%');
-    expect(card('errors')).toContain('1 failed requests');
+    expect(card('errors')).toContain('1 failed request');
     expect(card('reports')).toContain('1');
     const link = element().querySelector('#rag-metrics-reports-link');
     expect(link?.getAttribute('href')).toBe('/admin/conversations?tab=reports');

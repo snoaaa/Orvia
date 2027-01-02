@@ -61,7 +61,7 @@
                 class="form-control"
                 [class.is-invalid]="fieldError('name')"
                 formControlName="name"
-                placeholder="Class 4-ISI-A"
+                [placeholder]="i18n.dict().groups.namePlaceholder"
               />
               @if (fieldError('name')) {
                 <div class="invalid-feedback d-block">{{ fieldError('name') }}</div>

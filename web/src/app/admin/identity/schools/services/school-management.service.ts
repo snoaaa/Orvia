@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import {
   CreateSchoolPayload,
   PaginatedSchools,
@@ -23,6 +24,7 @@ import {
 })
 export class SchoolManagementService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
 
   /** `GET /schools?page&limit&status&search` (Section 4.5). */
@@ -79,7 +81,7 @@ export class SchoolManagementService {
   }
 
   /** Message of an API error, so the page can show what the backend said (same shape as the other screens). */
-  extractErrorMessage(error: unknown, fallback = 'An unexpected error occurred'): string {
+  extractErrorMessage(error: unknown, fallback = this.i18n.t('errors.unexpected')): string {
     if (error instanceof HttpErrorResponse) {
       if (error.error && typeof error.error === 'object') {
         const body = error.error as { message?: string | string[]; error?: string };
@@ -94,13 +96,13 @@ export class SchoolManagementService {
         }
       }
       if (error.status === 401) {
-        return 'Authentication required. Please sign in to access schools.';
+        return this.i18n.t('errors.signInRequired');
       }
       if (error.status === 403) {
-        return 'Permission denied: you cannot access this school.';
+        return this.i18n.t('errors.schoolForbidden');
       }
       if (error.status === 0) {
-        return 'The API is unreachable. Check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       }
     }
     return fallback;

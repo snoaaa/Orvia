@@ -63,7 +63,7 @@
                 class="form-control"
                 [class.is-invalid]="fieldError('name')"
                 formControlName="name"
-                placeholder="Polytechnic Engineering Institute"
+                [placeholder]="i18n.dict().schools.namePlaceholder"
                 autocomplete="organization"
               />
               @if (fieldError('name')) {
@@ -113,8 +113,8 @@
                       [formControlName]="feature.key"
                     />
                     <label class="form-check-label" [for]="'feature-' + feature.key">
-                      <span class="f-w-500">{{ feature.label }}</span>
-                      <span class="d-block text-muted text-sm">{{ feature.description }}</span>
+                      <span class="f-w-500">{{ i18n.dict().schoolFeatures[feature.key].label }}</span>
+                      <span class="d-block text-muted text-sm">{{ i18n.dict().schoolFeatures[feature.key].description }}</span>
                     </label>
                   </div>
                 }

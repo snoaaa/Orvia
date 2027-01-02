@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { EMPTY, Observable, catchError, expand, reduce, throwError } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import {
   ActiveSession,
   AssignableRoleOption,
@@ -18,6 +19,7 @@ import {
 })
 export class UserManagementService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly apiUrl = environment.apiUrl;
 
   /**
@@ -225,7 +227,7 @@ export class UserManagementService {
   /**
    * Extracts clean, human-readable error messages from NestJS backend responses.
    */
-  extractErrorMessage(error: unknown, fallback: string = 'An unexpected error occurred'): string {
+  extractErrorMessage(error: unknown, fallback: string = this.i18n.t('errors.unexpected')): string {
     if (error instanceof HttpErrorResponse) {
       if (error.error && typeof error.error === 'object') {
         const body = error.error as { message?: string | string[]; error?: string };
@@ -240,19 +242,19 @@ export class UserManagementService {
         }
       }
       if (error.status === 401) {
-        return 'Authentication required. Please sign in to access user management.';
+        return this.i18n.t('errors.signInRequired');
       }
       if (error.status === 403) {
-        return 'Permission denied: You do not have sufficient rights or school scope for this action.';
+        return this.i18n.t('errors.userForbidden');
       }
       if (error.status === 404) {
-        return 'The requested resource was not found.';
+        return this.i18n.t('errors.notFound');
       }
       if (error.status === 409) {
-        return 'Conflict: An account with this email address already exists.';
+        return this.i18n.t('errors.emailTaken');
       }
       if (error.status === 0) {
-        return 'Unable to reach API server. Please verify the backend is running.';
+        return this.i18n.t('errors.unreachable');
       }
     }
     return fallback;

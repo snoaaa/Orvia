@@ -448,7 +448,7 @@ export class UserInviteComponent implements OnInit {
           });
           this.toast.success(isFr ? 'Invitation créée' : 'Invitation created', {
             description: isFr
-              ? `${user.fullName} est invité(e) comme ${this.roleLabel(role)} et apparaît dans la liste des utilisateurs avec le statut Invité.`
+              ? `${user.fullName} reçoit une invitation comme ${this.roleLabel(role)} et apparaît dans la liste des utilisateurs avec le statut Invité.`
               : `${user.fullName} is invited as ${this.roleLabel(role)} and appears in the user list with the Invited status.`
           });
         },
@@ -669,7 +669,7 @@ export class UserInviteComponent implements OnInit {
         rows[index] = {
           ...row,
           status: 'created',
-          message: isFr ? `Invité(e) : ${user.email}` : `Invited ${user.email}`
+          message: isFr ? `Invitation créée : ${user.email}` : `Invited ${user.email}`
         };
       } catch (error) {
         if (this.destroyed) break;
@@ -690,9 +690,7 @@ export class UserInviteComponent implements OnInit {
     this.isBulkRunning.set(false);
     const failed = rows.filter((row) => row.status === 'failed').length;
     this.toast.success(isFr ? 'Invitation en masse terminée' : 'Bulk invitation finished', {
-      description: isFr
-        ? `${created} invité(s), ${failed} refusé(s). Chaque ligne conserve son message ci-dessous.`
-        : `${created} invited, ${failed} refused. Each row keeps its own message below.`
+      description: `${this.i18n.t('toasts.bulkInvited', { count: created })}, ${this.i18n.t('toasts.bulkRefused', { count: failed })}. ${this.i18n.t('toasts.bulkHint')}`
     });
   }
 

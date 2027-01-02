@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { apiErrorMessages } from '../../shared/api-error.util';
 import {
   UPLOAD_SPACE_LIMIT,
@@ -19,6 +20,7 @@ import { toUploadEvents } from './upload-events';
 })
 export class DocumentUploadService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/documents/spaces`;
 
   /** Every accessible space (fetches remaining pages in parallel when `totalPages > 1`). */
@@ -74,25 +76,25 @@ export class DocumentUploadService {
 
   /** The API's reason for a refused file (type, size, antivirus, duplicate...), or a readable fallback. */
   errorMessage(error: unknown): string {
-    if (!(error instanceof HttpErrorResponse)) return 'The file could not be uploaded.';
+    if (!(error instanceof HttpErrorResponse)) return this.i18n.t('errors.fileUploadFailed');
 
     const messages = apiErrorMessages(error);
     if (messages.length > 0) return messages.join('. ');
 
     switch (error.status) {
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'You can only upload documents to the spaces of your own school(s).';
+        return this.i18n.t('errors.uploadForbidden');
       case 404:
-        return 'This space no longer exists.';
+        return this.i18n.t('errors.spaceGone');
       case 409:
-        return 'This file already exists in the space.';
+        return this.i18n.t('errors.fileDuplicate');
       case 413:
-        return 'The file exceeds the maximum allowed size.';
+        return this.i18n.t('errors.fileTooLarge');
     }
-    return 'The file could not be uploaded.';
+    return this.i18n.t('errors.fileUploadFailed');
   }
 }

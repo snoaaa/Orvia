@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
+import { I18nService } from '../../../core/i18n/i18n.service';
 import { apiErrorMessages, apiErrorStatus } from '../../../documents/shared/api-error.util';
 import {
   AnswerReport,
@@ -18,6 +19,7 @@ import {
 })
 export class ConversationMonitoringService {
   private readonly http = inject(HttpClient);
+  private readonly i18n = inject(I18nService);
   private readonly baseUrl = `${environment.apiUrl}/conversations`;
 
   /** Conversations of the admin's scope, newest activity first: metadata only. */
@@ -55,13 +57,13 @@ export class ConversationMonitoringService {
       case null:
         return fallback;
       case 0:
-        return 'Unable to reach the API server. Please check that the backend is running.';
+        return this.i18n.t('errors.unreachable');
       case 401:
-        return 'Your session has expired. Please sign in again.';
+        return this.i18n.t('errors.sessionExpired');
       case 403:
-        return 'Only platform and school admins can monitor conversations.';
+        return this.i18n.t('errors.monitoringForbidden');
       case 404:
-        return 'This conversation no longer exists, or belongs to another school.';
+        return this.i18n.t('errors.conversationGone');
     }
     const messages = apiErrorMessages(error);
     return messages.length > 0 ? messages.join('. ') : fallback;

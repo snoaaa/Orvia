@@ -167,7 +167,7 @@ export function PromptInputBody({ children }: { children: ReactNode }) {
  * Auto-growing text input matching Vercel chatbot's textarea.
  */
 export function PromptInputTextarea({
-  placeholder = "Chat with Agent...",
+  placeholder,
   maxLength = 4000,
 }: {
   placeholder?: string;

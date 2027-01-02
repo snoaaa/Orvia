@@ -6,14 +6,14 @@ import { GoeyToastService } from 'goey-toast-angular';
 import { Subject, Subscription, catchError, forkJoin, of, switchMap, tap } from 'rxjs';
 import { PortalSessionService } from 'src/app/admin/identity/services/portal-session.service';
 import { CardComponent } from 'src/app/admin/theme/shared/components/card/card.component';
+import { formatFileSize } from '../../../core/i18n/format.util';
 import { I18nService } from '../../../core/i18n/i18n.service';
 import { TranslatePipe } from '../../../core/i18n/translate.pipe';
-import { formatFileSize } from '../../document-upload/models/upload.model';
 import { apiErrorStatus } from '../../shared/api-error.util';
 import { RetryProcessingButtonComponent } from '../../processing/retry-processing-button/retry-processing-button.component';
 import { PROCESSING_STATUSES } from '../../space-documents/models/document.model';
 import { sessionGrants, sessionGrantsInSchool } from '../../shared/api-permissions.util';
-import { localizedDocStatus } from '../../shared/doc-i18n.util';
+import { localizedDocStatus, localizedFailureReason } from '../../shared/doc-i18n.util';
 import {
   DocumentSummary,
   DocumentVersionItem,
@@ -44,8 +44,9 @@ export class DocumentVersionsComponent implements OnInit {
   private readonly browserDocument = inject(DOCUMENT);
   readonly session = inject(PortalSessionService);
   readonly i18n = inject(I18nService);
+  readonly failureReason = (reason: string | null | undefined) => localizedFailureReason(this.i18n, reason);
 
-  readonly formatFileSize = formatFileSize;
+  readonly formatFileSize = (bytes: number) => formatFileSize(bytes, this.i18n.locale());
   readonly statusDisplay = statusDisplay;
 
   statusLabel(status: string): string {

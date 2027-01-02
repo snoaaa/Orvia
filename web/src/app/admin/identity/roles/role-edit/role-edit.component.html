@@ -46,7 +46,7 @@
               class="form-control text-uppercase font-monospace"
               id="name"
               formControlName="name"
-              placeholder="e.g. TEACHING_ASSISTANT"
+              [placeholder]="i18n.dict().roles.namePlaceholder"
               (input)="onRoleNameInput($event)"
               [readonly]="isReadOnly()"
             />

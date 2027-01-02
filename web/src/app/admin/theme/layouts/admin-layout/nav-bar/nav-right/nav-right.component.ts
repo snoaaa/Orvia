@@ -148,7 +148,7 @@ export class NavRightComponent {
     const validation = validateAvatarFile(file);
     if (!validation.valid) {
       const t = this.i18n.dict().header;
-      const msg = validation.error ?? t.invalidImageBody;
+      const msg = validation.error ? this.i18n.t(validation.error) : t.invalidImageBody;
       this.avatarError.set(msg);
       this.toast?.error(t.invalidImageTitle, { description: msg });
       return;
