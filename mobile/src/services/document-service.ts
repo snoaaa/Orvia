@@ -1,4 +1,3 @@
-import { getApiBaseUrl } from "@/config/env";
 import type {
   DocumentItem,
   DocumentViewerErrorCode,
@@ -16,12 +15,14 @@ import {
   isKnownNonViewableBytes,
 } from "@/utils/document-citation";
 import { classifyOfflineDownloadError, type LocalOfflineDocument } from "@/utils/offline-download";
+import { withTokenRetry } from "@/utils/viewer-errors";
 import { File, FileMode, Paths } from "expo-file-system";
 import { Platform } from "react-native";
 import {
   ApiError,
   apiClient,
   getAccessToken,
+  getCurrentBaseUrl,
   notifyUnauthorized,
   type UploadProgress,
 } from "./api";
@@ -79,7 +80,8 @@ function mapUnknownError(err: unknown): DocumentViewerError {
 }
 
 function buildStreamUrl(documentId: string, versionRef?: string): string {
-  const baseUrl = getApiBaseUrl();
+  // The address that answered last, so the file comes from the same server as its metadata.
+  const baseUrl = getCurrentBaseUrl();
   const safeId = encodeURIComponent(documentId);
   const trimmedVersion = versionRef?.trim();
   if (trimmedVersion && trimmedVersion !== "latest") {
@@ -312,19 +314,20 @@ export const documentService = {
     const author = doc?.author;
 
     const streamUrl = buildStreamUrl(cleanId, hasExplicitVersion ? resolvedVersionRef : "latest");
-    const token = getAccessToken();
-    const headers: Record<string, string> = {
-      "Cache-Control": "no-cache",
-      Pragma: "no-cache",
+    // Built for each attempt, so that a renewed token is used.
+    const buildHeaders = (): Record<string, string> => {
+      const token = getAccessToken();
+      return {
+        "Cache-Control": "no-cache",
+        Pragma: "no-cache",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      };
     };
-    if (token) {
-      headers.Authorization = `Bearer ${token}`;
-    }
 
     if (Platform.OS === "web") {
       try {
         const res = await fetch(streamUrl, {
-          headers,
+          headers: buildHeaders(),
           cache: "no-store",
           signal: options.signal,
         });
@@ -401,17 +404,24 @@ export const documentService = {
       return tempFile;
     };
 
+    // Once the file is here, a failure is about showing it, not about the connection.
+    let received = false;
     try {
       let downloaded: File;
       if (localCopy) {
         downloaded = await copyOfflineFile(localCopy);
       } else {
         try {
-          downloaded = await File.downloadFileAsync(streamUrl, tempFile, {
-            headers,
-            idempotent: true,
-            signal: options.signal,
-          });
+          downloaded = await withTokenRetry(
+            () =>
+              File.downloadFileAsync(streamUrl, tempFile, {
+                headers: buildHeaders(),
+                idempotent: true,
+                signal: options.signal,
+              }),
+            (err) => classifyOfflineDownloadError(err) === "unauthorized",
+            () => apiClient.get("/auth/me"),
+          );
         } catch (err) {
           // The connection dropped after the metadata was read: fall back to the stored copy if there is one.
           const fallback = classifyOfflineDownloadError(err) === "network" ? await findLocalCopy() : null;
@@ -419,6 +429,8 @@ export const documentService = {
           downloaded = await copyOfflineFile(fallback);
         }
       }
+
+      received = true;
 
       let headerBytes = new Uint8Array(0);
       const fileSize = downloaded.size ?? 0;
@@ -515,6 +527,12 @@ export const documentService = {
         // Ignore cleanup failures.
       }
       if (err instanceof Error && err.name === "AbortError") throw err;
+      if (received && !(err instanceof DocumentViewerError)) {
+        throw new DocumentViewerError(
+          "display",
+          err instanceof Error ? err.message : "Unable to read the downloaded file",
+        );
+      }
       throw mapUnknownError(err);
     }
   },

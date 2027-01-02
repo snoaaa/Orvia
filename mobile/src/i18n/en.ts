@@ -263,6 +263,8 @@ export const en: AppTranslations = {
     consumerTerms: "Consumer Terms",
     privacyPolicy: "Privacy Policy",
     helpSupport: "Help & Support",
+    about: "About the app",
+    close: "Close",
     defaultEmail: "guest@orvia.app",
     profile: "Profile",
     billing: "Billing",
@@ -604,6 +606,8 @@ export const en: AppTranslations = {
       "Only PDF documents and images can be displayed here.",
     errorTitle: "Unable to open document",
     errorDescription: "Check your connection and try again.",
+    displayDescription:
+      "The document was received, but the phone could not display it. Try again, then update “Android System WebView” and Chrome if the problem continues.",
     zoomReset: "Reset",
     versionBadge: "v{{version}}",
   },

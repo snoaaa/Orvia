@@ -1,5 +1,6 @@
 import type { CitationZone } from "@/models/document";
 import { useAppTheme } from "@/theme";
+import { viewerFailure, type ViewerFailure } from "@/utils/viewer-errors";
 import { Asset } from "expo-asset";
 import { File } from "expo-file-system";
 import { type ComponentType, type Ref, useEffect, useRef, useState } from "react";
@@ -17,6 +18,11 @@ const WebView = RawWebView as unknown as ComponentType<
   WebViewProps & { ref?: Ref<WebViewHandle> }
 >;
 
+/** A real origin for the page: with none, it has an opaque one (`about:blank`) and browser features fail. */
+const VIEWER_BASE_URL = "https://localhost";
+
+// The **legacy** build of pdfjs-dist 3.11.174 (`legacy/build/*.min.js`). The default build needs functions such as
+// `structuredClone` that phones with an older Android System WebView do not have (#419).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const PDF_JS_ASSET = require("../../../assets/pdfjs/pdf.min.txt");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -136,6 +142,27 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
     <div id="zone-box"><span id="zone-badge"></span></div>
   </div>
 </div>
+<script>
+(function() {
+  // First error thrown while the scripts below load: it is the real cause of what fails later.
+  window.__orviaScriptError = null;
+  window.addEventListener("error", function(event) {
+    if (!window.__orviaScriptError) {
+      window.__orviaScriptError = event.message || "Script error";
+    }
+  });
+  // at() is missing before Chrome 92, and the legacy build of PDF.js does not bring it.
+  function at(index) {
+    var i = Math.trunc(index) || 0;
+    return this[i < 0 ? this.length + i : i];
+  }
+  [Array.prototype, String.prototype, Object.getPrototypeOf(Uint8Array.prototype)].forEach(function(proto) {
+    if (!proto.at) {
+      Object.defineProperty(proto, "at", { value: at, writable: true, configurable: true });
+    }
+  });
+})();
+</script>
 <script>${scripts.workerJs}</script>
 <script>${scripts.pdfJs}</script>
 <script>
@@ -151,6 +178,12 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
     if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
       window.ReactNativeWebView.postMessage(JSON.stringify(payload));
     }
+  }
+
+  function postError(err, fallback) {
+    var message = (err && err.message) || fallback;
+    if (window.__orviaScriptError) message += " (script: " + window.__orviaScriptError + ")";
+    post({ type: "error", message: message });
   }
 
   function decodeBase64(b64) {
@@ -233,7 +266,7 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
       });
     }).catch(function(err) {
       if (err && err.name === "RenderingCancelledException") return;
-      post({ type: "error", message: (err && err.message) || "PDF render error" });
+      postError(err, "PDF render error");
     });
   }
 
@@ -266,10 +299,10 @@ function buildViewerHtml(scripts: PdfJsScripts, isDark: boolean): string {
             renderCurrent(true);
           })
           .catch(function(err) {
-            post({ type: "error", message: (err && err.message) || "Unable to open PDF" });
+            postError(err, "Unable to open PDF");
           });
       } catch (err) {
-        post({ type: "error", message: (err && err.message) || "Invalid PDF data" });
+        postError(err, "Invalid PDF data");
       }
     },
     update: function(opts) {
@@ -303,7 +336,7 @@ interface PdfCanvasProps {
   marker?: number | null;
   focusSequence: number;
   onPagesLoaded: (totalPages: number) => void;
-  onRenderError: () => void;
+  onRenderError: (failure: ViewerFailure) => void;
 }
 
 export function PdfCanvas({
@@ -319,7 +352,8 @@ export function PdfCanvas({
   const { resolvedScheme } = useAppTheme();
   const webViewRef = useRef<WebViewHandle>(null);
   const [html, setHtml] = useState<string | null>(null);
-  const [webViewReady, setWebViewReady] = useState(false);
+  // Counts the "ready" messages: each one is a fresh page that needs the document (again).
+  const [readyCount, setReadyCount] = useState(0);
   const hasLoadedDocRef = useRef(false);
   const prevFocusRef = useRef(focusSequence);
 
@@ -331,8 +365,8 @@ export function PdfCanvas({
           setHtml(buildViewerHtml(scripts, resolvedScheme === "dark"));
         }
       })
-      .catch(() => {
-        if (active) onRenderError();
+      .catch((err: unknown) => {
+        if (active) onRenderError(viewerFailure("load_viewer", err));
       });
     return () => {
       active = false;
@@ -344,7 +378,7 @@ export function PdfCanvas({
   }, [pdfBase64]);
 
   useEffect(() => {
-    if (!webViewReady || !pdfBase64) return;
+    if (readyCount === 0 || !pdfBase64) return;
 
     if (!hasLoadedDocRef.current) {
       hasLoadedDocRef.current = true;
@@ -370,20 +404,22 @@ export function PdfCanvas({
       focus,
     });
     webViewRef.current?.injectJavaScript(`window.__orviaPdf && window.__orviaPdf.update(${updatePayload}); true;`);
-  }, [webViewReady, pdfBase64, page, zoomScale, zone, marker, focusSequence]);
+  }, [readyCount, pdfBase64, page, zoomScale, zone, marker, focusSequence]);
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
       const msg = JSON.parse(event.nativeEvent.data) as {
         type: string;
         totalPages?: number;
+        message?: string;
       };
       if (msg.type === "ready") {
-        setWebViewReady(true);
+        hasLoadedDocRef.current = false;
+        setReadyCount((n) => n + 1);
       } else if (msg.type === "loaded" && typeof msg.totalPages === "number") {
         onPagesLoaded(msg.totalPages);
       } else if (msg.type === "error") {
-        onRenderError();
+        onRenderError(viewerFailure("render", msg.message));
       }
     } catch {
       // Ignore malformed messages.
@@ -404,15 +440,32 @@ export function PdfCanvas({
         key={resolvedScheme}
         ref={webViewRef}
         originWhitelist={["*"]}
-        source={{ html }}
+        source={{ html, baseUrl: VIEWER_BASE_URL }}
         javaScriptEnabled
         domStorageEnabled
         scalesPageToFit={false}
-        onLoadStart={() => {
-          hasLoadedDocRef.current = false;
-          setWebViewReady(false);
-        }}
         onMessage={handleMessage}
+        onError={({ nativeEvent }) =>
+          onRenderError(
+            viewerFailure("webview", `${nativeEvent.code}: ${nativeEvent.description}`),
+          )
+        }
+        onHttpError={({ nativeEvent }) =>
+          onRenderError(viewerFailure("webview", `HTTP ${nativeEvent.statusCode}`))
+        }
+        // The system can stop the page when memory is short (Android, then iOS). Without a handler the
+        // document stays blank.
+        onRenderProcessGone={({ nativeEvent }) =>
+          onRenderError(
+            viewerFailure(
+              "webview",
+              nativeEvent.didCrash ? "Render process crashed" : "Render process killed",
+            ),
+          )
+        }
+        onContentProcessDidTerminate={() =>
+          onRenderError(viewerFailure("webview", "Content process terminated"))
+        }
         style={{ flex: 1, backgroundColor: "transparent" }}
       />
     </View>

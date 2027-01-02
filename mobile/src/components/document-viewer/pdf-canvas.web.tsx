@@ -1,6 +1,7 @@
 import type { CitationZone } from "@/models/document";
 import * as pdfjsLib from "pdfjs-dist/build/pdf";
 import "pdfjs-dist/build/pdf.worker.entry";
+import { viewerFailure, type ViewerFailure } from "@/utils/viewer-errors";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { ZoneHighlightOverlay } from "./zone-highlight-overlay";
@@ -14,7 +15,7 @@ interface PdfCanvasProps {
   marker?: number | null;
   focusSequence: number;
   onPagesLoaded: (totalPages: number) => void;
-  onRenderError: () => void;
+  onRenderError: (failure: ViewerFailure) => void;
 }
 
 export function PdfCanvas({
@@ -73,8 +74,8 @@ export function PdfCanvas({
         setPdfState({ bytes: pdfBytes, doc });
         onPagesLoaded(doc.numPages);
       })
-      .catch(() => {
-        if (active) onRenderError();
+      .catch((err: unknown) => {
+        if (active) onRenderError(viewerFailure("render", err));
       });
 
     return () => {
@@ -126,7 +127,7 @@ export function PdfCanvas({
         ) {
           return;
         }
-        if (active) onRenderError();
+        if (active) onRenderError(viewerFailure("render", err));
       });
 
     return () => {

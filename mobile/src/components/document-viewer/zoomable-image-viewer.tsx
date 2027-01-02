@@ -2,6 +2,7 @@
 "use no memo";
 
 import type { CitationZone } from "@/models/document";
+import { viewerFailure, type ViewerFailure } from "@/utils/viewer-errors";
 import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, type LayoutChangeEvent, View } from "react-native";
@@ -27,7 +28,7 @@ interface ZoomableImageViewerProps {
   zoomScale: number;
   focusSequence: number;
   onZoomChange: (scale: number) => void;
-  onRenderError: () => void;
+  onRenderError: (failure: ViewerFailure) => void;
 }
 
 const SPRING_CONFIG = { damping: 20, stiffness: 220, mass: 0.8 };
@@ -250,7 +251,7 @@ export function ZoomableImageViewer({
                     });
                   }
                 }}
-                onError={() => onRenderError()}
+                onError={(event) => onRenderError(viewerFailure("render", event.error))}
               />
               {zone && fittedWidth > 0 && fittedHeight > 0 && (
                 <ZoneHighlightOverlay
